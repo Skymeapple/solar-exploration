@@ -77,8 +77,13 @@ def main(argv=None) -> int:
             if not c["passed"]:
                 print(f"         failed: {c['quantity']}: predicted {c['predicted']}, measured {c['measured']}")
     out.mkdir(parents=True, exist_ok=True)
+    if args.only and (out / "results.json").exists():
+        # merge a partial rerun into the existing results, keeping study order
+        prev = {r["name"]: r for r in json.loads((out / "results.json").read_text())}
+        prev.update({r["name"]: r for r in results})
+        results = [prev[n] for n in STUDIES if n in prev]
     (out / "results.json").write_text(json.dumps(results, indent=2, default=float))
-    (out / "RESULTS.md").write_text(summary_markdown(results, args.quick, time.time() - t0))
+    (out / "RESULTS.md").write_text(summary_markdown(results, args.quick, sum(r["seconds"] for r in results)))
     return 0 if all(r["passed"] for r in results) else 1
 
 

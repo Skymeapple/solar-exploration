@@ -1,0 +1,843 @@
+[
+  {
+    "name": "chaos",
+    "law": "Period-doubling universality (Feigenbaum) and exponential divergence (Lyapunov)",
+    "relevance": "Turbopump rotordynamics, feed-system oscillations and turbulent combustion are nonlinear; Lyapunov time bounds how far ahead any digital twin can predict a trajectory, as opposed to statistics, once a regime is chaotic.",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "Feigenbaum delta (last ratio)",
+        "predicted": 4.66920160910299,
+        "measured": 4.669202651766727,
+        "tolerance": 1e-05,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "Feigenbaum alpha (last ratio)",
+        "predicted": 2.502907875095892,
+        "measured": 2.5029088138410276,
+        "tolerance": 0.0001,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "Lyapunov exponent, logistic r=4",
+        "predicted": 0.6931471805599453,
+        "measured": 0.6931486141037223,
+        "tolerance": 0.01,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "Largest Lyapunov exponent, Lorenz",
+        "predicted": 0.9056,
+        "measured": 0.901741721711301,
+        "tolerance": 0.03,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      }
+    ],
+    "figure": "chaos.png",
+    "extra": {
+      "R_n": [
+        2.0,
+        3.23606797749979,
+        3.4985616993277016,
+        3.554640862768825,
+        3.5666673798562685,
+        3.5692435316371114,
+        3.5697952937499444,
+        3.5699134654223466,
+        3.5699387742333077,
+        3.5699441946080586,
+        3.569945355486475,
+        3.56994560411108,
+        3.569945657358845
+      ],
+      "delta_n": [
+        4.708943013540505,
+        4.680770998010699,
+        4.6629596111141085,
+        4.668403925916409,
+        4.668953740980188,
+        4.669157181387804,
+        4.669191001637783,
+        4.669199478755866,
+        4.669201075451734,
+        4.6692016542582895,
+        4.669202651766727
+      ],
+      "alpha_n": [
+        2.6547448168356174,
+        2.531837659337503,
+        2.5087181990346865,
+        2.5041127891942945,
+        2.503161125703421,
+        2.50296118842829,
+        2.502919174203554,
+        2.502910276320615,
+        2.5029083633153366,
+        2.502907839260498,
+        2.5029088138410276
+      ],
+      "lyapunov_logistic": 0.6931486141037223,
+      "lyapunov_lorenz": 0.901741721711301,
+      "lorenz_lyapunov_time": 1.1089649906652064
+    },
+    "seconds": 2.8
+  },
+  {
+    "name": "feedback",
+    "law": "Rayleigh criterion for delayed feedback (thermoacoustic instability)",
+    "relevance": "Combustion instability is the classic failure mode of large staged-combustion engines. Stability depends on the phase of heat release relative to acoustics, so the design levers are the delay (injector geometry, mixing length) and damping (baffles, acoustic cavities), not heat release magnitude alone.",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "max |sigma_sim - Re s*| (growth rate)",
+        "predicted": 0.0,
+        "measured": 1.7711556271587936e-05,
+        "tolerance": 0.001,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "sign agreement, simulation vs characteristic root",
+        "predicted": 1.0,
+        "measured": 1.0,
+        "tolerance": 0.0,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "sign agreement, exact Rayleigh rule beta*cos(Omega*tau) > 2*zeta",
+        "predicted": 1.0,
+        "measured": 1.0,
+        "tolerance": 0.0,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "|Re s*| on predicted Hopf boundary",
+        "predicted": 0.0,
+        "measured": 5.640602988462681e-17,
+        "tolerance": 1e-09,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      }
+    ],
+    "figure": "feedback.png",
+    "extra": {
+      "zeta": 0.05,
+      "beta": 0.2,
+      "hopf_boundaries_tau": [
+        1.141807174600414,
+        4.802136190884962,
+        7.992650222202898,
+        10.564699619946916,
+        14.843493269805384
+      ],
+      "first_order_boundaries_tau": [
+        1.0471975511965976,
+        5.235987755982989
+      ],
+      "first_order_sign_agreement": 0.9473684210526315,
+      "taus": [
+        0.15,
+        0.32264577710716885,
+        0.4952915542143377,
+        0.6679373313215066,
+        0.8405831084286755,
+        1.0132288855358442,
+        1.185874662643013,
+        1.358520439750182,
+        1.5311662168573508,
+        1.7038119939645195,
+        1.8764577710716885,
+        2.0491035481788575,
+        2.221749325286026,
+        2.394395102393195,
+        2.567040879500364,
+        2.7396866566075326,
+        2.9123324337147016,
+        3.0849782108218706,
+        3.257623987929039,
+        3.430269765036208,
+        3.602915542143377,
+        3.7755613192505457,
+        3.9482070963577147,
+        4.120852873464884,
+        4.293498650572053,
+        4.466144427679222,
+        4.638790204786391,
+        4.81143598189356,
+        4.984081759000729,
+        5.156727536107897,
+        5.329373313215066,
+        5.502019090322235,
+        5.674664867429404,
+        5.847310644536573,
+        6.019956421643742,
+        6.192602198750911,
+        6.365247975858079,
+        6.537893752965248,
+        6.710539530072417,
+        6.883185307179586
+      ],
+      "sigma_sim": [
+        0.04750529544265065,
+        0.042520321479694353,
+        0.03577009937504826,
+        0.02762758186696647,
+        0.0183552559234394,
+        0.008151362895218504,
+        -0.0028886252227035935,
+        -0.014716577101128893,
+        -0.027300283576206844,
+        -0.040709781096166894,
+        -0.0550091385601694,
+        -0.07038715083651338,
+        -0.08708112981244562,
+        -0.1054647879556104,
+        -0.12615375546175966,
+        -0.15023595668044937,
+        -0.1798553274939701,
+        -0.22014848098922132,
+        -0.28648332806482707,
+        -0.23269670193443276,
+        -0.16582567160645276,
+        -0.12079888886213513,
+        -0.08730731459335067,
+        -0.0612453130850153,
+        -0.04051697965397368,
+        -0.023849249070429346,
+        -0.010363664839427526,
+        0.0005301579883443245,
+        0.009280182822375894,
+        0.01624064223097038,
+        0.021664665932413427,
+        0.025772946713515852,
+        0.028739543215261745,
+        0.030693430668480185,
+        0.03175603247364514,
+        0.03202021670399851,
+        0.03155752608019854,
+        0.030435628961911477,
+        0.028707845626188402,
+        0.02641115668297426
+      ],
+      "sigma_exact": [
+        0.0475046891133657,
+        0.04252293844306307,
+        0.0357693055536778,
+        0.027624141935410216,
+        0.018356538200732787,
+        0.008147168603110945,
+        -0.002893097231023472,
+        -0.014710195974228707,
+        -0.027299419476416238,
+        -0.040703401788251596,
+        -0.05501611868007805,
+        -0.07039487866564598,
+        -0.0870850765992446,
+        -0.10546870476645426,
+        -0.12616347630419628,
+        -0.15024648989602996,
+        -0.17984604229666004,
+        -0.22013076943294974,
+        -0.28648230616248366,
+        -0.2326964230574227,
+        -0.16582793786513417,
+        -0.12080154815445418,
+        -0.08729707001216477,
+        -0.06124003113614808,
+        -0.04051595715980627,
+        -0.023841997473365215,
+        -0.010362682949457332,
+        0.0005286850022801457,
+        0.009281043448570987,
+        0.016236909155266554,
+        0.02166361296960868,
+        0.025773428306096035,
+        0.028737138482841897,
+        0.030693513689037315,
+        0.03175612431316535,
+        0.03201835707545108,
+        0.0315571836309151,
+        0.030436044674772938,
+        0.028707099463118262,
+        0.026413021533017934
+      ]
+    },
+    "seconds": 3.4
+  },
+  {
+    "name": "synchronization",
+    "law": "Kuramoto critical coupling K_c = 2/(pi g(0)) and self-consistent order parameter",
+    "relevance": "Many nominally identical subsystems with spread natural frequencies (injector elements, clustered engines sharing a thrust structure and tank, turbopumps on a common feed) lock into a collective mode once coupling exceeds a threshold set by their frequency spread. Manufacturing spread is a design variable for suppressing coherent oscillation, not only a tolerance.",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "max |r_sim - r_theory| for K >= 1.25 K_c",
+        "predicted": 0.0,
+        "measured": 0.00022216911282646468,
+        "tolerance": 0.03,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "max r below 0.8 K_c (incoherent, O(N^-1/2))",
+        "predicted": 0.0,
+        "measured": 0.02848488507552132,
+        "tolerance": 0.08944271909999159,
+        "kind": "upper",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "critical coupling K_c from simulation",
+        "predicted": 1.5957691216057308,
+        "measured": 1.5958376708593043,
+        "tolerance": 0.04,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      }
+    ],
+    "figure": "synchronization.png",
+    "extra": {
+      "N": 2000,
+      "K": [
+        0.4,
+        0.6000000000000001,
+        0.8,
+        1.0,
+        1.2000000000000002,
+        1.4,
+        1.6,
+        1.8000000000000003,
+        2.0,
+        2.2,
+        2.4,
+        2.6,
+        2.8000000000000003,
+        3.0,
+        3.2
+      ],
+      "r_sim": [
+        0.022488062529907937,
+        0.027369695272470428,
+        0.02848488507552132,
+        0.028029617970433327,
+        0.027662927151864178,
+        0.030256525186937146,
+        0.10229348402022491,
+        0.5631363905497644,
+        0.7153961257960099,
+        0.7991378389575967,
+        0.8511160635661811,
+        0.8850803594376694,
+        0.9084867117804333,
+        0.9251311568805765,
+        0.9374063151937196
+      ],
+      "r_theory": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.09102391434564079,
+        0.5628670150612243,
+        0.7151739566831834,
+        0.7991400959966662,
+        0.8510005100842838,
+        0.8850899257930079,
+        0.9085074973948426,
+        0.9251816861387038,
+        0.9374349878054088
+      ],
+      "Kc_est": 1.5958376708593043
+    },
+    "seconds": 42.2
+  },
+  {
+    "name": "phase_transitions",
+    "law": "Onsager-Yang exact solution of the 2D Ising model; finite-size scaling at criticality",
+    "relevance": "Local interactions alone produce a sharp, system-wide change of state at a critical point, with diverging correlation length and fluctuations. The same mathematics governs percolation of failures (see percolation) and the onset of collective oscillation (see synchronization); near a critical point small-sample tests badly misjudge full-scale behaviour, which is why finite-size scaling matters when extrapolating subscale tests.",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "spontaneous magnetization M(T=2.0) [Yang]",
+        "predicted": 0.911319377877496,
+        "measured": 0.911202412923177,
+        "tolerance": 0.01,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "energy per spin u(T=2.0) [Onsager]",
+        "predicted": -1.7455645753125535,
+        "measured": -1.7453992513020833,
+        "tolerance": 0.005,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "energy per spin u(T=3.0) [Onsager]",
+        "predicted": -0.8173095925024205,
+        "measured": -0.81785546875,
+        "tolerance": 0.01,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "T_c from Binder-cumulant crossing",
+        "predicted": 2.269185314213022,
+        "measured": 2.2677766672144646,
+        "tolerance": 0.01,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      }
+    ],
+    "figure": "phase_transitions.png",
+    "extra": {
+      "sizes": [
+        16,
+        32
+      ],
+      "T_cross": [
+        2.2,
+        2.22,
+        2.24,
+        2.2600000000000002,
+        2.28,
+        2.3,
+        2.32,
+        2.34
+      ],
+      "binder": {
+        "16": [
+          0.6391769768584676,
+          0.6327810000077283,
+          0.6262512034890388,
+          0.6161251493915985,
+          0.6037506271074244,
+          0.5936553543309697,
+          0.5775332181742517,
+          0.5597460739930835
+        ],
+        "32": [
+          0.6533429538641704,
+          0.6463637802584263,
+          0.6358220322906273,
+          0.6198443973193077,
+          0.5979047288738284,
+          0.5669024732338632,
+          0.5292728853192163,
+          0.4880842420935688
+        ]
+      },
+      "Tc_est": 2.2677766672144646
+    },
+    "seconds": 118.8
+  },
+  {
+    "name": "criticality",
+    "law": "Self-organized criticality (BTW sandpile): exact stationary state and scale-free avalanches",
+    "relevance": "Slowly driven, threshold-dominated systems (fatigue crack growth, insulation and seal degradation, stress redistribution in structures) organise themselves to a critical state in which event sizes have no characteristic scale: most events are small but rare events span the system. Mean-based margins are misleading; tail statistics must be designed for.",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "bulk P(z=0), L=128 [Majumdar-Dhar]",
+        "predicted": 0.07363622955187757,
+        "measured": 0.07394490559895833,
+        "tolerance": 0.004,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "bulk mean height, L=128 [Priezzhev]",
+        "predicted": 2.125288,
+        "measured": 2.124413859049479,
+        "tolerance": 0.015,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "mean avalanche size L=32 [Dhar: mean(Delta^-1 1)]",
+        "predicted": 40.58031836017587,
+        "measured": 40.7083,
+        "tolerance": 0.05,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "mean avalanche size L=64 [Dhar: mean(Delta^-1 1)]",
+        "predicted": 153.0431002280061,
+        "measured": 153.591925,
+        "tolerance": 0.05,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "mean avalanche size L=128 [Dhar: mean(Delta^-1 1)]",
+        "predicted": 593.8932453546354,
+        "measured": 594.035,
+        "tolerance": 0.05,
+        "kind": "rel",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "avalanche exponent tau in literature range [0.95, 1.35]",
+        "predicted": 1.15,
+        "measured": 1.0476718907218265,
+        "tolerance": 0.2,
+        "kind": "abs",
+        "note": "weak range check: tau has no closed form and its effective value drifts with L (~1.0 at L~50 in BTW 1987, 1.22 Manna 1991, 1.29 Lubeck-Usadel 1997). Range widened from 1.2+-0.15 after the L=32 smoke run gave 0.98.",
+        "passed": true
+      },
+      {
+        "quantity": "log-log linearity of P(s) over fit window (R^2)",
+        "predicted": 1.0,
+        "measured": 0.9963621578362439,
+        "tolerance": 0.02,
+        "kind": "lower",
+        "note": "",
+        "passed": true
+      }
+    ],
+    "figure": "criticality.png",
+    "extra": {
+      "tau": 1.0476718907218265,
+      "r2": 0.9963621578362439,
+      "height_probs": [
+        0.07394490559895833,
+        0.17375590006510416,
+        0.3062396240234375,
+        0.4460595703125
+      ],
+      "mean_s": {
+        "32": 40.7083,
+        "64": 153.591925,
+        "128": 594.035
+      },
+      "dhar_mean_s": {
+        "32": 40.58031836017587,
+        "64": 153.0431002280061,
+        "128": 593.8932453546354
+      }
+    },
+    "seconds": 319.2
+  },
+  {
+    "name": "cascades",
+    "law": "Load-sharing cascades (fibre bundle, burst law 5/2) and the network giant-component transition",
+    "relevance": "Redundant load paths (bolted joints, parallel pumps, a cluster of engines sharing thrust) fail as a cascade: survivors pick up the load of failed members, and collapse comes abruptly at a load well below the average element strength (1/4 vs 1/2 for uniform strengths). Burst statistics before collapse follow a universal power law, which makes acoustic emission / precursor monitoring meaningful.",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "critical load per element sigma_c [Daniels]",
+        "predicted": 0.25,
+        "measured": 0.25005036703281885,
+        "tolerance": 0.002,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "surviving fraction at collapse",
+        "predicted": 0.5,
+        "measured": 0.5009640500000001,
+        "tolerance": 0.01,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "burst-size exponent [Hemmer-Hansen 5/2]",
+        "predicted": 2.5,
+        "measured": 2.5379584081496573,
+        "tolerance": 0.12,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "max |S_sim - S_theory|, ER giant component, c >= 1.5",
+        "predicted": 0.0,
+        "measured": 0.0015928699799799828,
+        "tolerance": 0.01,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "largest component fraction at c = 0.5 (subcritical)",
+        "predicted": 0.0,
+        "measured": 7.25e-05,
+        "tolerance": 0.01,
+        "kind": "upper",
+        "note": "",
+        "passed": true
+      }
+    ],
+    "figure": "cascades.png",
+    "extra": {
+      "sigma_c": 0.25005036703281885,
+      "burst_exponent": 2.5379584081496573,
+      "burst_r2": 0.9988790576829456,
+      "er_c": [
+        0.5,
+        0.8,
+        1.2,
+        1.5,
+        2.0,
+        3.0,
+        4.0
+      ],
+      "er_S_sim": [
+        7.25e-05,
+        0.0003175,
+        0.3171825,
+        0.58183,
+        0.798405,
+        0.940525,
+        0.9801725
+      ],
+      "er_S_theory": [
+        0.0,
+        0.0,
+        0.3136983310412389,
+        0.5828116438658117,
+        0.79681213002002,
+        0.9404797907073597,
+        0.9801725987182208
+      ]
+    },
+    "seconds": 1.2
+  },
+  {
+    "name": "percolation",
+    "law": "Exact percolation thresholds and 2D universality (nu = 4/3)",
+    "relevance": "If each damaged component damages each neighbour with probability q, local damage stays local for q < p_c and spans the system above it. For a densely packed (triangular / hexagonal) engine cluster the bond threshold is 0.347: uncontained-failure shielding must hold the per-neighbour damage probability well below that, and the transition is sharp, so small changes in q near p_c change outcomes drastically (see reliability).",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "square bond p_c (spanning, L=128)",
+        "predicted": 0.5,
+        "measured": 0.5005592272496188,
+        "tolerance": 0.01,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "triangular bond p_c = 2 sin(pi/18) (spanning, L=128)",
+        "predicted": 0.34729635533386066,
+        "measured": 0.3478293791014639,
+        "tolerance": 0.01,
+        "kind": "abs",
+        "note": "",
+        "passed": true
+      },
+      {
+        "quantity": "data collapse better with nu=4/3 than nu=1/2 (spread ratio)",
+        "predicted": 1.0,
+        "measured": 0.17052530655678091,
+        "tolerance": 0.0,
+        "kind": "upper",
+        "note": "",
+        "passed": true
+      }
+    ],
+    "figure": "percolation.png",
+    "extra": {
+      "pc_est": {
+        "sq": {
+          "32": 0.49869209809264275,
+          "64": 0.49932038834951464,
+          "128": 0.5005592272496188
+        },
+        "tri": {
+          "32": 0.3463185378590076,
+          "64": 0.3479856115107913,
+          "128": 0.3478293791014639
+        }
+      },
+      "collapse_spread_nu_4_3": 0.01873102274659972,
+      "collapse_spread_nu_1_2": 0.10984306742977606
+    },
+    "seconds": 7.8
+  },
+  {
+    "name": "reliability",
+    "law": "Interacting failures: binomial redundancy, beta-factor common-cause floor, neighbour cascades",
+    "relevance": "Engine-out capability only buys reliability while failures are independent. Common-cause coupling sets a floor of about beta*p per flight that no amount of redundancy removes, and neighbour damage turns redundancy into exposure once the per-neighbour damage probability approaches the lattice percolation threshold. Containment and diversity cut the couplings; adding engines does not.",
+    "passed": true,
+    "checks": [
+      {
+        "quantity": "P_loss independent, k=1 [binomial]",
+        "predicted": 0.0528780234525797,
+        "measured": 0.0529545,
+        "tolerance": 0.0006329735418693463,
+        "kind": "abs",
+        "note": "tolerance = 4 binomial standard errors",
+        "passed": true
+      },
+      {
+        "quantity": "P_loss common cause beta=0.05, k=3 [beta-factor]",
+        "predicted": 0.0009185525379099789,
+        "measured": 0.000929,
+        "tolerance": 8.568354797252868e-05,
+        "kind": "abs",
+        "note": "tolerance = 4 binomial standard errors",
+        "passed": true
+      },
+      {
+        "quantity": "P_loss neighbour cascade q=0.2, k=1 [exact]",
+        "predicted": 0.22024049371871313,
+        "measured": 0.2201595,
+        "tolerance": 0.0011721249716485033,
+        "kind": "abs",
+        "note": "tolerance = 4 binomial standard errors",
+        "passed": true
+      }
+    ],
+    "figure": "reliability.png",
+    "extra": {
+      "N": 37,
+      "p": 0.01,
+      "beta": 0.05,
+      "k": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "loss_independent": [
+        0.31055091413092206,
+        0.0528780234525797,
+        0.006028406965608392,
+        0.0005074083897026819,
+        3.33832594481512e-05,
+        1.7815840978491476e-06,
+        7.913694093051839e-08,
+        2.981296104432524e-09,
+        9.661258829290782e-11
+      ],
+      "loss_common_cause": {
+        "0.01": [
+          0.3080386977872742,
+          0.05203887453657074,
+          0.005963560423576803,
+          0.0005886500306358873,
+          0.00013182879079548924,
+          0.00010168163413336256,
+          0.00010007394817057064,
+          0.00010000275784030373,
+          0.00010000008847255184
+        ],
+        "0.05": [
+          0.29790067773217704,
+          0.04874579456494866,
+          0.005731675411393744,
+          0.0009185525379099789,
+          0.0005261651860333368,
+          0.0005013265318559865,
+          0.0005000559697038892,
+          0.0005000020026520694,
+          0.0005000000616361976
+        ],
+        "0.1": [
+          0.28502525061922296,
+          0.044776419596217115,
+          0.005502644999116202,
+          0.001341447892460706,
+          0.0010202253105644945,
+          0.0010009714040411495,
+          0.0010000388233013708,
+          0.0010000013157294525,
+          0.0010000000383525078
+        ]
+      },
+      "q": [
+        0.0,
+        0.049999999999999996,
+        0.09999999999999999,
+        0.15,
+        0.19999999999999998,
+        0.24999999999999997,
+        0.3,
+        0.35,
+        0.39999999999999997,
+        0.44999999999999996,
+        0.49999999999999994,
+        0.5499999999999999,
+        0.6,
+        0.6499999999999999,
+        0.7
+      ],
+      "loss_vs_q": [
+        0.0,
+        9.660251712333578e-05,
+        0.0035098914554812003,
+        0.0337464793150853,
+        0.12468164876718538,
+        0.27747463001726147,
+        0.4529048011132393,
+        0.6367715920379884,
+        0.7621616592640782,
+        0.8492327280312449,
+        0.9178205151888132,
+        0.947413086267595,
+        0.9637389116614389,
+        0.9897893904456984,
+        0.9887267627573417
+      ],
+      "loss_vs_q_big": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.004283800690880854,
+        0.11306979191982887,
+        0.4308601642249112,
+        0.750566973681177,
+        0.9095185256322824,
+        0.9726482200242108,
+        0.9815540161973579,
+        0.9923762495216885,
+        0.996321855421184,
+        0.9965473186154409,
+        1.0
+      ],
+      "k_big": 9
+    },
+    "seconds": 103.2
+  }
+]

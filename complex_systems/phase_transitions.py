@@ -56,6 +56,20 @@ def binder(m: np.ndarray) -> float:
     return float(1 - m4 / (3 * m2 ** 2))
 
 
+def binder_crossing(Ts: np.ndarray, diff: np.ndarray) -> float:
+    """Zero of U_L2 - U_L1 by linear interpolation across the sign change.
+
+    (A single straight-line fit over the whole window is biased because the
+    difference is curved; an earlier version did that and was off by ~1%.)
+    """
+    idx = np.flatnonzero(np.sign(diff[:-1]) != np.sign(diff[1:]))
+    if idx.size == 0:
+        a, b = np.polyfit(Ts, diff, 1)
+        return float(-b / a)
+    i = idx[np.argmin(np.abs(diff[idx]) + np.abs(diff[idx + 1]))]
+    return float(Ts[i] - diff[i] * (Ts[i + 1] - Ts[i]) / (diff[i + 1] - diff[i]))
+
+
 def run(outdir: Path | None = None, quick: bool = False, seed: int = 0) -> StudyResult:
     rng = np.random.default_rng(seed)
     if quick:
@@ -78,9 +92,7 @@ def run(outdir: Path | None = None, quick: bool = False, seed: int = 0) -> Study
             m, _ = simulate(L, T, R, sweeps, burn, rng)
             U[L].append(binder(m))
     diff = np.array(U[sizes[1]]) - np.array(U[sizes[0]])
-    # fit a line to the difference and take its zero (robust to noise)
-    a, b = np.polyfit(Ts_cross, diff, 1)
-    tc_est = float(-b / a)
+    tc_est = binder_crossing(Ts_cross, diff)
 
     checks = [
         Check("spontaneous magnetization M(T=2.0) [Yang]", onsager_m(2.0), M_meas, 0.01, "abs"),

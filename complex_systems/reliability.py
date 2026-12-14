@@ -126,8 +126,9 @@ def run(outdir: Path | None = None, quick: bool = False, seed: int = 0) -> Study
                                         t2 // 10, rng)[0])
     qs_l = qs.tolist()
     # condition on at least one initiating failure so the cascade threshold is visible
-    loss_q = (np.array(loss_q) / (1 - (1 - p) ** N)).tolist()
-    loss_q_big = (np.array(loss_q_big) / (1 - (1 - p) ** len(big_xy))).tolist()
+    # (ratio of two Monte Carlo estimates; clipped at 1 where sampling noise exceeds it)
+    loss_q = np.clip(np.array(loss_q) / (1 - (1 - p) ** N), 0, 1).tolist()
+    loss_q_big = np.clip(np.array(loss_q_big) / (1 - (1 - p) ** len(big_xy)), 0, 1).tolist()
 
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
@@ -135,18 +136,18 @@ def run(outdir: Path | None = None, quick: bool = False, seed: int = 0) -> Study
     for u, v in edges:
         axes[0].plot(*xy[[u, v]].T, "k-", lw=0.5, alpha=0.5)
     axes[0].set_aspect("equal"); axes[0].axis("off")
-    axes[0].set_title(f"Illustrative {N}-engine hex cluster (colour = neighbours)")
+    axes[0].set_title(f"Illustrative {N}-engine cluster\n(colour = number of neighbours)", fontsize=10)
     axes[1].semilogy(ks, curve_ind, "k-o", label="independent only")
     for b, cv in curve_cc.items():
         axes[1].semilogy(ks, cv, "-s", ms=4, label=rf"common cause $\beta$={b}")
         axes[1].axhline(b * p, lw=0.5, ls=":", color="gray")
     axes[1].set(xlabel="engines-out tolerance k", ylabel="P(loss of stage) per flight",
-                title=f"Redundancy saturates at the common-cause floor (p={p})")
+                title=f"Redundancy saturates at the\ncommon-cause floor beta*p (p={p})")
     axes[1].legend(fontsize=8)
     axes[2].plot(qs, loss_q, "o-", label=f"N={N}, k={k_big}")
     axes[2].plot(qs, loss_q_big, "s-", label=f"N={len(big_xy)}, k={len(big_xy)//4}")
     axes[2].axvline(2 * np.sin(np.pi / 18), color="C3", lw=0.8, label="triangular bond $p_c$")
-    axes[2].set(xlabel="neighbour damage probability q", ylabel="P(loss | >=1 engine fails)", title="Cascades: a threshold that sharpens with cluster size")
+    axes[2].set(xlabel="neighbour damage probability q", ylabel="P(loss | >=1 engine fails)", title="Cascades: threshold sharpens\nwith cluster size")
     axes[2].legend(fontsize=8)
     fig_name = savefig(fig, outdir, "reliability")
 

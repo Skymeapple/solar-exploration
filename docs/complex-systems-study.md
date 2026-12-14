@@ -37,7 +37,59 @@ coupling and neighbour damage all act at once.
 
 ## 2. Results
 
-RESULTS_PLACEHOLDER
+Full run, seed 0: **33 of 33 checks pass across 8 studies**, about 10 minutes on
+4 cores. Every check, with its tolerance, is in
+[`results/complex_systems/RESULTS.md`](../results/complex_systems/RESULTS.md).
+Headline numbers:
+
+| Law | Exact prediction | Simulation |
+|---|---|---|
+| Feigenbaum δ (12 superstable orbits) | 4.6692016 | 4.66920 (rel. err < 1e-5) |
+| Feigenbaum α | 2.5029079 | 2.50291 |
+| Lyapunov exponent, logistic r = 4 | ln 2 = 0.693147 | 0.693149 |
+| Lyapunov exponent, Lorenz | 0.9056 | 0.902 (Lyapunov time ≈ 1.1 time units) |
+| Thermoacoustic growth rate vs characteristic root (40 delays) | Re s* | max error 1.8e-5 |
+| Exact Rayleigh/Hopf rule β·cos(Ωτ) = 2ζ | neutral at boundary | \|Re s*\| = 6e-17; sign right at 40/40 delays |
+| First-order Rayleigh rule cos(ωτ) | — | sign right at only 95% of delays (window edges 1.05 / 5.24 vs exact 1.14 / 4.80) |
+| Kuramoto critical coupling (Gaussian, σ = 1) | √(8/π) = 1.5958 | 1.5958 |
+| Kuramoto r(K) above 1.25 K_c | self-consistency | max error 2.2e-4 |
+| Ising T_c (Binder crossing, L = 16/32) | 2.2692 | 2.2678 |
+| Ising M(T = 2.0) / u(T = 2.0) | 0.91132 / −1.74556 | 0.91120 / −1.74540 |
+| BTW bulk P(z = 0) | 2/π² − 4/π³ = 0.07364 | 0.07394 (L = 128) |
+| BTW mean height | 2.12529 | 2.12441 |
+| Dhar mean avalanche, L = 32 / 64 / 128 | 40.58 / 153.04 / 593.89 | 40.71 / 153.59 / 594.04 |
+| BTW avalanche exponent τ (no closed form) | range 0.95–1.35 | 1.048 (R² = 0.996 over 3.5 decades) |
+| Fibre bundle critical load (2×10⁶ fibres × 10) | 1/4 | 0.25005 |
+| Burst-size exponent | 5/2 | 2.54 |
+| ER giant component, c ≥ 1.5 | S = 1 − e^(−cS) | max error 0.0016 |
+| Square / triangular bond p_c (L = 128 spanning) | 0.5 / 0.34730 | 0.5006 / 0.3478 |
+| Finite-size collapse, ν = 4/3 vs ν = 1/2 | ν = 4/3 collapses | spread ratio 0.17 |
+| Stage loss, independent, k = 1 (2×10⁶ flights) | 0.052878 | 0.052955 |
+| Stage loss, β = 0.05, k = 3 | 9.186e-4 | 9.29e-4 |
+| Stage loss, neighbour cascade q = 0.2, k = 1 | 0.22024 | 0.22016 |
+
+Engineering readings from the reliability design sweeps (illustrative
+parameters: p = 0.01 per engine per flight, 37 engines):
+
+* **Redundancy saturates.** With independent failures only, each extra
+  engine-out level cuts loss probability about 10× (k = 3 gives 5e-4,
+  k = 6 gives 8e-8). With common-cause β = 0.05, loss is stuck at the floor
+  βp = 5e-4 from k ≈ 4 onwards. Beyond k = 3, engine-out capability buys
+  essentially nothing unless β falls.
+* **Cascades have a threshold.** If a quarter of the engines may be lost and
+  at least one engine fails, P(loss) stays below 1% for q ≤ 0.2 on a
+  217-engine cluster. It reaches 43% at q = 0.3 and 91% at q = 0.4, around
+  the triangular bond threshold 0.347. The smaller 37-engine cluster shows
+  a softer version of the same transition.
+
+![reliability](../results/complex_systems/figures/reliability.png)
+![feedback](../results/complex_systems/figures/feedback.png)
+![synchronization](../results/complex_systems/figures/synchronization.png)
+![phase transitions](../results/complex_systems/figures/phase_transitions.png)
+![criticality](../results/complex_systems/figures/criticality.png)
+![cascades](../results/complex_systems/figures/cascades.png)
+![percolation](../results/complex_systems/figures/percolation.png)
+![chaos](../results/complex_systems/figures/chaos.png)
 
 ## 3. How the laws interact
 
@@ -125,6 +177,12 @@ concepts, and the links are what make a system "complex":
   formula gave 0.220. The gate failed. After the fix, Monte Carlo gives
   0.2201. Without the closed-form check, the wrong number would have looked
   plausible.
+* **An estimator bias was caught by looking at the figure.** The first
+  T_c estimate fitted a single line to the Binder-cumulant difference and
+  gave 2.247, within the 1% gate but visibly off the crossing in the plot.
+  The difference is curved. Interpolating across the sign change gives
+  2.2678 from the same samples. Passing a gate is not the same as being
+  right.
 * **Seeds are fixed** (default 0 for the full run, 1 for tests). Quick mode
   runs in `pytest`. Full mode is the run reported above.
 
