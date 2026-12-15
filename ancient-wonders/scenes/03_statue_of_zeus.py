@@ -990,16 +990,16 @@ def build_zeus(M, col):
     mu.obj('Zeus_muscle', ivory, smooth=True, coll=col)
     ey = Acc()
     for sd in (-1, 1):
-        ey.ell(U(0.104, sd * 0.034, 0.812), (0.008 * K, 0.016 * K, 0.008 * K), sub=2)
+        ey.ell(U(0.1, sd * 0.033, 0.811), (0.006 * K, 0.012 * K, 0.0055 * K), sub=2)
     ey.obj('Zeus_eyes', M['eye'], smooth=True, coll=col)
     # ---- hair, beard, moustache (gold) ----
     hb = Acc()
-    hb.ell(U(-0.012, 0, 0.84), (0.112 * K, 0.104 * K, 0.075 * K), sub=3)                 # hair cap
-    hb.ell(U(0.0, 0, 0.885), (0.085 * K, 0.08 * K, 0.035 * K), sub=3)
+    hb.ell(U(-0.028, 0, 0.845), (0.108 * K, 0.104 * K, 0.072 * K), Matrix.Rotation(0.25, 4, 'Y'), sub=3)   # hair cap
+    hb.ell(U(-0.01, 0, 0.885), (0.08 * K, 0.08 * K, 0.03 * K), sub=3)
     hb.ell(U(0.085, 0, 0.71), (0.05 * K, 0.075 * K, 0.085 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
     hb.ell(U(0.105, 0, 0.665), (0.035 * K, 0.055 * K, 0.06 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
     for sd in (-1, 1):
-        hb.ell(U(0.112, sd * 0.022, 0.762), (0.012 * K, 0.028 * K, 0.008 * K), Matrix.Rotation(sd * 0.3, 4, 'X'), sub=2)  # moustache
+        hb.ell(U(0.114, sd * 0.02, 0.764), (0.009 * K, 0.024 * K, 0.006 * K), Matrix.Rotation(sd * 0.35, 4, 'X'), sub=2)  # moustache
         hb.ell(U(0.07, sd * 0.06, 0.74), (0.03 * K, 0.03 * K, 0.06 * K), sub=2)          # beard cheeks
         for k in range(4):                                                         # long locks to the shoulders
             y0 = sd * (0.065 + 0.012 * k)
@@ -1053,6 +1053,7 @@ def build_zeus(M, col):
             ph = -1.95 + 3.9 * k / (nU - 1)
             fold = 0.045 * math.sin(ph * 7 + i * 0.6) * (0.25 + t) + 0.02 * math.sin(ph * 15 + 1.3 * i)
             valley = -0.035 * math.exp(-(ph / 0.32) ** 2) if t < 0.45 else -0.075 * math.exp(-(ph / 0.3) ** 2) * min(1.0, (t - 0.4) * 4)
+            valley += 0.03 * math.exp(-((abs(ph) - 0.62) / 0.28) ** 2)
             cen = Vector((sx, 0, sz)) - N * Rn
             p = cen + Vector((0, 1, 0)) * Ry * math.sin(ph) * (1 + 0.5 * fold) + N * (Rn * math.cos(ph) * (1 + fold) + valley)
             if i == len(S) - 1:
@@ -1066,29 +1067,31 @@ def build_zeus(M, col):
         ph = math.radians(-110 + 220 * k / 24)
         roll.append(U(0.02 + 0.15 * math.cos(ph), 0.185 * math.sin(ph), 0.31 - 0.03 * math.sin(ph)))
     a = Acc(); a.tube(roll, [0.035 * K] * len(roll), 10); a.obj('Zeus_himation_roll', drape, smooth=True, coll=col)
-    # mantle over the left shoulder and down the back
-    path = [U(0.11, 0.19, 0.27), U(0.105, 0.125, 0.42), U(0.125, 0.13, 0.55), U(0.0, 0.19, 0.69),
-            U(-0.1, 0.17, 0.6), U(-0.135, 0.1, 0.45), U(-0.13, 0.03, 0.27)]
-    widths = [0.17, 0.16, 0.15, 0.17, 0.22, 0.27, 0.3]
+    # mantle over the left shoulder and down the back: a thick rounded band hugging the body
+    path = [U(0.12, 0.2, 0.28), U(0.11, 0.15, 0.36), U(0.105, 0.125, 0.44), U(0.125, 0.125, 0.52), U(0.1, 0.15, 0.6),
+            U(0.04, 0.185, 0.675), U(-0.04, 0.195, 0.68), U(-0.11, 0.18, 0.6), U(-0.14, 0.13, 0.48), U(-0.14, 0.07, 0.36),
+            U(-0.13, 0.02, 0.27)]
+    widths = [0.2, 0.17, 0.16, 0.16, 0.16, 0.17, 0.19, 0.22, 0.26, 0.28, 0.3]
     rings = []
-    axis = U(0, 0, 0.45)
     for i, p in enumerate(path):
         a_ = path[max(0, i - 1)]; b_ = path[min(len(path) - 1, i + 1)]
         T = (b_ - a_).normalized()
         out = (p - Vector((P0.x, P0.y, p.z)))
-        if i == 3:
-            out = Vector((0, 0.3, 1))
+        if 4 <= i <= 6:
+            out = out.normalized() + Vector((0, 0, 1.2))
         out.normalize()
         Lt = T.cross(out).normalized()
         out = Lt.cross(T).normalized()
         ring = []
-        for k in range(13):
-            u = -1 + 2 * k / 12
-            fold = 0.02 * math.sin(u * 9 + i)
-            ring.append(p + Lt * (widths[i] * K / 2) * u + out * (K * (0.025 * (1 - u * u) + fold)))
+        nk_ = 17
+        for k in range(nk_):
+            u = -1 + 2 * k / (nk_ - 1)
+            fold = 0.012 * math.sin(u * 8 + i * 0.9)
+            bulge = 0.035 * math.sqrt(max(0.0, 1 - u * u)) + fold - 0.03 * u * u * u * u
+            ring.append(p + Lt * (widths[i] * K / 2) * u + out * (K * bulge))
         rings.append(ring)
-    loft('Zeus_himation_shoulder', rings, drape, solid=0.08, coll=col)
-
+    mo = loft('Zeus_himation_shoulder', rings, drape, solid=0.1, coll=col)
+    ss = mo.modifiers.new('sub', 'SUBSURF'); ss.levels = 1; ss.render_levels = 1
     # ---- Nike on the right palm (ivory flesh, gold dress and wings) ----
     nk = figure('Nike', 2.0, ivory, pose='offer', robe='long', wings=True, mat2=gold, subdiv=2)
     nk.location = U(0.36, -0.29, 0.43)
