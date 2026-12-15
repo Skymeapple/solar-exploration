@@ -1,0 +1,13 @@
+{
+ "01": {
+  "grade": {"lift": [0.012, 0.008, 0.0], "gain": [1.03, 1.0, 0.94], "gamma": 1.0, "saturation": 1.12, "contrast": 1.16, "bloom": 0.2, "vignette": 0.25, "grain": 0.012},
+  "items": [
+   {"type": "title", "shot": 1, "at": 1.6, "dur": 6.5, "text": "Akhet-Khufu", "sub": "The Great Pyramid · Giza · c. 2560 BCE"},
+   {"type": "caption", "shot": 2, "at": 2.0, "dur": 6.0, "text": "PROVISIONAL caption two"},
+   {"type": "caption", "shot": 3, "at": 1.5, "dur": 6.5, "text": "PROVISIONAL caption three"},
+   {"type": "caption", "shot": 4, "at": 1.5, "dur": 6.5, "text": "PROVISIONAL caption four"},
+   {"type": "quote", "shot": 5, "at": 1.2, "dur": 7.5, "text": "PROVISIONAL quotation line one,\nline two.", "cite": "Herodotus 2.124"},
+   {"type": "caption", "shot": 6, "at": 1.0, "dur": 7.0, "text": "PROVISIONAL caption six"}
+  ]
+ }
+}
