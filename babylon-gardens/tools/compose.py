@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Edit: assembles rendered shots with dissolves, letterbox (2.39:1 in 16:9), titles and source
+captions, then muxes the score.  python3 tools/compose.py <framesdir> <audio.wav> <out.mp4> <outW>"""
+import sys, json, os, subprocess, math
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+import numpy as np
+
+FR, H, DUR = 24, 0.5, 60.0
+src, audio, out = sys.argv[1], sys.argv[2], sys.argv[3]
+OW = int(sys.argv[4]) if len(sys.argv) > 4 else 1920
+OH = OW * 9 // 16
+here = os.path.dirname(os.path.abspath(__file__))
+shots = json.load(open(os.path.join(here, 'shots.json')))
+FONT = os.path.join(here, '..', 'assets', 'fonts')
+S = OW / 1920
+cinzel = lambda sz, w=500: (lambda f: (f.set_variation_by_axes([w]), f)[1])(ImageFont.truetype(os.path.join(FONT, 'Cinzel.ttf'), int(sz * S)))
+corm = lambda sz, w=500: (lambda f: (f.set_variation_by_axes([w]), f)[1])(ImageFont.truetype(os.path.join(FONT, 'Cormorant.ttf'), int(sz * S)))
+cormi = lambda sz, w=500: (lambda f: (f.set_variation_by_axes([w]), f)[1])(ImageFont.truetype(os.path.join(FONT, 'Cormorant-Italic.ttf'), int(sz * S)))
+
+def load(i, t):
+    a = shots[i]['t0'] - (0 if i == 0 else H)
+    n = len(os.listdir(os.path.join(src, f'shot{i}')))
+    k = min(n - 1, max(0, int(round((t - a) * FR))))
+    return Image.open(os.path.join(src, f'shot{i}', f'f{k:04d}.jpg')).convert('RGB')
+
+def smooth(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
+
+def picture(t):
+    for i, s in enumerate(shots):
+        if s['t0'] <= t < s['t1'] or i == len(shots) - 1: break
+    img = load(i, t)
+    # dissolves around each cut (0.75 s)
+    W = 0.375
+    if i + 1 < len(shots) and t > shots[i]['t1'] - W:
+        a = smooth((t - (shots[i]['t1'] - W)) / (2 * W)); img = Image.blend(img, load(i + 1, t), a)
+    elif i > 0 and t < shots[i]['t0'] + W:
+        a = smooth((t - (shots[i]['t0'] - W)) / (2 * W)); img = Image.blend(load(i - 1, t), img, a)
+    return img
+
+def text_layer(draw_fn, alpha):
+    layer = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); d = ImageDraw.Draw(layer); draw_fn(d)
+    if alpha < 1:
+        a = layer.split()[3].point(lambda v: int(v * alpha)); layer.putalpha(a)
+    return layer
+
+def fade(t, a, b, f=0.8): return smooth((t - a) / f) * smooth((b - t) / f)
+
+def centered(d, y, s, font, fill, tracking=0):
+    if tracking:
+        w = sum(d.textlength(ch, font=font) for ch in s) + tracking * S * (len(s) - 1); x = (OW - w) / 2
+        for ch in s: d.text((x, y), ch, font=font, fill=fill); x += d.textlength(ch, font=font) + tracking * S
+    else:
+        w = d.textlength(s, font=font); d.text(((OW - w) / 2, y), s, font=font, fill=fill)
+
+CAPTIONS = [  # (start, end, text, source) — shown in the lower letterbox band
+    (10.4, 16.9, 'The approach sloped like a hillside, the terraces rising one above another like a theatre.', 'after Diodorus Siculus, Library of History 2.10'),
+    (19.4, 26.8, 'Water was drawn up from the Euphrates, stage by stage, to the highest terrace.', 'after Strabo, Geography 16.1.5 · shown here with the shaduf, used in Mesopotamia since the 3rd millennium BCE'),
+    (28.8, 36.6, 'Beneath the soil: reeds laid in bitumen, baked brick bonded with gypsum, and sheets of lead to keep the damp from the vaults.', 'after Diodorus Siculus 2.10'),
+    (38.8, 46.6, 'He planted high terraces with every kind of tree, to resemble the mountains of his queen’s homeland.', 'after Berossus, quoted by Josephus, Against Apion 1.141'),
+]
+
+def overlay(img, t):
+    bar = (OH - int(OW / 2.39)) // 2
+    canvas = Image.new('RGB', (OW, OH), (0, 0, 0))
+    canvas.paste(img.resize((OW, OH - 2 * bar), Image.LANCZOS), (0, bar))
+    canvas = canvas.convert('RGBA')
+    # opening title over picture
+    a = fade(t, 1.0, 7.4, 1.1)
+    if a > 0:
+        def f(d):
+            centered(d, OH * 0.40, 'BABYLON', cinzel(118, 500), (246, 232, 200, 255), tracking=26)
+            centered(d, OH * 0.40 + 150 * S, 'c. 575 BCE  ·  the reign of Nebuchadnezzar II', cormi(40, 500), (238, 226, 200, 255))
+        sh = text_layer(f, a).filter(ImageFilter.GaussianBlur(6 * S)); sh = Image.eval(sh, lambda v: v)  # soft glow/shadow
+        shadow = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); shadow.putalpha(sh.split()[3].point(lambda v: int(v * 0.55)))
+        canvas = Image.alpha_composite(canvas, shadow); canvas = Image.alpha_composite(canvas, text_layer(f, a))
+    for (s0, s1, txt, srcs) in CAPTIONS:
+        a = fade(t, s0, s1, 0.7)
+        if a > 0:
+            def f(d, txt=txt, srcs=srcs):
+                centered(d, OH - bar + 26 * S, txt, cormi(37, 500), (232, 222, 200, 255))
+                centered(d, OH - bar + 80 * S, srcs.upper(), corm(19, 600), (178, 160, 128, 255), tracking=2.2)
+            canvas = Image.alpha_composite(canvas, text_layer(f, a))
+    # end title
+    a = smooth((t - 50.2) / 1.4) * smooth((59.7 - t) / 1.3)
+    if a > 0:
+        def f(d):
+            centered(d, OH * 0.38, 'THE HANGING GARDENS', cinzel(78, 500), (246, 232, 200, 255), tracking=12)
+            centered(d, OH * 0.38 + 96 * S, 'OF BABYLON', cinzel(52, 500), (246, 232, 200, 255), tracking=18)
+            centered(d, OH * 0.38 + 178 * S, 'A reconstruction from the classical sources and the archaeology of the city', cormi(34, 500), (236, 224, 198, 255))
+        lay = text_layer(f, a); shadow = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); shadow.putalpha(lay.filter(ImageFilter.GaussianBlur(8 * S)).split()[3].point(lambda v: int(v * 0.6)))
+        canvas = Image.alpha_composite(canvas, shadow); canvas = Image.alpha_composite(canvas, lay)
+    return canvas.convert('RGB')
+
+if __name__ == '__main__':
+    only = os.environ.get('STILLS')  # comma list of times -> write PNG stills instead of video
+    if only:
+        os.makedirs(out, exist_ok=True)
+        for tt in map(float, only.split(',')):
+            overlay(picture(tt), tt).save(os.path.join(out, f't{tt:05.1f}.png'))
+        sys.exit(0)
+    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{OW}x{OH}', '-r', str(FR), '-i', '-',
+           '-i', audio, '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-tune', 'film',
+           '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    for n in range(int(DUR * FR)):
+        t = n / FR
+        p.stdin.write(np.asarray(overlay(picture(t), t)).tobytes())
+        if n % 120 == 0: print('frame', n, flush=True)
+    p.stdin.close(); p.wait(); print('wrote', out)
