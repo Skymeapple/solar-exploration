@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './rng.js';
 import * as L from './layout.js';
-import { makePerson } from './life.js';
+import { makePerson } from './people.js';
 
 const V3 = THREE.Vector3;
 const std = (c, r = 0.85, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
@@ -69,7 +69,7 @@ function flock(kind, birds, flapRate) {
 export function makeBirds() {
   const grp = new THREE.Group(); grp.name = 'birds'; const r = mulberry32(808); const parts = [];
   const top = L.TIERS[4]; const walkY = top.y1 + L.WALK; const soilY = top.y1 + L.SOIL_TOP;
-  const doveCol = () => (r() < 0.6 ? [0xb59a86, 0xa98c78, 0xbea490][Math.floor(r() * 3)] : [0x8e9098, 0x9a9ca4, 0x83868e][Math.floor(r() * 3)]); // laughing dove / rock dove
+  const doveCol = () => (r() < 0.6 ? [0x9e806c, 0x92735f, 0xa88a74][Math.floor(r() * 3)] : [0x6e727c, 0x7a7e88, 0x646872][Math.floor(r() * 3)]); // laughing dove / rock dove
 
   /* --- doves --- */
   const doves = [];

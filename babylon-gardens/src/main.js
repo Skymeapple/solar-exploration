@@ -181,7 +181,7 @@ const driver = P({ type: 'labourer', robe: 0xa08a68, trim: 0x5a3a2a, seed: 91, h
 const drW = Life.walker(driver, [[-76.3, 0.1, 28.4], [-76.3, 0.1, 150]], 0.95, 0, false, { phaseOff: 0.2 });
 anim.push((t) => { const z = 30 + t * 0.95; donk.g.position.set(-77.2, 0.1, z); donk.walk(z * Math.PI * 2 / 1.1); drW(t); });
 for (const z of [-5.5, 5.5]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 95 + z }, -73.5, 0.1, z, -Math.PI / 2); anim.push((t) => g.stand(t)); }
-window.__people = people;
+window.__people = people; window.__shadufs = shadufs;
 // wildlife (fauna.js): doves, swallows, egret line in s1; waders on the low-water mud bar; pelicans; coracles
 scene.add(Fauna.makeMudbar());
 const birds = Fauna.makeBirds(); scene.add(birds.grp); anim.push(birds.update);

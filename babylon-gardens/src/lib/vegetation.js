@@ -102,7 +102,7 @@ export const SPECIES = {
   tamarisk: { shape: 'irregular', R: 2.6, H: 3.6, trunk: 1.0, cards: 260, card: 1.3, upBias: 0.1, hang: 0.5, tex: { type: 'needle', seed: 42, col: [122, 140, 126], density: 1100, len: 8, lw: 1.2 }, fol: { amp: 0.35, flutter: 0.05 }, stems: 3, tilt: 0.1,
     bloom: { frac: 0.4, cards: 40, card: 0.6, tex: { type: 'needle', seed: 46, col: [232, 182, 196], density: 500, len: 4, lw: 1.3 } } },
   cypress: { shape: 'spindle', R: 1.25, H: 11, trunk: 0.6, cards: 520, card: 1.3, tex: { type: 'needle', seed: 43, col: [36, 56, 36], density: 1300, len: 7 }, fol: { amp: 0.18, flutter: 0.02, transl: 0.12 }, core: 0.45, tilt: 0.015 },
-  juniper: { shape: 'cone', R: 1.6, H: 5.0, trunk: 0.4, cards: 300, card: 1.0, tex: { type: 'needle', seed: 47, col: [46, 64, 52], density: 1300, len: 5 }, fol: { amp: 0.2, flutter: 0.02, transl: 0.12 }, core: 0.42, tilt: 0.04 },
+  juniper: { shape: 'cone', R: 1.6, H: 5.0, trunk: 0.4, cards: 300, card: 1.0, tex: { type: 'needle', seed: 47, col: [46, 64, 52], density: 1300, len: 5 }, fol: { amp: 0.2, flutter: 0.02, transl: 0.12 }, core: 0.3, tilt: 0.04 },
   cedar: { shape: 'tiered', R: 5.0, H: 10, trunk: 3.0, cards: 750, card: 2.0, plates: 0.8, tex: { type: 'needle', seed: 44, col: [44, 66, 58], density: 1500, len: 6 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.15 } },
   // Aleppo / Calabrian pine (Zagros import): irregular, open, conical-to-rounded, yellow-green
   pine: { shape: 'irregular', R: 3.2, H: 6.5, trunk: 3.5, cards: 260, card: 1.4, tex: { type: 'needle', seed: 45, col: [78, 100, 58], density: 900, len: 11 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.3 }, tilt: 0.06 },
@@ -363,7 +363,7 @@ export function vines(spots) {
 export function pergolaVines(rects) {
   // rects: {x0,x1,z0,z1,y} (y = top of the rails)
   const grp = new THREE.Group(); grp.name = 'pergola-vines'; const r = mulberry32(23);
-  const leafM = leafMat('grapeLeaf', { seed: 54, hue: [80, 110, 48], leaf: [10, 8], count: 80, lobed: true, yellow: 0.28 }, { amp: 0.1, flutter: 0.04, transl: 0.6 });
+  const leafM = leafMat('grapeLeaf', { seed: 54, hue: [74, 104, 46], leaf: [8, 6], count: 120, lobed: true, yellow: 0.12 }, { amp: 0.1, flutter: 0.04, transl: 0.6 });
   const pts = []; const hangs = []; const fruit = [];
   for (const s of rects) {
     const xa = Math.min(s.x0, s.x1) - 0.4, xb = Math.max(s.x0, s.x1) + 0.4, za = s.z0 - 0.3, zb = s.z1 + 0.3;

@@ -59,7 +59,7 @@ export function buildPlanting(scene, { M, pav, city }) {
 
   /* ---- terraces 0-3: orchard, fruit trees, palms and cypress ---- */
   const MIX = [
-    [{ k: 'pomegranate', w: 0.4, s: [0.8, 1.1] }, { k: 'quince', w: 0.35, s: [0.8, 1.1] }, { k: 'fig', w: 0.08, s: [0.7, 0.85] }, { k: 'almond', w: 0.05, s: [0.8, 1] }, { k: 'palm', w: 0.12, s: [0.55, 0.7] }],
+    [{ k: 'pomegranate', w: 0.4, s: [0.8, 1.1] }, { k: 'quince', w: 0.35, s: [0.8, 1.1] }, { k: 'fig', w: 0.08, s: [0.7, 0.85] }, { k: 'almond', w: 0.05, s: [0.8, 1] }, { k: 'olive', w: 0.04, s: [0.85, 1.05] }, { k: 'pomegranate', w: 0.08, s: [0.8, 1.0] }], // no palms: keeps the s4 foreground clear
     [{ k: 'fig', w: 0.3, s: [0.7, 0.9] }, { k: 'pomegranate', w: 0.28, s: [0.85, 1.15] }, { k: 'tamarisk', w: 0.12, s: [0.8, 1.1] }, { k: 'olive', w: 0.1, s: [0.85, 1.1] }, { k: 'quince', w: 0.12, s: [0.85, 1.1] }, { k: 'almond', w: 0.08, s: [0.8, 1] }],
     [{ k: 'palm', w: 0.55, s: [0.62, 0.87] }, { k: 'fig', w: 0.2, s: [0.7, 0.85] }, { k: 'quince', w: 0.1, s: [0.85, 1.05] }, { k: 'pomegranate', w: 0.1, s: [0.85, 1.05] }, { k: 'almond', w: 0.05, s: [0.8, 1] }],
     [{ k: 'palm', w: 0.5, s: [0.7, 0.95] }, { k: 'cypress', w: 0.3, s: [0.8, 1.1] }, { k: 'pomegranate', w: 0.1, s: [0.85, 1.1] }, { k: 'olive', w: 0.1, s: [0.85, 1.05] }],
@@ -89,8 +89,8 @@ export function buildPlanting(scene, { M, pav, city }) {
       const bed = beds.find((b) => (sg > 0 ? b[1] >= 5 && b[1] < 6 : b[3] <= -5 && b[3] > -6) && b[0] < 20);
       if (!bed) continue; const [x0, , x1] = bed;
       // inner row at |z| ~9: junipers and cypresses (foliage to the ground)
-      let k = 0; for (let x = x0 + 1.6; x < x1 - 0.9; x += rnd(2.8, 3.4), k++) {
-        const z = sg * (x > 22 ? rnd(7.4, 7.9) : rnd(8.6, 9.4)); const sp = k % 3 === 1 ? 'cypress' : 'juniper'; const s = sp === 'cypress' ? rnd(0.68, 0.82) : rnd(0.8, 1.0);
+      let k = 0; for (let x = x0 + 1.6; x < x1 - 2.5; x += rnd(2.8, 3.4), k++) {
+        const z = sg * (x > 22 ? rnd(6.8, 7.2) : rnd(8.6, 9.4)); const sp = k % 3 === 1 ? 'cypress' : 'juniper'; const s = sp === 'cypress' ? rnd(0.68, 0.82) : rnd(0.75, 0.88);
         groups[sp].push({ x, y, z, s }); placed.push({ x, z, rc: V.CROWN_R[sp] * s });
       }
       // outer row at |z| 12-14: cedars and pines
@@ -98,6 +98,10 @@ export function buildPlanting(scene, { M, pav, city }) {
         const z = sg * rnd(12.3, 13.8); const sp = k % 2 ? 'pine' : 'cedar'; const s = sp === 'cedar' ? rnd(0.68, 0.8) : rnd(0.75, 0.9);
         groups[sp].push({ x, y, z, s }); placed.push({ x, z, rc: V.CROWN_R[sp] * s * 0.7 });
       }
+      // at the far end of the walk, framing the pavilion in the narrow s5 lens: a cypress pair, pomegranate standards, myrtle
+      groups.cypress.push({ x: x1 - 1.0, y, z: sg * 6.5, s: 0.72 }); placed.push({ x: x1 - 1.0, z: sg * 6.5, rc: 0.9 });
+      groups.pomegranate.push({ x: x1 - 4.2, y, z: sg * 6.6, s: 0.6 });
+      for (let x = 23.2; x < x1 - 1.8; x += 1.5) if (Math.abs(x - (x1 - 4.2)) > 1) groups.hedge.push({ x, y, z: sg * 6.15, s: 0.62 });
       // herb basins between the walk and the trees
       const za = sg > 0 ? 5.85 : -6.75, zb = sg > 0 ? 6.75 : -5.85;
       herbBasins(x0 + 0.5, za, 22, zb, y, 2.6);

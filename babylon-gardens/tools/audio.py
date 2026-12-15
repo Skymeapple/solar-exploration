@@ -521,8 +521,8 @@ for i, (t, a, pn) in enumerate(cym_hits):
     place(mus['cym'], cymbal(a, 4000 + i), q(t), pn)
 
 # arc: per-shot music level (the peak lands on the summit cut) and the shaduf duck (-4.5 dB in s3)
-arc = env_lin([(0, 0.62), (8.6, 0.66), (9.4, 0.95), (18.1, 1.2), (18.9, 1.0), (27.1, 1.0), (27.9, 0.8),
-               (37.0, 0.95), (37.5, 1.38), (41.3, 1.3), (42.2, 1.05), (48, 1.0), (60, 1.0)])
+arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 1.0), (18.1, 1.3), (18.9, 1.0), (27.1, 1.0), (27.9, 0.95),
+               (37.0, 1.05), (37.5, 1.38), (41.3, 1.3), (42.2, 1.05), (48, 1.0), (60, 1.0)])
 duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-4.5 / 20)), (27.4, 10 ** (-4.5 / 20)), (27.8, 1), (60, 1)])
 music_dry = sum(mus.values()) * (arc * duck)[None]
 
@@ -791,15 +791,15 @@ def creak_sound(rng, D, rising=True, strength=1.0):
     imp = np.zeros(n); idx = np.nonzero(np.diff(np.floor(ph)) > 0)[0]
     imp[idx] = rng.uniform(0.4, 1.0, len(idx))
     exc = lfilter([1], [1, -0.6], imp) + 0.03 * rng.standard_normal(n) * vel
-    wood = 1.0 * peak(exc, 190 * rng.uniform(0.93, 1.07), 16) + 0.8 * peak(exc, 420 * rng.uniform(0.93, 1.07), 18) \
-        + 0.55 * peak(exc, 950 * rng.uniform(0.93, 1.07), 14) + 0.2 * peak(exc, 2100, 10)
+    wood = 1.0 * peak(exc, 190 * rng.uniform(0.85, 1.15), 16) + 0.8 * peak(exc, 420 * rng.uniform(0.85, 1.15), 18) \
+        + 0.4 * peak(exc, 950 * rng.uniform(0.8, 1.2), 14) + 0.12 * peak(exc, 2100 * rng.uniform(0.85, 1.15), 10)
     fs = rng.uniform(1300, 2200) * (1 + (0.12 * u if rising else -0.08 * u)) * (1 + 0.02 * noise1f(rng, n, (8, 25)))
-    squeak_gate = np.clip(lp(imp, 40) * 30, 0, 1) * (rng.random() < 0.7) * np.clip(vel - 0.3, 0, 1)
+    squeak_gate = np.clip(lp(imp, 40) * 30, 0, 1) * (rng.random() < 0.45) * np.clip(vel - 0.3, 0, 1)
     squeak = 0.25 * np.sin(2 * np.pi * np.cumsum(fs) / SR) * squeak_gate
     e = np.clip(vel, 0, 1) ** 0.6 * np.minimum(1, tt / 0.03) * np.minimum(1, (D - tt) / 0.05)
     wood = wood / (np.sqrt(np.mean(wood[n // 4: 3 * n // 4] ** 2)) + 1e-12)          # unit RMS in the middle of the move
     sq = squeak / (np.abs(squeak).max() + 1e-9)
-    return 0.1 * (wood + 1.0 * sq) * e * strength
+    return 0.1 * (wood + 0.35 * sq) * e * strength
 
 
 def scoop_sound(rng, D):
@@ -873,7 +873,7 @@ for sh in shaduf_list():
         if win0 - 1 < T(u0) < win1:
             spatialise(sfx, s, T(u0) + 0.04 * Pd, S3[0], sh['upper'], water_amp, events=EVENTS, tag='pour')
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 4.5, 3.2
+G_CREAK, G_WATER = 4.0, 5.0
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
 

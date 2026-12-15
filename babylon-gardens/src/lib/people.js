@@ -34,9 +34,11 @@ function garmentTex(base, trim, { hem = true, rosette = 0, stripe = 0 } = {}) {
     if (stripe) { ctx.globalAlpha = 0.35; ctx.fillStyle = hexs(stripe); for (let x = 0; x < S; x += 16) ctx.fillRect(x, 0, 2, S); ctx.globalAlpha = 1; }
     if (rosette) { // gold appliqué rosettes (Marduk-apla-iddina kudurru, Neo-Babylonian temple textile texts)
       ctx.fillStyle = hexs(rosette);
-      for (let y = 8, row = 0; y < S * 0.82; y += 16, row++) for (let x = (row % 2) * 8 + 4; x < S; x += 16) {
-        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 2.6, y + Math.sin(a) * 2.6, 1.3, 0, 7); ctx.fill(); }
-        ctx.beginPath(); ctx.arc(x, y, 1.2, 0, 7); ctx.fill();
+      // the lathe maps ~0.35 m of girth and ~1 m of height onto the square canvas: draw rosettes squashed 1:2.8
+      const q = 1 / 2.8;
+      for (let y = 4, row = 0; y < S * 0.8; y += 16 * q, row++) for (let x = (row % 2) * 8 + 4; x < S; x += 16) {
+        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4 * q, 1.2, 1.2 * q, 0, 0, 7); ctx.fill(); }
+        ctx.beginPath(); ctx.ellipse(x, y, 1.1, 1.1 * q, 0, 0, 7); ctx.fill();
       }
     }
     if (hem) {
@@ -271,7 +273,7 @@ export function makePerson(opts = {}) {
       const strap = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.012, 0.02), sandal); strap.position.set(0, -ANKLE + 0.055, 0.06); ankle.add(strap);
     }
     if (long) th.visible = kn.visible = sn.visible = false;
-    return { hip, knee, ankle, side };
+    return { hip, knee, ankle, side, foot };
   };
   const lL = leg(1), lR = leg(-1);
 
@@ -342,6 +344,15 @@ export function makePerson(opts = {}) {
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const rig = { g, body, upper, head, aL, aR, lL, lR, long, type, female, elite, prop, parasol, spear, shield, stride: long ? 0.7 : 1.1, seed: opts.seed || 0 };
 
+  // diagnostics: lowest sole point of each foot relative to the root, and hand positions (world)
+  rig.diag = () => {
+    g.updateMatrixWorld(true); const out = { sole: [], hands: [] }; const base = g.position.y;
+    for (const lg of [lL, lR]) { let m = 1e9; const f = lg.foot; f.geometry.computeBoundingBox(); const bb = f.geometry.boundingBox;
+      for (const x of [bb.min.x, bb.max.x]) for (const z of [bb.min.z, bb.max.z]) { const v = new V3(x, bb.min.y, z); f.localToWorld(v); m = Math.min(m, v.y); }
+      out.sole.push(+(m - base - (shod ? 0.014 * scale : 0)).toFixed(3)); }
+    for (const a of [aL, aR]) { const v = new V3(); a.hand.getWorldPosition(v); out.hands.push(v.toArray().map((x) => +x.toFixed(3))); }
+    return out;
+  };
   /* ---------------- pose machinery ---------------- */
   const setArmRest = (a, fwd = 0.06, el = -0.18) => { a.sh.rotation.set(fwd, 0, a.side * (long ? 0.09 : 0.07)); a.el.rotation.set(el, 0, 0); };
   const legsStand = (spread = 0, hyDrop = 0, hz = 0, fzL = 0.02, fzR = -0.02) => {
@@ -541,7 +552,7 @@ export function operateShaduf(rig, sh) {
     const lean = clamp((1.42 - rel) * 0.9, 0, 0.42) * w + 0.04, crouch = clamp((1.35 - rel) * 0.3, 0, 0.11) * w;
     // body
     rig.stand(t, { attention: true });
-    rig.body.position.set(0, -crouch, -0.05 * lean); const hy = 0.86 - crouch;
+    const hy = Math.min(0.86 - crouch, ANKLE + Math.sqrt(0.786 * 0.786 - 0.19 * 0.19)); rig.body.position.set(0, hy - 0.86, -0.05 * lean);
     solveLegPair(rig, hy, -0.05 * lean, 0.17, -0.13);
     rig.upper.rotation.set(lean, 0, 0); rig.head.rotation.x = -0.35 * (1 - w) * smooth(0.2, 0.5, s.k) - 0.15 * w;
     // hands on the rope (hand over hand while hauling down on the return)

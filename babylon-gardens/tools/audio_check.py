@@ -80,6 +80,8 @@ for kind, sos in [('lift', cre), ('return', cre), ('pour', pou), ('scoop', sco)]
     vout = [snr(st_, oth, sos, e['t0'], e['t1']) for e in ev if not e['in_frame']]
     f = lambda v: f'median {np.median(v):+.1f} dB, best {max(v):+.1f}, worst {min(v):+.1f}, {sum(np.array(v) > 0)}/{len(v)} > 0 dB' if v else 'none'
     print(f'shaduf {kind:6s} in-frame: {f(vin)} | off-screen: {f(vout)}')
+    vm = [snr(st_, mus + amb, sos, e['t0'], e['t1']) for e in ev]
+    print(f'        {kind:6s} vs music+ambience only (all): {f(vm)}')
 # pan vs picture: re-project every event's source with three.js (PerspectiveCamera.project) and compare
 r = subprocess.run(['node', os.path.join(HERE, 'audio_projcheck.mjs'), os.path.join(stems_dir, 'events.json')],
                    capture_output=True, text=True, cwd=os.path.dirname(HERE))
