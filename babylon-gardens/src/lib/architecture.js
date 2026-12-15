@@ -32,7 +32,7 @@ export function makeMaterials() {
     throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.32 }), 1 / 8, 1.2),
     glaze: triplanar(new THREE.MeshStandardMaterial({ map: plainGlaze.map, roughness: 0.3 }), 1 / 8),
     bitumen: new THREE.MeshStandardMaterial({ color: 0x2c2520, roughness: 0.35 }),
-    timber: new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.85 }),
+    timber: new THREE.MeshStandardMaterial({ color: 0x4e3826, roughness: 0.85 }),
     cedar: new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.7 }),
     roof: triplanar(new THREE.MeshStandardMaterial({ map: mud.map, roughness: 1, color: 0xc8b49a }), 0.2),
     gold: new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.3, metalness: 1 }),
@@ -193,7 +193,7 @@ export function buildPavilion(M) {
     vineSpots.push({ x0: xs[0], x1: xs[1], z0, z1, y: yy + 3.1, axis: 'z' });
   }
   { // summit arbour over the royal walk, x 17..31, posts at z = +-2.9 on the paving
-    const yy = t.y1 + L.WALK, x0 = 17, x1 = 31, zs = [-2.9, 2.9];
+    const yy = t.y1 + L.WALK, x0 = 20, x1 = 31, zs = [-2.9, 2.9];
     for (let x = x0; x <= x1 + 0.01; x += 3.5) for (const z of zs) posts.push(box(x - 0.11, yy, z - 0.11, x + 0.11, yy + 3.3, z + 0.11));
     for (const z of zs) rails.push(box(x0, yy + 3.3, z - 0.1, x1, yy + 3.5, z + 0.1));
     for (let x = x0; x <= x1 + 0.01; x += 0.9) rails.push(box(x - 0.05, yy + 3.5, zs[0] - 0.4, x + 0.05, yy + 3.6, zs[1] + 0.4));
