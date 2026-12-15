@@ -51,7 +51,12 @@ function flock(kind, birds, flapRate) {
       const s = b.fn(t);
       if (s.hidden) { B.setMatrixAt(i, zero); WL.setMatrixAt(i, zero); WR.setMatrixAt(i, zero); return; }
       d.position.copy(s.p); d.scale.set(1, 1, 1); d.rotation.set(0, 0, 0); d.lookAt(s.p.clone().add(s.dir)); if (s.pitch) d.rotateX(s.pitch); d.updateMatrix(); B.setMatrixAt(i, d.matrix);
-      if (s.wingsOff) { WL.setMatrixAt(i, zero); WR.setMatrixAt(i, zero); return; }
+      if (s.wingsOff) { // folded along the back
+        const base = d.matrix.clone(); d.translateY(0.03); d.rotateY(1.42); d.scale.set(0.55, 1, 0.8); d.updateMatrix(); WL.setMatrixAt(i, d.matrix);
+        d.position.copy(s.p); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.lookAt(s.p.clone().add(s.dir)); if (s.pitch) d.rotateX(s.pitch); d.translateY(0.03); d.rotateY(-1.42); d.scale.set(-0.55, 1, 0.8); d.updateMatrix(); WR.setMatrixAt(i, d.matrix);
+        if (s.shape) { d.position.copy(s.p); d.rotation.set(0, 0, 0); d.lookAt(s.p.clone().add(s.dir)); if (s.pitch) d.rotateX(s.pitch); d.scale.set(...s.shape); d.updateMatrix(); B.setMatrixAt(i, d.matrix); }
+        return;
+      }
       const fl = (s.flap ?? 1) * Math.sin(t * flapRate * (b.rate ?? 1) + (b.ph ?? 0)) * 0.85 + (s.bias ?? 0);
       d.rotateZ(fl); d.updateMatrix(); WL.setMatrixAt(i, d.matrix);
       d.rotateZ(-fl); d.rotateZ(-fl); d.scale.set(-1, 1, 1); d.updateMatrix(); WR.setMatrixAt(i, d.matrix);
@@ -87,7 +92,7 @@ export function makeBirds() {
       if (T === null || t < T) { // pecking walk: head-bob pitch, occasional short hops and turns
         const k = Math.max(0, Math.sin(t * 2.6 + ph)); const hopU = ((t + hop) % 7.3); const hp = hopU < 0.35 ? Math.sin(hopU / 0.35 * Math.PI) * 0.12 : 0;
         const a = yaw + Math.floor((t + hop) / 7.3) * 0.9;
-        return { p: P0.clone().add(new V3(Math.cos(a) * 0.15 * Math.floor((t + hop) / 7.3 % 3), hp, 0)), dir: new V3(Math.sin(a), 0, Math.cos(a)), pitch: 0.55 * k * k, wingsOff: hp === 0 };
+        return { p: P0.clone().add(new V3(Math.cos(a) * 0.15 * Math.floor((t + hop) / 7.3 % 3), hp, 0)), dir: new V3(Math.sin(a), 0, Math.cos(a)), pitch: 0.5 * k * k - 0.22, wingsOff: hp === 0, shape: [1.2, 1.35, 0.85] };
       }
       const u = (t - T) / dur; if (u > 1) return { hidden: true }; // settled into the trees
       const p = bez(P0, P1, P2, smooth(0, 1, u) * 0.6 + u * 0.4); const q = bez(P0, P1, P2, Math.min(1, smooth(0, 1, u + 0.03) * 0.6 + (u + 0.03) * 0.4));
@@ -110,6 +115,12 @@ export function makeBirds() {
     const off = side.clone().multiplyScalar(s * rank * 2.4).addScaledVector(back, -rank * 3.2 - r() * 1.2).add(new V3(0, (r() - 0.5) * 0.8, 0));
     const ph = r() * 6, sp = 0.96 + r() * 0.08;
     egrets.push({ col: 0xf2efe6, wingK: 1, ph, rate: sp, fn: (t) => { const p = E0.clone().addScaledVector(ev, t * sp).add(off); p.y += Math.sin(t * 1.3 + ph) * 0.25; const glide = Math.sin(t * 0.8 + ph) > 0.55; return { p, dir: ev, flap: glide ? 0.12 : 1, bias: glide ? 0.05 : 0 }; } });
+  }
+  // a second, later group crossing further upstream (framed at the end of s1)
+  const F0 = new V3(-200, L.RIVER.level + 9.5, 20), F1 = new V3(-110, L.RIVER.level + 7.5, 85); const fv = F1.clone().sub(F0).divideScalar(9); const fs = new V3(-fv.z, 0, fv.x).normalize();
+  for (let i = 0; i < 5; i++) {
+    const off = fs.clone().multiplyScalar((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 2.2).addScaledVector(fv.clone().normalize(), -Math.ceil(i / 2) * 3 - r()); const ph = r() * 6, sp = 0.95 + r() * 0.1;
+    egrets.push({ col: 0xf2efe6, ph, rate: sp, fn: (t) => { const p = F0.clone().addScaledVector(fv, t * sp).add(off); p.y += Math.sin(t * 1.2 + ph) * 0.25; const glide = Math.sin(t * 0.7 + ph) > 0.6; return { p, dir: fv, flap: glide ? 0.12 : 1, bias: glide ? 0.05 : 0 }; } });
   }
   parts.push(flock('egret', egrets, 17.6));
 
@@ -163,7 +174,7 @@ export function makeMudbar() {
   const grp = new THREE.Group(); grp.name = 'mudbar'; const r = mulberry32(515); const lv = L.RIVER.level;
   const cl = MUDBAR.map(([x, z]) => new V3(x, 0, z)); const curve = new THREE.CatmullRomCurve3(cl, false, 'centripetal');
   const NS = 90, NW = 18; const pos = [], col = [], idx = [];
-  const wet = new THREE.Color(0x3d3326), mud = new THREE.Color(0x5e4c36), silt = new THREE.Color(0x9a8564), c = new THREE.Color();
+  const wet = new THREE.Color(0x5a4a36), mud = new THREE.Color(0x7d6a4e), silt = new THREE.Color(0xb39f7c), c = new THREE.Color();
   const hw = (u) => { const f = u * (MUDBAR_W.length - 1); const i = Math.min(MUDBAR_W.length - 2, Math.floor(f)); return MUDBAR_W[i] + (MUDBAR_W[i + 1] - MUDBAR_W[i]) * (f - i); };
   for (let i = 0; i <= NS; i++) {
     const u = i / NS; const p = curve.getPoint(u); const tg = curve.getTangent(u); const nrm = new V3(-tg.z, 0, tg.x).normalize();

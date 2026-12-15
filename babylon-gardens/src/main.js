@@ -128,52 +128,60 @@ const planting = buildPlanting(scene, { M, pav, city }); window.plantCounts = pl
 /* ---------------- Life ---------------- */
 const people = [];
 const P = (o, x, y, z, ry = 0) => { const p = Life.makePerson(o); p.g.position.set(x, y, z); p.g.rotation.y = ry; scene.add(p.g); people.push(p); return p; };
-// shadufs on the water stair, one operator each
+// shadufs on the water stair (north flank), one operator each. Shaduf k lifts from basins[k] (k = 0: the river)
+// to basins[k+1]; the operator stands on the platform of the lower tank (k = 0: platform 1, at the quay edge).
 const W0 = L.WATERSTAIR; const shadufs = [];
+const LAB = [0xb9a27a, 0xa08a68, 0xc2ad86, 0x9c8462]; // undyed wool / linen tunics
 for (let k = 0; k < W0.stages; k++) {
   const lo = ws.basins[k], hi = ws.basins[k + 1];
-  const sh = Life.makeShaduf(new THREE.Vector3(lo.x, lo.y, lo.z), new THREE.Vector3(hi.x, hi.y, hi.z), hi.y - 0.45, 300 + k);
+  const sh = Life.makeShaduf(new THREE.Vector3(lo.x, lo.y, lo.z), new THREE.Vector3(hi.x, hi.y, hi.z), hi.y - 0.45, 300 + k, { river: !!lo.river });
   scene.add(sh.grp);
-  const op = P({ type: 'labourer', robe: [0xcdbb98, 0xb9a27a, 0xd8c8a8][k % 3], trim: 0x7a5a3a, seed: 40 + k }, lo.x - 0.9, lo.y - 0.45, W0.z + 0.55, 0.35);
-  shadufs.push({ sh, op });
+  const op = P({ type: 'labourer', robe: LAB[k % 4], trim: 0x6a4a2a, seed: 40 + k, headband: k % 3 !== 1 }, sh.stand.x, sh.stand.y, sh.stand.z);
+  shadufs.push({ sh, op, run: Life.operateShaduf(op, sh) });
 }
-anim.push((t) => shadufs.forEach(({ sh, op }) => { const s = sh.update(t); op.pull(1 - s.k); op.head.rotation.x = -0.25 * s.k; }));
-// royal party on the summit terrace, by the pavilion (king, queen, courtiers, guards)
-const yTop = L.TIERS[4].y1 + 0.35;
-const king = P({ type: 'king', robe: 0x9c2a22, trim: 0x2d4f9a, seed: 1 }, 30, yTop, -4, -Math.PI / 2);
-const queen = P({ type: 'queen', robe: 0x2f5aa0, trim: 0xd29a2a, veil: 0xe0b860, seed: 2 }, 30.2, yTop, -2.6, -Math.PI / 2);
-const cour1 = P({ type: 'courtier', robe: 0xb5813c, trim: 0x7a2a1c, seed: 3 }, 31.5, yTop, -6.2, -Math.PI / 2);
-const cour2 = P({ type: 'courtier', robe: 0xe2d6bb, trim: 0x9c2a22, seed: 4, capCol: 0x2d4f9a }, 32.5, yTop, -1.5, -Math.PI / 2);
-const priest = P({ type: 'priest', robe: 0xf0ebdf, trim: 0xcfc4a8, seed: 5 }, 36, yTop, 4.5, -Math.PI / 2);
-for (const z of [-4.2, 4.2]) P({ type: 'courtier', robe: 0x8a2a20, trim: 0x2a2a2a, seed: 6 + z, prop: 'spear' }, 33.0, yTop, z, -Math.PI / 2);
-const royalWalk = Life.walker(king, [[34, yTop, -0.75], [16.5, yTop, -0.75], [34, yTop, -0.75]], 0.5, 0);
-const queenWalk = Life.walker(queen, [[34, yTop, 0.75], [16.5, yTop, 0.75], [34, yTop, 0.75]], 0.5, 0);
-const para = P({ type: 'labourer', robe: 0xe2d6bb, trim: 0x9c2a22, seed: 7, prop: 'parasol' }, 36, yTop, -0.2);
-const paraWalk = Life.walker(para, [[35.6, yTop, -0.1], [18.1, yTop, -0.1], [35.6, yTop, -0.1]], 0.5, 0);
-const c1Walk = Life.walker(cour1, [[36.5, yTop, -1.6], [19, yTop, -1.6], [36.5, yTop, -1.6]], 0.5, 0);
-const c2Walk = Life.walker(cour2, [[37, yTop, 1.6], [19.5, yTop, 1.6], [37, yTop, 1.6]], 0.5, 0);
-anim.push((t) => { const tt = Math.max(0, t - 35.5); royalWalk(tt); queenWalk(tt); paraWalk(tt); para.aR.sh.rotation.x = -1.3; para.aR.el.rotation.x = -0.9; para.aL.sh.rotation.x = -1.1; para.aL.el.rotation.x = -1.0; c1Walk(tt); c2Walk(tt); priest.idle(t); });
-people.filter((p) => p.type === 'courtier' && p !== cour1 && p !== cour2).forEach((g) => anim.push((t) => g.idle(t * 0.5)));
-// gardeners on the terraces
-const gardenerSpots = [[0, -36], [1, 40], [2, -14], [2, 33], [3, 16], [0, 12], [1, -9], [3, -30]];
-gardenerSpots.forEach(([ti, z], i) => {
-  const tt = L.TIERS[ti]; const g = P({ type: 'gardener', robe: [0xd9c9a6, 0xc8b28a, 0xbfa57e][i % 3], trim: 0x8a6a3a, seed: 60 + i, prop: i % 3 === 0 ? 'hoe' : null }, tt.xw + 4 + (i % 3) * 3, tt.y1 + 0.35, z, -Math.PI / 2 + (i % 2) * 0.8);
+anim.push((t) => shadufs.forEach((s) => s.run(t)));
+// royal party on the summit: they leave the pavilion at 35.5 s and walk west down the arbour axis toward the
+// s5 camera (sun low in the WSW behind it). Everyone keeps within |z| < 2.5 (arbour posts at z = +-2.9).
+const yTop = L.TIERS[4].y1 + L.WALK;
+const ROYAL = { start: 35.5, ease: 1.2 };
+const party = [];
+const royal = (o, x, z, off) => { const p = P(o, x, yTop, z, -Math.PI / 2); party.push(Life.walker(p, [[x, yTop, z], [x - 19, yTop, z]], 0.5, 0, false, { ...ROYAL, phaseOff: off })); return p; };
+const king = royal({ type: 'king', robe: 0x8e2620, trim: 0x2d4a8a, rosette: 0xc9a040, shawl: 0x2d4a8a, shawlEdge: 0xc79a35, seed: 1, prop: 'sceptre' }, 34.0, -0.75, 0);
+const queen = royal({ type: 'queen', robe: 0x2f4f8e, trim: 0x8e2a20, rosette: 0xc9a040, veil: 0xc9a050, veilTrim: 0x8e2a20, seed: 2 }, 34.6, 0.75, 0.37);
+// beardless long-robed attendant (sa resi) carrying the parasol over the king from just behind him
+const bearer = royal({ type: 'eunuch', robe: 0xc4b08a, trim: 0x8e2a20, shawl: 0x8e2a20, seed: 7, prop: 'parasol', parasolOffset: 0.45, parasolAhead: 0.75 }, 34.75, -1.2, 0.21);
+const attendant = royal({ type: 'woman', robe: 0xc6b08a, trim: 0x2f4f8a, veil: 0xb89a5c, veilTrim: 0x2f4f8a, seed: 8 }, 35.9, 1.0, 0.15);
+const cour1 = royal({ type: 'courtier', robe: 0xa8782f, trim: 0x7a2a1c, shawl: 0x7a2a1c, seed: 3 }, 36.4, -1.75, 0.62);
+const cour2 = royal({ type: 'courtier', robe: 0xc9b58e, trim: 0x2d4a8a, shawl: 0x2d4a8a, fillet: 0x2d4a8a, seed: 4 }, 37.1, 1.75, 0.84);
+anim.push((t) => party.forEach((f) => f(t)));
+// guards at the pavilion entrance, facing across the axis; a shaven, beardless priest with an offering bowl
+for (const z of [-3.6, 3.6]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 6 + z }, 32.0, yTop, z, z < 0 ? 0 : Math.PI); anim.push((t) => g.stand(t)); }
+const priest = P({ type: 'priest', robe: 0xd6c9a8, trim: 0xa8946a, seed: 5, prop: 'bowl' }, 29.3, yTop, 3.75, Math.atan2(3.7, -3.7));
+anim.push((t) => priest.stand(t, { look: 0.3 }));
+// gardeners on the paved walks, working the raised beds in front of them
+const gardenerSpots = [[0, -36, 'hoe'], [1, 40, 'weed'], [2, -14, 'prune'], [2, 33, 'hoe'], [3, 16, 'weed'], [0, 12, 'prune'], [1, -9, 'hoe'], [3, -30, 'weed']];
+gardenerSpots.forEach(([ti, z, act], i) => {
+  const tt = L.TIERS[ti], nx = L.TIERS[ti + 1];
+  const g = P({ type: 'gardener', robe: [0xc8b28a, 0xb09872, 0xbfa57e][i % 3], trim: 0x7a5a3a, seed: 60 + i, prop: act === 'hoe' ? 'hoe' : null, activity: act }, nx.xw - 2.48, tt.y1 + L.WALK, z, -Math.PI / 2);
   anim.push((t) => g.tend(t));
 });
-// porters with baskets on their heads walking along the terrace walks
-[[0, 1], [2, -1], [1, 1]].forEach(([ti, dir], i) => {
-  const tt = L.TIERS[ti], nx = L.TIERS[ti + 1]; const x = nx.xw - 1.5; const y = tt.y1 + 0.4;
-  const g = P({ type: 'labourer', robe: 0xcfbf9c, trim: 0x6a4a2a, seed: 80 + i, prop: 'basket' }, x, y, 0);
-  const wk = Life.walker(g, [[x, y, -dir * 40], [x, y, dir * 40]], 0.9, i * 11, true);
-  anim.push((t) => { wk(t); g.aL.sh.rotation.x = -2.9; g.aL.el.rotation.x = -0.4; });
+{ const g = P({ type: 'gardener', robe: 0xb09872, trim: 0x7a5a3a, seed: 69, activity: 'weed' }, 24.6, yTop, 5.0, 0); anim.push((t) => g.tend(t)); }
+// porters with baskets on their heads, back and forth on the walks at the foot of the next wall
+// (kept between the stair and the rill basins, or beyond the basins: they never cross water or stairs)
+[[0, 23.6, 55], [1, -55, -23.6], [2, 7, 18.4]].forEach(([ti, z0, z1], i) => {
+  const tt = L.TIERS[ti], nx = L.TIERS[ti + 1]; const x = nx.xw - 1.5; const y = tt.y1 + L.WALK;
+  const g = P({ type: 'labourer', robe: [0xb6a07a, 0xa89070, 0xc0aa82][i], trim: 0x6a4a2a, seed: 80 + i, prop: 'basket', load: [0x6a4a2a, 0x8a6a3a, 0x5a4a2a][i] }, x, y, z0);
+  anim.push(Life.walker(g, [[x, y, z0], [x, y, z1]], 0.9, i * 7.3, true, { pingpong: true, dwell: 1.6, phaseOff: i * 0.3 }));
 });
-// promenade: woman with water jar, man with donkey, guards at the stair foot
-const woman = P({ type: 'woman', robe: 0x9a2f26, trim: 0x2f4f8a, veil: 0xcdb68a, seed: 90, prop: 'jar' }, -72, 0.1, -40);
-const wW = Life.walker(woman, [[-74, 0.1, -60], [-74, 0.1, 60]], 0.75, 4, true); anim.push(wW);
-const donk = Fauna.makeDonkey(); scene.add(donk.g);
-const driver = P({ type: 'labourer', robe: 0xb59a74, trim: 0x5a3a2a, seed: 91 }, -68, 0.1, 50);
-anim.push((t) => { const z = 70 - ((t * 1.0 + 30) % 160); donk.g.position.set(-67, 0.1, z); donk.g.rotation.y = Math.PI / 2; donk.walk(t * 5); driver.g.position.set(-66, 0.1, z - 1.8); driver.g.rotation.y = Math.PI; driver.walk(t * 4.2); });
-for (const z of [-5.5, 5.5]) { const g = P({ type: 'courtier', robe: 0x8a2a20, trim: 0x2a2a2a, seed: 95 + z, prop: 'spear' }, -73.5, 0.1, z, -Math.PI / 2); anim.push((t) => g.idle(t * 0.4)); }
+// promenade: woman with a water jar on her head, a man driving a donkey, guards at the stair foot
+const woman = P({ type: 'woman', robe: 0x8e2f26, trim: 0x2f4f8a, veil: 0xb8a37a, seed: 90, prop: 'jar' }, -74.6, 0.1, -18);
+anim.push(Life.walker(woman, [[-74.6, 0.1, -18], [-74.6, 0.1, 18]], 0.65, 9, true, { pingpong: true, dwell: 2.0, stride: 0.95 }));
+const donk = Fauna.makeDonkey(); scene.add(donk.g); donk.g.rotation.y = -Math.PI / 2;
+const driver = P({ type: 'labourer', robe: 0xa08a68, trim: 0x5a3a2a, seed: 91, headband: false }, -76.3, 0.1, 28.4);
+const drW = Life.walker(driver, [[-76.3, 0.1, 28.4], [-76.3, 0.1, 150]], 0.95, 0, false, { phaseOff: 0.2 });
+anim.push((t) => { const z = 30 + t * 0.95; donk.g.position.set(-77.2, 0.1, z); donk.walk(z * Math.PI * 2 / 1.1); drW(t); });
+for (const z of [-5.5, 5.5]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 95 + z }, -73.5, 0.1, z, -Math.PI / 2); anim.push((t) => g.stand(t)); }
+window.__people = people;
 // wildlife (fauna.js): doves, swallows, egret line in s1; waders on the low-water mud bar; pelicans; coracles
 scene.add(Fauna.makeMudbar());
 const birds = Fauna.makeBirds(); scene.add(birds.grp); anim.push(birds.update);

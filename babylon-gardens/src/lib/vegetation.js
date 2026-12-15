@@ -150,7 +150,7 @@ function buildSpecies(name) {
   if (s.core) { // dense dark inner volume so a cypress / juniper reads as solid, kept well inside the needle shell
     const prof = []; for (let i = 0; i <= 12; i++) {
       const y = i / 12; const p = s.shape === 'cone' ? Math.pow(1 - y, 0.85) * 0.92 + 0.08 : Math.pow(Math.sin(Math.PI * Math.pow(y, 0.75)), 0.9);
-      prof.push(new THREE.Vector2(p * s.R * s.core + 0.01, s.trunk + y * s.H));
+      prof.push(new THREE.Vector2(p * s.R * s.core + 0.01, s.trunk + y * s.H * 0.82));
     }
     parts.core = new THREE.LatheGeometry(prof, 10);
   }
@@ -174,7 +174,7 @@ export function plant(name, spots, { castShadow = true, tint = null } = {}) {
   const mats = {
     leaves: leafMat(name, s.tex, s.fol),
     trunk: barkMat(),
-    core: parts.core ? (() => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.05, 0.08, 0.045), roughness: 1 }); foliage(m, { amp: s.fol.amp, flutter: 0, transl: 0, keepNormals: false }); return m; })() : null,
+    core: parts.core ? (() => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.012, 0.026, 0.014), roughness: 1 }); foliage(m, { amp: s.fol.amp, flutter: 0, transl: 0, keepNormals: false }); return m; })() : null,
     bloom: s.bloom ? leafMat(name + '_bloom', s.bloom.tex, { ...s.fol, transl: 0.5 }) : null,
   };
   const dummy = new THREE.Object3D();
@@ -328,14 +328,14 @@ export function palms(spots, { castShadow = true, lod = 0 } = {}) {
 }
 
 /* ---------- Reeds (Phragmites australis) ---------- */
-export function reeds(spots) {
+export function reeds(spots, { castShadow = true } = {}) {
   const map = T.reedTexture({});
   const m = foliage(new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), { amp: 0.6, flutter: 0.06, transl: 0.7 });
   const gs = []; for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(3, 3.4); g.translate(0, 1.7, 0); g.rotateY(k * Math.PI / 3); gs.push(g); }
   const geo = mergeGeometries(gs); const nA = geo.attributes.normal; for (let i = 0; i < nA.count; i++) nA.setXYZ(i, 0, 1, 0);
   const im = new THREE.InstancedMesh(geo, m, spots.length); const d = new THREE.Object3D(); const r = mulberry32(17); const c = new THREE.Color();
   spots.forEach((p, i) => { const sc = p.s ?? 1; d.position.set(p.x, p.y, p.z); d.rotation.set((r() - 0.5) * 0.12, r() * 6.28, (r() - 0.5) * 0.12); d.scale.set(sc * (0.8 + r() * 0.4), sc * (0.8 + r() * 0.5), sc * (0.8 + r() * 0.4)); d.updateMatrix(); im.setMatrixAt(i, d.matrix); const k = 0.82 + r() * 0.3; im.setColorAt(i, c.setRGB(k, k, k * 0.92)); });
-  im.receiveShadow = true; im.castShadow = true; im.frustumCulled = false; return im;
+  im.receiveShadow = true; im.castShadow = castShadow; im.frustumCulled = false; return im;
 }
 
 /* ---------- Grapevine and caper trailing over parapets ---------- */
@@ -368,7 +368,7 @@ export function pergolaVines(rects) {
   for (const s of rects) {
     const xa = Math.min(s.x0, s.x1) - 0.4, xb = Math.max(s.x0, s.x1) + 0.4, za = s.z0 - 0.3, zb = s.z1 + 0.3;
     const open = s.axis === 'x'; // the summit arbour over the royal walk stays dappled so the low sun reaches the walkers
-    const n = Math.round((xb - xa) * (zb - za) * (open ? 0.75 : 2.2));
+    const n = Math.round((xb - xa) * (zb - za) * (open ? 1.1 : 2.2));
     for (let i = 0; i < n; i++) {
       // clumps along the rails/beams with gaps between, rather than a uniform slab
       const x = xa + r() * (xb - xa), z = za + r() * (zb - za);

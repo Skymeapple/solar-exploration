@@ -713,7 +713,7 @@ def spatialise(buf, sig, t0, shot, src, amp_fn, lp_off=2000.0, events=None, tag=
     if events is not None:
         x, y, z, d = project(shot, t0 + n / SR / 2, src)
         events.append(dict(kind=tag, t0=round(t0, 4), t1=round(t0 + n / SR, 4), x_ndc=round(float(x), 3),
-                           pan=round(float(pan[n // 2]), 3), dist=round(d, 2), in_frame=bool(inside[n // 2] > 0.5)))
+                           pan=round(float(pan[n // 2]), 3), dist=round(d, 2), src=[float(v) for v in src], tmid=round(t0 + n / SR / 2, 4), in_frame=bool(inside[n // 2] > 0.5)))
 
 
 # ---- shaduf water stair: geometry + timing (life.js makeShaduf, seed 300 + k)
@@ -873,7 +873,7 @@ for sh in shaduf_list():
         if win0 - 1 < T(u0) < win1:
             spatialise(sfx, s, T(u0) + 0.04 * Pd, S3[0], sh['upper'], water_amp, events=EVENTS, tag='pour')
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 1.0, 1.0
+G_CREAK, G_WATER = 4.5, 3.2
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
 

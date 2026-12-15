@@ -293,18 +293,18 @@ export function reedTexture({ size = 256, seed = 71 } = {}) {
     ctx.strokeStyle = `rgb(${110 * g | 0},${122 * g | 0},${76 * g | 0})`; ctx.beginPath(); ctx.moveTo(x, size); ctx.quadraticCurveTo(x + lean * 0.1, size * 0.8, mid[0], mid[1]); ctx.stroke();
     ctx.strokeStyle = `rgb(${172 * g | 0},${152 * g | 0},${96 * g | 0})`; ctx.beginPath(); ctx.moveTo(mid[0], mid[1]); ctx.quadraticCurveTo(x + lean * 0.6, size * 0.35, x + lean, top); ctx.stroke();
     for (let l = 0; l < 5; l++) { // long blades, arching and drooping, half yellowed
-      const u = 0.15 + l * 0.15; const ly = size - (size - top) * u; const lx = x + lean * u * u; const sd = l % 2 ? 1 : -1; const lc = mix([150, 140, 85], [110, 125, 70], r()).map((v) => v * g | 0);
+      const u = 0.15 + l * 0.15; const ly = size - (size - top) * u; const lx = x + lean * u * u; const sd = l % 2 ? 1 : -1; const lc = mix([156, 146, 92], [112, 126, 78], r()).map((v) => v * g | 0);
       ctx.strokeStyle = `rgb(${lc})`; ctx.lineWidth = 1.8 - l * 0.15;
       ctx.beginPath(); ctx.moveTo(lx, ly); ctx.quadraticCurveTo(lx + sd * (14 + r() * 8), ly - 14 - r() * 8, lx + sd * (26 + r() * 10), ly + 4 + r() * 12); ctx.stroke();
     }
     if (r() < 0.88) tips.push([x + lean, top, lean]);
   }
   for (const [tx, ty, lean] of tips) { // panicles drawn last so they read against the culms
-    const side = lean > 0 ? 1 : -1; const n = 8 + (r() * 7 | 0); const pc = r();
+    const side = lean > 0 ? 1 : -1; const n = 8 + (r() * 5 | 0); const pc = r();
     for (let k = 0; k < n; k++) {
       const o = r() * 12; const sx = tx + side * o * 0.25, sy = ty + o; const L = 25 + r() * 10; const sp = (k / n - 0.3) * 1.2;
       const ex = sx + side * (L * (0.35 + sp * 0.4)), ey = sy + L * (0.75 - Math.abs(sp) * 0.2);
-      const cr = pc < 0.5 ? [185, 160, 140] : [150, 112, 108];
+      const cr = pc < 0.68 ? [192, 174, 152] : [146, 116, 110];
       ctx.strokeStyle = `rgba(${cr[0]},${cr[1]},${cr[2]},0.75)`; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + side * L * 0.35, sy + L * 0.1, ex, ey); ctx.stroke();
       ctx.strokeStyle = 'rgba(228,214,196,0.6)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(ex - side * 4, ey - 6); ctx.lineTo(ex, ey); ctx.stroke();
@@ -319,9 +319,9 @@ export function vineTexture({ size = 512, seed = 81, kind = 'grape' } = {}) {
   const leafCol = () => {
     if (!grape) { const sh = 0.7 + r() * 0.5; return `rgb(${96 * sh | 0},${128 * sh | 0},${100 * sh | 0})`; }
     const k = r(), sh = 0.65 + r() * 0.55;
-    if (k < 0.62) return `rgb(${70 * sh | 0},${106 * sh | 0},${46 * sh | 0})`;
-    if (k < 0.85) return `rgb(${clamp(182 * sh) | 0},${clamp(150 * sh) | 0},${58 * sh | 0})`;
-    return `rgb(${clamp(158 * sh) | 0},${62 * sh | 0},${40 * sh | 0})`;
+    if (k < 0.74) return `rgb(${66 * sh | 0},${98 * sh | 0},${44 * sh | 0})`;
+    if (k < 0.92) return `rgb(${clamp(146 * sh) | 0},${clamp(128 * sh) | 0},${54 * sh | 0})`;
+    return `rgb(${clamp(128 * sh) | 0},${58 * sh | 0},${38 * sh | 0})`;
   };
   const leaf = (x, y, s) => {
     ctx.fillStyle = leafCol(); ctx.beginPath();

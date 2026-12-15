@@ -13,7 +13,7 @@ const PALM_R = 2.6; // spacing radius of a date-palm crown at scale 1 (fronds ar
 export function buildPlanting(scene, { M, pav, city }) {
   const R = mulberry32(2024);
   const groups = Object.fromEntries(Object.keys(V.SPECIES).map((k) => [k, []]));
-  const palmSpots = [], palmFar = [], reedSpots = [], vineSpots = [], ridges = [];
+  const palmSpots = [], palmFar = [], reedSpots = [], barReeds = [], vineSpots = [], ridges = [];
   const rnd = (a, b) => a + R() * (b - a);
   const pergolas = (pav && pav.vineSpots) || [];
   const keepOut = pergolas.map((s) => [Math.min(s.x0, s.x1) - 1.2, s.z0 - 1.2, Math.max(s.x0, s.x1) + 1.2, s.z1 + 1.2]);
@@ -90,7 +90,7 @@ export function buildPlanting(scene, { M, pav, city }) {
       if (!bed) continue; const [x0, , x1] = bed;
       // inner row at |z| ~9: junipers and cypresses (foliage to the ground)
       let k = 0; for (let x = x0 + 1.6; x < x1 - 0.9; x += rnd(2.8, 3.4), k++) {
-        const z = sg * rnd(8.8, 9.8); const sp = k % 3 === 1 ? 'cypress' : 'juniper'; const s = sp === 'cypress' ? rnd(0.68, 0.82) : rnd(0.8, 1.0);
+        const z = sg * (x > 22 ? rnd(7.4, 7.9) : rnd(8.6, 9.4)); const sp = k % 3 === 1 ? 'cypress' : 'juniper'; const s = sp === 'cypress' ? rnd(0.68, 0.82) : rnd(0.8, 1.0);
         groups[sp].push({ x, y, z, s }); placed.push({ x, z, rc: V.CROWN_R[sp] * s });
       }
       // outer row at |z| 12-14: cedars and pines
@@ -99,9 +99,9 @@ export function buildPlanting(scene, { M, pav, city }) {
         groups[sp].push({ x, y, z, s }); placed.push({ x, z, rc: V.CROWN_R[sp] * s * 0.7 });
       }
       // herb basins between the walk and the trees
-      const za = sg > 0 ? 5.85 : -7.95, zb = sg > 0 ? 7.95 : -5.85;
-      herbBasins(x0 + 0.5, za, x1 - 0.5, zb, y, 3.0);
-      for (let x = x0 + 1.2; x < x1 - 0.8; x += 5.9) groups.hedge.push({ x, y, z: sg * 8.0, s: 0.7 });
+      const za = sg > 0 ? 5.85 : -6.75, zb = sg > 0 ? 6.75 : -5.85;
+      herbBasins(x0 + 0.5, za, 22, zb, y, 2.6);
+      for (let x = x0 + 1.4; x < 21; x += 2.7) groups.hedge.push({ x, y, z: sg * 7.6, s: 0.7 });
       fillBed([x0, sg > 0 ? 15 : bed[1], x1, sg > 0 ? bed[3] : -15], y, [{ k: 'oak', w: 0.4, s: [0.7, 0.85] }, { k: 'almond', w: 0.3, s: [0.8, 1] }, { k: 'juniper', w: 0.3, s: [0.8, 1] }], placed, { ov: [1.5, 1.5, 1.5] });
     }
     const MOUNT = [{ k: 'cedar', w: 0.2, s: [0.7, 0.95] }, { k: 'pine', w: 0.2, s: [0.75, 1.0] }, { k: 'cypress', w: 0.18, s: [0.75, 1.0] }, { k: 'juniper', w: 0.15, s: [0.8, 1.05] }, { k: 'oak', w: 0.12, s: [0.75, 0.95] }, { k: 'palm', w: 0.08, s: [0.7, 0.9] }, { k: 'almond', w: 0.04, s: [0.8, 1] }, { k: 'olive', w: 0.03, s: [0.85, 1] }];
@@ -138,7 +138,7 @@ export function buildPlanting(scene, { M, pav, city }) {
   /* ---- the low-water mud bar: reeds and tamarisk on its west half, camelthorn scrub ---- */
   for (let u = 0.02; u < 0.97; u += 0.0065) {
     const n = 2 + (R() < 0.5 ? 1 : 0);
-    for (let k = 0; k < n; k++) { const w = -0.25 - R() * 0.62; const p = mudbarPoint(u, w); if (p.y < L.RIVER.level - 0.25) continue; reedSpots.push({ x: p.x + (R() - 0.5) * 0.8, y: p.y - 0.15, z: p.z + (R() - 0.5) * 0.8, s: rnd(0.75, 1.05) }); }
+    for (let k = 0; k < n; k++) { const w = -0.25 - R() * 0.62; const p = mudbarPoint(u, w); if (p.y < L.RIVER.level - 0.25) continue; barReeds.push({ x: p.x + (R() - 0.5) * 0.8, y: p.y - 0.15, z: p.z + (R() - 0.5) * 0.8, s: rnd(0.75, 1.05) }); }
   }
   for (const [u, w] of [[0.05, -0.3], [0.09, 0.05], [0.16, -0.45], [0.31, -0.35]]) { const p = mudbarPoint(u, w); groups.tamarisk.push({ x: p.x, y: p.y - 0.1, z: p.z, s: rnd(0.8, 1.05), autumn: false }); }
   for (let k = 0; k < 10; k++) { const p = mudbarPoint(rnd(0.05, 0.6), rnd(-0.2, 0.25)); groups.shrub.push({ x: p.x, y: p.y - 0.15, z: p.z, s: rnd(0.4, 0.65), tint: [0.92, 0.95, 0.68] }); }
@@ -172,12 +172,12 @@ export function buildPlanting(scene, { M, pav, city }) {
   const counts = {};
   for (const [name, spots] of Object.entries(groups)) if (spots.length) { scene.add(V.plant(name, spots)); counts[name] = spots.length; }
   scene.add(V.palms(palmSpots)); scene.add(V.palms(palmFar, { castShadow: false, lod: 1 }));
-  scene.add(V.reeds(reedSpots)); scene.add(V.vines(vineSpots));
+  scene.add(V.reeds(reedSpots)); scene.add(V.reeds(barReeds, { castShadow: false })); scene.add(V.vines(vineSpots));
   if (pergolas.length) scene.add(V.pergolaVines(pergolas));
   if (ridges.length && M && M.soil) {
     const gs = ridges.map(([x0, z0, x1, z1, y]) => { const lx = Math.abs(x1 - x0) + 0.26, lz = Math.abs(z1 - z0) + 0.26; return new THREE.BoxGeometry(lx, 0.14, lz).translate((x0 + x1) / 2, y + 0.05, (z0 + z1) / 2); });
     const m = new THREE.Mesh(mergeGeometries(gs), M.soil); m.receiveShadow = true; m.name = 'basin-ridges'; scene.add(m);
   }
-  Object.assign(counts, { palms: palmSpots.length, palmFar: palmFar.length, reeds: reedSpots.length, vines: vineSpots.length });
+  Object.assign(counts, { palms: palmSpots.length, palmFar: palmFar.length, reeds: reedSpots.length + barReeds.length, vines: vineSpots.length });
   return { counts };
 }
