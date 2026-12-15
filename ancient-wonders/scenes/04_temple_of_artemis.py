@@ -57,7 +57,7 @@ def height_fn(X, Y):
     r = np.sqrt(X ** 2 + Y ** 2)
     z = 0.25 + 0.18 * W.fbm(X, Y, 0.02, 3, seed=1) + 0.35 * W.fbm(X, Y, 0.004, 3, seed=2)
     # marsh pools around the sanctuary (not on the temenos)
-    pools = np.clip(W.fbm(X, Y, 0.006, 4, seed=3) * 2.2 - 0.35, 0, 1)
+    pools = np.clip(W.fbm(X, Y, 0.006, 4, seed=3) * 2.6 - 0.2, 0, 1)
     z -= 1.4 * pools * W.smoothstep(170, 260, r)
     # slope down toward the lagoon in the west; coast 1.6-2.4 km west
     coast = -1650 + 260 * W.fbm(Y, Y * 0.5, 0.0012, 3, seed=4)
@@ -150,7 +150,7 @@ def capital_bm(D=0.97, R0=0.42, cx=0.9, cz=0.3, eye_r=0.125):
     # astragal (bead) at the shaft top
     bm_lathe(bm, [(R_UP - 0.01, 0.0), (R_UP + 0.04, 0.02), (R_UP + 0.055, 0.05), (R_UP + 0.04, 0.08), (0.80, 0.09)], 64)
     # echinus with egg-and-dart
-    NS, NE, NZ = 240, 24, 14
+    NS, NE, NZ = 360, 24, 14
     rings = []
     for j in range(NZ + 1):
         t = j / NZ
@@ -161,12 +161,12 @@ def capital_bm(D=0.97, R0=0.42, cx=0.9, cz=0.3, eye_r=0.125):
             th = 2 * math.pi * k / NS
             u = (k / NS * NE) % 1.0
             ez = math.sin(math.pi * min(1, max(0, (t - 0.12) / 0.8)))
-            if 0.08 < u < 0.78:
-                m = 0.045 * math.sqrt(max(0.0, 1 - ((u - 0.43) / 0.35) ** 2)) * ez ** 0.6
-            elif 0.86 < u < 0.94:
-                m = -0.005 + 0.02 * ez * (1 - t)       # dart
+            if 0.06 < u < 0.76:
+                m = 0.06 * math.sqrt(max(0.0, 1 - ((u - 0.41) / 0.35) ** 2)) * ez ** 0.5
+            elif 0.84 < u < 0.9:
+                m = 0.025 * ez * (1 - 0.6 * t)       # dart
             else:
-                m = -0.025 * ez
+                m = -0.03 * ez
             rr = r0 + m
             ring.append((bm.verts.new((math.cos(th) * rr, math.sin(th) * rr, z)), m))
         rings.append(ring)
@@ -176,7 +176,7 @@ def capital_bm(D=0.97, R0=0.42, cx=0.9, cz=0.3, eye_r=0.125):
             c, d = rings[j + 1][(k + 1) % NS], rings[j + 1][k]
             f = bm.faces.new((a[0], b[0], c[0], d[0]))
             f.smooth = True
-            if min(a[1], b[1], c[1], d[1]) < -0.012 and 0 < j < NZ - 1:
+            if max(a[1], b[1], c[1], d[1]) < -0.012 and 0 < j < NZ - 1:
                 f.material_index = 2
     top = bm.verts.new((0, 0, 0.45))
     for k in range(NS):
@@ -240,7 +240,7 @@ def capital_bm(D=0.97, R0=0.42, cx=0.9, cz=0.3, eye_r=0.125):
             W._tube(bm, pts, [0.03 * (0.5 + 0.5 * rad(th0 + (th_end - th0) * i / NT) / R0) for i in range(0, NT + 1, 2)], 6)
             # gilded eye
             r = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=eye_r,
-                                          matrix=Matrix.Translation(P(0, 0, -0.01)) @ Matrix.Diagonal((1, 0.45, 1, 1)))
+                                          matrix=Matrix.Translation(P(0, 0, -0.04)) @ Matrix.Diagonal((1, 0.3, 1, 1)))
             for v in r['verts']:
                 for f in v.link_faces:
                     f.material_index = 1; f.smooth = True
@@ -282,6 +282,10 @@ def base_bm(with_plinth=True, z0=0.0):
 def shaft_obj(name, h, r0, r1, mat):
     ob = W.column_mesh(name, h, r0, r1, flutes=24, flute_depth=0.09, segs_per_flute=10, rings=10,
                        entasis=0.004, mat=mat)
+    try:
+        ob.data.set_sharp_from_angle(angle=math.radians(35))
+    except Exception:
+        pass
     return ob
 
 
@@ -302,7 +306,7 @@ def relief_figure(name, mc, seed, place_mat, height=1.6):
     # gestures: rotate an arm forward a little for variety
     limbs = p['limbs']
     a = bpy.data.objects[limbs[2 + rnd.randint(0, 1)]]
-    a.rotation_euler = (math.radians(rnd.uniform(-60, -20)), 0, 0)
+    a.rotation_euler = (0, math.radians(rnd.choice((-1, 1)) * rnd.uniform(15, 40)), 0)
     p.matrix_world = place_mat
     bpy.context.view_layer.update()
     return W.bake_person(p, name + '_b')
@@ -515,7 +519,7 @@ def build(quality):
     floor_m = W.mat('Pavement', '#E2DCCF', rough=0.4, var=0.08, var_scale=0.4, var_color='#CFC8BA',
                     courses=dict(h=1e6, w=0, depth=0))
     blue = W.mat('EgyptianBlue', '#2F4F8A', rough=0.6, var=0.08, var_scale=4)
-    red = W.mat('Cinnabar', '#9E2B25', rough=0.6, var=0.08, var_scale=4)
+    red = W.mat('Cinnabar', '#8A2622', rough=0.6, var=0.08, var_scale=4)
     relief_ground = W.mat('ReliefGround', '#9FA8B2', rough=0.5, var=0.08, var_scale=3, var_color='#B8B2A6')
     gold = W.mat('Gold', '#D4AF37', rough=0.25, metal=1.0, spec=0.5)
     tiles = W.mat('RoofTiles', '#DDD6C8', rough=0.45, var=0.08, var_scale=0.15, var_color='#C9C0AE',
@@ -525,7 +529,7 @@ def build(quality):
     dark = W.mat('Opening', '#0E0B09', rough=0.95, spec=0.1)
     statue_wood = W.mat('StatueWood', '#2B1D14', rough=0.4, spec=0.5, var=0.15, var_scale=20)
     statue_gold = W.mat('StatueGold', '#C9A23A', rough=0.25, metal=1.0)
-    ground = W.mat_ground('Marsh', ['#7A7A42', '#5F6A34', '#958C55'], scale=0.008, detail_scale=0.15, rough=0.92,
+    ground = W.mat_ground('Marsh', ['#62703A', '#4E5E2E', '#86844C'], scale=0.008, detail_scale=0.15, rough=0.92,
                           bump=0.3, bump_scale=1.5, slope_rock='#8C8068', low=(WL + 0.3, WL + 1.0, '#4E5C2E', '#66683A'))
     temenos = W.mat('TemenosEarth', '#B4A27C', rough=0.9, var=0.15, var_scale=0.08, var_color='#9C8E68', bump=0.2, bump_scale=2)
     water = W.mat_water('Lagoon', color='#3E5E60', rough=0.05, wave_scale=0.25, wave_strength=0.18, anim_speed=0.01)
@@ -544,7 +548,8 @@ def build(quality):
     W.terrain('Terrain', height_fn, half_extent=24000, n=780, center=(0, 0), mat=ground, core=0.06, power=2.8)
     W.water_plane('Water', 60000, WL, water, loc=(0, 0))
     # temenos ground (dry, trodden) & sacred way
-    W.box('TemenosGround', (300, 160, 0.2), (-40, 0, 0.0), temenos)
+    W.box('TemenosGround', (200, 100, 0.2), (-40, 0, 0.0),
+          W.mat_ground('Temenos', ['#A39670', '#8A875A', '#B3A47C'], scale=0.04, detail_scale=0.6, rough=0.9, bump=0.2, bump_scale=3))
 
     # ---------------- crepidoma (13 steps) ----------------
     bm = bmesh.new()
@@ -941,7 +946,7 @@ def build(quality):
         bm = bmesh.new()
         bmesh.ops.create_cone(bm, segments=10, radius1=0.12, radius2=0.0, depth=0.4, cap_ends=True, matrix=Matrix.Translation((0, 0, 2.22)))
         fo = new_obj('LampFlame', bm, [flame]); fo.location = (lx, ly, Z0)
-        ld = bpy.data.lights.new('Lamp', 'POINT'); ld.energy = 900; ld.color = W.blackbody_rgb(2000); ld.shadow_soft_size = 0.3
+        ld = bpy.data.lights.new('Lamp', 'POINT'); ld.energy = 200; ld.color = W.blackbody_rgb(2000); ld.shadow_soft_size = 0.3
         lo = bpy.data.objects.new('Lamp', ld); W.link(lo); lo.location = (lx, ly, Z0 + 2.6)
     # faint volumetric haze in the open court (light shafts) - only enabled for the sekos shot
     bm = bmesh.new()
@@ -952,7 +957,7 @@ def build(quality):
         if nd.type != 'OUTPUT_MATERIAL':
             nt.nodes.remove(nd)
     pv = nt.nodes.new('ShaderNodeVolumePrincipled')
-    pv.inputs['Density'].default_value = 0.012
+    pv.inputs['Density'].default_value = 0.0025
     pv.inputs['Anisotropy'].default_value = 0.55
     pv.inputs['Color'].default_value = W.hexc('#F2D7A6')
     nt.links.new(pv.outputs[0], nt.nodes['Material Output'].inputs['Volume'])
@@ -1009,12 +1014,12 @@ def build(quality):
     bm = bmesh.new()
     rf = random.Random(3)
     for i in range(9):
-        bmesh.ops.create_cone(bm, segments=8, radius1=rf.uniform(0.25, 0.45), radius2=0.0, depth=rf.uniform(0.8, 1.6), cap_ends=True,
+        bmesh.ops.create_cone(bm, segments=8, radius1=rf.uniform(0.3, 0.55), radius2=0.0, depth=rf.uniform(1.4, 2.6), cap_ends=True,
                               matrix=Matrix.Translation((rf.uniform(-1.2, 1.2), rf.uniform(-0.6, 0.6), 0.5)))
     fo = new_obj('AltarFire', bm, [fire]); fo.location = (ALTAR_X + 2.2, 0, 2.8)
     bm = bmesh.new()
     for i in range(5):
-        bmesh.ops.create_cone(bm, segments=8, radius1=rf.uniform(0.15, 0.25), radius2=0.0, depth=rf.uniform(0.5, 0.9), cap_ends=True,
+        bmesh.ops.create_cone(bm, segments=8, radius1=rf.uniform(0.2, 0.3), radius2=0.0, depth=rf.uniform(0.9, 1.5), cap_ends=True,
                               matrix=Matrix.Translation((rf.uniform(-0.9, 0.9), rf.uniform(-0.4, 0.4), 0.3)))
     fo = new_obj('AltarFireCore', bm, [fire_core]); fo.location = (ALTAR_X + 2.2, 0, 2.8)
     W.box('Embers', (3.0, 1.8, 0.15), (ALTAR_X + 2.2, 0, 2.85), W.mat_emission('Embers', '#FF5A1A', 6.0))
@@ -1078,11 +1083,17 @@ def build(quality):
         W.instance(rg.choice(planes + poplars + cypr[:1]), (x, y, hz(x, y) - 0.1), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.85, 1.15), veg)
     # hero reed bed + pool for shot 2 (south-west of the altar)
     hero = (-262.0, -52.0)
-    for i in range(70):
-        a = rg.uniform(0, 2 * math.pi); rr = rg.uniform(3, 26)
-        x = hero[0] + math.cos(a) * rr * 1.4; y = hero[1] + math.sin(a) * rr
-        if abs(y - hero[1] - 4) < 5 and x > hero[0] + 2:
+    hc_ = Vector((hero[0] - 4.0, hero[1] + 1.0, 0))
+    hv_ = (Vector((-30.0, 0.0, 0)) - hc_).normalized()
+    hp_ = Vector((hv_.y, -hv_.x, 0))
+    for i in range(120):
+        along = rg.uniform(-6, 30); side = rg.uniform(-14, 14)
+        if along > 5 and -3.5 < side < 9:
             continue
+        if along > 0.5 and -1.0 < side < 1.0:
+            continue
+        pp = hc_ + hv_ * along + hp_ * side
+        x, y = pp.x, pp.y
         W.instance(rg.choice(reeds), (x, y, max(WL, hz(x, y)) - 0.15), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.9, 1.4), veg)
     S['hero'] = hero
 
@@ -1204,12 +1215,16 @@ def build(quality):
         k_.location = (NX - 5.6, yy, Z0); k_.rotation_euler = (0, 0, math.pi / 2)
 
     # ---------------- animals ----------------
-    coat = W.mat('FallowCoat', '#7A5236', 0.85, var=0.3, var_scale=14, var_color='#A88058')
+    coat = W.mat('FallowCoat', '#5C3F2C', 0.85, var=0.3, var_scale=14, var_color='#86644A')
     coat_d = W.mat('FallowDark', '#5A3A24', 0.8)
     herd = []
-    for i, (dx, dy, st, rz) in enumerate([(14, 3.0, True, 2.8), (17, -2.5, False, 3.3), (21, 5.5, False, 2.5), (24, 0.5, False, 3.6)]):
+    dcam = Vector((hero[0] - 4.0, hero[1] + 1.0, 0))
+    dvec = (Vector((-30.0, 0.0, 0)) - dcam).normalized()
+    dperp = Vector((dvec.y, -dvec.x, 0))
+    for i, (dd, off, st, rz) in enumerate([(31, 3.2, True, 2.6), (34, 5.0, False, 3.4), (38, 2.2, False, 1.9), (36, 6.8, False, 3.0)]):
         d = deer('Deer%d' % i, (coat, coat_d), stag=st)
-        d.location = (hero[0] + dx, hero[1] + dy, hz(hero[0] + dx, hero[1] + dy) - 0.02)
+        pp = dcam + dvec * dd + dperp * off
+        d.location = (pp.x, pp.y, hz(pp.x, pp.y) - 0.02)
         d.rotation_euler = (0, 0, rz)
         piv = bpy.data.objects[d['neck']]
         # grazing, then lifting the head (shot 2, ~2-4 s)
@@ -1241,10 +1256,12 @@ def build(quality):
         W.set_fog(dist=6500, color='#F2D7A6', strength=0.9, maxf=0.72, start=300)
         S['haze'].hide_render = True
         S['fire_light'].energy = 6000
+        bpy.context.scene.view_settings.exposure = 0.0
 
     def sekos():
         day()
         S['haze'].hide_render = False
+        bpy.context.scene.view_settings.exposure = 1.1
 
     def dusk():
         W.set_sun(2.2, 264.0, strength=2.6, kelvin=2500)
@@ -1252,6 +1269,7 @@ def build(quality):
         W.set_fog(dist=4200, color='#C98E6A', strength=0.55, maxf=0.85, start=250)
         S['haze'].hide_render = True
         S['fire_light'].energy = 9000
+        bpy.context.scene.view_settings.exposure = 0.15
 
     # ---------------- shots (60 s) ----------------
     hcx, hcy = hero[0] - 4.0, hero[1] + 1.0
@@ -1261,7 +1279,7 @@ def build(quality):
     shots = [
         # 1: aerial over the lagoon, descending east toward the distant temple; Koressos to the right
         W.Shot('lagoon', 0, 9, [(0, (-1950, -950, 210), (120, 160, 10), 35),
-                                (9, (-950, -470, 105), (60, 110, 10), 38)], setup=day),
+                                (9, (-720, -360, 80), (40, 90, 8), 40)], setup=day),
         # 2: reeds, deer lift heads; rack focus from reeds to the temple (85 mm f/2.8)
         W.Shot('reeds', 9, 8, [(0, (hcx, hcy, hcz), near.to_tuple(), 85),
                                (2.0, (hcx, hcy, hcz), near.to_tuple(), 85),
@@ -1271,15 +1289,15 @@ def build(quality):
                                 (4, (ALTAR_X - 12, 12, 9.5), (ALTAR_X + 6, 4.0, 6.0), 28),
                                 (9, (ALTAR_X - 2, 33, 17), (-58, 2, 14), 28)], setup=day),
         # 4: lateral dolly along the sculpted drums and pedestals of the west front
-        W.Shot('drums', 26, 8, [(0, (-61.6, -25, 2.8), (-55.5, -17, 6.0), 50),
-                                (8, (-61.6, -3, 2.8), (-55.5, 5, 6.0), 50)], fstop=5.6, shake=0.005, setup=day),
+        W.Shot('drums', 26, 8, [(0, (-62.6, -25, 2.5), (-55.5, -16, 6.2), 45),
+                                (8, (-62.6, -3, 2.5), (-55.5, 6, 6.2), 45)], fstop=5.6, shake=0.005, setup=day),
         # 5: walking into the forest of columns (between the double front rows), looking up to a volute
         W.Shot('forest', 34, 10, [(0, (-58.0, -8.7, Z0 + 1.65), (-40, -8.0, 9), 24),
-                                  (6, (-50.0, -8.7, Z0 + 1.7), (-44, -10, 16), 24),
-                                  (10, (-47.0, -8.2, Z0 + 1.7), (-50.67, -12.6, 19.6), 24)], shake=0.008, setup=day),
+                                  (6, (-54.5, -8.6, Z0 + 1.7), (-40, -9.0, 14), 24),
+                                  (10, (-52.8, -8.2, Z0 + 1.7), (-45.0, -9.4, 19.4), 24)], shake=0.008, setup=day),
         # 6: through the great door: the dim cult statue at the end of the open sekos
-        W.Shot('sekos', 44, 8, [(0, (-33.5, 0.0, Z0 + 1.7), (NX, 0, Z0 + 4), 40),
-                                (8, (-15.0, 0.0, Z0 + 1.7), (NX, 0, Z0 + 3.4), 40)], shake=0.004, setup=sekos),
+        W.Shot('sekos', 44, 8, [(0, (-33.5, -0.6, Z0 + 1.7), (NX, 0, Z0 + 7.5), 35),
+                                (8, (-16.0, -0.6, Z0 + 1.7), (NX, 0, Z0 + 7.0), 35)], shake=0.004, setup=sekos),
         # 7: dusk pull-back, the facade glowing
         W.Shot('dusk', 52, 8, [(0, (-200, -40, 12), (-40, 0, 14), 24),
                                (8, (-430, -120, 60), (-20, 0, 12), 50)], setup=dusk),

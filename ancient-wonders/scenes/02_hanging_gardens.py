@@ -408,7 +408,7 @@ def person(name, mc, coll, kind='gardener', seed=0, female=False):
     sk = rnd.choice(SKINS)
     if kind == 'courtier':
         return W.make_person(name, 1.72, skin=sk, garment='robe', cloth=rnd.choice(['#8E2F25', '#2E3F6E']),
-                             cloth2=rnd.choice(['#D8CCAE', '#C79A3A']), belt_color='#C79A3A', headgear='polos',
+                             cloth2=rnd.choice(['#C79A3A', '#6E2A22', '#3A3550']), belt_color='#C79A3A', headgear='polos',
                              headgear_color=rnd.choice(['#D8CCAE', '#8E2F25']), beard=True, hair='#17110D',
                              collar_color='#B8862E', mats_cache=mc, collection=coll, seed=seed)
     if kind == 'lady':
@@ -499,7 +499,7 @@ def build(quality):
     cyp_leaf = W.mat_leaf('CypressLeaf', '#2D4326', 0.3, var_color='#3B5530')
     jun_leaf = W.mat_leaf('JuniperLeaf', '#3E5236', 0.3, var_color='#56644A')
     pine_leaf = W.mat_leaf('PineLeaf', '#2F4A2C', 0.3, var_color='#46603A')
-    pop_leaf = W.mat_leaf('PoplarLeaf', '#7C8F5A', 0.4, var_color='#A3AE7A')
+    pop_leaf = W.mat_leaf('PoplarLeaf', '#677A45', 0.4, var_color='#8A9A62')
     wil_leaf = W.mat_leaf('WillowLeaf', '#71913F', 0.45, var_color='#93A85A')
     vine_leaf = W.mat_leaf('VineLeaf', '#4E7A2C', 0.45, var_color='#7A9A3A')
     herb_leaf = W.mat_leaf('Herbs', '#4F6E2E', 0.35, var_color='#738A3C')
@@ -511,7 +511,9 @@ def build(quality):
                 coping=coping, terracotta=terracotta, wood=wood)
 
     # ---------------- terrain & river ----------------
-    W.terrain('Terrain', height_fn, half_extent=16000, n=800, center=(0, 0), mat=ground, core=0.06, power=2.8)
+    earth = W.mat('PackedEarth', '#9A7E58', rough=0.95, var=0.18, var_scale=0.02, var_color='#86704E', bump=0.2, bump_scale=0.5)
+    W.box('CityGround', (1500 + 94, 1240 + INNER_WALL_Y, 0.2), ((1500 - 94) / 2, (INNER_WALL_Y - 1240) / 2, -0.06), earth)
+    W.terrain('Terrain', height_fn, half_extent=16000, n=700, center=(0, 0), mat=ground, core=0.06, power=2.8)
     W.water_plane('Euphrates', 50000, WATER_Z, water)
 
     # ---------------- the gardens ----------------
@@ -661,7 +663,7 @@ def build(quality):
                 pool = (T_['cyp'] * 3 + T_['pine'] * 2 + T_['pom'] * 4 + T_['date'] + T_['jun'] * 2 +
                         T_['fig'] * 2 + T_['tam'] * 2 + T_['date_tall'][:1])
             else:
-                pool = T_['pom'] * 5 + T_['tam'] * 2 + T_['fig'] * 3 + T_['jun'] * 2 + T_['date'] * 2 + T_['cyp'] * 2 + T_['poplar']
+                pool = T_['pom'] * 5 + T_['tam'] * 2 + T_['fig'] * 3 + T_['jun'] * 2 + T_['date'] * 2 + T_['cyp'] * 2
             t = rnd.choice(pool)
             nm = t.name
             if dback < 3.2 and not (nm.startswith('Date') or nm.startswith('Cyp') or nm.startswith('Jun')):
@@ -1063,18 +1065,18 @@ def build(quality):
     near6 = c6 + d6 * 2.6
     spray = make_blob_cluster('VineSpray', 14, 0.55, 0.9, (0.18, 0.3), vine_leaf, 333, disp=0.05, leaves=700,
                               leaf_size=0.13, core=False)
-    spray.location = (near6.x - 0.5, near6.y, near6.z - 0.75)
-    bms = bmesh.new(); W._tube(bms, [(near6.x - 0.5, near6.y, zt), (near6.x - 0.48, near6.y, zt + 2.2)], [0.05, 0.04], 6)
+    spray.location = (near6.x - 0.85, near6.y, near6.z - 0.75)
+    bms = bmesh.new(); W._tube(bms, [(near6.x - 0.85, near6.y, zt), (near6.x - 0.83, near6.y, zt + 2.2)], [0.05, 0.04], 6)
     W.bm_to_obj('VinePost', bms, wood)
     shots = [
         W.Shot('plain', 0, 9, [(0, (380, -1520, 170), (-80, -660, 15), 24),
                                (9, (340, -1380, 160), (-90, -560, 15), 24)], setup=golden),
-        W.Shot('quay', 9, 9, [(0, (RIVER_WALL_X - 1.6, -140, LEDGE_TOP + 1.5), (RIVER_WALL_X - 16, -40, LEDGE_TOP + 1.0), 35),
-                              (9, (RIVER_WALL_X - 1.9, -119, LEDGE_TOP + 1.55), (RIVER_WALL_X - 17, -10, LEDGE_TOP + 1.4), 35)],
+        W.Shot('quay', 9, 9, [(0, (RIVER_WALL_X - 3.6, -141, LEDGE_TOP + 1.5), (RIVER_WALL_X - 16, -40, LEDGE_TOP + 1.0), 35),
+                              (9, (RIVER_WALL_X - 3.7, -119, LEDGE_TOP + 1.55), (RIVER_WALL_X - 17, -10, LEDGE_TOP + 1.4), 35)],
                setup=golden, shake=0.01),
         W.Shot('reveal', 18, 12, [(0, (-142, -118, WATER_Z + 1.8), (-100, -40, 4.0), 28),
                                   (5, (-150, -128, 14.0), (-70, -25, 9.0), 28),
-                                  (12, (-178, -150, 46.0), (-10, 0, 11.0), 28)], setup=golden),
+                                  (12, (-156, -128, 38.0), (-8, 2, 11.0), 28)], setup=golden),
         W.Shot('gallery', 30, 9, [(0, (-57.2, -22, 1.65), (-56.9, -60, 2.4), 21),
                                   (9, (-57.0, -44, 1.6), (-56.9, -60, 3.2), 21)], setup=gallery, shake=0.006),
         W.Shot('terrace', 39, 9, [(0, (17.0, 1.4, zt + 1.7), (-60, -3, zt - 9), 50),

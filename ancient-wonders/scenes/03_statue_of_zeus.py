@@ -16,8 +16,8 @@ from wonders import Vector, Matrix
 
 SUN_ELEV, SUN_AZ = 18.5, 86.0
 RENDER = dict(exposure=0.0)
-EXT_EXPOSURE = 0.0
-INT_EXPOSURE = 1.6
+EXT_EXPOSURE = -0.25
+INT_EXPOSURE = 1.2
 INT_SPP = 2.0
 
 # ---------------- temple dimensions ----------------
@@ -783,9 +783,9 @@ def build_cella(M):
         bowls.cyl((x + 0.12, y, z + h + 0.08), (x + 0.2, y, z + h + 0.09), 0.03, 0.025, 6)
         flames.ell((x + 0.21, y, z + h + 0.17), (0.025, 0.025, 0.07), sub=1)
         ld = bpy.data.lights.new('Lamp%d' % i, 'POINT')
-        ld.energy = 70.0 if z == SZ else 55.0
+        ld.energy = 40.0 if z == SZ else 32.0
         ld.color = W.blackbody_rgb(1850)
-        ld.shadow_soft_size = 0.05
+        ld.shadow_soft_size = 0.12
         lo = bpy.data.objects.new('Lamp%d' % i, ld); W.link(lo, col)
         lo.location = (x + 0.21, y, z + h + 0.19)
         ld.keyframe_insert('energy', frame=1)
@@ -813,14 +813,13 @@ def build_cella(M):
     ao.rotation_euler = refl.to_track_quat('-Z', 'Y').to_euler()
     # dim cool fill (skylight from the door bouncing about the cella)
     fd = bpy.data.lights.new('CellaFill', 'AREA'); fd.shape = 'RECTANGLE'; fd.size = 4.5; fd.size_y = 8.5
-    fd.energy = 350.0; fd.color = (0.85, 0.88, 1.0)
+    fd.energy = 110.0; fd.color = (0.85, 0.88, 1.0)
     fo = bpy.data.objects.new('CellaFill', fd); W.link(fo, col)
     fo.location = (CX1 - 0.3, 0, SZ + 4.5)
     fo.rotation_euler = Vector((-1, 0, 0.12)).to_track_quat('-Z', 'Y').to_euler()
 
     # thin dust in the door shaft (cheap homogeneous scatter, confined to the beam corridor)
-    vol = W.box('ShaftDust', (CX1 - POOL_X0 + 0.3, 5.6, DOOR_H + 0.6), ((CX1 + POOL_X0) / 2 - 0.1, -1.6, SZ + (DOOR_H + 0.6) / 2), M['dust'])
-    vol.visible_shadow = False
+    vol = None and W.box('ShaftDust', (CX1 - POOL_X0 + 0.3, 5.6, DOOR_H + 0.6), ((CX1 + POOL_X0) / 2 - 0.1, -1.6, SZ + (DOOR_H + 0.6) / 2), M['dust'])
     return lamps
 
 
@@ -1376,6 +1375,9 @@ def set_exposure(v, keys=None, spp_mult=1.0):
     def f():
         sc = bpy.context.scene
         sc.cycles.samples = int(round(W.QUALITY[QUAL[0]][2] * spp_mult))
+        interior = spp_mult > 1.0
+        sc.cycles.sample_clamp_indirect = 1.5 if interior else 8.0
+        sc.cycles.blur_glossy = 2.0 if interior else 1.0
         if sc.animation_data:
             sc.animation_data_clear()
         sc.view_settings.exposure = v
@@ -1450,7 +1452,7 @@ def build(quality):
     M['bark'] = W.mat('Bark', '#5A4A3A', 0.9)
     M['plane_bark'] = W.mat('PlaneBark', '#9A9278', 0.85, var=0.4, var_scale=3, var_color='#6E6A50')
     M['poplar_bark'] = W.mat('PoplarBark', '#C8C4B4', 0.85, var=0.3, var_scale=4, var_color='#6A6658')
-    ground = W.mat_ground('AltisGround', ['#A89058', '#8A7A48', '#9C8A58'], scale=0.01, detail_scale=0.25,
+    ground = W.mat_ground('AltisGround', ['#968652', '#757040', '#8A7C4C'], scale=0.01, detail_scale=0.25,
                           slope_rock='#9C8862', bump=0.3, bump_scale=2.0, low=(-2.2, 0.5, '#7C7A48', '#8C8456'))
     M['ground_local'] = W.mat('PelopionGrass', '#9C9058', rough=0.95, var=0.25, var_scale=0.5, var_color='#7A7A44')
 
@@ -1498,13 +1500,13 @@ def build(quality):
                                   (10, (-1.3, -2.85, Z + 1.75), (head.x, 0, head.z - 0.3), 18)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 6: detail - 85 mm crane at gallery height: Nike on the palm, rack across to the eagle sceptre
-        W.Shot('detail', 46, 8, [(0, (5.6, -2.4, Z + 8.6), tuple(nike), 85),
-                                 (3, (5.2, -1.6, Z + 8.8), tuple(nike), 85),
-                                 (8, (4.6, -0.6, Z + 9.4), tuple(eagle_p), 85)], fstop=4.0,
+        W.Shot('detail', 46, 8, [(0, (7.5, -3.0, Z + 8.4), tuple(nike), 65),
+                                 (3, (7.0, -2.2, Z + 8.6), tuple(nike), 65),
+                                 (8, (6.2, -0.8, Z + 9.2), tuple(eagle_p), 65)], fstop=5.6,
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 7: pull back to the door - the god fills the cella
-        W.Shot('pullback', 54, 6, [(0, (3.0, 0, Z + 2.2), (-8.5, 0, Z + 7.4), 35),
-                                   (6, (14.3, 0, Z + 2.4), (-8.5, 0, Z + 6.8), 35)],
+        W.Shot('pullback', 54, 6, [(0, (3.0, 0, Z + 2.2), (-8.5, 0, Z + 8.6), 30),
+                                   (6, (14.3, 0, Z + 2.4), (-8.5, 0, Z + 7.4), 30)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
     ]
     return shots

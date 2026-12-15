@@ -285,26 +285,29 @@ def frieze_on_rect(name, lx, ly, z0, H, kind, seed, ground_mat, relief_mat, dept
 
 def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2):
     """Life-size horse (1.0 = ~1.55 m withers, ~2.4 m nose-to-tail), front +X."""
-    J = [(-0.78, 0, 1.42), (-0.52, 0, 1.38), (-0.08, 0, 1.28), (0.34, 0, 1.3), (0.52, 0, 1.55),
-         (0.7, 0, 1.82), (0.84, 0, 2.0), (1.08, 0, 1.68)]
-    R = [0.13, 0.31, 0.35, 0.32, 0.27, 0.21, 0.125, 0.09]
-    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7)]
+    # spine: tail root, rump, barrel, chest, neck base, neck mid, poll, cheek, muzzle
+    J = [(-0.86, 0, 1.36), (-0.62, 0, 1.33), (-0.15, 0, 1.24), (0.36, 0, 1.27), (0.6, 0, 1.52),
+         (0.8, 0, 1.78), (0.94, 0, 1.98), (1.04, 0, 1.84), (1.24, 0, 1.6)]
+    R = [0.12, 0.33, 0.37, 0.34, 0.27, 0.2, 0.13, 0.15, 0.1]
+    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8)]
     def chain(pts, rr, parent):
         idx = parent
         for p, r in zip(pts, rr):
             J.append(p); R.append(r); B.append((idx, len(J) - 1)); idx = len(J) - 1
     for side in (-1, 1):
-        y = side * 0.16
+        y = side * 0.17
         lift = (pose == 1 and side == 1) or (pose == 2)
         if lift:   # raised, bent foreleg (prancing)
-            chain([(0.4, y, 1.05), (0.62, y, 0.82), (0.58, y, 0.55), (0.66, y, 0.48)], [0.11, 0.075, 0.055, 0.06], 3)
+            chain([(0.42, y, 1.0), (0.66, y, 0.8), (0.6, y, 0.52), (0.68, y, 0.44)], [0.12, 0.085, 0.065, 0.075], 3)
         else:
-            chain([(0.38, y, 1.05), (0.4, y, 0.55), (0.41, y, 0.15), (0.44, y, 0.02)], [0.11, 0.07, 0.05, 0.065], 3)
-        chain([(-0.55, y, 1.12), (-0.7, y, 0.55), (-0.62, y, 0.15), (-0.6, y, 0.02)], [0.15, 0.065, 0.05, 0.065], 1)
-    chain([(-0.92, 0, 1.15), (-0.96, 0, 0.75)], [0.08, 0.06], 0)        # tail
+            chain([(0.42, y, 1.0), (0.45, y, 0.55), (0.45, y, 0.17), (0.48, y, 0.04)], [0.12, 0.085, 0.065, 0.075], 3)
+        back = 0.08 if pose == 2 else 0.0
+        chain([(-0.66, y, 1.08), (-0.74, y, 0.84), (-0.84 - back, y, 0.52), (-0.76 - back, y, 0.17), (-0.74 - back, y, 0.04)],
+              [0.2, 0.15, 0.08, 0.065, 0.075], 1)
+    chain([(-0.98, 0, 1.25), (-1.06, 0, 0.95), (-1.06, 0, 0.62)], [0.1, 0.09, 0.07], 0)   # tail
     for side in (-1, 1):
-        chain([(0.8, side * 0.06, 2.14)], [0.03], 6)                       # ears
-    chain([(0.62, 0, 1.86), (0.76, 0, 2.05)], [0.07, 0.05], 4)              # mane crest
+        chain([(0.9, side * 0.07, 2.13)], [0.035], 6)                                   # ears
+    chain([(0.66, 0, 1.66), (0.84, 0, 1.94)], [0.1, 0.08], 4)                            # mane crest
     J2 = [tuple(c * scale for c in p) for p in J]
     R2 = [r * scale for r in R]
     return W.skeleton_statue(name, J2, B, R2, mat, subdiv=subdiv)
@@ -578,7 +581,8 @@ def build_mausoleum(M):
     # ---- quadriga on its plinth ----
     zt = Z_PYR_TOP
     W.box('QuadrigaPlinth', (6.2, 7.0, 1.5), (0, 0, zt + 0.75), marble)
-    moulding('QPl_crown', 6.2, 7.0, zt + 1.35, 0.15, red, 0.08)
+    moulding('QPl_crown', 6.2, 7.0, zt + 1.18, 0.14, red, 0.08)
+    moulding('QPl_cap', 6.2, 7.0, zt + 1.32, 0.18, marble, 0.14)
     moulding('QPl_foot', 6.2, 7.0, zt, 0.2, marble, 0.08)
     zq = zt + 1.5
     before = set(bpy.data.objects)
@@ -588,15 +592,15 @@ def build_mausoleum(M):
         h.rotation_euler = (0, 0, 0.04 * (k - 1.5))
         # gilded harness / bronze bridle
         bm = bmesh.new()
-        bmesh.ops.create_cone(bm, segments=16, radius1=0.34, radius2=0.3, depth=0.1, cap_ends=False,
-                              matrix=Matrix.Translation((0.6 + 0.78, y, zq + 2.38)) @ Matrix.Rotation(0.75, 4, 'Y'))
-        bmesh.ops.create_cone(bm, segments=12, radius1=0.15, radius2=0.15, depth=0.06, cap_ends=False,
-                              matrix=Matrix.Translation((0.6 + 1.42, y, zq + 2.72)) @ Matrix.Rotation(-0.6, 4, 'Y'))
+        bmesh.ops.create_cone(bm, segments=16, radius1=0.4, radius2=0.36, depth=0.1, cap_ends=False,
+                              matrix=Matrix.Translation((0.6 + 1.08, y, zq + 2.46)) @ Matrix.Rotation(0.7, 4, 'Y'))
+        bmesh.ops.create_cone(bm, segments=12, radius1=0.22, radius2=0.22, depth=0.06, cap_ends=False,
+                              matrix=Matrix.Translation((0.6 + 1.62, y, zq + 2.62)) @ Matrix.Rotation(-0.9, 4, 'Y'))
         W.bm_to_obj('QHarness%d' % k, bm, gold)
     # yoke and pole
     bm = bmesh.new()
-    W._tube(bm, [(-1.2, 0, zq + 1.0), (1.2, 0, zq + 2.0)], [0.06, 0.05], 6)
-    W._tube(bm, [(1.0, -2.2, zq + 2.05), (1.0, 2.2, zq + 2.05)], [0.06, 0.06], 6)
+    W._tube(bm, [(-1.45, 0, zq + 1.25), (1.5, 0, zq + 2.3)], [0.06, 0.05], 6)
+    W._tube(bm, [(1.5, -2.2, zq + 2.38), (1.5, 2.2, zq + 2.38)], [0.06, 0.06], 6)
     W.bm_to_obj('QPole', bm, gold)
     # chariot: box with gilded rim, two wheels
     bm = bmesh.new()
@@ -622,11 +626,12 @@ def build_mausoleum(M):
     # charioteer reins (gilded)
     bm = bmesh.new()
     for y in (-1.65, -0.55, 0.55, 1.65):
-        W._tube(bm, [(-1.75, y * 0.2, zq + 2.6), (0.6 + 1.0, y, zq + 2.5)], [0.02, 0.02], 4)
+        W._tube(bm, [(-1.75, y * 0.2, zq + 2.6), (0.6 + 1.55, y, zq + 2.62)], [0.02, 0.02], 4)
     W.bm_to_obj('QReins', bm, gold)
     # the group faces south, toward the harbour and the city's 'theatre'
     qroot = bpy.data.objects.new('QuadrigaRoot', None); W.link(qroot)
     qroot.rotation_euler = (0, 0, -math.pi / 2)
+    qroot.location = (0, -0.35, 0)
     for o in set(bpy.data.objects) - before:
         if o.parent is None and o is not qroot:
             o.parent = qroot
@@ -752,6 +757,18 @@ def build_precinct(M):
 # city, palace, Salmakis, harbour
 # ----------------------------------------------------------------------------
 
+def openings(name, spec, M):
+    bm = bmesh.new()
+    for x, y, z, k in spec:
+        if k == 'd':
+            add_box(bm, (x, y, z), (1.1, 0.1, 2.0))
+        elif k == 'wx':
+            add_box(bm, (x, y, z), (0.1, 0.6, 0.65))
+        else:
+            add_box(bm, (x, y, z), (0.6, 0.1, 0.65))
+    return W.bm_to_obj(name, bm, M['dark'])
+
+
 def house_templates(M):
     tpl = []
     wall_cols = [M['white'], M['ochre'], M['stone']]
@@ -766,7 +783,9 @@ def house_templates(M):
         hip_roof(bmr, 0, 2.5, 12, 5, 4.5, 1.6)
         hip_roof(bmr, -4.5, -2.5, 3, 5, 4.5, 1.0)
         rf = W.bm_to_obj('HouseA%d_r' % wi, bmr, M['tile'])
-        tpl.append(W.join([ob, rf], 'HouseA%d' % wi))
+        op = openings('HouseA%d_o' % wi, [(2, -0.03, 1.0, 'd'), (-1, -0.03, 3.3, 'w'), (4, -0.03, 3.3, 'w'), (-3, 5.03, 3.3, 'w'),
+                                           (3, 5.03, 3.3, 'w'), (1.5, -5.48, 0.9, 'd')], M)
+        tpl.append(W.join([ob, rf, op], 'HouseA%d' % wi))
         # B: flat-roofed block with parapet
         bm = bmesh.new()
         add_box(bm, (0, 0, 0.0), (9, 7, 8))
@@ -774,14 +793,17 @@ def house_templates(M):
         ob = W.bm_to_obj('HouseB%d' % wi, bm, wm)
         bm = bmesh.new(); add_box(bm, (0, 0, 4.05), (8.4, 6.4, 0.2))
         rf = W.bm_to_obj('HouseB%d_r' % wi, bm, M['roofclay'])
-        tpl.append(W.join([ob, rf], 'HouseB%d' % wi))
+        op = openings('HouseB%d_o' % wi, [(1.5, -3.53, 1.0, 'd'), (-2, -3.53, 2.8, 'w'), (2.5, 3.53, 2.8, 'w'), (4.53, 0, 2.8, 'wx')], M)
+        tpl.append(W.join([ob, rf, op], 'HouseB%d' % wi))
         # C: two-storey house with tiled hip roof
         bm = bmesh.new(); bmr = bmesh.new()
         add_box(bm, (0, 0, 0.0), (10, 8, 11))         # z -5.5..5.5
         ob = W.bm_to_obj('HouseC%d' % wi, bm, wm)
         hip_roof(bmr, 0, 0, 10, 8, 5.5, 2.0)
         rf = W.bm_to_obj('HouseC%d_r' % wi, bmr, M['tile'])
-        tpl.append(W.join([ob, rf], 'HouseC%d' % wi))
+        op = openings('HouseC%d_o' % wi, [(0, -4.03, 1.0, 'd'), (-3, -4.03, 2.6, 'w'), (-3, -4.03, 4.3, 'w'), (0, -4.03, 4.3, 'w'),
+                                           (3, -4.03, 4.3, 'w'), (-2, 4.03, 4.3, 'w'), (2, 4.03, 4.3, 'w'), (5.03, 0, 4.3, 'wx')], M)
+        tpl.append(W.join([ob, rf, op], 'HouseC%d' % wi))
     for t in tpl:
         W.hide_template(t)
     return tpl
@@ -1097,7 +1119,7 @@ def day_light():
 def dusk_light():
     W.set_sun(2.5, 266.0, strength=3.2, kelvin=2900)
     W.S['sky_bg'].inputs['Strength'].default_value = 0.11
-    W.set_fog(dist=6000, color='#D9B48E', strength=0.75, maxf=0.9, start=300)
+    W.set_fog(dist=9000, color='#D9B48E', strength=0.75, maxf=0.8, start=300)
 
 
 def _aim(cam, az, pitch, dist=3000.0):
@@ -1137,6 +1159,7 @@ def build(quality):
                        courses=dict(h=0.4, w=0.02, depth=0.2, vjoint=0.7))
     M['tile'] = W.mat('RoofTile', '#A5583A', rough=0.75, var=0.15, var_scale=0.4,
                       courses=dict(h=0.32, w=0.03, depth=0.3))
+    M['dark'] = W.mat('Opening', '#2A2119', 0.9)
     M['roofclay'] = W.mat('RoofClay', '#B59A78', rough=0.95, var=0.1, var_scale=0.5)
     M['water'] = W.mat_water('Sea', color='#1E5F8A', rough=0.06, wave_scale=0.9, wave_strength=0.55, anim_speed=0.015)
     M['wood'] = W.mat('Wood', '#6B4A2E', 0.7, var=0.2, var_scale=6)
@@ -1174,13 +1197,13 @@ def build(quality):
 
     # ---------------- shots (60 s) ----------------
     shots = [
-        W.Shot('harbour', 0, 9, [(0, (-420, -1450, 150), (-40, -120, 0), 35),
-                                 (9, (-230, -760, 85), (0, 0, 18), 35)], setup=light('day', 0.0)),
+        W.Shot('harbour', 0, 9, [(0, (-420, -1450, 150), (-40, -120, 40), 35),
+                                 (9, (-230, -760, 85), (0, 0, 55), 35)], setup=light('day', 0.0)),
         W.Shot('crane', 9, 9, [(0, (70, -235, hz(70, -235) + 4), (0, 0, 12), 50),
                                (9, (95, -250, 22), (0, 0, 24), 50)], setup=light('day', 0.0)),
-        W.Shot('propylon', 18, 9, [(0, (PRE_X1 + 12, PROP_Y, -3.6 + 1.7), (60, -20, 6), 24),
+        W.Shot('propylon', 18, 9, [(0, (PRE_X1 + 8.5, PROP_Y, 0.9), (60, -20, 8), 24),
                                    (4.5, (PRE_X1 - 6, PROP_Y, 1.7), (20, -18, 14), 24),
-                                   (9, (62, -52, 1.7), (2, -14, 30), 24)], setup=light('day', -0.6), shake=0.01),
+                                   (9, (40, -42, 1.7), (0, -8, 28), 24)], setup=light('day', -0.6), shake=0.01),
         W.Shot('frieze', 27, 10, [(0, (-30, -58, 15.0), (-8, -13.1, 18.0), 85),
                                   (6, (-8, -60, 16.0), (8, -13.1, 18.6), 85),
                                   (10, (0, -60, 17.0), (10.5, -12.0, 21.8), 85)], fstop=4.0, setup=light('day', 0.0)),
@@ -1188,8 +1211,8 @@ def build(quality):
                                 (4.5, (45, -24, 27), (0, 0, 25.5), 35),
                                 (9, (47, 17, 28), (0, 0, 26), 35)], setup=light('day', 0.0)),
         W.Shot('quadriga', 46, 9, [(0, (41, 7.2, 26.5), (0, 0, 42.0), 50),
-                                   (9, (25.6, 4.5, 32.6), (0, 0, 43.0), 70)], setup=light('day', -0.9)),
-        W.Shot('pullback', 55, 5, [(0, (80, 90, 50), _aim((80, 90, 50), 240, -6.0), 28),
-                                   (5, (170, 210, 110), _aim((170, 210, 110), 240, -7.5), 28)], setup=light('dusk', 0.0)),
+                                   (9, (27.0, 4.8, 34.2), (0, 0, 44.0), 70)], setup=light('day', -0.9)),
+        W.Shot('pullback', 55, 5, [(0, (80, 90, 50), _aim((80, 90, 50), 234, -6.0), 28),
+                                   (5, (165, 200, 95), _aim((165, 200, 95), 234, -8.5), 28)], setup=light('dusk', 0.0)),
     ]
     return shots

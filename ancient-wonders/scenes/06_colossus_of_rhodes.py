@@ -110,9 +110,9 @@ def make_head(bronze):
         disp = 0.0
         if wf > 0:
             ax = abs(x)
-            disp += -0.09 * _gauss(ax, z, 0.36, 0.10, 0.16, 0.09)          # eye sockets
+            disp += -0.07 * _gauss(ax, z, 0.35, 0.09, 0.17, 0.09)          # eye sockets
             disp += 0.035 * _gauss(ax, z, 0.36, 0.09, 0.10, 0.045)           # eyeball / lids
-            disp += 0.05 * _gauss(ax, z, 0.30, 0.23, 0.30, 0.07)           # brow ridge
+            disp += 0.03 * _gauss(ax, z, 0.30, 0.22, 0.28, 0.08)           # brow ridge
             # nose: bridge -> tip
             if -0.40 < z < 0.22:
                 prof = (0.22 - z) / 0.48 if z > -0.26 else max(0.0, 1 - (-0.26 - z) / 0.12)
@@ -143,7 +143,7 @@ def make_hair(bronze):
         th = rnd.uniform(0, 2 * math.pi)
         ph = rnd.uniform(-0.35, 1.25)
         d = Vector((math.cos(th) * math.cos(ph), math.sin(th) * math.cos(ph), math.sin(ph)))
-        if d.y < -0.35 and d.z < 0.45:          # keep the face & forehead clear
+        if d.y < -0.35 and d.z < 0.32:          # keep the face & forehead clear
             continue
         if d.z < -0.25 and d.y < 0.3:
             continue
@@ -185,18 +185,18 @@ def statue_parts(bronze):
     j('ribs_lo', (0, 0.002, 1.205), (0.146, 0.102))
     j('chest', (0, 0.010, 1.315), (0.165, 0.102))
     j('chest_up', (0, 0.014, 1.420), (0.172, 0.098))
-    j('neck_b', (0, 0.024, 1.505), (0.074, 0.068))
-    j('neck', (0, 0.014, 1.570), (0.062, 0.060))
-    j('neck_t', (0, 0.010, 1.630), (0.052, 0.056))
+    j('neck_b', (0, 0.024, 1.505), (0.082, 0.072))
+    j('neck', (0, 0.016, 1.565), (0.068, 0.064))
+    j('neck_t', (0, 0.012, 1.625), (0.060, 0.060))
     chain('pelvis', 'abd_lo', 'waist', 'ribs_lo', 'chest', 'chest_up', 'neck_b', 'neck', 'neck_t')
     for s, nm in ((-1, 'R'), (1, 'L')):
         j('clav' + nm, (s * 0.105, 0.012, 1.472), (0.058, 0.056))
         j('sh' + nm, (s * 0.204, 0.014, 1.456), (0.062, 0.060))
         E.append((idx['chest_up'], idx['clav' + nm])); chain('clav' + nm, 'sh' + nm)
     # --- right arm raised, hand shading the eyes (figure's right = -X)
-    j('uarmR', (-0.250, -0.100, 1.522), (0.050, 0.048))
+    j('uarmR', (-0.256, -0.100, 1.526), (0.056, 0.054))
     j('elbR', (-0.298, -0.212, 1.598), (0.037, 0.037))
-    j('farmR', (-0.240, -0.222, 1.655), (0.042, 0.038))
+    j('farmR', (-0.240, -0.222, 1.655), (0.047, 0.042))
     j('wrR', (-0.122, -0.224, 1.726), (0.028, 0.021))
     j('handR', (-0.050, -0.214, 1.748), (0.038, 0.014))
     j('fingR', (0.028, -0.198, 1.746), (0.031, 0.010))
@@ -204,20 +204,20 @@ def statue_parts(bronze):
     j('thR', (-0.066, -0.236, 1.722), (0.012, 0.012))
     E.append((idx['handR'], idx['thR']))
     # --- left arm lowered, forearm forward carrying the himation
-    j('uarmL', (0.220, 0.024, 1.310), (0.050, 0.050))
+    j('uarmL', (0.226, 0.024, 1.310), (0.056, 0.056))
     j('elbL', (0.248, 0.032, 1.168), (0.038, 0.038))
-    j('farmL', (0.260, -0.048, 1.120), (0.042, 0.039))
+    j('farmL', (0.260, -0.048, 1.120), (0.047, 0.043))
     j('wrL', (0.276, -0.165, 1.062), (0.029, 0.021))
     j('handL', (0.284, -0.226, 1.042), (0.035, 0.016))
     j('fingL', (0.288, -0.270, 1.012), (0.027, 0.012))
     chain('shL', 'uarmL', 'elbL', 'farmL', 'wrL', 'handL', 'fingL')
     # --- legs: weight on the right, left knee relaxed and slightly forward
     legs = {
-        'R': [(-0.086, 0.006, 0.925, 0.083), (-0.091, -0.006, 0.760, 0.076), (-0.088, -0.010, 0.600, 0.058),
-              (-0.085, -0.014, 0.500, 0.049), (-0.082, 0.004, 0.380, 0.053), (-0.078, 0.016, 0.230, 0.038),
+        'R': [(-0.088, 0.006, 0.925, 0.092), (-0.092, -0.006, 0.760, 0.084), (-0.088, -0.010, 0.600, 0.064),
+              (-0.085, -0.014, 0.500, 0.052), (-0.082, 0.004, 0.380, 0.058), (-0.078, 0.016, 0.230, 0.038),
               (-0.075, 0.024, 0.090, 0.029)],
-        'L': [(0.086, 0.006, 0.912, 0.083), (0.097, -0.018, 0.745, 0.076), (0.101, -0.032, 0.585, 0.058),
-              (0.104, -0.040, 0.488, 0.049), (0.110, -0.020, 0.370, 0.053), (0.116, 0.000, 0.225, 0.038),
+        'L': [(0.088, 0.006, 0.912, 0.092), (0.098, -0.018, 0.745, 0.084), (0.101, -0.032, 0.585, 0.064),
+              (0.104, -0.040, 0.488, 0.052), (0.110, -0.020, 0.370, 0.058), (0.116, 0.000, 0.225, 0.038),
               (0.122, 0.012, 0.090, 0.029)],
     }
     for nm, pts in legs.items():
@@ -242,16 +242,16 @@ def statue_parts(bronze):
     # remesh + smoothing (a low-pass that keeps broad planes and softens all junctions)
     bm = bmesh.new()
     for s in (-1, 1):
-        ell(bm, (s * 0.082, -0.068, 1.368), (0.100, 0.028, 0.060), rot=(-24, s * 10, s * 12))  # pectorals (shelf)
+        ell(bm, (s * 0.080, -0.066, 1.366), (0.100, 0.030, 0.060), rot=(-12, s * 10, s * 12))  # pectorals
         ell(bm, (s * 0.212, 0.010, 1.432), (0.058, 0.062, 0.078), rot=(0, s * -18, 0))       # deltoids
         ell(bm, (s * 0.108, 0.030, 1.255), (0.050, 0.074, 0.100), rot=(0, s * 8, 0))         # lats
         ell(bm, (s * 0.108, -0.004, 1.030), (0.036, 0.068, 0.058), rot=(0, s * -15, 0))      # iliac crest
         ell(bm, (s * 0.062, 0.050, 0.900), (0.068, 0.058, 0.080))                             # glutes
-        ell(bm, (s * 0.072, 0.030, 1.500), (0.080, 0.048, 0.046), rot=(0, s * 22, 0))        # trapezius
-    for row, z in enumerate((1.232, 1.166, 1.100)):
+        ell(bm, (s * 0.070, 0.030, 1.512), (0.086, 0.050, 0.050), rot=(0, s * 24, 0))        # trapezius
+    for row, z in enumerate((1.236, 1.172, 1.108)):
         for s in (-1, 1):
-            ell(bm, (s * 0.034, -0.070 + 0.003 * row, z), (0.032, 0.026, 0.030))               # rectus abdominis
-    ell(bm, (0, -0.068, 1.030), (0.054, 0.032, 0.044))
+            ell(bm, (s * 0.036, -0.078 + 0.003 * row, z), (0.042, 0.013, 0.042))               # rectus abdominis
+    ell(bm, (0, -0.070, 1.035), (0.056, 0.020, 0.048))
     for s, kx, ky in ((-1, -0.085, -0.014), (1, 0.104, -0.040)):
         hx = s * 0.092
         ell(bm, ((hx + kx) / 2, ky - 0.024, 0.705), (0.062, 0.056, 0.168), rot=(-3, s * 2, 0))  # quadriceps
@@ -646,7 +646,7 @@ def make_ruin(statue, ruin_mat):
                         plane_no=Vector((0.1, 0.1, 1)).normalized(), clear_inner=True)
     body = W.bm_to_obj('RuinBody', bm, ruin_mat, smooth=True)
     k = Vector((OFF.x, OFF.y, 0.53))
-    fx, fy, _ = local_dir(0, 13.0, 0)
+    fx, fy, _ = local_dir(0, 9.0, 0)
     body.matrix_world = (Matrix.Translation((fx, fy, ZS + 1.6)) @ Matrix.Rotation(ROT + 0.25, 4, 'Z') @
                          Matrix.Diagonal((SCALE, SCALE, SCALE, 1)) @ Matrix.Rotation(math.radians(8), 4, 'Y') @
                          Matrix.Rotation(math.radians(90), 4, 'X') @ Matrix.Translation(-k))
@@ -736,7 +736,7 @@ def build(quality):
     shrub_leaf = W.mat_leaf('Phrygana', '#7D7A4E', 0.2, var_color='#6A7044')
 
     # ---------------- terrain & sea ----------------
-    W.terrain('Rhodes', height_fn, half_extent=9000, n=760, center=(-800, -1500), mat=ground, core=0.08, power=2.6)
+    W.terrain('Rhodes', height_fn, half_extent=9000, n=660, center=(-800, -1500), mat=ground, core=0.08, power=2.6)
     W.terrain('Caria', caria_fn, half_extent=40000, n=260, center=(0, 40000), mat=caria_m, core=0.5, power=1.5)
     W.water_plane('Sea', 140000, 0.0, sea)
 
@@ -917,8 +917,8 @@ def build(quality):
     nr = np.random.default_rng(3)
     xs = nr.uniform(-4500, 600, 6000); ys = nr.uniform(-6000, 1500, 6000)
     cityk = lambda x, y: (not in_poly(x, y, CITY_POLY)) or nr.random() < 0.05
-    fast_scatter(oli * 3 + pin * 2 + cyp, xs[:3200], ys[:3200], 3, (0.8, 1.25), veg, cityk)
-    fast_scatter(shr, xs[3200:], ys[3200:], 4, (0.7, 1.6), veg, cityk)
+    fast_scatter(oli * 3 + pin * 2 + cyp, xs[:3000], ys[:3000], 3, (0.8, 1.25), veg, cityk)
+    fast_scatter(shr, xs[3000:4600], ys[3000:4600], 4, (0.7, 1.6), veg, cityk)
     # trees in the open plots of the town
     px = []; py = []
     for (cx_, cy_) in plots:
@@ -959,7 +959,7 @@ def build(quality):
             W._linear_fcurves(b)
         return b
     # trihemiolia rowing past the harbour mouth at dawn (shot 1) and a squadron in Mandraki
-    ship('Trihemiolia1', 'galley', 30, (1650, 2790), 300, speed=4.0, sail=True, oars=26)
+    ship('Trihemiolia1', 'galley', 30, (1690, 2880), 345, speed=4.0, sail=True, oars=26)
     ship('Trihemiolia2', 'galley', 28, (2200, 3600), 285, speed=4.0, sail=False, oars=24)
     for k, (x, y, hd) in enumerate([(380, 470, 270), (400, 510, 265), (430, 300, 200), (470, 420, 20),
                                     (360, 250, 275), (365, 290, 272), (455, 560, 300), (340, 560, 268),
@@ -1053,14 +1053,14 @@ def make_shots():
                setup=light(-1.2, strength=0.0, sky=0.55, exposure=1.2,
                            fog=dict(dist=9000, color='#5F6A7C', strength=1.0, maxf=0.7, start=400))),
         # 2: sunrise, 85 mm across Mandraki: the crown and body catch the first ray, the town in shadow
-        W.Shot('sunrise', 8, 9, [(0, (405, 440, 40.0), tuple(chest + Vector((0, 0, 3))), 85),
-                                 (9, (398, 430, 41.0), tuple(chest - Vector((0, 0, 4))), 85)],
+        W.Shot('sunrise', 8, 9, [(0, (345, 372, 42.0), tuple(chest + Vector((0, 0, 3))), 85),
+                                 (9, (338, 364, 43.0), tuple(chest - Vector((0, 0, 4))), 85)],
                setup=light(1.0, strength=7.0, kelvin=3000, sky=0.17, exposure=0.6, occluder=True,
                            elev_end=1.29, frames=216,
                            fog=dict(dist=7000, color='#9B9AA6', strength=1.0, maxf=0.8, start=300))),
         # 3: crane up over the Mandraki mole: sails, towers, roofs, the statue above the town
-        W.Shot('harbour', 17, 10, [(0, (480, 480, 5), (200, 200, 25), 40),
-                                   (10, (455, 445, 48), (0, 0, 54), 45)],
+        W.Shot('harbour', 17, 10, [(0, (560, 760, 5), (60, 60, 36), 60),
+                                   (10, (545, 725, 44), (0, 0, 54), 60)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: worm's-eye: people at the plinth, tilt up past toes and drapery to the shading hand
         W.Shot('scale', 27, 10, [(0, local_dir(-18, 17, ZS + 1.4), (toes.x, toes.y, ZS + 3.0), 18),
@@ -1073,7 +1073,7 @@ def make_shots():
                setup=light(5.0, strength=5.5, kelvin=3500, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 6: pull-back & rise: statue, town and the acropolis on Monte Smith
         W.Shot('reveal', 46, 9, [(0, local_dir(8, 95, ZS + 28), tuple(mid), 35),
-                                 (9, local_dir(4, 250, ZS + 85), (-420, -260, 45), 35)],
+                                 (9, local_dir(6, 185, ZS + 58), (-170, -100, 46), 35)],
                setup=light(6.0, strength=5.5, kelvin=3600, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 7: coda -- after the earthquake of c. 226 BCE: broken at the knees, lying where it fell (dusk)
         W.Shot('coda', 55, 5, [(0, local_dir(-62, 60, ZS + 11), local_dir(-5, 8, ZS + 9), 28),
