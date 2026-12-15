@@ -242,7 +242,7 @@ def statue_parts(bronze):
     # remesh + smoothing (a low-pass that keeps broad planes and softens all junctions)
     bm = bmesh.new()
     for s in (-1, 1):
-        ell(bm, (s * 0.080, -0.070, 1.372), (0.096, 0.030, 0.052), rot=(0, s * 12, s * 14))   # pectorals
+        ell(bm, (s * 0.082, -0.068, 1.368), (0.100, 0.028, 0.060), rot=(-24, s * 10, s * 12))  # pectorals (shelf)
         ell(bm, (s * 0.212, 0.010, 1.432), (0.058, 0.062, 0.078), rot=(0, s * -18, 0))       # deltoids
         ell(bm, (s * 0.108, 0.030, 1.255), (0.050, 0.074, 0.100), rot=(0, s * 8, 0))         # lats
         ell(bm, (s * 0.108, -0.004, 1.030), (0.036, 0.068, 0.058), rot=(0, s * -15, 0))      # iliac crest
@@ -638,7 +638,8 @@ def make_ruin(statue, ruin_mat):
     _b.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0.50),
                         plane_no=Vector((0.15, -0.1, 1)).normalized(), clear_outer=True)
     legs = W.bm_to_obj('RuinLegs', bm, ruin_mat, smooth=True)
-    legs.matrix_world = statue.matrix_world.copy()
+    MW = Matrix.Translation((0, 0, ZTOP)) @ Matrix.Rotation(ROT, 4, 'Z') @ Matrix.Diagonal((SCALE, SCALE, SCALE, 1))
+    legs.matrix_world = MW
     # body: everything above the fracture
     bm = _b.new(); bm.from_mesh(me)
     _b.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0.53),
@@ -726,7 +727,7 @@ def build(quality):
                            slope_rock='#8C8470', bump=0.2)
     sea = W.mat_water('Sea', color='#14506B', rough=0.06, wave_scale=0.35, wave_strength=0.9, anim_speed=0.03)
     wood = W.mat('Wood', '#5E412A', 0.7, var=0.2, var_scale=6)
-    hullpaint = W.mat('HullBlack', '#2B2420', 0.5, var=0.15, var_scale=3)
+    hullpaint = W.mat('HullPitch', '#3A2A1E', 0.5, var=0.2, var_scale=3, var_color='#5A4030')
     linen = W.mat('Linen', '#E6DCC4', 0.85, translucent=0.25, var=0.08, var_scale=3)
     bark = W.mat('Bark', '#5A4A3A', 0.9)
     cyp_leaf = W.mat_leaf('CypressLeaf', '#2C3F25', 0.25, var_color='#3B5230')
@@ -958,12 +959,13 @@ def build(quality):
             W._linear_fcurves(b)
         return b
     # trihemiolia rowing past the harbour mouth at dawn (shot 1) and a squadron in Mandraki
-    ship('Trihemiolia1', 'galley', 30, (1685, 2830), 300, speed=4.0, sail=False, oars=26)
+    ship('Trihemiolia1', 'galley', 30, (1650, 2790), 300, speed=4.0, sail=True, oars=26)
     ship('Trihemiolia2', 'galley', 28, (2200, 3600), 285, speed=4.0, sail=False, oars=24)
     for k, (x, y, hd) in enumerate([(380, 470, 270), (400, 510, 265), (430, 300, 200), (470, 420, 20),
-                                    (360, 250, 275), (365, 290, 272), (455, 560, 300), (340, 560, 268)]):
+                                    (360, 250, 275), (365, 290, 272), (455, 560, 300), (340, 560, 268),
+                                    (410, 445, 250)]):
         ship('Galley%d' % k, 'galley', rnd.uniform(26, 32), (x, y), hd, speed=0.8 if k == 3 else 0.0,
-             sail=False, oars=22)
+             sail=k in (3, 8), oars=22)
     # merchantmen with square sails (no lateen!) arriving in the Great Harbour and at sea
     for k, (x, y, hd, spd) in enumerate([(820, 120, 215, 2.0), (1100, 700, 230, 2.5), (1500, -300, 260, 2.0),
                                          (2400, 1500, 240, 2.5), (950, -600, 300, 1.5), (3200, 600, 250, 2.5),
@@ -1051,14 +1053,14 @@ def make_shots():
                setup=light(-1.2, strength=0.0, sky=0.55, exposure=1.2,
                            fog=dict(dist=9000, color='#5F6A7C', strength=1.0, maxf=0.7, start=400))),
         # 2: sunrise, 85 mm across Mandraki: the crown and body catch the first ray, the town in shadow
-        W.Shot('sunrise', 8, 9, [(0, (430, 470, 22.0), tuple(chest + Vector((0, 0, 4))), 85),
-                                 (9, (420, 455, 23.0), tuple(chest - Vector((0, 0, 2))), 85)],
-               setup=light(1.0, strength=6.0, kelvin=3000, sky=0.3, exposure=0.8, occluder=True,
+        W.Shot('sunrise', 8, 9, [(0, (405, 440, 40.0), tuple(chest + Vector((0, 0, 3))), 85),
+                                 (9, (398, 430, 41.0), tuple(chest - Vector((0, 0, 4))), 85)],
+               setup=light(1.0, strength=7.0, kelvin=3000, sky=0.17, exposure=0.6, occluder=True,
                            elev_end=1.29, frames=216,
                            fog=dict(dist=7000, color='#9B9AA6', strength=1.0, maxf=0.8, start=300))),
         # 3: crane up over the Mandraki mole: sails, towers, roofs, the statue above the town
-        W.Shot('harbour', 17, 10, [(0, (660, 640, 7), (120, 120, 40), 40),
-                                   (10, (640, 600, 58), (0, 0, 52), 50)],
+        W.Shot('harbour', 17, 10, [(0, (480, 480, 5), (200, 200, 25), 40),
+                                   (10, (455, 445, 48), (0, 0, 54), 45)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: worm's-eye: people at the plinth, tilt up past toes and drapery to the shading hand
         W.Shot('scale', 27, 10, [(0, local_dir(-18, 17, ZS + 1.4), (toes.x, toes.y, ZS + 3.0), 18),
@@ -1066,8 +1068,8 @@ def make_shots():
                                  (10, local_dir(-12, 16, ZS + 1.7), tuple(hand), 18)],
                setup=light(4.5, strength=5.5, kelvin=3400, sky=0.2, exposure=0.3, fog=FOG_DAY)),
         # 5: 135 mm orbit around the crowned head
-        W.Shot('crown', 37, 9, [(0, local_dir(-25, 95, head.z + 4), tuple(head), 135),
-                                (9, local_dir(15, 95, head.z + 2), tuple(head), 135)],
+        W.Shot('crown', 37, 9, [(0, local_dir(-25, 95, head.z - 3), tuple(head + Vector((0, 0, 1.5))), 135),
+                                (9, local_dir(15, 95, head.z - 4), tuple(head + Vector((0, 0, 1.5))), 135)],
                setup=light(5.0, strength=5.5, kelvin=3500, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 6: pull-back & rise: statue, town and the acropolis on Monte Smith
         W.Shot('reveal', 46, 9, [(0, local_dir(8, 95, ZS + 28), tuple(mid), 35),

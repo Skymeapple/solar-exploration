@@ -298,7 +298,7 @@ def build_terraces():
 # vegetation helpers
 # ---------------------------------------------------------------------------
 
-def make_blob_cluster(name, n, spread, height, r_rng, mat, seed, flat=0.6, sub=2, disp=0.35, leaves=0, leaf_size=0.12):
+def make_blob_cluster(name, n, spread, height, r_rng, mat, seed, flat=0.6, sub=2, disp=0.35, leaves=0, leaf_size=0.12, core=True):
     rnd = random.Random(seed)
     bm = bmesh.new()
     for k in range(n):
@@ -313,7 +313,7 @@ def make_blob_cluster(name, n, spread, height, r_rng, mat, seed, flat=0.6, sub=2
     d.texture = tex; d.strength = disp
     W.apply_modifiers(ob)
     if leaves:
-        ob = leafify(ob, mat, leaves, leaf_size, seed + 1)
+        ob = leafify(ob, mat, leaves, leaf_size, seed + 1, only=not core)
     return ob
 
 
@@ -354,7 +354,7 @@ def make_drape(name, width, length, mats, seed):
     return ob
 
 
-def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04):
+def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False):
     """Cover the leaf-material surfaces of a template with individual leaf cards (reads up close)."""
     rnd = random.Random(seed)
     me = ob.data
@@ -377,8 +377,12 @@ def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04):
         pts = [o, o + t * L * 0.3 + b * Wd * 0.5, o + t * L * 0.72 + b * Wd * 0.38, o + t * L,
                o + t * L * 0.72 - b * Wd * 0.38, o + t * L * 0.3 - b * Wd * 0.5]
         bm.faces.new([bm.verts.new(q) for q in pts])
-    lo = W.bm_to_obj(ob.name + '_lv', bm, leaf_mat)
     nm = ob.name
+    lo = W.bm_to_obj(nm + '_lv', bm, leaf_mat)
+    if only:
+        bpy.data.objects.remove(ob, do_unlink=True)
+        lo.name = nm
+        return lo
     return W.join([ob, lo], nm)
 
 
@@ -576,13 +580,13 @@ def build(quality):
                              'Pom%d' % k, pom_flower, 40, 2.9, 1.7, 0.9, seed=k, size=0.1) for k in range(3)]
     T_['fig'] = [W.make_tree('Fig%d' % k, height=5.5, crown_r=3.0, kind='broadleaf', seed=20 + k, mats=(bark, fig_leaf), trunk_r=0.2) for k in range(2)]
     T_['tam'] = [add_flowers(W.make_tree('Tam%d' % k, height=5.0, crown_r=2.8, kind='olive', seed=30 + k, mats=(bark, tam_leaf), trunk_r=0.18),
-                             'Tam%d' % k, tam_flower, 50, 3.3, 2.4, 1.2, seed=30 + k, size=0.18) for k in range(2)]
+                             'Tam%d' % k, tam_flower, 30, 3.3, 2.2, 1.0, seed=30 + k, size=0.14) for k in range(2)]
     T_['cyp'] = [W.make_tree('Cyp%d' % k, height=random.uniform(9, 13), crown_r=1.5, kind='cypress', seed=40 + k, mats=(bark, cyp_leaf), trunk_r=0.2) for k in range(3)]
     T_['jun'] = [W.make_tree('Jun%d' % k, height=5.0, crown_r=2.2, kind='cypress', seed=45 + k, mats=(bark, jun_leaf), trunk_r=0.2) for k in range(2)]
     T_['pine'] = [W.make_tree('Pine%d' % k, height=10, crown_r=3.8, kind='acacia', seed=60 + k, mats=(bark, pine_leaf), trunk_r=0.28, crown_flat=0.8) for k in range(2)]
     T_['poplar'] = [W.make_tree('EuPoplar%d' % k, height=9, crown_r=3.2, kind='broadleaf', seed=70 + k, mats=(bark, pop_leaf), trunk_r=0.25, crown_flat=0.9) for k in range(2)]
     T_['willow'] = [W.make_tree('Willow%d' % k, height=7, crown_r=4.0, kind='broadleaf', seed=80 + k, mats=(bark, wil_leaf), trunk_r=0.3, crown_flat=0.6) for k in range(2)]
-    T_['herb'] = [make_blob_cluster('Herb%d' % k, 16, 1.5, 0.15, (0.25, 0.45), herb_leaf, 90 + k, disp=0.15, leaves=700, leaf_size=0.11) for k in range(3)]
+    T_['herb'] = [make_blob_cluster('Herb%d' % k, 16, 1.5, 0.15, (0.25, 0.45), herb_leaf, 90 + k, disp=0.15, leaves=1400, leaf_size=0.1, core=False) for k in range(3)]
     T_['shrub'] = [make_blob_cluster('Shrub%d' % k, 8, 0.9, 0.6, (0.45, 0.75), shrub_leaf, 95 + k, flat=0.8, disp=0.2, leaves=900, leaf_size=0.13) for k in range(3)]
     # leaf cards on the broadleaf crowns (pomegranate, fig, poplar, willow) and smooth shading
     for key, lm, n, sz, el in (('pom', pom_leaf, 1600, 0.11, 0.4), ('fig', fig_leaf, 1200, 0.24, 0.8),
@@ -645,7 +649,7 @@ def build(quality):
         dens = 26.0 if not top else 30.0
         for k in range(int(area / dens)):
             x, y = rnd.uniform(x0 + 1.0, x1 - 1.0), rnd.uniform(y0 + 1.0, y1 - 1.0)
-            if blocked(x, y) or (top and abs(y) < 3.0):
+            if blocked(x, y) or (top and abs(y) < 3.4):
                 continue
             # distance to the next tier face behind
             dback = 99
@@ -680,7 +684,7 @@ def build(quality):
                 W.instance(w, (u, v + 0.05, ztp), (0, 0, math.pi), sc, veg)
             else:
                 W.instance(w, (u, v - 0.05, ztp), (0, 0, 0), sc, veg)
-            u += rnd.uniform(2.2, 5.5)
+            u += rnd.uniform(3.5, 7.5)
 
     # top terrace pergola with vines (S edge, used for the rack-focus foreground) and along the path
     zt = ztop(NT - 1)
@@ -699,6 +703,15 @@ def build(quality):
                    (1.3, 1.6, 0.7), veg)
     for k in range(7):
         W.instance(T_['drape'][1], (-12 + k * 3.0, -22.2, zt + 2.9), (0, 0, 0), (0.6, 1, 0.7), veg)
+    # avenue of pomegranates & cypress flanking the top walk
+    for k in range(int((EAST - xw(NT - 1)) / 4.2)):
+        x = xw(NT - 1) + 3.5 + k * 4.2
+        if 26 < x < 48:
+            continue
+        for sgn in (-1, 1):
+            t = T_['cyp'][k % 3] if (k + (sgn > 0)) % 3 == 0 else T_['pom'][(k + sgn) % 3]
+            W.instance(t, (x + rnd.uniform(-0.4, 0.4), sgn * 3.0, zt + 0.04), (0, 0, rnd.uniform(0, 6.3)),
+                       rnd.uniform(0.9, 1.1) * (0.8 if t.name.startswith('Cyp') else 1.0), veg)
     # paved walk on the top terrace (E-W, y=0)
     add_box('pave', xw(NT - 1) + PARA_T, EAST, -1.6, 1.6, zt - 0.1, zt + 0.08)
 
@@ -915,24 +928,23 @@ def build(quality):
 
     # ---------------- palms & fields across the river and around the city ----------------
     land = W.coll('Landscape')
-    def west_bank(r):
-        for _ in range(40):
-            x = r.uniform(-3000, -270); y = r.uniform(-3500, 3500)
-            m = W.fbm(np.array([x]), np.array([y]), 0.004, 3, seed=21)[0]
-            if m > 0.0 and float(height_fn(np.array([x]), np.array([y]))[0]) > -0.5:
-                return x, y
-        return 90000, 90000
-    W.scatter(T_['date'] + T_['date_tall'], 9000, west_bank, height_fn, seed=5, scale=(0.85, 1.2), collection=land)
-    def outer_city(r):
-        for _ in range(40):
-            x = r.uniform(-90, 3000); y = r.uniform(-3500, 3500)
-            if (y < INNER_WALL_Y + 20 and y > -1260 and x < 1500):
-                continue
-            m = W.fbm(np.array([x]), np.array([y]), 0.004, 3, seed=22)[0]
-            if m > 0.0:
-                return x, y
-        return 90000, 90000
-    W.scatter(T_['date'] + T_['date_tall'], 4500, outer_city, height_fn, seed=6, scale=(0.85, 1.2), collection=land)
+    def fast_scatter(templates, n, x0, x1, y0, y1, mask_fn, seed, scale=(0.85, 1.2)):
+        rg = np.random.default_rng(seed)
+        X = rg.uniform(x0, x1, n * 4); Y = rg.uniform(y0, y1, n * 4)
+        ok = mask_fn(X, Y)
+        X, Y = X[ok][:n], Y[ok][:n]
+        Z = height_fn(X, Y)
+        r2 = random.Random(seed)
+        for x, y, z in zip(X, Y, Z):
+            W.instance(r2.choice(templates), (float(x), float(y), float(z) - 0.1), (0, 0, r2.uniform(0, 6.283)),
+                       r2.uniform(*scale), land)
+    palms = T_['date'] * 3 + T_['date_tall']
+    # west-bank groves: dense near the river, clumped further out
+    fast_scatter(palms, 9000, -3000, -255, -3500, 3500,
+                 lambda X, Y: (W.fbm(X, Y, 0.004, 3, seed=21) > 0.05 - 0.4 * np.exp(-np.maximum(0, river_xc(Y) - 80 - X) / 400.0)) &
+                              (height_fn(X, Y) > -0.5), 5)
+    fast_scatter(palms, 4500, -90, 3000, -3500, 3500,
+                 lambda X, Y: ~((Y < INNER_WALL_Y + 20) & (Y > -1260) & (X < 1500)) & (W.fbm(X, Y, 0.004, 3, seed=22) > 0.0), 6)
     # palms & poplars inside the city (courtyard gardens)
     def in_city(r):
         x = r.uniform(-90, 1500); y = r.uniform(-1250, INNER_WALL_Y - 5)
@@ -1045,17 +1057,20 @@ def build(quality):
     dusk = light(5.0, 3.2, 2900, 0.09, expo=0.2)
     zt = ztop(NT - 1)
     # rack-focus line: from the S edge of the top terrace toward Etemenanki
-    c6 = Vector((-7.6, -17.2, zt + 2.0))
+    c6 = Vector((-7.6, -23.6, zt + 1.75))
     zig_aim = Vector((zx, zy, 55.0))
     d6 = (zig_aim - c6).normalized()
-    tfg = (-22.1 - c6.y) / d6.y
-    near6 = c6 + d6 * tfg
-    fgv = W.instance(T_['drape'][1], (near6.x - 0.95, -22.1, zt + 2.85), (0, 0, 0), (0.45, 0.6, 0.75), veg)
+    near6 = c6 + d6 * 2.6
+    spray = make_blob_cluster('VineSpray', 14, 0.55, 0.9, (0.18, 0.3), vine_leaf, 333, disp=0.05, leaves=700,
+                              leaf_size=0.13, core=False)
+    spray.location = (near6.x - 0.5, near6.y, near6.z - 0.75)
+    bms = bmesh.new(); W._tube(bms, [(near6.x - 0.5, near6.y, zt), (near6.x - 0.48, near6.y, zt + 2.2)], [0.05, 0.04], 6)
+    W.bm_to_obj('VinePost', bms, wood)
     shots = [
         W.Shot('plain', 0, 9, [(0, (380, -1520, 170), (-80, -660, 15), 24),
                                (9, (340, -1380, 160), (-90, -560, 15), 24)], setup=golden),
-        W.Shot('quay', 9, 9, [(0, (RIVER_WALL_X - 2.6, -142, LEDGE_TOP + 1.55), (RIVER_WALL_X - 7, 40, LEDGE_TOP + 3), 35),
-                              (9, (RIVER_WALL_X - 2.9, -118, LEDGE_TOP + 1.6), (RIVER_WALL_X - 7.5, 60, LEDGE_TOP + 3.5), 35)],
+        W.Shot('quay', 9, 9, [(0, (RIVER_WALL_X - 1.6, -140, LEDGE_TOP + 1.5), (RIVER_WALL_X - 16, -40, LEDGE_TOP + 1.0), 35),
+                              (9, (RIVER_WALL_X - 1.9, -119, LEDGE_TOP + 1.55), (RIVER_WALL_X - 17, -10, LEDGE_TOP + 1.4), 35)],
                setup=golden, shake=0.01),
         W.Shot('reveal', 18, 12, [(0, (-142, -118, WATER_Z + 1.8), (-100, -40, 4.0), 28),
                                   (5, (-150, -128, 14.0), (-70, -25, 9.0), 28),

@@ -47,6 +47,7 @@ want = set(int(s) for s in args.shots.split(',') if s)
 for i, (sh, cam, f0, f1) in enumerate(rigs, 1):
     if want and i not in want:
         continue
+    bpy.context.scene.view_settings.exposure = getattr(mod, 'RENDER', {}).get('exposure', 0.0)
     if sh.setup:
         sh.setup()
     od = os.path.join(args.out, 'shot%02d' % i)

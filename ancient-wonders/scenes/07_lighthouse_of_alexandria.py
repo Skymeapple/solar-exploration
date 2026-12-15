@@ -63,9 +63,9 @@ def height_fn(X, Y):
     for yc in (-470, -1030):  # two arched channels
         cut = 15 - np.abs(Y - yc)
         d_hep = np.where(np.abs(X + 600) < 104, np.maximum(d_hep, cut), d_hep)
-    shore = -1430 + 25 * W.fbm(X, X * 0.5, 0.004, 3, seed=3)
+    shore = -1430 + 45 * W.fbm(X, X * 0.5, 0.006, 4, seed=3)
     d_main = Y - shore
-    d_loch = np.hypot(np.maximum(np.abs(X - 1050) - 160, 0), np.maximum(np.abs(Y + 1180) - 270, 0)) - 40 + 14 * n2
+    d_loch = np.hypot(np.maximum(np.abs(X - 1050) - 110, 0), np.maximum(np.abs(Y + 1180) - 230, 0)) - 90 + 30 * n2
     d_anti = np.hypot(X - 620, Y + 1180) - 62 + 9 * n2
     d = np.minimum.reduce([d_tip, d_isl, d_hep, d_main, d_loch, d_anti])
     H = (2.4 + 0.9 * n2 + 0.25 * n1
@@ -380,7 +380,9 @@ def build(quality):
     donkey_m = W.mat('DonkeyCoat', '#76695C', 0.9, var=0.15, var_scale=6, var_color='#9A8E80')
     house_m = [W.mat('HouseWhite', '#DCD3C0', 0.8, var=0.06, var_scale=0.05),
                W.mat('HouseOchre', '#CDB894', 0.85, var=0.08, var_scale=0.05),
-               W.mat('HouseGrey', '#C3B9A6', 0.85, var=0.06, var_scale=0.05)]
+               W.mat('HouseGrey', '#C3B9A6', 0.85, var=0.06, var_scale=0.05),
+               W.mat('HouseTan', '#B49C7C', 0.9, var=0.08, var_scale=0.05),
+               W.mat('HouseLime', '#E8E0CE', 0.8, var=0.05, var_scale=0.05)]
     roof_tile = W.mat('RoofTile', '#A0583A', 0.75, var=0.15, var_scale=2)
     palm_trunk = W.mat('PalmTrunk', '#6E5A44', 0.9, bump=0.4, bump_scale=20)
     palm_leaf = W.mat_leaf('PalmLeaf', '#5B6B34', 0.35, var_color='#7A7F3E')
@@ -453,6 +455,11 @@ def build(quality):
         if h > 2.4 and not (-720 < x < -480):
             W.instance(rv.choice(palms + palms + tams), (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.15), veg)
             placed += 1
+    for i in range(600):   # gardens and courtyards in the city
+        x = rv.uniform(-2500, 2500); y = rv.uniform(-3200, -1480)
+        h = float(height_fn(np.array([x]), np.array([y]))[0])
+        if h > 2.5:
+            W.instance(rv.choice(palms), (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.1), veg)
     for i in range(160):
         x = rv.uniform(820, 1700); y = rv.uniform(-1750, -1000)
         h = float(height_fn(np.array([x]), np.array([y]))[0])
@@ -474,7 +481,7 @@ def build(quality):
                      glide=True, flap_hz=1.2)
     for i in range(6):   # gulls following the merchantman in shot 1
         root, wings = W.make_bird('GullSea%d' % i, span=1.35, mat_=gull_m)
-        W.fly_circle(root, wings, (-2235 + random.uniform(-15, 15), 2760 + random.uniform(-15, 15)), random.uniform(10, 25),
+        W.fly_circle(root, wings, (-2160 + random.uniform(-15, 15), 2700 + random.uniform(-15, 15)), random.uniform(10, 25),
                      random.uniform(9, 22), period_s=random.uniform(9, 14), phase=random.uniform(0, 6.3), glide=True, flap_hz=1.5)
     for i in range(5):   # gulls near the ramp
         root, wings = W.make_bird('GullRamp%d' % i, span=1.35, mat_=gull_m)
@@ -483,44 +490,48 @@ def build(quality):
 
     # ---------------- shots (60 s) ----------------
     LZ = G + 99.0  # lantern centre
+    def rd(x):  # ramp deck height
+        return G + RAMP_TOP * (x - RAMP_X0) / (RAMP_X1 - RAMP_X0)
     shots = [
-        # 1 golden hour, low over the open sea NW of the island; merchantman crosses; tower a white needle
-        W.Shot('open_sea', 0, 9, [(0, (-2290, 2830, 2.4), (-160, 160, 55), 85),
-                                  (9, (-2262, 2797, 2.3), (-150, 150, 55), 85)],
-               shake=0.04, setup=mk_setup(elev=5.0, sun=4.2, kelvin=3500, sky=0.13, fog=(9000, '#E6BC8E', 0.8, 400), exp=0.0, ocean=(-2050, 2550))),
+        # 1 golden hour, low over the open sea NW of the island; merchantman in the foreground, tower a white needle
+        W.Shot('open_sea', 0, 9, [(0, (-2290, 2830, 2.4), (-120, 110, 40), 85),
+                                  (9, (-2266, 2801, 2.3), (-110, 100, 40), 85)],
+               shake=0.04, setup=mk_setup(elev=5.0, sun=4.4, kelvin=3500, sky=0.13, fog=(14000, '#E6BC8E', 0.8, 500),
+                                          exp=0.0, ocean=(-2050, 2550))),
         # 2 aerial reveal arc 400 m up, 1.5 km out to sea: island, Heptastadion, Great Harbour, city
-        W.Shot('aerial', 9, 10, [(0, (-1010, 1180, 410), (60, -480, 0), 35),
-                                 (5, (-420, 1500, 400), (120, -520, 0), 35),
-                                 (10, (420, 1480, 390), (160, -560, 0), 35)],
-               setup=mk_setup(elev=3.5, sun=4.0, kelvin=3300, sky=0.13, fog=(7000, '#E2B48A', 0.85, 200), exp=0.1)),
+        W.Shot('aerial', 9, 10, [(0, (1150, 1000, 410), (-260, -520, 0), 35),
+                                 (5, (700, 1350, 400), (-300, -560, 0), 35),
+                                 (10, (180, 1520, 390), (-330, -600, 0), 35)],
+               setup=mk_setup(elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(16000, '#E2B48A', 0.75, 400), exp=0.0)),
         # 3 crane up the seaward (north) face: square -> octagon -> lantern; Tritons, inscription
         W.Shot('tiers', 19, 10, [(0, (17, 40, G + 1.8), (0, 14, G + 26), 24),
                                  (5, (21, 46, G + 50), (0, 6, G + 72), 24),
                                  (10, (23, 50, G + 98), (0, 0, G + 106), 24)],
-               setup=mk_setup(elev=0.6, sun=2.6, kelvin=2500, sky=0.16, fog=(7000, '#D9A47E', 0.85, 300), exp=0.25)),
-        # 4 keepers & donkeys hauling firewood up the ramp; sunset -> early blue hour
-        W.Shot('ramp', 29, 9, [(0, (-104, -17, G + 2.0), (-58, 1.5, G + 9.5), 50),
-                               (9, (-99, -18.5, G + 2.1), (-54, 1.5, G + 10.5), 50)],
-               fstop=8.0, shake=0.02,
-               setup=mk_setup(elev=-1.2, sun=0.0, kelvin=2400, sky=0.5, tw=(0.35, '#D88A5A', '#6A79A8', '#2A3B6E', 0.9),
-                              fog=(6000, '#8A86A0', 0.7, 200), exp=0.9, door_lamp=True)),
+               setup=mk_setup(elev=1.5, sun=5.5, kelvin=2700, sky=0.15, fog=(12000, '#D9A47E', 0.7, 400), exp=0.15)),
+        # 4 keepers & donkeys hauling firewood up the ramp toward camera; sunset afterglow behind them
+        W.Shot('ramp', 29, 9, [(0, (-26, -1.3, rd(-26) + 1.65), (-92, 0.8, rd(-92) + 0.6), 50),
+                               (9, (-29, -1.0, rd(-29) + 1.6), (-95, 0.6, rd(-95) + 0.8), 50)],
+               fstop=5.6, shake=0.02,
+               setup=mk_setup(elev=-1.2, sun=0.0, kelvin=2400, sky=0.6, tw=(0.3, '#E09060', '#7080B0', '#2A3B6E', 1.0),
+                              fog=(8000, '#8A86A0', 0.6, 300), exp=0.7, door_lamp=True)),
         # 5 lantern orbit: the fire is lit, embers rise, bronze Zeus lit from below
-        W.Shot('ignite', 38, 8, [(0, (7.5, 12.5, LZ - 2.0), (0, 0, LZ - 1.0), 35),
-                                 (8, (24.0, 10.0, G + 109.0), (0, 0, G + 112.0), 35)],
-               setup=mk_setup(elev=-4.0, sun=0.0, sky=0.4, tw=(0.75, '#B07A6A', '#3E5590', '#1C2B4F', 0.6),
-                              fog=(5000, '#2C3A5E', 0.6, 300), exp=0.6, fire=[(1, 0.0), (30, 0.0), (60, 0.35), (110, 1.0)],
-                              lamps=0.4, glare=0.6)),
+        W.Shot('ignite', 38, 8, [(0, (8.5, 12.0, G + 97.4), (0, 0, G + 96.9), 35),
+                                 (8, (22.0, 9.5, G + 108.5), (0, 0, G + 111.6), 35)],
+               setup=mk_setup(elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
+                              fog=(6000, '#2C3A5E', 0.6, 300), exp=0.0, fire=[(1, 0.0), (30, 0.0), (60, 0.35), (110, 1.0)],
+                              lamps=0.4, glare=0.5)),
         # 6 HERO: from a ship far out at blue hour, the beacon over the dark sea, ship silhouettes
-        W.Shot('beacon', 46, 8, [(0, (2950, -520, 3.6), (0, 0, 62), 135),
-                                 (8, (2946, -514, 3.5), (0, 0, 64), 135)],
+        W.Shot('beacon', 46, 8, [(0, (2950, -520, 3.6), (0, -150, 58), 135),
+                                 (8, (2946, -514, 3.5), (0, -140, 60), 135)],
                shake=0.08,
-               setup=mk_setup(elev=-5.5, sun=0.0, sky=0.35, tw=(0.9, '#8A6A78', '#2E4278', '#121C3A', 0.55),
-                              fog=(6000, '#1E2A4A', 0.7, 500), exp=0.9, fire=[(1, 1.0)], lamps=1.0, glare=1.0, ocean=(2500, -380))),
+               setup=mk_setup(elev=-5.5, sun=0.0, sky=0.4, tw=(0.92, '#B87050', '#3A5088', '#121C3A', 1.0),
+                              fog=(9000, '#1E2A4A', 0.6, 500), exp=0.8, fire=[(1, 1.0)], fire_gain=3.0, lamps=1.0,
+                              glare=1.0, ocean=(2500, -380))),
         # 7 rising pull-back to 800 m over the sea: beacon, harbour lamps, sleeping city
-        W.Shot('pullback', 54, 6, [(0, (70, 150, G + 112), (0, -200, G + 70), 28),
+        W.Shot('pullback', 54, 6, [(0, (60, 140, G + 112), (0, -200, G + 70), 28),
                                    (6, (780, 1750, 800), (40, -700, 0), 28)],
-               setup=mk_setup(elev=-8.0, sun=0.0, sky=0.2, tw=(1.0, '#3A3C5A', '#182448', '#0A1024', 0.25),
-                              fog=(5000, '#0E1630', 0.7, 400), exp=1.0, fire=[(1, 1.0)], lamps=1.0, glare=1.0)),
+               setup=mk_setup(elev=-8.0, sun=0.0, sky=0.4, tw=(1.0, '#3A4068', '#1C2A52', '#0A1024', 0.35),
+                              fog=(8000, '#0E1630', 0.6, 400), exp=1.8, fire=[(1, 1.0)], fire_gain=2.0, lamps=1.5, glare=1.0)),
     ]
     return shots
 
@@ -530,7 +541,7 @@ def build(quality):
 # =============================================================================
 
 def mk_setup(elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(8000, '#E2B98E', 0.8, 300), exp=0.0,
-             fire=None, lamps=0.0, glare=0.0, door_lamp=False, ocean=(250, 620)):
+             fire=None, lamps=0.0, glare=0.0, door_lamp=False, ocean=(250, 620), fire_gain=1.0):
     def _setup():
         sc = bpy.context.scene
         W.S['ocean'].location = (ocean[0] - 540, ocean[1] - 540, 0.0)
@@ -542,8 +553,8 @@ def mk_setup(elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(8000, '#E2B98E', 0.
             set_twilight(0.0, '#000000', '#000000', '#000000', 0.0)
         W.set_fog(dist=fog[0], color=fog[1], strength=fog[2], maxf=0.85, start=fog[3])
         sc.view_settings.exposure = exp
-        set_fire(fire or [(1, 0.0)])
-        W.S['lamp_mat'].node_tree.nodes['Emission'].inputs['Strength'].default_value = 25.0 * lamps
+        set_fire(fire or [(1, 0.0)], gain=fire_gain)
+        W.S['lamp_mat'].node_tree.nodes['Emission'].inputs['Strength'].default_value = 60.0 * lamps
         for l in W.S['lamp_lights']:
             l.data.energy = l['base'] * lamps
         W.S['door_light'].data.energy = 300.0 if door_lamp or lamps > 0 else 0.0
@@ -553,7 +564,7 @@ def mk_setup(elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(8000, '#E2B98E', 0.
     return _setup
 
 
-def set_fire(env, nframes=240):
+def set_fire(env, nframes=240, gain=1.0):
     """Keyframe the fire level (0..1) with a 2-8 Hz flicker over the shot's frames."""
     rnd = random.Random(99)
     ph = [rnd.uniform(0, 6.28) for _ in range(4)]
@@ -583,7 +594,7 @@ def set_fire(env, nframes=240):
     for f in range(0, nframes + 1, 2):
         lv = level(f)
         fl = flick(f)
-        em.inputs['Strength'].default_value = W.S['fire_base'] * lv * fl
+        em.inputs['Strength'].default_value = W.S['fire_base'] * gain * lv * fl
         em.inputs['Strength'].keyframe_insert('default_value', frame=f)
         em_e.inputs['Strength'].default_value = 60.0 * lv
         em_e.inputs['Strength'].keyframe_insert('default_value', frame=f)
@@ -892,15 +903,15 @@ def build_fire(bronze, granite):
     ee.inputs['Color'].default_value = W.hexc('#FF9A3A'); ee.inputs['Strength'].default_value = 0.0
     W._finish_material(me, ee.outputs[0], fog=False)
     W.S['ember_mat'] = me; W.S['ember_emit'] = ee
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.06)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.035)
     et = W.bm_to_obj('EmberT', bm, me, fc); W.hide_template(et)
-    for i in range(36):
+    for i in range(24):
         e = W.instance(et, (0, 0, 0), collection=fc)
         a = random.uniform(0, 6.3); a2 = a + random.uniform(-0.5, 0.5)
         period = random.uniform(40, 90)
         p0 = (0.6 * math.cos(a), 0.6 * math.sin(a), FIRE_Z + 1.5)
         p1 = (5.5 * math.cos(a2), 5.5 * math.sin(a2), G + T3_Z0 + 7.5)
-        p2 = (8.5 * math.cos(a2 + 0.3), 8.5 * math.sin(a2 + 0.3), G + CAP_Z1 + random.uniform(5, 14))
+        p2 = (6.8 * math.cos(a2 + 0.3), 6.8 * math.sin(a2 + 0.3), G + CAP_Z1 + random.uniform(2, 8))
         off = random.uniform(0, period)
         for f, p in ((1 - off, p0), (1 - off + period * 0.4, p1), (1 - off + period, p2)):
             e.location = p; e.keyframe_insert('location', frame=f)
@@ -914,12 +925,12 @@ def build_fire(bronze, granite):
     lights = []
     ld = bpy.data.lights.new('FireCore', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 1.2
     lo = bpy.data.objects.new('FireCore', ld); lo.location = (0, 0, FIRE_Z + 1.4); W.link(lo, fc)
-    lo['base'] = 60000.0; lights.append(lo)
+    lo['base'] = 15000.0; lights.append(lo)
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
         ld = bpy.data.lights.new('FireSpill', 'POINT'); ld.color = W.blackbody_rgb(1850); ld.shadow_soft_size = 1.0
-        lo = bpy.data.objects.new('FireSpill', ld); lo.location = (7.0 * math.cos(a), 7.0 * math.sin(a), G + T3_Z0 + 8.2)
-        W.link(lo, fc); lo['base'] = 9000.0; lights.append(lo)
+        lo = bpy.data.objects.new('FireSpill', ld); lo.location = (6.6 * math.cos(a), 6.6 * math.sin(a), G + T3_Z0 + 7.6)
+        W.link(lo, fc); lo['base'] = 2500.0; lights.append(lo)
     W.S['fire_lights'] = lights
     # an oil lamp at the entrance door
     ld = bpy.data.lights.new('DoorLamp', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 0.2
@@ -956,7 +967,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     X, Y = X[keep], Y[keep]
     X = X + rnd.uniform(-3, 3, len(X)); Y = Y + rnd.uniform(-3, 3, len(Y))
     H = height_fn(X, Y)
-    shore = -1430 + 25 * W.fbm(X, X * 0.5, 0.004, 3, seed=3)
+    shore = -1430 + 45 * W.fbm(X, X * 0.5, 0.006, 4, seed=3)
     ok = (Y < shore - 35) & (H > 2.0) & (Y > -4200) & (np.abs(X) < 3800)
     ok &= ~((X > 750) & (X < 1800) & (Y > -1800))        # royal quarter placed separately
     ok &= ~(np.hypot(X + 1900, Y + 2450) < 140)          # Serapeum precinct
@@ -969,7 +980,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     centers = np.stack([X, Y, H - 2.0], 1)
     sizes = np.stack([sx, sy, sz + 2.0], 1)
     rot = np.full(N, th) + rnd.choice([0, 0, math.pi / 2], N) * 0
-    midx = rnd.integers(0, 3, N)
+    midx = rnd.choice([0, 0, 1, 2, 3, 4, 4], N)
     boxes_mesh('CityHouses', centers, sizes, rot, house_m, midx, cc, bottom=False)
     print('CITY houses', N)
     # night: a few lit windows / lamps on the houses (emissive), only shown at blue hour & night
@@ -977,6 +988,24 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     lc = np.stack([X[li] + sx[li] * 0.5 * np.cos(th), Y[li] + sx[li] * 0.5 * np.sin(th), H[li] + rnd.uniform(1.5, 5, li.sum())], 1)
     boxes_mesh('CityLamps', lc, np.tile([0.5, 0.9, 1.0], (li.sum(), 1)), np.full(li.sum(), th), lamp_m, collection=cc)
 
+    # village on Pharos island (fishermen, sailors, the Isis Pharia sanctuary)
+    IX = rnd.uniform(-1700, -190, 2500); IY = rnd.uniform(-250, 420, 2500)
+    IH = height_fn(IX, IY)
+    okI = (IH > 2.6) & ~((IX > -720) & (IX < -480)) & (rnd.uniform(0, 1, 2500) < 0.75)
+    IX, IY, IH = IX[okI], IY[okI], IH[okI]
+    n_ = len(IX)
+    boxes_mesh('IslandHouses', np.stack([IX, IY, IH - 1.5], 1),
+               np.stack([rnd.uniform(6, 12, n_), rnd.uniform(6, 12, n_), rnd.uniform(5, 8, n_)], 1),
+               np.full(n_, th) + rnd.uniform(-0.15, 0.15, n_), house_m, rnd.choice([0, 1, 3, 4], n_), cc, bottom=False)
+    temple(cc, -1050, 120, 16, 28, 8.0, lime_plain, roof_tile, math.radians(10))
+    # public buildings of the Brucheion (Mouseion, gymnasium porticoes, Sema precinct)
+    for (bx, by, bw, bd, bh) in [(-150, -1850, 110, 70, 16), (350, -1950, 160, 40, 13), (-650, -2050, 90, 90, 15),
+                                 (700, -2150, 120, 60, 14), (100, -2350, 140, 90, 18)]:
+        bz = float(height_fn(np.array([bx]), np.array([by]))[0])
+        o = W.box('PublicBldg', (bw, bd, bh + 2), (bx, by, bz + bh / 2 - 1), house_m[4], cc)
+        o.rotation_euler = (0, 0, th)
+        o2 = W.box('PublicRoof', (bw - 6, bd - 6, 2.5), (bx, by, bz + bh + 1.2), roof_tile, cc)
+        o2.rotation_euler = (0, 0, th)
     # Royal Quarter on Cape Lochias and along the shore: peristyle palaces (2-storey), gardens
     colT = W.column_mesh('PalaceColT', 5.0, 0.32, 0.27, flutes=12, rings=4, mat=lime_plain)
     W.hide_template(colT)
@@ -1011,7 +1040,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     temple(cc, 300, -1500, 20, 38, 10.0, lime_plain, roof_tile, math.radians(23))
     # quays of the Great Harbour (south shore)
     for x0 in range(-460, 760, 60):
-        y = -1430 + 25 * float(W.fbm(np.array([x0 + 30.0]), np.array([(x0 + 30.0) * 0.5]), 0.004, 3, seed=3)[0]) + 6
+        y = -1430 + 45 * float(W.fbm(np.array([x0 + 30.0]), np.array([(x0 + 30.0) * 0.5]), 0.006, 4, seed=3)[0]) + 6
         W.box('Quay', (60, 8, 3.2), (x0 + 30, y, 1.2), lime_plain, cc)
         lamp_pts.append((x0 + 30, y - 2, 4.0))
     for y in range(-120, -1400, -80):
@@ -1086,17 +1115,17 @@ def build_ships(wood, sail, rope, lamp_m):
     s1 = put(merchT[0], 420, 520, 210)
     s2 = put(merchT[0], -900, 900, 120, scale=0.9)
     # shot 1 foreground merchantman crossing the frame, gulls following
-    hero = W.instance(merchT[0], (-2215, 2752, 0.0), heading_rot(125), 1.0, sc)
+    hero = W.instance(merchT[0], (-2150, 2690, 0.0), heading_rot(100), 1.0, sc)
     hero.keyframe_insert('location', frame=1)
-    hero.location = (-2215 + 2.7 * 9 * math.sin(math.radians(125)), 2752 + 2.7 * 9 * math.cos(math.radians(125)), 0.0)
+    hero.location = (-2150 + 2.7 * 9 * math.sin(math.radians(100)), 2690 + 2.7 * 9 * math.cos(math.radians(100)), 0.0)
     hero.keyframe_insert('location', frame=217)
     W._linear_fcurves(hero)
     for fcv in W.fcurves_of(hero):
         if fcv.data_path == 'location' and fcv.array_index == 2:
             md = fcv.modifiers.new('NOISE'); md.scale = 50; md.strength = 0.35
     # shot 6 silhouettes: ships at anchor / under oars between the far camera and the tower
-    for (x, y, az, t) in [(2380, -420, 160, merchT[0]), (1700, -230, 300, galT[1]), (1250, -60, 280, merchT[2]),
-                          (2050, -380, 250, merchT[1]), (900, 120, 130, merchT[0])]:
+    for (x, y, az, t) in [(2330, -470, 175, merchT[1]), (1750, -420, 300, galT[1]), (1250, -330, 280, merchT[2]),
+                          (2050, -560, 250, merchT[0]), (1500, -200, 130, merchT[1])]:
         put(t, x, y, az)
     # sailors on the hero ship
     W.S['hero_ship'] = hero
@@ -1115,7 +1144,7 @@ def build_people(firewood, donkey_m):
     # keepers in exomis tunics leading donkeys loaded with firewood up the ramp; some carry bundles
     bundleT = None
     k = 0
-    for i, x0 in enumerate([-111.0, -100.0, -88.0, -76.0, -63.0, -50.0, -38.0]):
+    for i, x0 in enumerate([-92.0, -84.0, -76.0, -68.0, -60.0, -52.0, -45.0]):
         y = 0.9 if i % 2 else -0.9
         p = W.make_person('Keeper%d' % i, height=RNG.uniform(1.62, 1.74), skin=RNG.choice(egy_skin + greek_skin),
                           garment='tunic', cloth=RNG.choice(['#E6DCC6', '#C9BBA0', '#9E3B2E']), beard=i % 2 == 0,

@@ -114,10 +114,11 @@ def build_mats():
     M['glaze'] = W.mat('GlazeBlue', '#1F4FA0', rough=0.15, spec=0.5, coat=0.4, var=0.35, var_scale=0.35,
                        var_color='#2F6FB0', courses=dict(h=0.088, w=0.011, depth=0.55, vjoint=0.34, block_var=0.16),
                        bump=0.04, bump_scale=30)
-    M['yellow'] = W.mat('GlazeYellow', '#D8A43E', rough=0.18, spec=0.5, coat=0.3, var=0.15, var_scale=3)
-    M['white'] = W.mat('GlazeWhite', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3)
-    M['mane_y'] = W.mat('ManeYellow', '#E2B23A', rough=0.18, spec=0.5, coat=0.3, bump=0.3, bump_scale=25)
-    M['mane_r'] = W.mat('ManeRed', '#C2502A', rough=0.18, spec=0.5, coat=0.3, bump=0.3, bump_scale=25)
+    RC = dict(h=0.088, w=0.01, depth=0.3, vjoint=0.34, block_var=0.06)
+    M['yellow'] = W.mat('GlazeYellow', '#D8A43E', rough=0.18, spec=0.5, coat=0.3, var=0.15, var_scale=3, courses=RC)
+    M['white'] = W.mat('GlazeWhite', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3, courses=RC)
+    M['mane_y'] = W.mat('ManeYellow', '#E2B23A', rough=0.18, spec=0.5, coat=0.3, bump=0.3, bump_scale=25, courses=RC)
+    M['mane_r'] = W.mat('ManeRed', '#C2502A', rough=0.18, spec=0.5, coat=0.3, bump=0.3, bump_scale=25, courses=RC)
     M['petal'] = W.mat('RosettePetal', '#F1EBDC', rough=0.15, coat=0.3)
     M['centre'] = W.mat('RosetteCentre', '#E2B23A', rough=0.15, coat=0.3)
     M['black'] = W.mat('GlazeBlack', '#1C1A1E', rough=0.2, coat=0.3)
@@ -130,7 +131,8 @@ def build_mats():
     M['house2'] = W.mat('HousePlaster2', '#CFB894', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#94805F')
     M['house3'] = W.mat('HousePlaster3', '#A98F6C', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#86704F')
     M['earth'] = W.mat('PackedEarth', '#9C8664', rough=0.95, var=0.2, var_scale=0.3)
-    M['dragon'] = W.mat('GlazeWhiteScaled', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3, bump=0.25, bump_scale=45)
+    M['dragon'] = W.mat('GlazeWhiteScaled', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3, bump=0.15, bump_scale=45,
+                        courses=dict(h=0.088, w=0.01, depth=0.3, vjoint=0.34, block_var=0.06))
     M['bitumen'] = W.mat('Bitumen', '#1A1612', rough=0.4)
     M['cedar'] = W.mat('Cedar', '#7A4A2A', rough=0.6, var=0.25, var_scale=8, var_color='#5E3820', bump=0.2, bump_scale=30)
     M['bronze'] = W.mat('Bronze', '#8C6A3A', rough=0.35, metal=1.0)
@@ -215,17 +217,17 @@ def animal_body(kind, name, mats, flatten=0.42, relief=True):
                               ('fb', [(0.36, 0.08, 0.45), (0.3, 0.08, 0.22), (0.3, 0.08, 0.03)], [0.09, 0.06, 0.06])])
         parts = [_skel(name + '_b', J, E, R, mats[0])]
     elif kind == 'dragon':   # mushhushshu: snake head + horn, lion forelegs, raptor hind legs, scorpion tail
-        J.update({'hip': (-0.5, 0, 0.62), 'back': (-0.05, 0, 0.6), 'sh': (0.35, 0, 0.64), 'n1': (0.55, 0, 0.84),
-                  'n2': (0.68, 0, 1.04), 'head': (0.8, 0, 1.14), 'snout': (0.98, 0, 1.13), 'nose': (1.07, 0, 1.11),
-                  'jaw': (0.97, 0, 1.06), 'jaw2': (1.05, 0, 1.05), 'tg0': (1.12, 0, 1.08), 'tg1': (1.2, 0, 1.12), 'tg2': (1.2, 0, 1.04),
-                  'hn0': (0.8, 0, 1.24), 'hn1': (0.83, 0, 1.36), 'hn2': (0.9, 0, 1.44),
-                  'cr0': (0.7, 0, 1.2), 'cr1': (0.6, 0, 1.2), 'eye': (0.86, 0.07, 1.17)})
-        R.update({'hip': 0.16, 'back': 0.14, 'sh': 0.16, 'n1': 0.1, 'n2': 0.085, 'head': 0.08, 'snout': 0.05, 'nose': 0.035,
-                  'jaw': 0.035, 'jaw2': 0.025, 'tg0': 0.01, 'tg1': 0.008, 'tg2': 0.008,
-                  'hn0': 0.03, 'hn1': 0.022, 'hn2': 0.012, 'cr0': 0.04, 'cr1': 0.02, 'eye': 0.045})
-        E += [('hip', 'back'), ('back', 'sh'), ('sh', 'n1'), ('n1', 'n2'), ('n2', 'head'), ('head', 'snout'), ('snout', 'nose'),
-              ('head', 'jaw'), ('jaw', 'jaw2'), ('jaw2', 'tg0'), ('tg0', 'tg1'), ('tg0', 'tg2'),
-              ('head', 'hn0'), ('hn0', 'hn1'), ('hn1', 'hn2'), ('head', 'cr0'), ('cr0', 'cr1'), ('head', 'eye')]
+        J.update({'hip': (-0.5, 0, 0.62), 'back': (-0.05, 0, 0.6), 'sh': (0.35, 0, 0.64), 'n1': (0.52, 0, 0.82),
+                  'n2': (0.62, 0, 1.0), 'head': (0.74, 0, 1.12), 'h2': (0.86, 0, 1.13), 'snout': (0.98, 0, 1.1),
+                  'nose': (1.05, 0, 1.08), 'tg0': (1.12, 0, 1.075), 'tg1': (1.19, 0, 1.1), 'tg2': (1.19, 0, 1.05),
+                  'hn0': (0.72, 0, 1.2), 'hn1': (0.68, 0, 1.33), 'hn2': (0.71, 0, 1.42),
+                  'eye': (0.84, 0.05, 1.16)})
+        R.update({'hip': 0.16, 'back': 0.14, 'sh': 0.15, 'n1': 0.09, 'n2': 0.075, 'head': 0.075, 'h2': 0.065, 'snout': 0.05,
+                  'nose': 0.035, 'tg0': 0.009, 'tg1': 0.007, 'tg2': 0.007,
+                  'hn0': 0.028, 'hn1': 0.02, 'hn2': 0.016, 'eye': 0.03})
+        E += [('hip', 'back'), ('back', 'sh'), ('sh', 'n1'), ('n1', 'n2'), ('n2', 'head'), ('head', 'h2'), ('h2', 'snout'),
+              ('snout', 'nose'), ('nose', 'tg0'), ('tg0', 'tg1'), ('tg0', 'tg2'),
+              ('head', 'hn0'), ('hn0', 'hn1'), ('hn1', 'hn2'), ('h2', 'eye')]
         _legs(J, E, R, 'hip', [('t', [(-0.72, 0, 0.7), (-0.94, 0, 0.84), (-1.06, 0, 1.04), (-1.0, 0, 1.2), (-0.9, 0, 1.24)],
                                 [0.09, 0.07, 0.05, 0.04, 0.03]),
                                ('ra', [(-0.62, -0.08, 0.42), (-0.48, -0.08, 0.24), (-0.6, -0.08, 0.05), (-0.72, -0.08, 0.02)], [0.09, 0.05, 0.035, 0.02]),
@@ -251,6 +253,11 @@ def animal_body(kind, name, mats, flatten=0.42, relief=True):
     ob.name = name
     if relief:
         ob.data.transform(Matrix.Diagonal((1, flatten, 1, 1)))
+        # moulded-brick relief: flatten the crown of the relief into a near-flat face
+        cap = 0.075
+        for v in ob.data.vertices:
+            if v.co.y > cap:
+                v.co.y = cap + (v.co.y - cap) * 0.25
     ob.data.shade_smooth()
     return ob
 
@@ -445,6 +452,7 @@ def build(quality):
     def relief(tpl, x, y, z, face, facing, sc=1.0):
         """face: outward normal ('+Y','+X','-X'); facing: +1/-1 along the wall's tangent."""
         a = {'+Y': 0.0, '+X': -math.pi / 2, '-X': math.pi / 2, '-Y': math.pi}[face]
+        z = round(z / 0.088) * 0.088     # sit on a brick course
         return W.instance(tpl, (x, y, z), (0, 0, a), (sc * facing, sc, sc), rel)
 
     # ---------------- forward Ishtar Gate (on the Nemetti-Enlil line) ----------------
@@ -931,7 +939,7 @@ def build(quality):
         return W.Shot(name, start, dur, [(t, T(c), T(g), l) for (t, c, g, l) in keys], **kw)
 
     dg = gate_dragons[0]   # a dragon on the west tower, 3rd register
-    hx = dg[0] + dg[3] * 0.7 * dg[4]; hz = dg[2] + 0.98 * dg[4]
+    hx = dg[0] + dg[3] * 0.8 * dg[4]; hz = round(dg[2] / 0.088) * 0.088 + 1.12 * dg[4]
     head = (hx, dg[1] + 0.08, hz)
     shots = [
         SH('aerial', 0, 8, [(0, (230, 640, 330), (-20, -260, 0), 24),

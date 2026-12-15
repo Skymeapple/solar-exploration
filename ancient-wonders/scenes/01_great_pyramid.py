@@ -379,13 +379,17 @@ def build(quality):
 
     # ---------------- shots (60 s total) ----------------
     Z = WATER_Z
+    def expo(v):
+        def f():
+            bpy.context.scene.view_settings.exposure = v
+        return f
     shots = [
         # 1: low aerial over the flood behind a stone barge, pyramid glinting on the horizon
         W.Shot('flood', 0, 10, [(0, (2398, -180, Z + 9), (0, 0, 40), 35),
-                                (10, (2380, -177, Z + 8), (0, 0, 42), 36)], fstop=None),
+                                (10, (2380, -177, Z + 8), (0, 0, 42), 36)], fstop=None, setup=expo(-1.0)),
         # 2: harbour basin crane-up through palms to reveal valley temple, causeway, pyramid
         W.Shot('harbour', 10, 10, [(0, (1205, 95, Z + 3.0), (900, -30, Z + 20), 50),
-                                   (10, (1235, 40, Z + 62), (0, 0, 55), 40)]),
+                                   (10, (1235, 40, Z + 62), (0, 0, 55), 40)], setup=expo(-0.7)),
         # 3: long lens, hauling crew in front of the casing (compression)
         W.Shot('haulers', 20, 10, [(0, (cam3.x - 2, cam3.y, cam3.z + z3), (centre.x - 1, centre.y, z3 + 2.6), 60),
                                    (10, (cam3.x + 4, cam3.y + 1, cam3.z + z3 + 0.3), (centre.x + 5, centre.y, z3 + 3.4), 60)],

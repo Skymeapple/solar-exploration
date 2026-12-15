@@ -122,10 +122,10 @@ def text_layers():
 
 TITEMS = text_layers()
 F_TITLE = font('Cinzel.ttf', 56, 500)
-F_SUB = font('Cinzel.ttf', 22, 400)
+F_SUB = font('Cinzel.ttf', 25, 600)
 F_CAP = font('CormorantGaramond.ttf', 30, 500)
 F_QUOTE = font('CormorantGaramond-Italic.ttf', 31, 500)
-F_CITE = font('Cinzel.ttf', 15, 400)
+F_CITE = font('Cinzel.ttf', 18, 600)
 
 
 def alpha_at(t, t0, t1, fade=0.8):
@@ -147,20 +147,36 @@ def draw_centered(d, y, txt, f, fill, alpha, tracking=0, stroke=0):
 
 
 def overlay(canvas, t):
+    txt = _overlay_text(canvas, t)
+    if txt is None:
+        return canvas
+    shade, layer = txt
+    # soft drop shadow from the text alpha for legibility on bright skies
+    a = layer.split()[3].filter(ImageFilter.GaussianBlur(3))
+    sh = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); sh.putalpha(a.point(lambda v: int(v * 0.85)))
+    out = Image.alpha_composite(canvas, shade)
+    out = Image.alpha_composite(out, sh)
+    return Image.alpha_composite(out, layer)
+
+
+def _overlay_text(canvas, t):
+    shade = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
     layer = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    any_ = False
     d = ImageDraw.Draw(layer)
     bar = (OUT_H - int(OUT_W / 2.39)) // 2
     for it in TITEMS:
         if not (it['t0'] <= t <= it['t1']):
             continue
         a = alpha_at(t, it['t0'], it['t1'], it.get('fade', 0.9))
+        any_ = True
         if it['type'] == 'title':
             # centred inscriptional title with hairline rules, over a soft darkening
             sh = Image.new('L', canvas.size, 0)
-            ImageDraw.Draw(sh).rectangle([0, OUT_H // 2 - 80, OUT_W, OUT_H // 2 + 80], fill=int(90 * a))
-            sh = sh.filter(ImageFilter.GaussianBlur(40))
+            ImageDraw.Draw(sh).rectangle([0, OUT_H // 2 - 80, OUT_W, OUT_H // 2 + 80], fill=int(75 * a))
+            sh = sh.filter(ImageFilter.GaussianBlur(60))
             dark = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); dark.putalpha(sh)
-            layer = Image.alpha_composite(layer, dark); d = ImageDraw.Draw(layer)
+            shade = Image.alpha_composite(shade, dark)
             draw_centered(d, OUT_H // 2 - 50, it['text'].upper(), F_TITLE, (244, 236, 220), a, tracking=6)
             w = 260
             d.line([(OUT_W / 2 - w, OUT_H // 2 + 22), (OUT_W / 2 + w, OUT_H // 2 + 22)], fill=(214, 190, 140, int(200 * a)), width=1)
@@ -176,13 +192,13 @@ def overlay(canvas, t):
             ImageDraw.Draw(sh).rectangle([0, y0 - 20, OUT_W, OUT_H - bar], fill=int(110 * a))
             sh = sh.filter(ImageFilter.GaussianBlur(30))
             dark = Image.new('RGBA', canvas.size, (0, 0, 0, 0)); dark.putalpha(sh)
-            layer = Image.alpha_composite(layer, dark); d = ImageDraw.Draw(layer)
+            shade = Image.alpha_composite(shade, dark)
             for k, ln in enumerate(lines):
                 draw_centered(d, y0 + k * 40, ln, F_QUOTE, (246, 240, 228), a)
             draw_centered(d, y0 + len(lines) * 40 + 8, '— ' + it['cite'].upper(), F_CITE, (214, 196, 160), a, tracking=2)
         elif it['type'] == 'end':
             draw_centered(d, OUT_H - bar + (bar - 34) // 2 - 2, it['text'], F_CAP, (236, 228, 212), a)
-    return Image.alpha_composite(canvas, layer)
+    return (shade, layer) if any_ else None
 
 
 # --------------------------------------------------------------------------- main
@@ -194,12 +210,17 @@ def main():
            '-c:v', 'libx264', '-preset', 'slow' if not preview else 'veryfast', '-crf', '18' if not preview else '26',
            '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-movflags', '+faststart',
            '-c:a', 'aac', '-b:a', '192k', '-shortest', out_mp4]
-    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE) if '--frame' not in sys.argv else None
     bounds = [(i + 1, s['start'], s['start'] + s['dur']) for i, s in enumerate(shots)]
     pic_h = int(OUT_W / 2.39)
     bar = (OUT_H - pic_h) // 2
+    only = None
+    if '--frame' in sys.argv:
+        only = float(sys.argv[sys.argv.index('--frame') + 1])
     for fi in range(total):
         t = fi / FPS
+        if only is not None and abs(t - only) > 0.5 / FPS:
+            continue
         si, s0, s1 = next(((i, a, b) for i, a, b in bounds if a <= t < b), bounds[-1])
         local = int(round((t - s0) * FPS)) + 1
         im = frame_for(si, local)
@@ -214,9 +235,13 @@ def main():
         c8 = overlay(c8, t).convert('RGB')
         if preview:
             c8 = c8.resize((W_, H_), Image.BILINEAR)
+        if only is not None:
+            c8.save(out_mp4.replace('.mp4', '_%05.1f.png' % t))
+            continue
         p.stdin.write(c8.tobytes())
-    p.stdin.close()
-    p.wait()
+    if p:
+        p.stdin.close()
+        p.wait()
     print('wrote', out_mp4)
 
 
