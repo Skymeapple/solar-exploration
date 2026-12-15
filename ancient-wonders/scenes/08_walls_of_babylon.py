@@ -60,7 +60,7 @@ def height_fn(X, Y):
     m = np.zeros_like(X)
     north = W.smoothstep(MOAT_Y0 - 1, MOAT_Y0 + 5, Y) * W.smoothstep(MOAT_Y1 + 1, MOAT_Y1 - 5, Y) * \
         W.smoothstep(CITY_W - 60, CITY_W - 20, X) * W.smoothstep(CITY_E + 75, CITY_E + 65, X)
-    north = north * W.smoothstep(19, 25, np.abs(X))
+    north = north * W.smoothstep(23, 29, np.abs(X))
     east = W.smoothstep(CITY_E + 17, CITY_E + 23, X) * W.smoothstep(CITY_E + 69, CITY_E + 63, X) * \
         W.smoothstep(CITY_S - 70, CITY_S - 60, Y) * W.smoothstep(MOAT_Y1 + 1, MOAT_Y1 - 5, Y)
     south = W.smoothstep(CITY_S - 17, CITY_S - 23, Y) * W.smoothstep(CITY_S - 69, CITY_S - 63, Y) * \
@@ -127,6 +127,10 @@ def build_mats():
                      courses=dict(h=0.10, w=0.012, depth=0.18, vjoint=0.34, block_var=0.06), dirt=0.25, dirt_color='#8F7A5C')
     M['mud_far'] = W.mat('MudBrickFar', '#B39874', rough=0.95, var=0.1, var_scale=0.05)
     M['house'] = W.mat('HousePlaster', '#C2A983', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#94805F')
+    M['house2'] = W.mat('HousePlaster2', '#CFB894', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#94805F')
+    M['house3'] = W.mat('HousePlaster3', '#A98F6C', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#86704F')
+    M['earth'] = W.mat('PackedEarth', '#9C8664', rough=0.95, var=0.2, var_scale=0.3)
+    M['dragon'] = W.mat('GlazeWhiteScaled', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3, bump=0.25, bump_scale=45)
     M['bitumen'] = W.mat('Bitumen', '#1A1612', rough=0.4)
     M['cedar'] = W.mat('Cedar', '#7A4A2A', rough=0.6, var=0.25, var_scale=8, var_color='#5E3820', bump=0.2, bump_scale=30)
     M['bronze'] = W.mat('Bronze', '#8C6A3A', rough=0.35, metal=1.0)
@@ -212,12 +216,16 @@ def animal_body(kind, name, mats, flatten=0.42, relief=True):
         parts = [_skel(name + '_b', J, E, R, mats[0])]
     elif kind == 'dragon':   # mushhushshu: snake head + horn, lion forelegs, raptor hind legs, scorpion tail
         J.update({'hip': (-0.5, 0, 0.62), 'back': (-0.05, 0, 0.6), 'sh': (0.35, 0, 0.64), 'n1': (0.55, 0, 0.84),
-                  'n2': (0.68, 0, 1.04), 'head': (0.82, 0, 1.15), 'snout': (1.02, 0, 1.1), 'tg0': (1.1, 0, 1.08),
-                  'tg1': (1.2, 0, 1.1), 'hn0': (0.78, 0, 1.25), 'hn1': (0.74, 0, 1.42)})
-        R.update({'hip': 0.16, 'back': 0.14, 'sh': 0.16, 'n1': 0.11, 'n2': 0.09, 'head': 0.09, 'snout': 0.05,
-                  'tg0': 0.012, 'tg1': 0.01, 'hn0': 0.03, 'hn1': 0.012})
-        E += [('hip', 'back'), ('back', 'sh'), ('sh', 'n1'), ('n1', 'n2'), ('n2', 'head'), ('head', 'snout'),
-              ('snout', 'tg0'), ('tg0', 'tg1'), ('head', 'hn0'), ('hn0', 'hn1')]
+                  'n2': (0.68, 0, 1.04), 'head': (0.8, 0, 1.14), 'snout': (0.98, 0, 1.13), 'nose': (1.07, 0, 1.11),
+                  'jaw': (0.97, 0, 1.06), 'jaw2': (1.05, 0, 1.05), 'tg0': (1.12, 0, 1.08), 'tg1': (1.2, 0, 1.12), 'tg2': (1.2, 0, 1.04),
+                  'hn0': (0.8, 0, 1.24), 'hn1': (0.83, 0, 1.36), 'hn2': (0.9, 0, 1.44),
+                  'cr0': (0.7, 0, 1.2), 'cr1': (0.6, 0, 1.2), 'eye': (0.86, 0.07, 1.17)})
+        R.update({'hip': 0.16, 'back': 0.14, 'sh': 0.16, 'n1': 0.1, 'n2': 0.085, 'head': 0.08, 'snout': 0.05, 'nose': 0.035,
+                  'jaw': 0.035, 'jaw2': 0.025, 'tg0': 0.01, 'tg1': 0.008, 'tg2': 0.008,
+                  'hn0': 0.03, 'hn1': 0.022, 'hn2': 0.012, 'cr0': 0.04, 'cr1': 0.02, 'eye': 0.045})
+        E += [('hip', 'back'), ('back', 'sh'), ('sh', 'n1'), ('n1', 'n2'), ('n2', 'head'), ('head', 'snout'), ('snout', 'nose'),
+              ('head', 'jaw'), ('jaw', 'jaw2'), ('jaw2', 'tg0'), ('tg0', 'tg1'), ('tg0', 'tg2'),
+              ('head', 'hn0'), ('hn0', 'hn1'), ('hn1', 'hn2'), ('head', 'cr0'), ('cr0', 'cr1'), ('head', 'eye')]
         _legs(J, E, R, 'hip', [('t', [(-0.72, 0, 0.7), (-0.94, 0, 0.84), (-1.06, 0, 1.04), (-1.0, 0, 1.2), (-0.9, 0, 1.24)],
                                 [0.09, 0.07, 0.05, 0.04, 0.03]),
                                ('ra', [(-0.62, -0.08, 0.42), (-0.48, -0.08, 0.24), (-0.6, -0.08, 0.05), (-0.72, -0.08, 0.02)], [0.09, 0.05, 0.035, 0.02]),
@@ -417,20 +425,20 @@ def build(quality):
     W.reset(seed=8)
     W.sky(elev=SUN_ELEV, azim=SUN_AZ, sky_strength=0.12, sun_strength=4.6, aerosol=2.2, air=1.1,
           ground_color='#B8A07A', sun_kelvin=4700)
-    W.set_fog(dist=1300, color='#D9CDB4', strength=1.0, maxf=0.88, start=80)
+    W.set_fog(dist=2600, color='#D9CDB4', strength=1.0, maxf=0.82, start=150)
     M = build_mats()
     arch = W.coll('Architecture'); rel = W.coll('Reliefs'); veg = W.coll('Vegetation'); ppl = W.coll('People')
     rnd = random.Random(8)
 
     # ---------------- terrain & water ----------------
-    W.terrain('Terrain', height_fn, half_extent=14000, n=760, center=(400, -600), mat=M['ground'], core=0.11, power=2.6)
+    W.terrain('Terrain', height_fn, half_extent=14000, n=620, center=(400, -600), mat=M['ground'], core=0.11, power=2.6)
     W.water_plane('Water', 30000, WATER_Z, M['water'], loc=(400, -600))
 
     # ---------------- relief templates ----------------
     lionA = W.hide_template(animal_body('lion', 'LionA', (M['white'], M['mane_y'])))
     lionB = W.hide_template(animal_body('lion', 'LionB', (M['yellow'], M['mane_r'])))
     bull = W.hide_template(animal_body('bull', 'Aurochs', (M['yellow'],)))
-    dragon = W.hide_template(animal_body('dragon', 'Mushhushshu', (M['white'],)))
+    dragon = W.hide_template(animal_body('dragon', 'Mushhushshu', (M['dragon'],)))
     ros10 = W.hide_template(rosette_strip('Rosettes10', 10.0, M))
     ros4 = W.hide_template(rosette_strip('Rosettes4', 4.5, M))
 
@@ -505,7 +513,8 @@ def build(quality):
         W.instance(ros10, (s * 17.0, -7.48, 0.55), (0, 0, 0), (1, 1, 1), rel)
         W.instance(ros10, (s * 7.5, -8.98, 0.55), (0, 0, 0), (0.9, 1, 1), rel)
     # inner (south) face of main gate: plain glaze with rosette band
-    W.instance(ros10, (0, -32.02, 0.55), (0, 0, math.pi), (2.4, 1, 1), rel)
+    for s in (-1, 1):
+        W.instance(ros10, (s * 8.5, -32.02, 0.55), (0, 0, math.pi), (0.75, 1, 1), rel)
 
     # cedar doors with bronze bands, standing open against the passage walls
     for (yc, w, hgt, depth) in ((0.6, 2.2, 7.6, 2.2), (-20.0, 2.45, 9.8, 2.45)):
@@ -536,17 +545,31 @@ def build(quality):
     wall_run(quay, (CITY_W, IMG_Y), (CITY_W, CITY_S), math.pi / 2, arch, spacing=25.0)
     # moat quay walls (baked brick in bitumen, 3.3 m)
     for s in (-1, 1):
-        x0, x1 = (19.0, CITY_E + 20) if s > 0 else (CITY_W - 25, -19.0)
+        x0, x1 = (21.0, CITY_E + 20) if s > 0 else (CITY_W - 25, -21.0)
         bbox('MoatQuay', x0, x1, MOAT_Y0 - 1.6, MOAT_Y0 + 1.7, -3.5, 0.4, M['baked'], arch)
     bbox('MoatQuayE', CITY_E + 18.4, CITY_E + 21.7, CITY_S - 20, MOAT_Y0, -3.5, 0.4, M['baked'], arch)
 
     # ---------------- walled Processional Way north of the gate (lions) ----------------
-    PW_Y0, PW_Y1 = 6.5, 210.0
+    PW_Y0, PW_Y1 = 24.0, 210.0
     for s in (-1, 1):
+        # forecourt in front of the forward gate, so its full 30 m facade stands free
+        bbox('FC_Wall', min(s * 15.3, s * 21.0), max(s * 15.3, s * 21.0), 1.85, PW_Y0 + 2.0, 0, 13.0, M['baked'], arch)
+        bbox('FC_Glaze', min(s * 15.0, s * 15.3), max(s * 15.0, s * 15.3), 1.85, PW_Y0, 0, 13.0, M['glaze'], arch)
+        bbox('FC_End', min(s * 10.0, s * 15.3), max(s * 10.0, s * 15.3), PW_Y0, PW_Y0 + 0.3, 0, 13.0, M['glaze'], arch)
+        W.merlons('FC_M', PW_Y0 - 1.85, 'Y', 13.0, (s * 15.6, (PW_Y0 + 1.85) / 2, 0), M['baked'], h=1.2, w=0.6, gap=0.32, depth=0.6, collection=arch)
+        W.merlons('FC_Me', 5.0, 'X', 13.0, (s * 12.5, PW_Y0 + 0.3, 0), M['baked'], h=1.2, w=0.6, gap=0.32, depth=0.6, collection=arch)
+        fa = -math.pi / 2 if s < 0 else math.pi / 2
+        for zz in (0.6, 3.0):
+            W.instance(ros10, (s * 14.98, 7.0 + 5.0, zz), (0, 0, fa), (1.0, 1, 1), rel)
+            W.instance(ros10, (s * 14.98, 7.0 + 12.0, zz), (0, 0, fa), (0.8, 1, 1), rel)
+            W.instance(ros4, (s * 12.65, PW_Y0 - 0.02, zz), (0, 0, math.pi), (1.0, 1, 1), rel)
+        for i in range(6):
+            relief(lionA if i % 2 == 0 else lionB, s * 14.98, 8.0 + i * 2.8, 1.25, '+X' if s < 0 else '-X', 1 if s < 0 else -1, 1.0)
+
         bbox('PW_Wall', min(s * 10.3, s * 17.0), max(s * 10.3, s * 17.0), PW_Y0, PW_Y1, 0, 13.0, M['baked'], arch)
         bbox('PW_Glaze', min(s * 10.0, s * 10.3), max(s * 10.0, s * 10.3), PW_Y0, PW_Y1, 0, 13.0, M['glaze'], arch)
         W.merlons('PW_M', PW_Y1 - PW_Y0, 'Y', 13.0, (s * 10.6, (PW_Y0 + PW_Y1) / 2, 0), M['baked'], h=1.2, w=0.6, gap=0.32, depth=0.6, collection=arch)
-        for k in range(10):   # outer towers
+        for k in range(9):   # outer towers
             yc = PW_Y0 + 15 + k * 20
             bbox('PW_Tower', min(s * 16.0, s * 19.0), max(s * 16.0, s * 19.0), yc - 4, yc + 4, 0, 15.0, M['baked'], arch)
         # lions: 60 per side, alternating colourways, striding toward the gate (south)
@@ -558,7 +581,7 @@ def build(quality):
             # local +X of the template must point to -Y (south)
             facing = 1 if s < 0 else -1
             relief(tpl, s * 10.0 - s * 0.02, yc, 1.25, face, facing, 1.0)
-        for k in range(20):
+        for k in range(19):
             yc = PW_Y0 + 5 + k * 10.0
             W.instance(ros10, (s * 10.0 - s * 0.02, yc, 0.6), (0, 0, {'+X': -math.pi / 2, '-X': math.pi / 2}[face]), (1, 1, 1), rel)
             W.instance(ros10, (s * 10.0 - s * 0.02, yc, 3.0), (0, 0, {'+X': -math.pi / 2, '-X': math.pi / 2}[face]), (1, 1, 1), rel)
@@ -580,10 +603,7 @@ def build(quality):
             bbox('PalaceTower', x1, x1 + 1.6, yc - 3, yc + 3, 0, h + 2.5, M['baked'], arch)
         W.merlons('PalaceM', y1 - y0, 'Y', h, (x1 - 0.3, (y0 + y1) / 2, 0), M['baked'], h=1.1, w=0.6, gap=0.32, depth=0.6, collection=arch)
     # palace rooms (filler blocks)
-    for i in range(40):
-        x = rnd.uniform(-280, -30); y = rnd.uniform(-310, -35)
-        bbox('PalaceRoom', x - rnd.uniform(4, 9), x + rnd.uniform(4, 9), y - rnd.uniform(4, 9), y + rnd.uniform(4, 9), 0,
-             rnd.uniform(6, 10), M['house'], arch)
+    PAL_ROOMS = True
     # temple of Ninmah east of the street, near the gate
     bbox('Ninmah', 30, 82, -95, -40, 0, 9.0, M['house'], arch)
     W.merlons('NinmahM', 52, 'X', 9.0, (56, -40.3, 0), M['house'], h=0.9, w=0.5, gap=0.3, depth=0.5, collection=arch)
@@ -593,14 +613,26 @@ def build(quality):
 
     # houses: courtyard house templates
     house_t = []
-    for k, (lx, ly, hh) in enumerate([(16, 14, 6.5), (20, 12, 5.5), (12, 12, 7.0), (22, 18, 6.0)]):
+    hm = [M['house'], M['house2'], M['house3']]
+    for k, (lx, ly, hh, kind) in enumerate([(16, 14, 6.5, 'court'), (20, 12, 5.5, 'L'), (12, 12, 7.0, 'block'),
+                                            (22, 18, 6.0, 'court'), (14, 9, 4.5, 'block'), (18, 16, 5.0, 'court2'),
+                                            (10, 16, 6.0, 'L'), (24, 14, 7.5, 'court')]):
         parts = []
-        t = 2.5
-        parts.append(bbox('h', -lx / 2, lx / 2, ly / 2 - t, ly / 2, 0, hh, M['house']))
-        parts.append(bbox('h', -lx / 2, lx / 2, -ly / 2, -ly / 2 + t * 1.6, 0, hh * 0.85, M['house']))
-        parts.append(bbox('h', -lx / 2, -lx / 2 + t * 1.4, -ly / 2, ly / 2, 0, hh * 0.92, M['house']))
-        parts.append(bbox('h', lx / 2 - t, lx / 2, -ly / 2, ly / 2, 0, hh, M['house']))
-        parts.append(bbox('h', -lx / 2, lx / 2, -ly / 2, ly / 2, 0, 0.3, M['bitumen']))
+        mt = hm[k % 3]
+        t = rnd.uniform(3.0, 4.5)
+        if kind == 'block':
+            parts.append(bbox('h', -lx / 2, lx / 2, -ly / 2, ly / 2, 0, hh, mt))
+        else:
+            parts.append(bbox('h', -lx / 2, lx / 2, ly / 2 - t, ly / 2, 0, hh, mt))
+            parts.append(bbox('h', -lx / 2, -lx / 2 + t, -ly / 2, ly / 2, 0, hh * 0.85, mt))
+            if kind != 'L':
+                parts.append(bbox('h', -lx / 2, lx / 2, -ly / 2, -ly / 2 + t * 0.8, 0, hh * 0.7, mt))
+                parts.append(bbox('h', lx / 2 - t * 0.8, lx / 2, -ly / 2, ly / 2, 0, hh * (0.95 if kind == 'court' else 0.6), mt))
+            parts.append(bbox('h', -lx / 2, lx / 2, -ly / 2, ly / 2, 0, 0.2, M['earth']))
+        # roof parapet and a small roof room on some houses
+        parts.append(bbox('p', -lx / 2, lx / 2, ly / 2 - 0.4, ly / 2, hh, hh + 0.8, mt))
+        if k % 2 == 0:
+            parts.append(bbox('r', -lx / 2, -lx / 2 + 4, ly / 2 - 4, ly / 2, hh, hh + 2.6, mt))
         house_t.append(W.hide_template(W.join(parts, 'House%d' % k)))
 
     def in_city_free(x, y):
@@ -618,6 +650,16 @@ def build(quality):
             return False
         return True
     hc = W.coll('Houses')
+    # palace room suites around five open courts
+    courts = [(-112, -77), (-47, -77), (-215, -77), (-112, -225), (-47, -225), (-215, -225)]
+    for gx in np.arange(-280, -24, 15.0):
+        for gy in np.arange(-36, -314, -14.0):
+            if any(abs(gx - cx_) < 20 and abs(gy - cy_) < 22 for cx_, cy_ in courts):
+                continue
+            if abs(gy + 127) < 8 or abs(gx + 147) < 8 or abs(gx + 77) < 8:
+                continue
+            W.instance(rnd.choice(house_t), (gx, gy, 0), (0, 0, rnd.choice([0, math.pi / 2])),
+                       (0.85, 0.85, rnd.uniform(1.2, 1.5)), hc)
     for gx in np.arange(CITY_W + 30, CITY_E - 30, 24.0):
         for gy in np.arange(-45, CITY_S + 30, -22.0):
             x = gx + rnd.uniform(-3, 3); y = gy + rnd.uniform(-2, 2)
@@ -658,7 +700,7 @@ def build(quality):
         W.obj_from_mesh('Stair', v, [(0, 1, 2, 3)[::-1], (0, 5, 4, 1), (1, 4, 2), (0, 3, 5), (3, 2, 4, 5)], M['baked'], arch)
     # temenos wall
     for (a0, a1, b0, b1) in ((-205, 205, -755, -749), (-205, 205, -1171, -1165), (-205, -199, -1171, -749), (199, 205, -1171, -749)):
-        if b1 == -749:
+        if b0 == -755:
             for (c0, c1) in ((a0, -12), (12, a1)):
                 bbox('Temenos', c0, c1, b0, b1, 0, 8.0, M['mud'], arch)
         else:
@@ -706,6 +748,14 @@ def build(quality):
                 return x, y
         return 50000, 50000
     W.scatter(palms, 2600, grove, height_fn, seed=3, scale=(0.85, 1.15), collection=veg)
+
+    def near_grove(r_):
+        for _ in range(40):
+            x = r_.uniform(-700, 1500); y = r_.uniform(MOAT_Y1 + 10, 700)
+            if outside(x, y) and W.fbm(np.array([x]), np.array([y]), 0.006, 2, seed=11)[0] > -0.25:
+                return x, y
+        return 50000, 50000
+    W.scatter(palms, 3200, near_grove, height_fn, seed=13, scale=(0.85, 1.2), collection=veg)
     # hero palms along the approach outside the street walls
     for i in range(60):
         x = rnd.choice([-1, 1]) * rnd.uniform(24, 70); y = rnd.uniform(MOAT_Y1 + 12, 330)
@@ -766,11 +816,16 @@ def build(quality):
                 if rnd.random() < 0.8:
                     W.instance(rnd.choice(tpl_people), (s * (xo + rnd.uniform(-0.2, 0.2)), y, 0.12), (0, 0, rz + rnd.uniform(-0.5, 0.5)), 1.0, ppl)
                 y -= rnd.uniform(0.8, 1.6)
+    for s in (-1, 1):
+        y = 8.0
+        while y < PW_Y0 - 1:
+            W.instance(rnd.choice(tpl_people), (s * rnd.uniform(13.4, 14.2), y, 0.12), (0, 0, (math.pi / 2 if s < 0 else -math.pi / 2) + rnd.uniform(-0.5, 0.5)), 1.0, ppl)
+            y += rnd.uniform(0.7, 1.2)
     # guards on the battlements
     for s in (-1, 1):
         for k in range(4):
             W.instance(rnd.choice(sold_t), (s * (8.5 + k * 1.7), 5.2, FG_TH), (0, 0, math.pi), 1.0, ppl)
-        for k in range(12):
+        for k in range(11):
             W.instance(rnd.choice(sold_t), (s * 11.6, PW_Y0 + 10 + k * 16, 13.0), (0, 0, math.pi / 2 * -s), 1.0, ppl)
     for k in range(60):
         x = rnd.choice([-1, 1]) * rnd.uniform(30, 1200)
@@ -875,23 +930,23 @@ def build(quality):
     def SH(name, start, dur, keys, **kw):
         return W.Shot(name, start, dur, [(t, T(c), T(g), l) for (t, c, g, l) in keys], **kw)
 
-    dg = gate_dragons[3]   # a dragon on the west tower, 3rd register
-    hx = dg[0] + dg[3] * 0.9 * dg[4]; hz = dg[2] + 1.12 * dg[4]
+    dg = gate_dragons[0]   # a dragon on the west tower, 3rd register
+    hx = dg[0] + dg[3] * 0.7 * dg[4]; hz = dg[2] + 0.98 * dg[4]
     head = (hx, dg[1] + 0.08, hz)
     shots = [
-        SH('aerial', 0, 8, [(0, (300, 900, 400), (-10, -330, 0), 24),
-                            (8, (255, 740, 365), (-10, -380, 0), 24)]),
-        SH('military_road', 8, 10, [(0, (150, -5.2, 3.0), (0, -6.5, 8.5), 35),
-                                    (10, (130, -5.0, 7.0), (0, -6.5, 11.0), 35)]),
+        SH('aerial', 0, 8, [(0, (230, 640, 330), (-20, -260, 0), 24),
+                            (8, (190, 520, 290), (-20, -330, 0), 24)]),
+        SH('military_road', 8, 10, [(0, (150, -5.3, 3.0), (10, -6.0, 8.0), 35),
+                                    (10, (128, -5.6, 17.5), (0, -8.0, 14.0), 35)]),
         SH('lions', 18, 10, [(0, (-2.6, 122, 1.9), (0, 0, 6.5), 50),
                              (10, (-2.2, 108, 2.0), (0, 0, 6.8), 50)], shake=0.01),
         SH('gate_reveal', 28, 10, [(0, (-7.4, 44, 1.5), (-1.5, 22, 0.6), 28),
                                    (10, (-6.2, 38, 1.9), (0, 0, 15.5), 28)]),
-        SH('glaze_macro', 38, 8, [(0, (head[0] + 1.8, head[1] + 3.8, head[2] - 0.3), head, 90),
-                                  (8, (head[0] + 0.9, head[1] + 3.6, head[2] - 0.15), head, 95)], fstop=2.8),
+        SH('glaze_macro', 38, 8, [(0, (head[0] + 2.6, head[1] + 4.6, head[2] - 0.5), (head[0] - 0.15, head[1], head[2] - 0.05), 75),
+                                  (8, (head[0] + 1.2, head[1] + 3.6, head[2] - 0.2), (head[0] + 0.1, head[1], head[2] + 0.1), 90)], fstop=2.8),
         SH('through_arch', 46, 8, [(0, (0, 16, 1.7), (0, -960, 48), 35),
                                    (8, (0, -27, 1.9), (0, -960, 52), 35)], shake=0.008),
-        SH('pullback', 54, 6, [(0, (-45, 70, 28), (0, -40, 8), 24),
-                               (6, (-320, 420, 420), (60, -650, 0), 24)]),
+        SH('pullback', 54, 6, [(0, (-50, 75, 30), (0, -30, 10), 24),
+                               (6, (-230, 360, 250), (40, -560, 0), 24)]),
     ]
     return shots

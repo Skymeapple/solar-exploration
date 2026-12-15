@@ -1,0 +1,1167 @@
+"""05 - The Mausoleum at Halicarnassus (Bodrum), c. 345 BCE, Jeppesen reconstruction.
+
+Built from research/05_mausoleum.md. Origin = centre of the Mausoleum at precinct-pavement level,
++Y north, +X east. Long axis E-W (38.4 x 32.5 m footprint), ~45 m total:
+  podium 20 m (crepis, 3 statue ledges: life-size hunt / heroic battle / colossal dynasts,
+  Centauromachy low, Amazonomachy on Egyptian-blue ground at the podium crown),
+  pteron of 36 Ionic columns (9 x 11, 10.7 m) around a solid cella with ~3 m portrait statues
+  between the columns and the chariot frieze at the top of the cella wall,
+  24-step pyramid (~7 m) with seated lions on its lower terrace, marble quadriga on a plinth.
+Precinct (peribolos) 242 x 105 m, propylon + stair on the east.
+City: theatre-shaped slope above a south-facing crescent harbour (Vitruvius 2.8.11), palace on
+the Zephyrion promontory (SE), Salmakis spring on the western horn, Kos on the SW horizon.
+Moment: early September, ~17:30 local solar time: sun 22 deg high at azimuth 260 (WSW), ~4500 K.
+The final shot is an epilogue at sunset (time compression), set in its shot setup().
+"""
+import math, random
+import numpy as np
+import bpy, bmesh
+import wonders as W
+from wonders import Vector, Matrix
+
+SUN_ELEV, SUN_AZ = 22.0, 260.0
+RENDER = dict(exposure=0.0)
+WATER_Z = -25.0
+
+# ---- monument dimensions (m) ----
+FW, FD = 38.4, 32.5          # foundation footprint (E-W, N-S)
+AX_X, AX_Y = 30.0, 24.0      # column axes rectangle (11 x 9 columns, 3.0 m axial)
+COL_H = 10.7
+Z_STYLO = 20.0               # top of podium / stylobate
+Z_ARCH = Z_STYLO + COL_H     # 30.7
+Z_ROOF = 32.05               # top of entablature
+PYR_STEPS, PYR_RISE = 24, 0.29
+Z_PYR_TOP = Z_ROOF + PYR_STEPS * PYR_RISE   # ~39.0
+
+# precinct
+PRE_CX, PRE_CY, PRE_LX, PRE_LY = 21.0, 2.5, 242.0, 105.0
+PRE_X0, PRE_X1 = PRE_CX - PRE_LX / 2, PRE_CX + PRE_LX / 2
+PRE_Y0, PRE_Y1 = PRE_CY - PRE_LY / 2, PRE_CY + PRE_LY / 2
+PROP_Y = -28.0               # propylon position on the east wall
+AVE_Y = -60.0                # praecinctio avenue (E-W) just south of the precinct
+
+# harbour geometry (crescent bay opening south)
+HCX, HCY, HA, HB = -200.0, -650.0, 470.0, 400.0
+EAST_BAY = (690.0, -820.0, 210.0, 250.0)        # "secret" military harbour east of Zephyrion
+
+PALACE = (360.0, -760.0)
+SALMAKIS = (-720.0, -700.0)
+
+
+# ----------------------------------------------------------------------------
+# terrain
+# ----------------------------------------------------------------------------
+
+def _inland(X, Y):
+    """Signed inland distance (m): <0 water."""
+    e = np.sqrt(((X - HCX) / HA) ** 2 + ((Y - HCY) / HB) ** 2)
+    d1 = (e - 1.0) * 470.0
+    hw = 270.0 + 0.55 * np.maximum(0.0, HCY - Y)
+    d2 = np.abs(X - HCX) - hw + 6.0 * np.maximum(0.0, Y - HCY)
+    d3 = Y + 1500.0 + 110.0 * W.fbm(X, Y, 0.002, 3, seed=21)
+    ex, ey, ea, eb = EAST_BAY
+    e4 = np.sqrt(((X - ex) / ea) ** 2 + ((Y - ey) / eb) ** 2)
+    d4 = (e4 - 1.0) * 220.0 + 4.0 * np.maximum(0, Y - ey) * 0
+    d4 = np.where(Y < ey + 120, d4, np.maximum(d4, 1.0 * (Y - ey - 120)))
+    return np.minimum(np.minimum(d1, d2), np.minimum(d3, d4))
+
+
+def _base_z(X, Y):
+    D = _inland(X, Y)
+    land = WATER_Z + 1.2 + 0.075 * D
+    sea = WATER_Z + 1.2 + 0.25 * D
+    z = np.where(D > 0, land, np.maximum(sea, WATER_Z - 30))
+    # theatre-shaped hills rising behind the city (north) and ridges flanking the bay
+    hills = W.smoothstep(-150, 1300, Y) * 230 * (0.75 + 0.25 * W.fbm(X, Y, 0.0015, 3, seed=3))
+    flank = W.smoothstep(700, 1600, np.abs(X - HCX)) * 55 * (0.6 + 0.4 * W.fbm(X, Y, 0.002, 3, seed=4))
+    z = z + (hills + flank) * W.smoothstep(0, 250, D)
+    return z, D
+
+
+def height_fn(X, Y):
+    X = np.asarray(X, dtype=float); Y = np.asarray(Y, dtype=float)
+    z, D = _base_z(X, Y)
+    z = z + 4.0 * W.fbm(X, Y, 0.012, 4, seed=7) * W.smoothstep(20, 150, D) + 0.6 * W.fbm(X, Y, 0.06, 3, seed=8)
+    # far hills of the Bodrum peninsula / mainland (east, west, north)
+    far = np.sqrt(X ** 2 + Y ** 2)
+    z = z + W.smoothstep(2500, 7000, far) * (D > 0) * 160 * (0.5 + 0.5 * W.fbm(X, Y, 0.0006, 3, seed=9))
+    # Kos: long mountainous island ~15-25 km to the S-SW
+    kos = 760 * np.exp(-(((X + 8000) / 13000.0) ** 2 + ((Y + 19500) / 2600.0) ** 2)) * (0.75 + 0.25 * W.fbm(X, Y, 0.0008, 4, seed=10))
+    z = np.maximum(z, WATER_Z - 40 + kos)
+    # avenue (praecinctio) along the slope south of the precinct: follows the smoothed contour
+    zav, _ = _base_z(X, np.full_like(Y, AVE_Y))
+    w_av = np.exp(-((Y - AVE_Y) / 9.0) ** 4) * W.smoothstep(-700, -400, X) * (1 - W.smoothstep(450, 700, X))
+    z = z * (1 - w_av) + (zav - 0.3) * w_av
+    # precinct terrace (flat, z just under the pavement)
+    dx = np.maximum(np.abs(X - PRE_CX) - PRE_LX / 2 - 1.0, 0)
+    dy = np.maximum(np.abs(Y - PRE_CY) - PRE_LY / 2 - 1.0, 0)
+    dd = np.sqrt(dx ** 2 + dy ** 2)
+    wt = 1 - W.smoothstep(0, 14, dd)
+    z = z * (1 - wt) + (-0.3) * wt
+    # forecourt at the foot of the east stair
+    fx = np.maximum(np.abs(X - (PRE_X1 + 22)) - 14, 0); fy = np.maximum(np.abs(Y - (PROP_Y - 10)) - 22, 0)
+    wf = 1 - W.smoothstep(0, 12, np.sqrt(fx ** 2 + fy ** 2))
+    z = z * (1 - wf) + (-4.6) * wf
+    return z
+
+
+def hz(x, y):
+    return float(height_fn(np.array([x]), np.array([y]))[0])
+
+
+def inland(x, y):
+    return float(_inland(np.array([x]), np.array([y]))[0])
+
+
+# ----------------------------------------------------------------------------
+# small mesh helpers
+# ----------------------------------------------------------------------------
+
+def add_box(bm, c, s, rot=(0, 0, 0)):
+    m = Matrix.Translation(c) @ Matrix.Rotation(rot[2], 4, 'Z') @ Matrix.Rotation(rot[1], 4, 'Y') @ \
+        Matrix.Rotation(rot[0], 4, 'X') @ Matrix.Diagonal((s[0], s[1], s[2], 1))
+    bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+
+
+def add_ball(bm, c, r, sc=(1, 1, 1), sub=1):
+    m = Matrix.Translation(c) @ Matrix.Diagonal((r * sc[0], r * sc[1], r * sc[2], 1))
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0, matrix=m)
+
+
+def add_cyl(bm, c, r, depth, axis='Z', segs=16):
+    rot = Matrix.Identity(4)
+    if axis == 'X':
+        rot = Matrix.Rotation(math.pi / 2, 4, 'Y')
+    elif axis == 'Y':
+        rot = Matrix.Rotation(math.pi / 2, 4, 'X')
+    bmesh.ops.create_cone(bm, segments=segs, radius1=r, radius2=r, depth=depth, cap_ends=True,
+                          matrix=Matrix.Translation(c) @ rot)
+
+
+def ring_boxes(bm, cx, cy, lx, ly, w, z0, z1):
+    """Rectangular frame of width w centred on the rectangle lx x ly."""
+    h = z1 - z0; zc = (z0 + z1) / 2
+    add_box(bm, (cx, cy - ly / 2, zc), (lx + w, w, h))
+    add_box(bm, (cx, cy + ly / 2, zc), (lx + w, w, h))
+    add_box(bm, (cx - lx / 2, cy, zc), (w, ly - w, h))
+    add_box(bm, (cx + lx / 2, cy, zc), (w, ly - w, h))
+
+
+def tier(name, lx, ly, z0, z1, mat, inset=0.06):
+    """Podium course with a very slight taper."""
+    h = z1 - z0
+    bat = math.degrees(math.atan2(h, inset)) if inset > 0 else 90
+    return W.battered_box(name, lx, ly, h, bat, (0, 0, z0), mat)
+
+
+def moulding(name, lx, ly, z0, h, mat, proj=0.12):
+    return W.box(name, (lx + 2 * proj, ly + 2 * proj, h), (0, 0, z0 + h / 2), mat)
+
+
+def hip_roof(bm, cx, cy, sx, sy, z, h, ov=0.35):
+    sx += 2 * ov; sy += 2 * ov
+    r = abs(sx - sy) / 2
+    if sx >= sy:
+        v = [(-sx / 2, -sy / 2, 0), (sx / 2, -sy / 2, 0), (sx / 2, sy / 2, 0), (-sx / 2, sy / 2, 0),
+             (-sx / 2 + sy / 2, 0, h), (sx / 2 - sy / 2, 0, h)]
+        f = [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4), (3, 2, 1, 0)]
+    else:
+        v = [(-sx / 2, -sy / 2, 0), (sx / 2, -sy / 2, 0), (sx / 2, sy / 2, 0), (-sx / 2, sy / 2, 0),
+             (0, -sy / 2 + sx / 2, h), (0, sy / 2 - sx / 2, h)]
+        f = [(0, 1, 4), (1, 2, 5, 4), (2, 3, 5), (3, 0, 4, 5), (3, 2, 1, 0)]
+    vs = [bm.verts.new((cx + a, cy + b, z + c)) for a, b, c in v]
+    for ff in f:
+        bm.faces.new([vs[i] for i in ff])
+
+
+# ----------------------------------------------------------------------------
+# relief friezes (figures in low relief on a flat ground, facing -Y, along X)
+# ----------------------------------------------------------------------------
+
+def _relief_human(bm, u, H, d, rnd, lunge=1.0, shield=True, fallen=False):
+    s = H * 0.8 / 1.7
+    lean = rnd.uniform(0.15, 0.45) * d
+    if fallen:
+        add_box(bm, (u, -0.06, 0.16 * s / 0.47), (0.62 * s / 0.47 * 0.47, 0.1, 0.12), (0, 0.15 * d, 0))
+        add_ball(bm, (u + 0.33 * d * s / 0.47 * 0.47, -0.07, 0.2), 0.06, sub=1)
+        return
+    hip = Vector((u, -0.07, 0.42 * H))
+    torso_c = hip + Vector((math.sin(lean) * 0.14 * H, 0, math.cos(lean) * 0.14 * H))
+    add_box(bm, torso_c, (0.16 * H, 0.1, 0.3 * H), (0, lean, 0))
+    head = hip + Vector((math.sin(lean) * 0.36 * H, -0.01, math.cos(lean) * 0.36 * H))
+    add_ball(bm, head, 0.075 * H, (1, 0.8, 1.1), 1)
+    # legs: lunge
+    for k, a in enumerate((-0.55 * lunge * d, 0.4 * lunge * d)):
+        L = 0.44 * H
+        c = hip + Vector((-math.sin(a) * L / 2, -0.01 * k, -math.cos(a) * L / 2))
+        add_box(bm, c, (0.07 * H, 0.08, L), (0, -a, 0))
+    # arms: one raised with weapon, one forward
+    sh = head + Vector((0, 0, -0.12 * H))
+    a1 = d * rnd.uniform(1.9, 2.6)
+    add_box(bm, sh + Vector((math.sin(a1) * 0.16 * H, -0.02, -math.cos(a1) * 0.16 * H)), (0.05 * H, 0.06, 0.32 * H), (0, -a1, 0))
+    a2 = d * rnd.uniform(0.9, 1.4)
+    hand = sh + Vector((math.sin(a2) * 0.3 * H, -0.04, -math.cos(a2) * 0.3 * H))
+    add_box(bm, sh + Vector((math.sin(a2) * 0.15 * H, -0.03, -math.cos(a2) * 0.15 * H)), (0.05 * H, 0.06, 0.3 * H), (0, -a2, 0))
+    if shield:
+        add_cyl(bm, hand + Vector((0, -0.04, 0)), 0.15 * H, 0.04, axis='Y', segs=14)
+    # flying cloak
+    add_box(bm, torso_c + Vector((-d * 0.16 * H, 0.02, 0.05 * H)), (0.22 * H, 0.03, 0.12 * H), (0, d * 0.9, 0))
+
+
+def _relief_horse(bm, u, H, d, rnd, rear=0.0, with_rider=False):
+    s = H * 0.62
+    body = Vector((u, -0.07, 0.5 * s + rear * 0.1 * s))
+    add_box(bm, body, (0.9 * s, 0.12, 0.3 * s), (0, -rear * d * 0.35, 0))
+    nk = body + Vector((d * 0.45 * s, -0.01, 0.25 * s + rear * 0.2 * s))
+    add_box(bm, nk, (0.16 * s, 0.1, 0.42 * s), (0, d * 0.5, 0))
+    add_box(bm, nk + Vector((d * 0.17 * s, -0.01, 0.15 * s)), (0.32 * s, 0.09, 0.12 * s), (0, d * 0.5, 0))
+    for k, (dx, a) in enumerate(((0.36, -0.4 - rear), (0.3, 0.2 - rear * 0.5), (-0.36, 0.35), (-0.3, -0.25))):
+        add_box(bm, body + Vector((d * dx * s, -0.02 * (k % 2), -0.36 * s)), (0.07 * s, 0.08, 0.5 * s), (0, d * a, 0))
+    add_box(bm, body + Vector((-d * 0.5 * s, 0, -0.1 * s)), (0.06 * s, 0.06, 0.35 * s), (0, -d * 0.5, 0))
+    if with_rider:
+        add_box(bm, body + Vector((0, -0.08, 0.38 * s)), (0.14 * s, 0.08, 0.36 * s), (0, d * 0.2, 0))
+        add_ball(bm, body + Vector((d * 0.04 * s, -0.08, 0.65 * s)), 0.08 * s, (1, 0.8, 1.1))
+
+
+def relief_band(name, L, H, kind, seed, mat):
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    if kind == 'chariot':
+        u = -L / 2 + 1.6
+        while u < L / 2 - 1.6:
+            d = 1
+            _relief_horse(bm, u + 0.55, H, d, rnd, rear=0.0)
+            _relief_horse(bm, u + 0.35, H, d, rnd, rear=0.0)
+            # chariot: wheel + box + driver
+            add_cyl(bm, (u - 0.25, -0.06, 0.26 * H), 0.26 * H, 0.05, axis='Y', segs=16)
+            add_box(bm, (u - 0.2, -0.08, 0.45 * H), (0.3 * H, 0.08, 0.22 * H))
+            add_box(bm, (u - 0.18, -0.1, 0.72 * H), (0.11 * H, 0.08, 0.36 * H), (0, 0.3, 0))
+            add_ball(bm, (u - 0.1, -0.1, 0.93 * H), 0.06 * H)
+            u += rnd.uniform(2.6, 3.2)
+    else:
+        u = -L / 2 + 0.45
+        i = 0
+        while u < L / 2 - 0.45:
+            d = 1 if (i % 2 == 0) else -1
+            r = rnd.random()
+            if kind == 'centaur' and i % 2 == 0:
+                _relief_horse(bm, u, H, d, rnd, rear=rnd.uniform(0, 0.6))
+                # human torso rising from the horse withers
+                s = H * 0.62
+                add_box(bm, (u + d * 0.4 * s, -0.08, 0.95 * s), (0.15 * s, 0.09, 0.36 * s), (0, d * 0.2, 0))
+                add_ball(bm, (u + d * 0.45 * s, -0.09, 1.2 * s), 0.08 * s, (1, 0.8, 1.1))
+                add_box(bm, (u + d * 0.5 * s, -0.1, 1.2 * s), (0.05 * s, 0.06, 0.4 * s), (0, -d * 2.3, 0))
+                u += 0.95
+            elif kind == 'amazon' and r < 0.18:
+                _relief_horse(bm, u, H, d, rnd, rear=rnd.uniform(0.2, 0.7), with_rider=True)
+                u += 1.05
+            elif r < 0.27:
+                _relief_human(bm, u, H, d, rnd, fallen=True)
+                u += 0.55
+            else:
+                _relief_human(bm, u, H, d, rnd, lunge=rnd.uniform(0.7, 1.2), shield=rnd.random() < 0.75)
+                u += rnd.uniform(0.55, 0.8)
+            i += 1
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0.035, 0))
+    ob = W.bm_to_obj(name, bm, mat)
+    return ob
+
+
+def frieze_on_rect(name, lx, ly, z0, H, kind, seed, ground_mat, relief_mat, depth=0.25):
+    """Blue-ground frieze on the four faces of a rectangle (faces outward)."""
+    objs = []
+    W.box(name + '_ground', (lx, ly, H), (0, 0, z0 + H / 2), ground_mat)
+    for k, (L, pos, rz) in enumerate([(lx, (0, -ly / 2, z0), 0.0), (lx, (0, ly / 2, z0), math.pi),
+                                      (ly, (lx / 2, 0, z0), math.pi / 2), (ly, (-lx / 2, 0, z0), -math.pi / 2)]):
+        o = relief_band('%s_%d' % (name, k), L - 0.3, H, kind, seed + k, relief_mat)
+        o.location = pos; o.rotation_euler = (0, 0, rz)
+        objs.append(o)
+    return objs
+
+
+# ----------------------------------------------------------------------------
+# sculpture in the round
+# ----------------------------------------------------------------------------
+
+def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2):
+    """Life-size horse (1.0 = ~1.55 m withers, ~2.4 m nose-to-tail), front +X."""
+    J = [(-0.78, 0, 1.42), (-0.52, 0, 1.38), (-0.08, 0, 1.28), (0.34, 0, 1.3), (0.52, 0, 1.55),
+         (0.7, 0, 1.82), (0.84, 0, 2.0), (1.08, 0, 1.68)]
+    R = [0.13, 0.31, 0.35, 0.32, 0.27, 0.21, 0.125, 0.09]
+    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7)]
+    def chain(pts, rr, parent):
+        idx = parent
+        for p, r in zip(pts, rr):
+            J.append(p); R.append(r); B.append((idx, len(J) - 1)); idx = len(J) - 1
+    for side in (-1, 1):
+        y = side * 0.16
+        lift = (pose == 1 and side == 1) or (pose == 2)
+        if lift:   # raised, bent foreleg (prancing)
+            chain([(0.4, y, 1.05), (0.62, y, 0.82), (0.58, y, 0.55), (0.66, y, 0.48)], [0.11, 0.075, 0.055, 0.06], 3)
+        else:
+            chain([(0.38, y, 1.05), (0.4, y, 0.55), (0.41, y, 0.15), (0.44, y, 0.02)], [0.11, 0.07, 0.05, 0.065], 3)
+        chain([(-0.55, y, 1.12), (-0.7, y, 0.55), (-0.62, y, 0.15), (-0.6, y, 0.02)], [0.15, 0.065, 0.05, 0.065], 1)
+    chain([(-0.92, 0, 1.15), (-0.96, 0, 0.75)], [0.08, 0.06], 0)        # tail
+    for side in (-1, 1):
+        chain([(0.8, side * 0.06, 2.14)], [0.03], 6)                       # ears
+    chain([(0.62, 0, 1.86), (0.76, 0, 2.05)], [0.07, 0.05], 4)              # mane crest
+    J2 = [tuple(c * scale for c in p) for p in J]
+    R2 = [r * scale for r in R]
+    return W.skeleton_statue(name, J2, B, R2, mat, subdiv=subdiv)
+
+
+def boar_statue(name, mat):
+    J = [(-0.5, 0, 0.55), (0, 0, 0.6), (0.45, 0, 0.58), (0.72, 0, 0.45)]
+    R = [0.2, 0.27, 0.24, 0.1]
+    B = [(0, 1), (1, 2), (2, 3)]
+    for x in (0.35, -0.4):
+        for y in (-0.12, 0.12):
+            J.append((x, y, 0.05)); R.append(0.06); B.append((2 if x > 0 else 0, len(J) - 1))
+    return W.skeleton_statue(name, J, B, R, mat, subdiv=2)
+
+
+def lion_statue(name, mat, mane_mat):
+    """Seated lion (~1.5 m high), front -Y (faces outward like a person)."""
+    J = [(0, 0.35, 0.3), (0, 0.15, 0.72), (0, -0.05, 1.05), (0, -0.18, 1.3), (0, -0.34, 1.25)]
+    R = [0.3, 0.27, 0.24, 0.17, 0.09]
+    B = [(0, 1), (1, 2), (2, 3), (3, 4)]
+    for x in (-0.14, 0.14):
+        J.append((x, -0.12, 0.6)); R.append(0.08); B.append((2, len(J) - 1))
+        J.append((x, -0.15, 0.04)); R.append(0.07); B.append((len(J) - 2, len(J) - 1))
+        J.append((x * 1.6, 0.0, 0.18)); R.append(0.13); B.append((0, len(J) - 1))
+        J.append((x * 1.3, -0.25, 0.06)); R.append(0.06); B.append((len(J) - 2, len(J) - 1))
+    body = W.skeleton_statue(name + '_b', J, B, R, mat, subdiv=2)
+    bm = bmesh.new()
+    add_ball(bm, (0, -0.1, 1.2), 0.28, (1.05, 0.8, 1.05), 2)
+    mane = W.bm_to_obj(name + '_mane', bm, mane_mat, smooth=True)
+    return W.join([body, mane], name)
+
+
+def statue_person(name, kind, seed, mats, height=1.8, pose=None):
+    """Baked marble statue from an articulated figure. kind: dynast_m/dynast_f/greek/persian/hunter/rider."""
+    rnd = random.Random(seed)
+    marble, paints = mats['statue'], mats['paints']
+    kw = dict(skin='#EEE8DC', cloth='#EAE3D6', hair='#7A5A3C', seed=seed, mats_cache=mats['mc'])
+    if kind == 'dynast_m':
+        p = W.make_person(name, height, garment='himation', cloth2=rnd.choice(['#A8322A', None, None, None]),
+                          beard=True, **kw)
+    elif kind == 'dynast_f':
+        p = W.make_person(name, height, garment='himation', female=True, cloth2=rnd.choice(['#2E5A9A', None, None]),
+                          headgear='polos', headgear_color='#E6DFD2', **kw)
+    elif kind == 'greek':
+        p = W.make_person(name, height, garment='tunic', headgear='helmet', headgear_color='#E6DFD2',
+                          cloth2='#A8322A' if rnd.random() < 0.5 else None, beard=rnd.random() < 0.5, **kw)
+    elif kind == 'persian':
+        p = W.make_person(name, height, garment='robe', headgear='cap', headgear_color='#2E5A9A',
+                          beard=True, belt_color='#A8322A', **kw)
+    elif kind == 'rider':
+        p = W.make_person(name, height, garment='tunic', cloth2='#A8322A' if rnd.random() < 0.5 else None,
+                          headgear='petasos' if rnd.random() < 0.4 else None, headgear_color='#E6DFD2', **kw)
+    else:  # hunter
+        p = W.make_person(name, height, garment='tunic', beard=rnd.random() < 0.5,
+                          cloth2='#2E5A9A' if rnd.random() < 0.3 else None, **kw)
+    s = height / 1.7
+    legL, legR, armL, armR = [bpy.data.objects[n] for n in p['limbs']]
+    pose = pose or kind
+    extra = []
+    if pose in ('greek', 'persian', 'hunter'):
+        legL.rotation_euler = (-0.55, 0.06, 0); legR.rotation_euler = (0.45, -0.05, 0)
+        armR.rotation_euler = (-2.5 + rnd.uniform(-0.3, 0.3), -0.25, 0)    # weapon arm raised
+        armL.rotation_euler = (-1.25, 0.2, 0)                                 # shield arm forward
+        if pose != 'hunter':
+            bm = bmesh.new()
+            add_cyl(bm, (0, 0, 0), 0.3 * s, 0.05 * s, axis='Y', segs=18)
+            sh = W.bm_to_obj(name + '_shield', bm, paints['#A8322A'] if pose == 'greek' else marble)
+            sh.parent = armL; sh.location = (-0.05 * s, -0.12 * s, -0.5 * s); sh.rotation_euler = (1.25, 0, 0)
+        bm = bmesh.new()
+        W._tube(bm, [(0.02 * s, -0.05 * s, -0.62 * s + 0.0), (0.02 * s, -0.05 * s, -0.62 * s - 1.2 * s)], [0.018 * s, 0.014 * s], 5)
+        sp = W.bm_to_obj(name + '_spear', bm, marble)
+        sp.parent = armR; sp.location = (0, 0, 0.5 * s)
+    elif pose == 'rider':
+        legL.rotation_euler = (-0.9, 0.55, 0); legR.rotation_euler = (-0.9, -0.55, 0)
+        armR.rotation_euler = (-2.0, -0.3, 0); armL.rotation_euler = (-0.8, 0.1, 0)
+    elif pose == 'dynast_m':
+        armR.rotation_euler = (-0.35, -0.12, 0); armL.rotation_euler = (-0.15, 0.08, 0)
+        legR.rotation_euler = (0.12, 0, 0)
+    elif pose == 'dynast_f':
+        armR.rotation_euler = (-0.9, -0.1, 0); armL.rotation_euler = (-0.1, 0.05, 0)
+    ob = W.bake_person(p, name + '_baked')
+    # remap: skin + garment -> marble, keep paint on mantles/helmets/belts, hair painted
+    for i, m in enumerate(ob.data.materials):
+        nm = m.name
+        if nm.startswith('skin_') or nm.startswith('cloth_#') or nm.startswith('hg_#E6') or nm.startswith('Marble'):
+            ob.data.materials[i] = marble
+        elif nm.startswith('cloth2_') or nm.startswith('belt_') or nm.startswith('hg_'):
+            col = '#' + nm.split('#')[-1][:6]
+            ob.data.materials[i] = paints.get(col, marble)
+    return W.hide_template(ob)
+
+
+# ----------------------------------------------------------------------------
+# architecture
+# ----------------------------------------------------------------------------
+
+def ionic_column(name, marble, gold):
+    parts = []
+    parts.append(W.box(name + '_plinth', (1.42, 1.42, 0.2), (0, 0, 0.1), marble))
+    parts.append(W.lathe(name + '_base', [(0.70, 0.2), (0.70, 0.25), (0.62, 0.3), (0.66, 0.36), (0.66, 0.39),
+                                          (0.60, 0.43), (0.68, 0.48), (0.70, 0.54), (0.63, 0.61), (0.57, 0.64), (0, 0.64)],
+                         segs=32, mat=marble))
+    sh = W.column_mesh(name + '_shaft', 9.4, 0.55, 0.47, flutes=24, flute_depth=0.05, segs_per_flute=4, rings=10,
+                       entasis=0.012, mat=marble)
+    sh.location.z = 0.64
+    parts.append(sh)
+    zc = 10.04
+    parts.append(W.lathe(name + '_echinus', [(0.48, zc), (0.58, zc + 0.12), (0.62, zc + 0.22), (0, zc + 0.22)], segs=32, mat=marble))
+    # bolster / canalis + volutes (volutes face -Y/+Y)
+    bm = bmesh.new()
+    add_box(bm, (0, 0, zc + 0.36), (1.30, 0.86, 0.22))
+    for sx in (-1, 1):
+        add_cyl(bm, (sx * 0.62, 0, zc + 0.24), 0.3, 0.9, axis='Y', segs=20)
+    bo = W.bm_to_obj(name + '_bolster', bm, marble, smooth=False)
+    parts.append(bo)
+    # spiral grooves on both faces
+    bm = bmesh.new()
+    for sx in (-1, 1):
+        for fy in (-0.46, 0.46):
+            pts = []; rs = []
+            for k in range(40):
+                t = k / 39
+                ang = t * 2.4 * 2 * math.pi
+                rr = 0.27 * (1 - t) + 0.05
+                pts.append((sx * 0.62 + sx * math.cos(ang) * rr, fy, zc + 0.24 + math.sin(ang) * rr))
+                rs.append(0.022)
+            W._tube(bm, pts, rs, 5)
+    parts.append(W.bm_to_obj(name + '_spiral', bm, marble, smooth=True))
+    bm = bmesh.new()
+    for sx in (-1, 1):
+        for fy in (-0.47, 0.47):
+            add_ball(bm, (sx * 0.62, fy, zc + 0.24), 0.05, sub=1)
+    parts.append(W.bm_to_obj(name + '_eyes', bm, gold))
+    parts.append(W.box(name + '_abacus', (1.2, 1.2, 0.17), (0, 0, COL_H - 0.085), marble))
+    return W.join(parts, name)
+
+
+def column_positions():
+    pos = []
+    nx, ny = 11, 9
+    for i in range(nx):
+        x = -AX_X / 2 + i * AX_X / (nx - 1)
+        pos.append((x, -AX_Y / 2, 0.0)); pos.append((x, AX_Y / 2, math.pi))
+    for j in range(1, ny - 1):
+        y = -AX_Y / 2 + j * AX_Y / (ny - 1)
+        pos.append((AX_X / 2, y, math.pi / 2)); pos.append((-AX_X / 2, y, -math.pi / 2))
+    return pos
+
+
+def intercolumn_positions():
+    pos = []
+    nx, ny = 11, 9
+    for i in range(nx - 1):
+        x = -AX_X / 2 + (i + 0.5) * AX_X / (nx - 1)
+        pos.append((x, -AX_Y / 2, 0.0)); pos.append((x, AX_Y / 2, math.pi))
+    for j in range(ny - 1):
+        y = -AX_Y / 2 + (j + 0.5) * AX_Y / (ny - 1)
+        pos.append((AX_X / 2, y, math.pi / 2)); pos.append((-AX_X / 2, y, -math.pi / 2))
+    return pos
+
+
+def perimeter_slots(hx, hy, spacing, margin=1.2):
+    """Points along a rectangle (half-sizes hx, hy), with outward rotation (front -Y convention)
+    and along-wall heading. Returns list of (x, y, rot_out, rot_along)."""
+    out = []
+    for side, (L, fn, rot) in enumerate([
+            (2 * hx, lambda u: (u, -hy), 0.0), (2 * hx, lambda u: (-u, hy), math.pi),
+            (2 * hy, lambda u: (hx, u), math.pi / 2), (2 * hy, lambda u: (-hx, -u), -math.pi / 2)]):
+        n = max(1, int((L - 2 * margin) / spacing))
+        for k in range(n + 1):
+            u = -L / 2 + margin + k * (L - 2 * margin) / max(1, n)
+            x, y = fn(u)
+            out.append((x, y, rot, rot + math.pi / 2, side))
+    return out
+
+
+def build_mausoleum(M):
+    rnd = random.Random(7)
+    marble, mblock, mstat = M['marble'], M['marble_block'], M['statue']
+    blue, red, gold = M['blue'], M['red'], M['gold']
+    mon = W.coll('Mausoleum')
+    # ---- crepis (3 steps) on tuff foundations ----
+    W.box('Euthynteria', (FW + 0.4, FD + 0.4, 0.6), (0, 0, -0.3), M['tuff'])
+    for k in range(3):
+        W.box('Crepis%d' % k, (FW - 0.2 * k, FD - 0.2 * k, 0.25), (0, 0, 0.125 + 0.25 * k), mblock)
+    # course A (base) with the Centauromachy
+    ax, ay = FW - 0.6, FD - 0.6                       # 37.8 x 31.9
+    tier('PodiumA', ax, ay, 0.75, 3.2, mblock, inset=0.02)
+    moulding('A_foot', ax, ay, 0.75, 0.3, mblock, 0.1)
+    frieze_on_rect('Centauromachy', ax + 0.04, ay + 0.04, 1.35, 0.9, 'centaur', 100, blue, mstat)
+    moulding('A_fr_top', ax, ay, 2.25, 0.12, red, 0.06)
+    moulding('A_crown', ax, ay, 2.95, 0.25, mblock, 0.12)
+    moulding('A_crown_r', ax, ay, 2.85, 0.1, red, 0.08)
+    # B, C, D courses with statue ledges
+    led = 0.95
+    bx, by = ax - 2 * led, ay - 2 * led                 # 35.9 x 30.0
+    cx, cy = bx - 2 * led, by - 2 * led                 # 34.0 x 28.1
+    dx, dy = cx - 2 * led, cy - 2 * led                 # 32.1 x 26.2
+    tier('PodiumB', bx, by, 3.2, 9.0, mblock)
+    moulding('B_foot', bx, by, 3.2, 0.22, mblock, 0.06)
+    moulding('B_crown', bx - 0.12, by - 0.12, 8.72, 0.28, mblock, 0.14)
+    moulding('B_crown_r', bx - 0.12, by - 0.12, 8.62, 0.1, red, 0.08)
+    tier('PodiumC', cx, cy, 9.0, 14.8, mblock)
+    moulding('C_foot', cx, cy, 9.0, 0.22, mblock, 0.06)
+    moulding('C_crown', cx - 0.12, cy - 0.12, 14.52, 0.28, mblock, 0.14)
+    moulding('C_crown_r', cx - 0.12, cy - 0.12, 14.42, 0.1, red, 0.08)
+    tier('PodiumD', dx, dy, 14.8, 19.15, mblock, inset=0.03)
+    moulding('D_foot', dx, dy, 14.8, 0.22, mblock, 0.06)
+    # Amazonomachy at the crown of the podium, directly below the pteron
+    frieze_on_rect('Amazonomachy', dx - 0.02, dy - 0.02, 18.2, 0.9, 'amazon', 200, blue, mstat)
+    moulding('Amaz_bot', dx, dy, 18.08, 0.12, red, 0.07)
+    moulding('Crown_egg', dx, dy, 19.1, 0.14, blue, 0.1)
+    moulding('Crown_cornice', dx, dy, 19.24, 0.36, marble, 0.3)
+    W.box('Stylobate', (AX_X + 2.0, AX_Y + 2.0, 0.4), (0, 0, Z_STYLO - 0.2), marble)
+
+    # ---- pteron ----
+    col = ionic_column('IonicColumn', marble, gold)
+    W.hide_template(col)
+    for (x, y, r) in column_positions():
+        W.instance(col, (x, y, Z_STYLO), (0, 0, r), 1.0, mon)
+    # cella (solid), chariot frieze at the top of its wall
+    clx, cly = AX_X - 5.6, AX_Y - 5.6
+    W.box('Cella', (clx, cly, Z_ARCH + 0.65 - Z_STYLO), (0, 0, (Z_STYLO + Z_ARCH + 0.65) / 2), mblock)
+    moulding('Cella_toichobate', clx, cly, Z_STYLO, 0.5, marble, 0.08)
+    frieze_on_rect('ChariotFrieze', clx + 0.02, cly + 0.02, Z_ARCH - 1.15, 0.9, 'chariot', 300, blue, mstat)
+    moulding('Cella_fr_top', clx, cly, Z_ARCH - 0.25, 0.14, red, 0.06)
+    # entablature: architrave (3 fasciae), ceiling, dentils, cornice, lion-head sima (red)
+    bm = bmesh.new()
+    for k, (w, z0, z1) in enumerate([(1.0, Z_ARCH, Z_ARCH + 0.2), (1.06, Z_ARCH + 0.2, Z_ARCH + 0.42),
+                                     (1.12, Z_ARCH + 0.42, Z_ARCH + 0.65)]):
+        ring_boxes(bm, 0, 0, AX_X, AX_Y, w, z0, z1)
+    W.bm_to_obj('Architrave', bm, marble)
+    W.box('Ceiling', (AX_X + 1.1, AX_Y + 1.1, 0.25), (0, 0, Z_ARCH + 0.775), marble)
+    W.box('CeilingPaint', (AX_X - 1.0, AX_Y - 1.0, 0.04), (0, 0, Z_ARCH + 0.63), blue)
+    # dentils
+    bm = bmesh.new()
+    hx, hy = AX_X / 2 + 0.62, AX_Y / 2 + 0.62
+    zd = Z_ARCH + 0.9 + 0.11
+    n = int(2 * hx / 0.32)
+    for k in range(n):
+        u = -hx + (k + 0.5) * 2 * hx / n
+        add_box(bm, (u, -hy, zd), (0.18, 0.2, 0.22)); add_box(bm, (u, hy, zd), (0.18, 0.2, 0.22))
+    n = int(2 * hy / 0.32)
+    for k in range(n):
+        u = -hy + (k + 0.5) * 2 * hy / n
+        add_box(bm, (hx, u, zd), (0.2, 0.18, 0.22)); add_box(bm, (-hx, u, zd), (0.2, 0.18, 0.22))
+    W.bm_to_obj('Dentils', bm, marble)
+    W.box('DentilBack', (AX_X + 1.1, AX_Y + 1.1, 0.24), (0, 0, zd), marble)
+    W.box('Cornice', (AX_X + 1.9, AX_Y + 1.9, 0.3), (0, 0, Z_ARCH + 1.27), marble)
+    W.box('Sima', (AX_X + 1.7, AX_Y + 1.7, 0.24), (0, 0, Z_ROOF - 0.12 + 0.0), red)
+    # lion-head spouts along the sima
+    bm = bmesh.new()
+    hx, hy = AX_X / 2 + 0.85, AX_Y / 2 + 0.85
+    for k in range(int(2 * hx / 1.5)):
+        u = -hx + 0.75 + k * 1.5
+        add_ball(bm, (u, -hy - 0.05, Z_ROOF - 0.12), 0.1, (1, 0.8, 1)); add_ball(bm, (u, hy + 0.05, Z_ROOF - 0.12), 0.1, (1, 0.8, 1))
+    for k in range(int(2 * hy / 1.5)):
+        u = -hy + 0.75 + k * 1.5
+        add_ball(bm, (hx + 0.05, u, Z_ROOF - 0.12), 0.1, (0.8, 1, 1)); add_ball(bm, (-hx - 0.05, u, Z_ROOF - 0.12), 0.1, (0.8, 1, 1))
+    W.bm_to_obj('SimaLions', bm, marble)
+
+    # ---- 24-step pyramid with a lion terrace ----
+    pbx, pby = AX_X - 1.1, AX_Y - 1.1
+    W.rect_pyramid('PyramidRoof', pbx, pby, PYR_STEPS * PYR_RISE, PYR_STEPS, (0, 0, Z_ROOF), mblock, top=(8.6, 7.2))
+    lion = lion_statue('LionT', mstat, M['lion_mane']); W.hide_template(lion)
+    for (x, y, ro, ra, side) in perimeter_slots(AX_X / 2 + 0.1, AX_Y / 2 + 0.1, 3.0, margin=1.0):
+        W.instance(lion, (x, y, Z_ROOF), (0, 0, ro), 0.95, mon)
+
+    # ---- quadriga on its plinth ----
+    zt = Z_PYR_TOP
+    W.box('QuadrigaPlinth', (6.2, 7.0, 1.5), (0, 0, zt + 0.75), marble)
+    moulding('QPl_crown', 6.2, 7.0, zt + 1.35, 0.15, red, 0.08)
+    moulding('QPl_foot', 6.2, 7.0, zt, 0.2, marble, 0.08)
+    zq = zt + 1.5
+    before = set(bpy.data.objects)
+    for k, y in enumerate((-1.65, -0.55, 0.55, 1.65)):
+        h = horse_statue('QHorse%d' % k, mstat, pose=(1 if k in (1, 2) else 0), scale=1.5, subdiv=2)
+        h.location = (0.6, y, zq)
+        h.rotation_euler = (0, 0, 0.04 * (k - 1.5))
+        # gilded harness / bronze bridle
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, segments=16, radius1=0.34, radius2=0.3, depth=0.1, cap_ends=False,
+                              matrix=Matrix.Translation((0.6 + 0.78, y, zq + 2.38)) @ Matrix.Rotation(0.75, 4, 'Y'))
+        bmesh.ops.create_cone(bm, segments=12, radius1=0.15, radius2=0.15, depth=0.06, cap_ends=False,
+                              matrix=Matrix.Translation((0.6 + 1.42, y, zq + 2.72)) @ Matrix.Rotation(-0.6, 4, 'Y'))
+        W.bm_to_obj('QHarness%d' % k, bm, gold)
+    # yoke and pole
+    bm = bmesh.new()
+    W._tube(bm, [(-1.2, 0, zq + 1.0), (1.2, 0, zq + 2.0)], [0.06, 0.05], 6)
+    W._tube(bm, [(1.0, -2.2, zq + 2.05), (1.0, 2.2, zq + 2.05)], [0.06, 0.06], 6)
+    W.bm_to_obj('QPole', bm, gold)
+    # chariot: box with gilded rim, two wheels
+    bm = bmesh.new()
+    add_box(bm, (-2.05, 0, zq + 1.25), (1.1, 1.6, 0.1))
+    add_box(bm, (-1.6, 0, zq + 1.7), (0.12, 1.6, 0.9))
+    for s_ in (-1, 1):
+        add_box(bm, (-2.05, s_ * 0.8, zq + 1.6), (1.0, 0.1, 0.7))
+    W.bm_to_obj('QChariot', bm, mstat)
+    bm = bmesh.new()
+    for s_ in (-1, 1):
+        bmesh.ops.create_cone(bm, segments=24, radius1=1.12, radius2=1.12, depth=0.1, cap_ends=False,
+                              matrix=Matrix.Translation((-2.15, s_ * 0.98, zq + 1.12)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+        for k in range(6):
+            a = k * math.pi / 6
+            W._tube(bm, [(-2.15 - 1.1 * math.cos(a), s_ * 0.98, zq + 1.12 - 1.1 * math.sin(a)),
+                         (-2.15 + 1.1 * math.cos(a), s_ * 0.98, zq + 1.12 + 1.1 * math.sin(a))], [0.04, 0.04], 5)
+    W.bm_to_obj('QWheels', bm, M['bronze'])
+    add_rim = bmesh.new()
+    add_box(add_rim, (-1.6, 0, zq + 2.17), (0.16, 1.68, 0.08))
+    W.bm_to_obj('QRim', add_rim, gold)
+    drv = statue_person('Charioteer', 'rider', 77, M, height=1.8, pose='dynast_f')
+    d = W.instance(drv, (-2.1, 0, zq + 1.3), (0, 0, -math.pi / 2), 1.5, mon)   # faces +X
+    # charioteer reins (gilded)
+    bm = bmesh.new()
+    for y in (-1.65, -0.55, 0.55, 1.65):
+        W._tube(bm, [(-1.75, y * 0.2, zq + 2.6), (0.6 + 1.0, y, zq + 2.5)], [0.02, 0.02], 4)
+    W.bm_to_obj('QReins', bm, gold)
+    # the group faces south, toward the harbour and the city's 'theatre'
+    qroot = bpy.data.objects.new('QuadrigaRoot', None); W.link(qroot)
+    qroot.rotation_euler = (0, 0, -math.pi / 2)
+    for o in set(bpy.data.objects) - before:
+        if o.parent is None and o is not qroot:
+            o.parent = qroot
+
+    # ---- statues: portraits between the columns ----
+    port = [statue_person('PortraitM%d' % i, 'dynast_m', 400 + i, M) for i in range(3)] + \
+           [statue_person('PortraitF%d' % i, 'dynast_f', 410 + i, M) for i in range(2)]
+    ped = W.box('PortraitPed', (0.95, 0.95, 0.45), (0, 0, 0.225), marble); W.hide_template(ped)
+    for k, (x, y, r) in enumerate(intercolumn_positions()):
+        W.instance(ped, (x, y, Z_STYLO), (0, 0, r), 1.0, mon)
+        W.instance(port[k % len(port)], (x, y, Z_STYLO + 0.45), (0, 0, r + rnd.uniform(-0.15, 0.15)), 3.0 / 1.8, mon)
+
+    # ---- podium statue ledges ----
+    # ledge 3 (top of C, z 14.8): colossal standing dynasts (3 m)
+    dyn = [statue_person('DynM%d' % i, 'dynast_m', 500 + i, M) for i in range(3)] + \
+          [statue_person('DynF%d' % i, 'dynast_f', 510 + i, M) for i in range(2)]
+    for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(cx / 2 - 0.45, cy / 2 - 0.45, 2.6, margin=1.0)):
+        W.instance(dyn[k % len(dyn)], (x, y, 14.8), (0, 0, ro + rnd.uniform(-0.2, 0.2)), 3.0 / 1.8, mon)
+    # ledge 2 (top of B, z 9.0): heroic battle, Greeks v. Persians (2.4 m)
+    gr = [statue_person('Greek%d' % i, 'greek', 600 + i, M) for i in range(3)]
+    pe = [statue_person('Persian%d' % i, 'persian', 620 + i, M) for i in range(3)]
+    for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(bx / 2 - 0.45, by / 2 - 0.45, 1.45, margin=0.9)):
+        g = gr if k % 2 == 0 else pe
+        face = ra + (0 if k % 2 == 0 else math.pi) + (0.6 if k % 2 == 0 else -0.6) * 0.8
+        W.instance(g[(k // 2) % 3], (x, y, 9.0), (0, 0, face), 2.4 / 1.8, mon)
+    # ledge 1 (top of A, z 3.2): life-size hunt (riders, hunters, boar)
+    horses = [horse_statue('HuntHorse%d' % i, mstat, pose=i, scale=1.0, subdiv=1) for i in range(3)]
+    for h_ in horses:
+        W.hide_template(h_)
+    riders = [statue_person('Rider%d' % i, 'rider', 700 + i, M) for i in range(2)]
+    hunters = [statue_person('Hunter%d' % i, 'hunter', 720 + i, M) for i in range(3)]
+    boar = boar_statue('Boar', mstat); W.hide_template(boar)
+    for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(ax / 2 - 0.45, ay / 2 - 0.45, 3.3, margin=1.5)):
+        kind = k % 3
+        along = ro - math.pi / 2 if (k // 3) % 2 == 0 else ro + math.pi / 2   # horse heading along the wall
+        if kind == 0:
+            W.instance(horses[k % 3], (x, y, 3.2), (0, 0, along), 1.0, mon)
+            hx_ = math.cos(along) * (-0.1); hy_ = math.sin(along) * (-0.1)
+            W.instance(riders[k % 2], (x + hx_, y + hy_, 3.2 + 0.62), (0, 0, along - math.pi / 2 + math.pi), 1.0, mon)
+        elif kind == 1:
+            W.instance(hunters[k % 3], (x, y, 3.2), (0, 0, ro + rnd.uniform(-0.8, 0.8)), 1.0, mon)
+            W.instance(boar, (x + math.cos(along) * 1.1, y + math.sin(along) * 1.1, 3.2), (0, 0, along + math.pi), 1.0, mon)
+        else:
+            W.instance(hunters[(k + 1) % 3], (x, y, 3.2), (0, 0, ro + rnd.uniform(-0.6, 0.6)), 1.0, mon)
+
+
+# ----------------------------------------------------------------------------
+# precinct
+# ----------------------------------------------------------------------------
+
+def build_precinct(M):
+    tuff, pave = M['tuff'], M['pave']
+    W.box('PrecinctPaving', (PRE_LX, PRE_LY, 0.3), (PRE_CX, PRE_CY, -0.15), pave)
+    # perimeter wall in segments that follow the terrain (retaining on the downhill side)
+    bm = bmesh.new()
+    th = 1.6
+    def seg_wall(x0, y0, x1, y1, gaps=()):
+        L = math.hypot(x1 - x0, y1 - y0)
+        n = max(1, int(L / 8))
+        for k in range(n):
+            t0, t1 = k / n, (k + 1) / n
+            skip = False
+            for g0, g1 in gaps:
+                if not (t1 * L <= g0 or t0 * L >= g1):
+                    skip = True
+            if skip:
+                continue
+            xa, ya = x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0
+            xb, yb = x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1
+            xm, ym = (xa + xb) / 2, (ya + yb) / 2
+            # outside sample
+            nx_, ny_ = (yb - ya) / max(L / n, 1e-6), -(xb - xa) / max(L / n, 1e-6)
+            zo = min(hz(xm + nx_ * 3, ym + ny_ * 3), hz(xa + nx_ * 3, ya + ny_ * 3), hz(xb + nx_ * 3, yb + ny_ * 3))
+            zt = max(0.0, max(hz(xm + nx_ * 3, ym + ny_ * 3), hz(xa + nx_ * 3, ya + ny_ * 3))) + 3.2
+            zb = min(zo, -0.3) - 1.5
+            first, last = k == 0, k == n - 1
+            ext = th * (0.5 * first + 0.5 * last)
+            sh_ = th * 0.5 * (last - first)
+            if abs(xb - xa) > 0.1:
+                sx, sy = abs(xb - xa) + ext, th
+                xm += math.copysign(sh_, xb - xa) * 1.0
+            else:
+                sx, sy = th, abs(yb - ya) + ext
+                ym += math.copysign(sh_, yb - ya) * 1.0
+            add_box(bm, (xm, ym, (zb + zt) / 2), (sx, sy, zt - zb))
+            add_box(bm, (xm, ym, zt + 0.12), (sx + (0.2 if sx == th else 0), sy + (0.2 if sy == th else 0), 0.24))
+    seg_wall(PRE_X0, PRE_Y0, PRE_X1, PRE_Y0)            # south (counter-clockwise: outside to the right)
+    seg_wall(PRE_X1, PRE_Y0, PRE_X1, PRE_Y1, gaps=[((PROP_Y - PRE_Y0) - 8.5, (PROP_Y - PRE_Y0) + 8.5)])
+    seg_wall(PRE_X1, PRE_Y1, PRE_X0, PRE_Y1)
+    seg_wall(PRE_X0, PRE_Y1, PRE_X0, PRE_Y0)
+    W.bm_to_obj('PrecinctWall', bm, tuff)
+    # east propylon: tetrastyle porches E and W, cross wall with door, gabled roof
+    px = PRE_X1
+    W.box('Prop_floor', (14, 17, 0.5), (px, PROP_Y, 0.05), M['marble'])
+    pc = ionic_column('PropColumn', M['marble'], M['gold']); W.hide_template(pc)
+    for sx in (-1, 1):
+        for k in range(4):
+            W.instance(pc, (px + sx * 5.6, PROP_Y - 5.25 + k * 3.5, 0.3), (0, 0, -sx * math.pi / 2), 0.6)
+    bm = bmesh.new()
+    add_box(bm, (px, PROP_Y - 5.6, 3.3), (1.0, 4.6, 6.6))
+    add_box(bm, (px, PROP_Y + 5.6, 3.3), (1.0, 4.6, 6.6))
+    add_box(bm, (px, PROP_Y, 5.9), (1.0, 6.6, 1.4))
+    for sy in (-1, 1):
+        add_box(bm, (px, PROP_Y + sy * 8.0, 3.3), (12.4, 0.8, 6.6))
+    W.bm_to_obj('Prop_walls', bm, M['marble_block'])
+    zr = 0.3 + 0.6 * COL_H
+    W.box('Prop_entab', (12.6, 17.0, 0.8), (px, PROP_Y, zr + 0.4), M['marble'])
+    W.box('Prop_frieze', (12.7, 17.1, 0.2), (px, PROP_Y, zr + 0.55), M['blue'])
+    g = W.prism_x('Prop_pediment', 13.2, 17.4, 1.9, (px, PROP_Y, zr + 0.8), M['marble'])
+    g.rotation_euler = (0, 0, 0)
+    W.box('Prop_sima', (13.3, 17.5, 0.12), (px, PROP_Y, zr + 0.82), M['red'])
+    # stair down to the forecourt (east)
+    bm = bmesh.new()
+    for k in range(13):
+        add_box(bm, (px + 7.0 + k * 0.5 + 0.25, PROP_Y, -0.35 * k - 1.2), (0.5 + 0.02, 13.0, 0.35 + 2.0))
+    W.bm_to_obj('Prop_stair', bm, M['marble_block'])
+    # altar / offering table west of the tomb (sacrificial deposit was found near the west stair)
+    W.box('Altar', (4.0, 2.2, 1.2), (-32, 0, 0.6), M['marble'])
+    W.box('AltarTop', (4.3, 2.5, 0.2), (-32, 0, 1.3), M['red'])
+
+
+# ----------------------------------------------------------------------------
+# city, palace, Salmakis, harbour
+# ----------------------------------------------------------------------------
+
+def house_templates(M):
+    tpl = []
+    wall_cols = [M['white'], M['ochre'], M['stone']]
+    for wi, wm in enumerate(wall_cols):
+        # A: courtyard house with tiled hip roofs on two wings
+        bm = bmesh.new(); bmr = bmesh.new()
+        add_box(bm, (0, 2.5, 0.25), (12, 5, 8.5))      # north wing, eaves at +4.5
+        add_box(bm, (-4.5, -2.5, 0.25), (3, 5, 8.5))
+        add_box(bm, (1.5, -5.2, -1.5), (9, 0.5, 7))      # courtyard wall (2 m)
+        add_box(bm, (5.8, -2.5, -1.5), (0.5, 5.0, 7))
+        ob = W.bm_to_obj('HouseA%d' % wi, bm, wm)
+        hip_roof(bmr, 0, 2.5, 12, 5, 4.5, 1.6)
+        hip_roof(bmr, -4.5, -2.5, 3, 5, 4.5, 1.0)
+        rf = W.bm_to_obj('HouseA%d_r' % wi, bmr, M['tile'])
+        tpl.append(W.join([ob, rf], 'HouseA%d' % wi))
+        # B: flat-roofed block with parapet
+        bm = bmesh.new()
+        add_box(bm, (0, 0, 0.0), (9, 7, 8))
+        add_box(bm, (0, 0, 4.1), (9.2, 7.2, 0.3))
+        ob = W.bm_to_obj('HouseB%d' % wi, bm, wm)
+        bm = bmesh.new(); add_box(bm, (0, 0, 4.05), (8.4, 6.4, 0.2))
+        rf = W.bm_to_obj('HouseB%d_r' % wi, bm, M['roofclay'])
+        tpl.append(W.join([ob, rf], 'HouseB%d' % wi))
+        # C: two-storey house with tiled hip roof
+        bm = bmesh.new(); bmr = bmesh.new()
+        add_box(bm, (0, 0, 0.0), (10, 8, 11))         # z -5.5..5.5
+        ob = W.bm_to_obj('HouseC%d' % wi, bm, wm)
+        hip_roof(bmr, 0, 0, 10, 8, 5.5, 2.0)
+        rf = W.bm_to_obj('HouseC%d_r' % wi, bmr, M['tile'])
+        tpl.append(W.join([ob, rf], 'HouseC%d' % wi))
+    for t in tpl:
+        W.hide_template(t)
+    return tpl
+
+
+def in_reserved(x, y):
+    if PRE_X0 - 10 < x < PRE_X1 + 40 and PRE_Y0 - 8 < y < PRE_Y1 + 8:
+        return True
+    if abs(y - AVE_Y) < 9 and -700 < x < 700:
+        return True
+    if math.hypot(x - AGORA[0], y - AGORA[1]) < 55:
+        return True
+    if math.hypot(x - PALACE[0], y - PALACE[1]) < 90:
+        return True
+    if math.hypot(x - SALMAKIS[0], y - SALMAKIS[1]) < 45:
+        return True
+    if math.hypot(x - ARES[0], y - ARES[1]) < 45:
+        return True
+    # N-S street up from the agora to the avenue
+    if abs(x - (-120)) < 5 and -300 < y < 400:
+        return True
+    return False
+
+
+AGORA = (-150.0, -215.0)
+ARES = (-60.0, 520.0)
+
+
+def build_city(M):
+    tpl = house_templates(M)
+    city = W.coll('City')
+    rnd = random.Random(31)
+    cell = 19.0
+    n = 0
+    for gx in range(-75, 76):
+        for gy in range(-75, 60):
+            x = gx * cell + rnd.uniform(-2.5, 2.5)
+            y = gy * cell + rnd.uniform(-2.5, 2.5)
+            r = math.hypot(x - HCX, (y - HCY) * 1.1)
+            if r > 1450:
+                continue
+            if gx % 6 == 0 or gy % 4 == 0:   # streets (grid plan)
+                continue
+            D = inland(x, y)
+            if D < 12 or D > 900:
+                continue
+            p = 0.92 if r < 900 else 0.92 * (1 - (r - 900) / 550)
+            if rnd.random() > p:
+                continue
+            if in_reserved(x, y):
+                continue
+            z = hz(x, y)
+            if z < WATER_Z + 1.0:
+                continue
+            t = rnd.choices(tpl, weights=[3, 1, 2] * 3)[0]
+            sc = (rnd.uniform(0.75, 1.1), rnd.uniform(0.75, 1.1), rnd.uniform(0.9, 1.15))
+            W.instance(t, (x, y, z), (0, 0, rnd.choice((0, math.pi / 2, math.pi, -math.pi / 2))), sc, city)
+            n += 1
+    print('houses', n)
+    # agora: paved square with stoas, by the harbour
+    za = hz(*AGORA)
+    W.box('Agora', (110, 70, 2.0), (AGORA[0], AGORA[1], za - 0.9), M['pave'])
+    stoa_col = W.lathe('StoaCol', [(0.32, 0), (0.28, 5.2), (0.42, 5.4), (0.0, 5.45)], segs=12, mat=M['marble'])
+    W.hide_template(stoa_col)
+    for k in range(16):
+        W.instance(stoa_col, (AGORA[0] - 45 + k * 6, AGORA[1] + 28, za + 0.1), (0, 0, 0), 1.0, city)
+    W.box('StoaBack', (96, 1.0, 6.0), (AGORA[0], AGORA[1] + 33, za + 3.0), M['white'])
+    bm = bmesh.new(); hip_roof(bm, AGORA[0], AGORA[1] + 30.5, 96, 6, za + 5.45, 1.6, ov=0.4)
+    W.bm_to_obj('StoaRoof', bm, M['tile'])
+    W.box('StoaEnt', (97, 6.5, 0.6), (AGORA[0], AGORA[1] + 30.5, za + 5.4), M['marble'])
+    # quays along the harbour front
+    bm = bmesh.new()
+    for k in range(60):
+        a = math.pi * (0.08 + 0.84 * k / 59)
+        x = HCX + math.cos(a) * (HA + 2) * -1
+        y = HCY + math.sin(a) * (HB + 2)
+        add_box(bm, (x, y, WATER_Z + 0.4), (18, 18, 3.0), (0, 0, -a))
+    W.bm_to_obj('Quays', bm, M['stone'])
+    # moles at the harbour mouth
+    W.box('MoleW', (130, 12, 4), (-600, -1000, WATER_Z), M['stone'])
+    W.box('MoleE', (110, 12, 4), (210, -1010, WATER_Z), M['stone'])
+    # temple of Ares on the hill (Ionic, small)
+    zt = hz(*ARES)
+    W.box('AresPodium', (20, 34, 3), (ARES[0], ARES[1], zt), M['marble_block'])
+    sc_ = W.lathe('AresCol', [(0.45, 0), (0.38, 7.0), (0.55, 7.3), (0.0, 7.35)], segs=12, mat=M['marble'])
+    W.hide_template(sc_)
+    for i in range(6):
+        for j in range(11):
+            if i in (0, 5) or j in (0, 10):
+                W.instance(sc_, (ARES[0] - 7.5 + i * 3, ARES[1] - 15 + j * 3, zt + 1.5), (0, 0, 0), 1.0, city)
+    W.box('AresCella', (11, 22, 7.3), (ARES[0], ARES[1], zt + 1.5 + 3.65), M['white'])
+    W.box('AresEnt', (17, 32, 1.2), (ARES[0], ARES[1], zt + 1.5 + 7.35 + 0.6), M['marble'])
+    g = W.prism_x('AresRoof', 32.5, 17.5, 2.6, (ARES[0], ARES[1], zt + 1.5 + 7.95), M['tile'])
+    g.rotation_euler = (0, 0, math.pi / 2)
+
+
+def build_palace(M):
+    x0, y0 = PALACE
+    z0 = hz(x0, y0)
+    W.box('PalaceTerrace', (150, 120, 10), (x0, y0, z0 - 3.5), M['tuff'])
+    zt = z0 + 1.5
+    bm = bmesh.new(); bmr = bmesh.new()
+    for (dx, dy, sx, sy, h) in [(-30, 20, 60, 14, 9), (-30, -20, 60, 14, 9), (-55, 0, 12, 26, 9), (20, 0, 30, 50, 12),
+                                (45, 35, 20, 16, 7), (45, -38, 22, 14, 7)]:
+        add_box(bm, (x0 + dx, y0 + dy, zt + h / 2 - 2), (sx, sy, h + 4))
+        hip_roof(bmr, x0 + dx, y0 + dy, sx, sy, zt + h - 0.0, min(sx, sy) * 0.22)
+    W.bm_to_obj('PalaceWalls', bm, M['white'])
+    W.bm_to_obj('PalaceRoofs', bmr, M['tile'])
+    sc_ = W.lathe('PalCol', [(0.35, 0), (0.3, 5.5), (0.45, 5.75), (0, 5.8)], segs=12, mat=M['marble'])
+    W.hide_template(sc_)
+    for k in range(12):
+        W.instance(sc_, (x0 - 58 + k * 5, y0 + 10.0, zt), (0, 0, 0), 1.0)
+        W.instance(sc_, (x0 - 58 + k * 5, y0 - 10.0, zt), (0, 0, 0), 1.0)
+    # sea wall of the palace
+    W.box('PalaceSeaWall', (160, 3, 12), (x0, y0 - 62, z0 - 4), M['tuff'])
+
+
+def build_salmakis(M):
+    x0, y0 = SALMAKIS
+    z0 = hz(x0, y0)
+    W.box('SalmakisTerrace', (34, 24, 6), (x0, y0, z0 - 2.6), M['stone'])
+    W.box('AphroditeTemple', (9, 15, 5.5), (x0 - 6, y0 + 3, z0 + 3.1), M['white'])
+    g = W.prism_x('AphroditeRoof', 16, 10, 1.6, (x0 - 6, y0 + 3, z0 + 5.85), M['tile'])
+    g.rotation_euler = (0, 0, math.pi / 2)
+    W.box('SpringBasin', (8, 4, 0.8), (x0 + 8, y0 - 6, z0 + 0.6), M['marble'])
+    W.box('SpringWater', (7.4, 3.4, 0.1), (x0 + 8, y0 - 6, z0 + 0.95), M['water'])
+
+
+def build_boats(M):
+    boats = W.coll('Boats')
+    rnd = random.Random(41)
+    mats = dict(wood=M['wood'], sail=M['sail'], rope=M['rope'])
+    hull_dark = dict(wood=M['wood_dark'], sail=M['sail'], rope=M['rope'])
+    out = []
+    # galleys (triremes) drawn up / rowing in the harbour
+    for i, (x, y, r, moving) in enumerate([(-260, -700, 0.6, True), (-60, -560, 3.3, False), (-330, -560, 2.7, False),
+                                           (40, -880, 1.7, True), (-420, -1150, 1.2, True)]):
+        b = W.make_boat('Galley%d' % i, 'galley', rnd.uniform(32, 37), mats=hull_dark, sail=(i % 2 == 1), oars=22)
+        b.location = (x, y, WATER_Z); b.rotation_euler = (0, 0, r)
+        if moving:
+            b.keyframe_insert('location', frame=1)
+            b.location = (x + math.cos(r) * 2.2 * 60, y + math.sin(r) * 2.2 * 60, WATER_Z)
+            b.keyframe_insert('location', frame=1441)
+            W._linear_fcurves(b)
+        out.append(b)
+    # round-hulled merchantmen
+    for i, (x, y, r, moving) in enumerate([(-180, -330, 0.1, False), (-280, -340, -0.2, False), (-20, -400, 3.0, False),
+                                           (-430, -470, 0.9, False), (-150, -900, 1.4, True), (260, -1300, 2.2, True),
+                                           (-700, -1350, 0.3, True), (-30, -1700, 1.9, True), (-900, -2200, 0.6, True)]):
+        b = W.make_boat('Merchant%d' % i, 'merchant', rnd.uniform(14, 20), mats=mats, sail=moving or i % 3 == 0,
+                        cargo='#B07040' if not moving else None)
+        b.location = (x, y, WATER_Z); b.rotation_euler = (0, 0, r)
+        if moving:
+            b.keyframe_insert('location', frame=1)
+            b.location = (x + math.cos(r) * 1.5 * 60, y + math.sin(r) * 1.5 * 60, WATER_Z)
+            b.keyframe_insert('location', frame=1441)
+            W._linear_fcurves(b)
+        out.append(b)
+    # small fishing boats
+    for i in range(14):
+        b = W.make_boat('Skiff%d' % i, 'merchant', rnd.uniform(5, 7), mats=mats, sail=False)
+        a = rnd.uniform(0.3, 2.8)
+        b.location = (HCX - math.cos(a) * rnd.uniform(200, 400), HCY + math.sin(a) * rnd.uniform(150, 360), WATER_Z)
+        b.rotation_euler = (0, 0, rnd.uniform(0, 6.3))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# vegetation & people
+# ----------------------------------------------------------------------------
+
+def build_flora(M):
+    bark, olive_l, pine_l, cyp_l, fig_l, olea_l, maq_l = (M['bark'], M['olive_leaf'], M['pine_leaf'], M['cyp_leaf'],
+                                                          M['fig_leaf'], M['olea_leaf'], M['maquis_leaf'])
+    olive = [W.make_tree('Olive%d' % i, height=random.uniform(4.5, 6), crown_r=3.0, kind='olive', seed=60 + i, mats=(bark, olive_l)) for i in range(3)]
+    cypress = [W.make_tree('Cypress%d' % i, height=random.uniform(13, 17), crown_r=1.6, kind='cypress', seed=70 + i, mats=(bark, cyp_l)) for i in range(2)]
+    spine = [W.make_tree('StonePine%d' % i, height=random.uniform(12, 15), crown_r=6.0, kind='acacia', seed=80 + i, mats=(bark, pine_l), trunk_r=0.35) for i in range(2)]
+    tpine = [W.make_tree('BrutiaPine%d' % i, height=random.uniform(11, 14), crown_r=3.6, kind='broadleaf', seed=85 + i, mats=(bark, pine_l), crown_flat=1.1) for i in range(2)]
+    fig = [W.make_tree('Fig%d' % i, height=4.5, crown_r=3.0, kind='broadleaf', seed=90 + i, mats=(bark, fig_l), clumps=10) for i in range(2)]
+    olea = [W.make_tree('Oleander%d' % i, height=2.6, crown_r=1.6, kind='broadleaf', seed=95 + i, mats=(bark, olea_l), clumps=9, trunk_r=0.06) for i in range(2)]
+    maq = [W.make_tree('Maquis%d' % i, height=1.4, crown_r=1.3, kind='broadleaf', seed=98 + i, mats=(bark, maq_l), clumps=7, trunk_r=0.05) for i in range(2)]
+    for o in olive + cypress + spine + tpine + fig + olea + maq:
+        W.hide_template(o)
+    veg = W.coll('Vegetation')
+
+    def city_zone(rnd):
+        for _ in range(50):
+            x = rnd.uniform(-1300, 1000); y = rnd.uniform(-1100, 900)
+            D = inland(x, y)
+            if 10 < D < 900 and not in_reserved(x, y):
+                return x, y
+        return 99999, 99999
+    def hills_zone(rnd):
+        for _ in range(50):
+            x = rnd.uniform(-2400, 2200); y = rnd.uniform(-1500, 2200)
+            D = inland(x, y)
+            if D > 40 and not in_reserved(x, y) and math.hypot(x - HCX, (y - HCY) * 1.1) > 900:
+                return x, y
+        return 99999, 99999
+    def avoid(x, y):
+        return x > 90000
+    W.scatter(olive * 2 + fig + cypress, 1600, city_zone, height_fn, seed=3, scale=(0.8, 1.2), collection=veg, avoid_fn=avoid)
+    W.scatter(olive * 3 + spine + tpine * 2 + cypress, 5000, hills_zone, height_fn, seed=4, scale=(0.8, 1.25), collection=veg, avoid_fn=avoid)
+    W.scatter(maq, 9000, hills_zone, height_fn, seed=5, scale=(0.7, 1.6), collection=veg, avoid_fn=avoid)
+    # precinct: cypress rows inside the north and west walls, a few stone pines outside
+    for k in range(12):
+        x = PRE_X0 + 12 + k * 19
+        W.instance(cypress[k % 2], (x, PRE_Y1 - 4, 0), (0, 0, k), 1.0, veg)
+    for k in range(4):
+        W.instance(cypress[k % 2], (PRE_X0 + 4, PRE_Y0 + 15 + k * 22, 0), (0, 0, k), 1.0, veg)
+    for (x, y) in [(PRE_X1 + 30, PROP_Y + 30), (PRE_X1 + 34, PROP_Y - 34), (PRE_X1 + 60, PROP_Y + 4), (80, -80), (-60, -78), (190, 70)]:
+        W.instance(spine[0], (x, y, hz(x, y) - 0.2), (0, 0, x), 1.0, veg)
+    # Salmakis: oleanders and figs by the spring
+    sx, sy = SALMAKIS
+    for k in range(14):
+        a = k * 0.45; r = 12 + (k % 4) * 4
+        x, y = sx + 8 + math.cos(a) * r, sy - 6 + math.sin(a) * r * 0.6
+        W.instance(olea[k % 2] if k % 3 else fig[0], (x, y, hz(x, y) - 0.1), (0, 0, k), 1.0, veg)
+    # tamarisk/oleander along the avenue
+    for k in range(30):
+        x = -380 + k * 26 + random.uniform(-3, 3)
+        if PRE_X0 - 5 < x < PRE_X1 + 40:
+            continue
+        W.instance(olive[k % 3], (x, AVE_Y - 7, hz(x, AVE_Y - 7)), (0, 0, k), 0.9, veg)
+
+
+def build_people(M):
+    people = W.coll('People')
+    mc = {}
+    skins = ['#B07D5A', '#C08A64', '#9A6A48', '#A87650', '#B8855F']
+    dyes = ['#9E3B2F', '#D9A441', '#3B5B8C', '#D9CFBF', '#D9CFBF', '#E6DECC', '#8A7A62']
+    rnd = random.Random(55)
+    def person(name, seed, kind=None):
+        r = random.Random(seed)
+        kind = kind or r.choice(['man', 'man', 'woman', 'woman', 'persian', 'mourner'])
+        if kind == 'woman':
+            return W.make_person(name, r.uniform(1.52, 1.62), skin=r.choice(skins), garment='chiton', cloth=r.choice(dyes),
+                                 cloth2=r.choice(dyes), female=True, hair='#2A1E16', mats_cache=mc, collection=people, seed=seed)
+        if kind == 'persian':
+            return W.make_person(name, r.uniform(1.66, 1.76), skin=r.choice(skins), garment='robe', cloth=r.choice(['#5B2A4E', '#3B5B8C', '#9E3B2F']),
+                                 headgear='cap', headgear_color='#D9CFBF', beard=True, belt_color='#D9A441', hair='#1E1610',
+                                 mats_cache=mc, collection=people, seed=seed)
+        if kind == 'mourner':
+            return W.make_person(name, r.uniform(1.55, 1.7), skin=r.choice(skins), garment='himation', cloth='#4A4038',
+                                 cloth2='#3A332C', female=r.random() < 0.6, hair='#2A1E16', mats_cache=mc, collection=people, seed=seed)
+        return W.make_person(name, r.uniform(1.62, 1.75), skin=r.choice(skins), garment=r.choice(['chiton', 'himation', 'tunic']),
+                             cloth=r.choice(dyes), cloth2=r.choice(dyes), beard=r.random() < 0.8, hair='#241A12',
+                             mats_cache=mc, collection=people, seed=seed)
+    # walkers in the precinct (shot 3) heading from the propylon toward the tomb
+    for i in range(14):
+        x0 = PRE_X1 - 6 - rnd.uniform(0, 30); y0 = PROP_Y + rnd.uniform(-6, 8)
+        x1 = 22 + rnd.uniform(0, 8); y1 = rnd.uniform(-22, -14)
+        p = person('Visitor%d' % i, 900 + i)
+        W.walk(p, [(x0, y0, 0.0), (x1, y1, 0.0)], speed=rnd.uniform(0.9, 1.25))
+    # walkers along the avenue (shot 2)
+    for i in range(16):
+        d = 1 if i % 2 else -1
+        x0 = rnd.uniform(-120, 300); y0 = AVE_Y + rnd.uniform(-4, 4)
+        p = person('AveWalker%d' % i, 950 + i)
+        z0 = hz(x0, y0); z1 = hz(x0 + d * 30, y0)
+        W.walk(p, [(x0, y0, z0), (x0 + d * 30, y0, z1)], speed=rnd.uniform(1.0, 1.3))
+    # static crowds: precinct court, propylon stair, agora, quays
+    stat = [W.bake_person(person('StatP%d' % i, 1000 + i), 'StatBaked%d' % i) for i in range(10)]
+    for b in stat:
+        W.hide_template(b)
+    def put(x, y, z=None):
+        W.instance(rnd.choice(stat), (x, y, hz(x, y) if z is None else z), (0, 0, rnd.uniform(0, 6.3)), 1.0, people)
+    for i in range(40):
+        put(rnd.uniform(-40, 120), rnd.uniform(-45, 50), 0.0)
+    for i in range(30):   # mourners gathered near the west altar
+        put(-32 + rnd.uniform(-12, -3), rnd.uniform(-8, 8), 0.0)
+    for i in range(80):
+        put(AGORA[0] + rnd.uniform(-50, 50), AGORA[1] + rnd.uniform(-30, 25))
+    for i in range(60):
+        put(rnd.uniform(-650, 300), AVE_Y + rnd.uniform(-4, 4))
+    for i in range(14):
+        put(PRE_X1 + rnd.uniform(14, 35), PROP_Y + rnd.uniform(-20, 12))
+    # birds: gulls over the harbour, swallows around the tomb
+    for i in range(10):
+        root, wings = W.make_bird('Gull%d' % i, span=1.3, color='#EDEBE6')
+        W.fly_circle(root, wings, (HCX + rnd.uniform(-200, 250), HCY + rnd.uniform(-150, 250)), rnd.uniform(30, 90),
+                     WATER_Z + rnd.uniform(15, 60), period_s=rnd.uniform(14, 24), phase=rnd.uniform(0, 6.3), glide=True, flap_hz=0.8)
+    for i in range(8):
+        root, wings = W.make_bird('Swallow%d' % i, span=0.35, color='#1E1C22')
+        W.fly_circle(root, wings, (rnd.uniform(-10, 10), rnd.uniform(-10, 10)), rnd.uniform(20, 32),
+                     rnd.uniform(26, 40), period_s=rnd.uniform(6, 10), phase=rnd.uniform(0, 6.3), flap_hz=4)
+
+
+# ----------------------------------------------------------------------------
+# build
+# ----------------------------------------------------------------------------
+
+def day_light():
+    W.set_sun(SUN_ELEV, SUN_AZ, strength=4.6, kelvin=4500)
+    W.S['sky_bg'].inputs['Strength'].default_value = 0.13
+    W.set_fog(dist=7000, color='#C9D2DA', strength=0.9, maxf=0.88, start=250)
+
+
+def dusk_light():
+    W.set_sun(2.5, 266.0, strength=3.2, kelvin=2900)
+    W.S['sky_bg'].inputs['Strength'].default_value = 0.11
+    W.set_fog(dist=6000, color='#D9B48E', strength=0.75, maxf=0.9, start=300)
+
+
+def build(quality):
+    W.reset(seed=5)
+    W.sky(elev=SUN_ELEV, azim=SUN_AZ, sky_strength=0.13, sun_strength=5.0, aerosol=1.6, air=1.0,
+          ground_color='#8A7A60', sun_kelvin=4500)
+    W.set_fog(dist=7000, color='#C9D2DA', strength=0.9, maxf=0.88, start=250)
+
+    M = {}
+    M['marble'] = W.mat('Marble', '#EEE8DC', rough=0.28, spec=0.5, var=0.03, var_scale=1.2, sss=0.15,
+                        sss_radius=(0.1, 0.08, 0.06))
+    M['marble_block'] = W.mat('MarbleAshlar', '#ECE5D8', rough=0.32, spec=0.5, var=0.04, var_scale=0.8,
+                              courses=dict(h=0.58, w=0.012, depth=0.12, vjoint=1.55, block_var=0.03), sss=0.1,
+                              sss_radius=(0.1, 0.08, 0.06))
+    M['statue'] = W.mat('MarbleStatue', '#F0E9DD', rough=0.25, spec=0.5, var=0.03, var_scale=3, sss=0.2,
+                        sss_radius=(0.1, 0.08, 0.06))
+    M['blue'] = W.mat('EgyptianBlue', '#2E5A9A', rough=0.6, var=0.08, var_scale=6)
+    M['red'] = W.mat('RedOchre', '#A8322A', rough=0.6, var=0.06, var_scale=6)
+    M['gold'] = W.mat('Gilding', '#D4AF37', rough=0.25, metal=1.0)
+    M['bronze'] = W.mat('Bronze', '#8C6A3C', rough=0.35, metal=1.0)
+    M['lion_mane'] = W.mat('LionMane', '#C9A089', rough=0.45, var=0.1, var_scale=8)
+    M['paints'] = {'#A8322A': W.mat('PaintRed', '#A8322A', 0.6), '#2E5A9A': W.mat('PaintBlue', '#2E5A9A', 0.6),
+                   '#E6DFD2': M['statue'], '#EAE3D6': M['statue']}
+    M['mc'] = {}
+    M['tuff'] = W.mat('GreenTuff', '#7A8068', rough=0.85, var=0.12, var_scale=2,
+                      courses=dict(h=0.55, w=0.02, depth=0.25, vjoint=1.2, block_var=0.08))
+    M['pave'] = W.mat('Pavement', '#BCB29C', rough=0.7, var=0.06, var_scale=0.5,
+                      courses=dict(h=1e6, w=0, depth=0), bump=0.05)
+    M['white'] = W.mat('Whitewash', '#E6DCC8', rough=0.85, var=0.08, var_scale=0.6, dirt=0.25, dirt_color='#A89878')
+    M['ochre'] = W.mat('OchreWall', '#C9A26C', rough=0.9, var=0.1, var_scale=0.6, dirt=0.2)
+    M['stone'] = W.mat('RubbleStone', '#B3A68C', rough=0.9, var=0.15, var_scale=1.5,
+                       courses=dict(h=0.4, w=0.02, depth=0.2, vjoint=0.7))
+    M['tile'] = W.mat('RoofTile', '#A5583A', rough=0.75, var=0.15, var_scale=0.4,
+                      courses=dict(h=0.32, w=0.03, depth=0.3))
+    M['roofclay'] = W.mat('RoofClay', '#B59A78', rough=0.95, var=0.1, var_scale=0.5)
+    M['water'] = W.mat_water('Sea', color='#1E5F8A', rough=0.06, wave_scale=0.9, wave_strength=0.55, anim_speed=0.015)
+    M['wood'] = W.mat('Wood', '#6B4A2E', 0.7, var=0.2, var_scale=6)
+    M['wood_dark'] = W.mat('PitchedWood', '#2E2620', 0.55, var=0.15, var_scale=6)
+    M['sail'] = W.mat('Sail', '#E4D9C0', 0.85, translucent=0.25, var=0.08, var_scale=3)
+    M['rope'] = W.mat('Rope', '#8A7550', 0.9)
+    M['bark'] = W.mat('Bark', '#5A4C3E', 0.9)
+    M['olive_leaf'] = W.mat_leaf('OliveLeaf', '#6E7A55', 0.3, var_color='#8E9877')
+    M['pine_leaf'] = W.mat_leaf('PineLeaf', '#2F4A26', 0.25, var_color='#435E2E')
+    M['cyp_leaf'] = W.mat_leaf('CypressLeaf', '#24371E', 0.2, var_color='#33472A')
+    M['fig_leaf'] = W.mat_leaf('FigLeaf', '#4E6E2A', 0.35, var_color='#6A8A38')
+    M['olea_leaf'] = W.mat_leaf('OleanderLeaf', '#3F5E30', 0.3, var_color='#C86A8A')
+    M['maquis_leaf'] = W.mat_leaf('MaquisLeaf', '#46502E', 0.25, var_color='#5E6436')
+    ground = W.mat_ground('Ground', ['#A88F5E', '#7E7A4E', '#B49C6A'], scale=0.006, detail_scale=0.05,
+                          slope_rock='#9C9484', bump=0.25, bump_scale=0.6, low=(WATER_Z - 3, WATER_Z + 1.5, '#8C8068', '#7A6E58'))
+
+    W.terrain('Terrain', height_fn, half_extent=24000, n=640, center=(0, -3000), mat=ground, core=0.05, power=3.0)
+    W.water_plane('Sea', 80000, WATER_Z, M['water'], loc=(0, -20000))
+
+    build_mausoleum(M)
+    build_precinct(M)
+    build_city(M)
+    build_palace(M)
+    build_salmakis(M)
+    build_boats(M)
+    build_flora(M)
+    build_people(M)
+
+    # ---------------- shots (60 s) ----------------
+    shots = [
+        W.Shot('harbour', 0, 9, [(0, (-420, -1450, 150), (-40, -120, 0), 35),
+                                 (9, (-230, -760, 85), (0, 0, 18), 35)], setup=day_light),
+        W.Shot('crane', 9, 9, [(0, (70, -235, hz(70, -235) + 4), (0, 0, 12), 50),
+                               (9, (95, -250, 22), (0, 0, 24), 50)], setup=day_light),
+        W.Shot('propylon', 18, 9, [(0, (PRE_X1 + 12, PROP_Y, -3.6 + 1.7), (60, -20, 6), 24),
+                                   (4.5, (PRE_X1 - 6, PROP_Y, 1.7), (20, -18, 14), 24),
+                                   (9, (62, -52, 1.7), (2, -14, 30), 24)], setup=day_light, shake=0.01),
+        W.Shot('frieze', 27, 10, [(0, (-30, -58, 15.0), (-8, -13.1, 18.0), 85),
+                                  (6, (-8, -60, 16.0), (8, -13.1, 18.6), 85),
+                                  (10, (0, -60, 17.0), (10.5, -12.0, 21.8), 85)], fstop=4.0, setup=day_light),
+        W.Shot('orbit', 37, 9, [(0, (17, -47, 26), (0, 0, 25), 35),
+                                (4.5, (45, -24, 27), (0, 0, 25.5), 35),
+                                (9, (47, 17, 28), (0, 0, 26), 35)], setup=day_light),
+        W.Shot('quadriga', 46, 9, [(0, (40, 7.0, 24.0), (0, 0, 41.0), 50),
+                                   (9, (25.6, 4.5, 32.6), (0, 0, 43.0), 70)], setup=day_light),
+        W.Shot('pullback', 55, 5, [(0, (70, 120, 60), (-30, -80, 20), 28),
+                                   (5, (130, 260, 140), (-60, -200, 0), 28)], setup=dusk_light),
+    ]
+    return shots
