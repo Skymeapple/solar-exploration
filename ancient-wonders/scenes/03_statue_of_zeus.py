@@ -17,7 +17,8 @@ from wonders import Vector, Matrix
 SUN_ELEV, SUN_AZ = 18.5, 86.0
 RENDER = dict(exposure=0.0)
 EXT_EXPOSURE = 0.0
-INT_EXPOSURE = 2.6
+INT_EXPOSURE = 1.6
+INT_SPP = 2.0
 
 # ---------------- temple dimensions ----------------
 SZ = 1.5                        # stylobate top
@@ -50,7 +51,7 @@ K = 7.4                         # colossal scale factor (human units -> metres)
 P0 = Vector((-9.3, 0.0, SZ + 5.6))   # seat surface under the hip centre
 BASE_X0, BASE_X1, BASE_Y, BASE_H = -13.2, -3.27, 3.325, 1.1
 BZ = SZ + BASE_H
-POOL_X0, POOL_X1, POOL_Y = -3.15, 3.35, 3.0
+POOL_X0, POOL_X1, POOL_Y = -2.6, 3.6, 3.0
 
 
 def U(x, y, z):
@@ -768,10 +769,11 @@ def build_cella(M):
     lamps = []
     lamp_pos = [(-3.7, 2.95, BZ), (-3.7, -2.95, BZ), (POOL_X1 + 0.5, 2.6, SZ), (POOL_X1 + 0.5, -2.6, SZ),
                 (-1.6, 5.3, SZ), (-1.6, -5.3, SZ), (-8.0, 5.3, SZ), (-8.0, -5.3, SZ), (7.0, 5.3, SZ), (7.0, -5.3, SZ),
-                (-12.6, 3.0, BZ), (-12.6, -3.0, BZ)]
+                (-12.6, 3.0, BZ), (-12.6, -3.0, BZ),
+                (-4.6, 4.7, GAL_Z), (-4.6, -4.7, GAL_Z), (-10.2, 4.7, GAL_Z), (-10.2, -4.7, GAL_Z)]
     stand = Acc(); bowls = Acc(); flames = Acc()
     for i, (x, y, z) in enumerate(lamp_pos):
-        h = 1.25 if z == BZ else 1.45
+        h = 1.25 if z != SZ else 1.45
         for k in range(3):
             th = 2 * math.pi * k / 3
             stand.cyl((x, y, z + 0.25), (x + 0.25 * math.cos(th), y + 0.25 * math.sin(th), z), 0.025, 0.02, 5)
@@ -1023,6 +1025,13 @@ def build_zeus(M, col):
         sa.box((0.19 * K, 0.075 * K, 0.012 * K), U(ax + 0.08, sd * 0.135, -0.488))
         sa.box((0.02 * K, 0.08 * K, 0.012 * K), U(ax + 0.02, sd * 0.135, -0.44))
     sa.obj('Zeus_sandals', gold, coll=col)
+    toes = Acc()
+    for sd, tx in ((1, 0.60), (-1, 0.66)):
+        for k in range(5):
+            yy = sd * (0.135 + (k - 2) * 0.016 * sd * -1)
+            toes.ell(U(tx + 0.012 - abs(k - 1) * 0.006, sd * 0.14 + (k - 2) * 0.016, -0.468),
+                     (0.016 * K, (0.008 if k else 0.011) * K, 0.01 * K), sub=2)
+    toes.obj('Zeus_toes', ivory, smooth=True, coll=col)
 
     # ---- the himation: lap and legs (lofted shell with folds) ----
     S = [(0.06, 0.315), (0.16, 0.245), (0.30, 0.205), (0.44, 0.17), (0.535, 0.13), (0.595, 0.06), (0.62, -0.05),
@@ -1043,7 +1052,7 @@ def build_zeus(M, col):
         for k in range(nU):
             ph = -1.95 + 3.9 * k / (nU - 1)
             fold = 0.045 * math.sin(ph * 7 + i * 0.6) * (0.25 + t) + 0.02 * math.sin(ph * 15 + 1.3 * i)
-            valley = -0.035 * math.exp(-(ph / 0.32) ** 2) * (1.0 if t < 0.45 else 0.4)
+            valley = -0.035 * math.exp(-(ph / 0.32) ** 2) if t < 0.45 else -0.075 * math.exp(-(ph / 0.3) ** 2) * min(1.0, (t - 0.4) * 4)
             cen = Vector((sx, 0, sz)) - N * Rn
             p = cen + Vector((0, 1, 0)) * Ry * math.sin(ph) * (1 + 0.5 * fold) + N * (Rn * math.cos(ph) * (1 + fold) + valley)
             if i == len(S) - 1:
@@ -1230,6 +1239,8 @@ def build_vegetation(M):
     def avoid(x, y):
         if abs(x) < 48 and abs(y) < 24:
             return True
+        if 30 < x < 115 and abs(y) < 22:
+            return True
         if (x + 62) ** 2 / 33 ** 2 + (y - 95) ** 2 / 14 ** 2 < 1:
             return True
         if (x - 50) ** 2 + (y - 44) ** 2 < 15 ** 2:
@@ -1244,7 +1255,7 @@ def build_vegetation(M):
     # Altis groves: plane trees (main shade), white poplars, a few wild olives
     def altis(r):
         return r.uniform(-72, 102), r.uniform(-52, 125)
-    W.scatter(planes * 3 + poplars + olives, 46, altis, height_fn, seed=5, scale=(0.8, 1.15), collection=col, avoid_fn=avoid)
+    W.scatter(planes * 3 + poplars + olives, 85, altis, height_fn, seed=5, scale=(0.8, 1.15), collection=col, avoid_fn=avoid)
     # the sacred wild olive (kallistephanos) near the opisthodomos
     for (x, y) in [(-44, 12), (-47, -6), (-41, -15)]:
         W.instance(olives[0], (x, y, 0), (0, 0, random.uniform(0, 6)), 1.1, col)
@@ -1272,7 +1283,7 @@ def build_vegetation(M):
     # olive groves and scattered oaks in the valley
     def valley(r):
         return r.uniform(-1200, 1400), r.uniform(-360, 900)
-    W.scatter(olives * 3 + planes + pines, 900, valley, height_fn, seed=10, scale=(0.8, 1.2), collection=col,
+    W.scatter(olives * 4 + planes + pines, 2400, valley, height_fn, seed=10, scale=(0.8, 1.2), collection=col,
               avoid_fn=lambda x, y: (-90 < x < 120 and -70 < y < 170) or (150 < x < 400 and 80 < y < 155))
     def south(r):
         return r.uniform(-2500, 2500), r.uniform(-1600, -700)
@@ -1339,7 +1350,7 @@ def build_people(M):
             continue
         W.instance(rnd.choice(statics[2:] + statics[:1]), (x, y, float(height_fn(np.array([x]), np.array([y]))[0])), (0, 0, rz), 1.0, col)
     # interior: priest beside the base, phaidryntai tending the oil, awed pilgrims
-    W.instance(statics[1], (-5.2, -4.75, SZ), (0, 0, math.radians(100)), 1.0, col)
+    W.instance(statics[1], (-2.95, 1.9, SZ), (0, 0, math.radians(60)), 1.0, col)
     ph = [W.bake_person(W.make_person('Phaidryntes%d' % i, 1.7, skin='#A87850', garment='tunic', cloth='#ECE6D6', beard=i == 0,
                                       belt_color='#6B4A2E', mats_cache=mc, collection=col, seed=300 + i), 'PhaidBaked%d' % i) for i in range(2)]
     for p_, (x, y, r) in zip(ph, [(POOL_X1 + 0.55, -1.2, -90), (-1.0, POOL_Y + 0.45, 0)]):
@@ -1436,7 +1447,7 @@ def build(quality):
     M['bark'] = W.mat('Bark', '#5A4A3A', 0.9)
     M['plane_bark'] = W.mat('PlaneBark', '#9A9278', 0.85, var=0.4, var_scale=3, var_color='#6E6A50')
     M['poplar_bark'] = W.mat('PoplarBark', '#C8C4B4', 0.85, var=0.3, var_scale=4, var_color='#6A6658')
-    ground = W.mat_ground('AltisGround', ['#C8B07A', '#A99060', '#B9A273'], scale=0.01, detail_scale=0.25,
+    ground = W.mat_ground('AltisGround', ['#A89058', '#8A7A48', '#9C8A58'], scale=0.01, detail_scale=0.25,
                           slope_rock='#9C8862', bump=0.3, bump_scale=2.0, low=(-2.2, 0.5, '#7C7A48', '#8C8456'))
     M['ground_local'] = W.mat('PelopionGrass', '#9C9058', rough=0.95, var=0.25, var_scale=0.5, var_color='#7A7A44')
 
@@ -1465,30 +1476,32 @@ def build(quality):
     nike = U(0.38, -0.29, 0.43) + Vector((0, 0, 1.1))
     eagle_p = Vector((U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y, SZ + 11.7))
     shots = [
-        # 1: valley establishing - descending drone over the Alpheios toward the Altis
-        W.Shot('valley', 0, 9, [(0, (330, -560, 125), (0, 30, 6), 24),
-                                (9, (190, -300, 62), (0, 10, 10), 24)], setup=set_exposure(EXT_EXPOSURE)),
-        # 2: east facade - slow dolly up the axis, tilting to the pediment and Nike acroterion
-        W.Shot('east_front', 9, 9, [(0, (82, -10, 2.4), (32, 0, 9), 35),
-                                    (9, (55, -4.5, 2.0), (32, 0, ENT_TOP + 2.2), 35)], setup=set_exposure(EXT_EXPOSURE)),
+        # 1: valley establishing - descending drone from over the Alpheios toward the Altis
+        W.Shot('valley', 0, 9, [(0, (175, -420, 118), (-5, 40, 4), 24),
+                                (9, (115, -175, 46), (-5, 25, 8), 24)], setup=set_exposure(EXT_EXPOSURE)),
+        # 2: east facade - slow dolly up the axis behind pilgrims, tilting up to the pediment and Nike acroterion
+        W.Shot('east_front', 9, 9, [(0, (84, -9, 2.2), (32, 0, 8.0), 35),
+                                    (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 2.0), 35)], setup=set_exposure(EXT_EXPOSURE)),
         # 3: threshold - push through the bronze doors; exposure adapts to the dark cella
         W.Shot('threshold', 18, 8, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
                                     (8, (11.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
-               setup=set_exposure(EXT_EXPOSURE, [(1, 0.6), (60, 1.2), (192, INT_EXPOSURE)])),
-        # 4: cella and pool - low crane over the oil; gold reflected before the god himself
-        W.Shot('pool', 26, 10, [(0, (5.6, -0.9, Z + 1.2), (-2.0, -0.2, Z + 0.1), 50),
-                                (10, (6.2, -0.6, Z + 4.6), (-8.0, 0, Z + 7.2), 50)], setup=set_exposure(INT_EXPOSURE)),
-        # 5: reveal - 18 mm at eye height in the south aisle, tilt from the footstool lions to the face
-        W.Shot('reveal', 36, 10, [(0, (-1.4, -4.9, Z + 1.6), (-4.2, 0, Z + 1.4), 18),
-                                  (10, (-1.7, -4.8, Z + 1.6), (head.x, 0, head.z), 18)], fstop=None,
-               setup=set_exposure(INT_EXPOSURE)),
-        # 6: detail - 85 mm from the south gallery: Nike, then rack to the eagle sceptre
-        W.Shot('detail', 46, 8, [(0, (3.6, -4.6, GAL_Z + 1.6), tuple(nike), 85),
-                                 (4, (2.6, -4.6, GAL_Z + 1.6), tuple(nike.lerp(eagle_p, 0.5)), 85),
-                                 (8, (1.6, -4.6, GAL_Z + 1.6), tuple(eagle_p), 85)], fstop=2.8,
-               setup=set_exposure(INT_EXPOSURE)),
+               setup=set_exposure(EXT_EXPOSURE, [(1, 0.3), (70, 0.6), (192, INT_EXPOSURE)], spp_mult=INT_SPP)),
+        # 4: cella and pool - low crane over the oil; the gold is seen reflected before the god himself
+        W.Shot('pool', 26, 10, [(0, (5.2, -0.9, Z + 1.0), (-1.6, -0.3, Z + 0.1), 50),
+                                (10, (7.0, -0.5, Z + 3.4), (-8.0, 0, Z + 6.0), 50)],
+               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
+        # 5: reveal - 18 mm at eye height on the pool kerb, tilt from the footstool lions to the face
+        W.Shot('reveal', 36, 10, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
+                                  (10, (-1.3, -2.85, Z + 1.75), (head.x, 0, head.z - 0.3), 18)],
+               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
+        # 6: detail - 85 mm crane at gallery height: Nike on the palm, rack across to the eagle sceptre
+        W.Shot('detail', 46, 8, [(0, (5.6, -2.4, Z + 8.6), tuple(nike), 85),
+                                 (3, (5.2, -1.6, Z + 8.8), tuple(nike), 85),
+                                 (8, (4.6, -0.6, Z + 9.4), tuple(eagle_p), 85)], fstop=4.0,
+               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 7: pull back to the door - the god fills the cella
-        W.Shot('pullback', 54, 6, [(0, (2.5, 0, Z + 2.0), (-8.5, 0, Z + 7.0), 35),
-                                   (6, (14.2, 0, Z + 2.3), (-8.5, 0, Z + 6.6), 35)], setup=set_exposure(INT_EXPOSURE)),
+        W.Shot('pullback', 54, 6, [(0, (3.0, 0, Z + 2.2), (-8.5, 0, Z + 7.4), 35),
+                                   (6, (14.3, 0, Z + 2.4), (-8.5, 0, Z + 6.8), 35)],
+               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
     ]
     return shots
