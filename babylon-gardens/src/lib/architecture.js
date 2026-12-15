@@ -31,7 +31,7 @@ export function makeMaterials() {
     lions: triplanar(new THREE.MeshStandardMaterial({ map: lions.map, normalMap: lions.normalMap, roughness: 0.32 }), 1 / 8, 1.2),
     throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.32 }), 1 / 8, 1.2),
     glaze: triplanar(new THREE.MeshStandardMaterial({ map: plainGlaze.map, roughness: 0.3 }), 1 / 8),
-    bitumen: new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 0.55 }),
+    bitumen: new THREE.MeshStandardMaterial({ color: 0x2c2520, roughness: 0.35 }),
     timber: new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.85 }),
     cedar: new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.7 }),
     roof: triplanar(new THREE.MeshStandardMaterial({ map: mud.map, roughness: 1, color: 0xc8b49a }), 0.2),
@@ -53,16 +53,17 @@ export function crenellations(segments, mat, scale = 1) {
 }
 
 /* ---------- arcade wall: vaulted gallery openings (Strabo: 'vaulted, arched') ---------- */
-function arcadeShape(len, h, par, { archW = 3.0, archH = 3.7, spacing = 7, gap = 0, skip = 0 } = {}) {
+function arcadeShape(len, h, par, { archW = 3.0, archH = 3.7, spacing = 7, gap = 0, skip = 0, avoid = [], avoidR = 0 } = {}) {
   const s = new THREE.Shape(); const hl = len / 2; const top = h + par;
   s.moveTo(-hl, 0); s.lineTo(hl, 0); s.lineTo(hl, top);
   if (gap) { s.lineTo(gap / 2, top); s.lineTo(gap / 2, h); s.lineTo(-gap / 2, h); s.lineTo(-gap / 2, top); }
   s.lineTo(-hl, top); s.closePath();
   const n = Math.floor((len - 4) / spacing); const start = -((n - 1) * spacing) / 2; const rr = archW / 2; const spring = archH - rr;
+  s.userData = { centres: [] };
   for (let k = 0; k < n; k++) {
-    const cx = start + k * spacing; if (Math.abs(cx) < skip) continue;
+    const cx = start + k * spacing; if (Math.abs(cx) < skip || avoid.some((a) => Math.abs(cx - a) < avoidR)) continue;
     const hole = new THREE.Path(); hole.moveTo(cx - rr, 0.001); hole.lineTo(cx + rr, 0.001); hole.lineTo(cx + rr, spring); hole.absarc(cx, spring, rr, 0, Math.PI, false); hole.lineTo(cx - rr, 0.001);
-    s.holes.push(hole);
+    s.holes.push(hole); s.userData.centres.push(cx);
   }
   return s;
 }
@@ -72,49 +73,81 @@ function placeWall(shape, depth, cx, y, cz, nx, nz) {
   g.translate(0, 0, -depth); // outer face at z=0
   const ang = Math.atan2(nx, nz); g.rotateY(ang); g.translate(cx, y, cz); return g;
 }
+// split an interval [a,b] around gaps [[c,halfwidth],...]
+function splitRun(a, b, gaps) {
+  let segs = [[a, b]];
+  for (const [c, hw] of gaps) segs = segs.flatMap(([u, v]) => (c + hw <= u || c - hw >= v) ? [[u, v]] : [[u, c - hw], [c + hw, v]].filter(([p, q]) => q - p > 0.3));
+  return segs;
+}
 
 /* ===================== THE HANGING GARDENS ===================== */
+// One-sided "theatre" (Diodorus 2.10.2) built against the west side of the Southern Palace: five 5 m
+// terraces stepping down towards the river; massive walls (3 m) with few, deep, rebated openings into the
+// galleries (royal lodgings) between buttress strips; stair on the axis; chutes on solid piers at z = CASCADE_Z.
 export function buildGardens(M) {
   const grp = new THREE.Group(); grp.name = 'gardens';
-  const walls = [], galleries = [], slabs = [], soil = [], paving = [], merl = [], steps = [], bitumen = [];
+  const walls = [], galleries = [], slabs = [], soil = [], paving = [], merl = [], steps = [], bitumen = [], kerbs = [];
+  const H = 5, P = L.PARAPET, D = 3, PT = 0.7, ZH = 60;
+  const notchGaps = [[0, L.STAIR_W / 2], ...L.CASCADE_Z.map((c) => [c, 0.6])];
+  // east wall joining the palace, full height, and bitumen plinth band along the river front & flanks
+  walls.push(box(61.5, 0, -ZH, L.PALACE.x0, L.TIERS[4].y1, ZH));
+  bitumen.push(box(L.TIERS[0].xw - 0.12, 0, -ZH - 0.12, 63, 0.55, -ZH + 0.5), box(L.TIERS[0].xw - 0.12, 0, ZH - 0.5, 63, 0.55, ZH + 0.12));
   for (const t of L.TIERS) {
-    const H = 5, P = L.PARAPET, D = 1.2;
-    const lenNS = t.xe - t.xw, lenEW = 2 * t.zh;
-    // west face: arcade with central stair notch
-    walls.push(placeWall(arcadeShape(lenEW, H, P, { gap: L.STAIR_W, skip: 6 }), D, t.xw, t.y0, 0, -1, 0));
-    // north + south faces
-    for (const sgn of [-1, 1]) walls.push(placeWall(arcadeShape(lenNS, H, P, {}), D, (t.xw + t.xe) / 2, t.y0, sgn * t.zh, 0, sgn));
-    // east face (towards palace) — solid, buttressed
-    walls.push(placeWall(arcadeShape(lenEW, H, P, { spacing: 1e9 }), D, t.xe, t.y0, 0, 1, 0));
-    // gallery interior core (dark vault behind arches)
-    galleries.push(box(t.xw + 4.5, t.y0, -t.zh + 4.5, t.xe - 1, t.y1, t.zh - 4.5));
-    // vault ceiling slab + terrace build-up (bitumen/reeds, brick, lead are hidden; we show the top)
-    slabs.push(box(t.xw + 0.2, t.y1 - 0.9, -t.zh + 0.2, t.xe - 0.2, t.y1, t.zh - 0.2));
-    soil.push(box(t.xw + 1.25, t.y1, -t.zh + 1.25, t.xe - 1.25, t.y1 + 0.35, t.zh - 1.25));
-    // stepped crenellations on parapet (gap at stair)
-    const yc = t.y1 + P;
-    merl.push([t.xw, -t.zh, t.xw, -L.STAIR_W / 2, yc], [t.xw, L.STAIR_W / 2, t.xw, t.zh, yc]);
-    merl.push([t.xw, -t.zh, t.xe, -t.zh, yc], [t.xw, t.zh, t.xe, t.zh, yc], [t.xe, -t.zh, t.xe, t.zh, yc]);
-    // paved walk at the foot of the next tier's facade
-    const nx = L.TIERS[t.i + 1];
-    if (nx) paving.push(box(nx.xw - 3, t.y1 + 0.36, -nx.zh - 2.5, nx.xw, t.y1 + 0.4, nx.zh + 2.5), box(nx.xw, t.y1 + 0.36, -nx.zh - 2.5, nx.xe, t.y1 + 0.4, -nx.zh), box(nx.xw, t.y1 + 0.36, nx.zh, nx.xe, t.y1 + 0.4, nx.zh + 2.5));
-    // monumental stair up to this tier from the one below (or the riverside quay)
-    const below = t.i ? L.TIERS[t.i - 1].y1 + 0.4 : 0; const run = 12; const nSteps = Math.round((t.y1 + 0.4 - below) / 0.165);
-    for (let k = 0; k < nSteps; k++) {
-      const x0 = t.xw - run + (k / nSteps) * run; const yTop = below + (k + 1) / nSteps * (t.y1 + 0.4 - below);
-      steps.push(box(x0, Math.max(below - 0.5, 0), -L.STAIR_W / 2, t.xw + 0.6, yTop, L.STAIR_W / 2));
+    const nx = L.TIERS[t.i + 1]; const xEnd = nx ? nx.xw : 63;
+    // west face: massive wall, few rebated openings, buttress strips
+    const sh = arcadeShape(2 * ZH, H, 0, { archW: 3.0, archH: 3.6, spacing: 12, skip: 7.5, avoid: L.CASCADE_Z, avoidR: 2.6 });
+    walls.push(placeWall(sh, D, t.xw, t.y0, 0, -1, 0));
+    bitumen.push(box(t.xw - 0.12, t.y0 + (t.i ? 0.4 : 0), -ZH, t.xw + 0.01, t.y0 + (t.i ? 0.75 : 0.55), ZH));
+    const frames = sh.userData.centres;
+    for (const cz of frames) { // stepped (rebated) frame around each opening
+      for (const [d, w, top] of [[0.22, 0.45, 4.25], [0.44, 0.25, 4.05]]) {
+        walls.push(box(t.xw - d, t.y0 + 0.4, cz - 1.5 - w, t.xw, t.y0 + top, cz - 1.5), box(t.xw - d, t.y0 + 0.4, cz + 1.5, t.xw, t.y0 + top, cz + 1.5 + w));
+        walls.push(box(t.xw - d, t.y0 + top - 0.45, cz - 1.5 - w, t.xw, t.y0 + top, cz + 1.5 + w));
+      }
     }
-    // stair balustrades (sloped walls)
+    for (let z = -ZH + 1.5; z <= ZH - 1.5; z += 3) { // buttress strips, avoiding frames, stair and chutes
+      if (Math.abs(z) < L.STAIR_W / 2 + 1.2 || frames.some((c) => Math.abs(z - c) < 2.6) || L.CASCADE_Z.some((c) => Math.abs(z - c) < 1.0)) continue;
+      walls.push(box(t.xw - 0.25, t.y0, z - 0.3, t.xw, t.y1, z + 0.3));
+    }
+    // west parapet (notched for the stair and the chute heads) + stepped merlons
+    for (const [a, b] of splitRun(-ZH, ZH, notchGaps)) { walls.push(box(t.xw, t.y1, a, t.xw + PT, t.y1 + P, b)); merl.push([t.xw + PT / 2, a, t.xw + PT / 2, b, t.y1 + P]); }
+    // flank walls (N & S): sheer, buttressed; parapet only on the exposed run
+    for (const sg of [-1, 1]) {
+      walls.push(box(t.xw, t.y0, sg > 0 ? ZH - 1.5 : -ZH, 61.5, t.y1, sg > 0 ? ZH : -ZH + 1.5));
+      for (let x = t.xw + 1.8; x < 61; x += 3.5) walls.push(box(x - 0.3, t.y0, sg > 0 ? ZH : -ZH - 0.25, x + 0.3, t.y1, sg > 0 ? ZH + 0.25 : -ZH));
+      walls.push(box(t.xw, t.y1, sg > 0 ? ZH - PT : -ZH, xEnd, t.y1 + P, sg > 0 ? ZH : -ZH + PT));
+      for (const [a, b] of (!nx && sg < 0 ? splitRun(t.xw, xEnd, [[L.CISTERN.x0 + 2.75, 2.2]]) : [[t.xw, xEnd]])) merl.push([a, sg * (ZH - PT / 2), b, sg * (ZH - PT / 2), t.y1 + P]);
+    }
+    if (!nx) { walls.push(box(61.5, t.y1, -ZH, 63, t.y1 + P, ZH)); merl.push([62.25, -ZH, 62.25, ZH, t.y1 + P]); }
+    // dark gallery rooms behind the openings
+    galleries.push(box(t.xw + D + 3.2, t.y0, -ZH + 2, 61, t.y1 - 0.9, ZH - 2));
+    walls.push(box(t.xw + D, t.y1 - 0.9, -ZH + 1.5, t.xw + D + 3.2, t.y1 - 0.85, ZH - 1.5)); // room ceilings
+    // roof slab (stone beams + reeds/bitumen/brick/lead build-up)
+    slabs.push(box(t.xw + D - 0.01, t.y1 - 0.9, -ZH + 1.5, xEnd, t.y1, ZH - 1.5));
+    paving.push(box(t.xw + PT, t.y1, -ZH + PT, xEnd + (nx ? 0.5 : -1.5), t.y1 + L.WALK, ZH - PT));
+    // raised planting beds (soil ~1 m over the slab), brick kerbs
+    for (const [x0, z0, x1, z1] of L.bedRects(t.i)) {
+      soil.push(box(x0, t.y1 + L.WALK - 0.05, z0, x1, t.y1 + L.SOIL_TOP, z1));
+      const ky = t.y1 + L.SOIL_TOP + 0.12, k = 0.28;
+      kerbs.push(box(x0 - k, t.y1 + L.WALK, z0 - k, x1 + k, ky, z0), box(x0 - k, t.y1 + L.WALK, z1, x1 + k, ky, z1 + k), box(x0 - k, t.y1 + L.WALK, z0, x0, ky, z1), box(x1, t.y1 + L.WALK, z0, x1 + k, ky, z1));
+    }
+    // monumental stair up to this tier from the one below (or the riverside quay)
+    const below = t.i ? L.TIERS[t.i - 1].y1 + L.WALK : 0.1; const run = 12; const yT = t.y1 + L.WALK; const nSteps = Math.round((yT - below) / 0.165);
+    for (let k = 0; k < nSteps; k++) {
+      const x0 = t.xw - run + (k / nSteps) * run; const yTop = below + (k + 1) / nSteps * (yT - below);
+      steps.push(box(x0, Math.max(below - 0.5, 0), -L.STAIR_W / 2, t.xw + PT + 0.01, yTop, L.STAIR_W / 2));
+    }
     for (const sgn of [-1, 1]) {
-      const g = new THREE.BoxGeometry(Math.hypot(run, t.y1 - below), 0.9, 0.7); const ang = Math.atan2(t.y1 - below, run);
-      g.rotateZ(ang); g.translate(t.xw - run / 2, (below + t.y1) / 2 + 0.55, sgn * (L.STAIR_W / 2 + 0.35)); walls.push(g);
+      const g = new THREE.BoxGeometry(Math.hypot(run, yT - below), 0.9, 0.7); const ang = Math.atan2(yT - below, run);
+      g.rotateZ(ang); g.translate(t.xw - run / 2, (below + yT) / 2 + 0.45, sgn * (L.STAIR_W / 2 + 0.35)); walls.push(g);
       walls.push(box(t.xw - run - 0.4, below, sgn * (L.STAIR_W / 2) - 0.35 + 0.35 * sgn, t.xw - run + 0.4, below + 1.6, sgn * (L.STAIR_W / 2) + 0.35 + 0.35 * sgn));
     }
   }
-  // bitumen-sealed basin rims & rills for cascades
   grp.add(mesh(walls, M.brick, { name: 'garden-walls' }));
   grp.add(mesh(galleries, M.gallery, { name: 'galleries' }));
   grp.add(mesh(slabs, M.brick, { name: 'slabs' }));
+  grp.add(mesh(kerbs, M.brick, { name: 'kerbs' }));
+  grp.add(mesh(bitumen, M.bitumen, { name: 'bitumen-bands', cast: false }));
   grp.add(mesh(soil, M.soil, { name: 'soil', cast: false }));
   grp.add(mesh(paving.concat(steps), M.paving, { name: 'paving' }));
   grp.add(crenellations(merl, M.brick, 0.8));
@@ -123,29 +156,48 @@ export function buildGardens(M) {
 
 /* ---------- royal pavilion + vine pergola on the summit terrace ---------- */
 export function buildPavilion(M) {
-  const grp = new THREE.Group(); const t = L.TIERS[4]; const y = t.y1 + 0.35;
-  const cols = [], roof = [], beams = [];
-  // pavilion: cedar roof on palm-trunk columns standing on stone bases (Philo: stone columns, palm beams)
-  const px0 = 34, px1 = 52, pz0 = -12, pz1 = 12;
-  for (let x = px0; x <= px1; x += 4.5) for (const z of [pz0, pz1]) { cols.push(new THREE.CylinderGeometry(0.3, 0.36, 5.2, 12).translate(x, y + 2.6 + 0.4, z)); cols.push(box(x - 0.6, y, z - 0.6, x + 0.6, y + 0.4, z + 0.6)); }
-  roof.push(box(px0 - 1.5, y + 5.6, pz0 - 1.5, px1 + 1.5, y + 6.1, pz1 + 1.5));
-  for (let x = px0; x <= px1; x += 1.2) beams.push(box(x - 0.15, y + 5.3, pz0 - 1.2, x + 0.15, y + 5.6, pz1 + 1.2));
-  // back wall of the pavilion with glazed throne-room style panel
-  const back = box(px1 + 0.5, y, pz0, px1 + 1.5, y + 5.6, pz1);
-  grp.add(mesh(cols, M.paving, { name: 'pav-cols' }));
-  grp.add(mesh(beams, M.cedar, { name: 'pav-beams' }));
-  grp.add(mesh(roof, M.brick, { name: 'pav-roof' }));
-  grp.add(mesh([back], M.throne, { name: 'pav-back' }));
-  grp.add(crenellations([[px0 - 1.5, pz0 - 1.5, px1 + 1.5, pz0 - 1.5, y + 6.1], [px0 - 1.5, pz1 + 1.5, px1 + 1.5, pz1 + 1.5, y + 6.1], [px0 - 1.5, pz0 - 1.5, px0 - 1.5, pz1 + 1.5, y + 6.1]], M.brick, 0.45));
+  const grp = new THREE.Group(); const t = L.TIERS[4]; const y = t.y1 + L.WALK;
+  const cols = [], bases = [], roof = [], beams = [], wall = [], dark = [], glz = [];
+  // garden kiosk (cf. Ashurbanipal relief BM 124939): dark palm-trunk posts on low bitumen-black stone
+  // bases carrying palm-log beams and a reed-and-clay roof, against a brick wall with a glazed doorway.
+  const { x0: px0, x1: px1, z0: pz0, z1: pz1 } = L.PAVILION; const ph = 4.6;
+  for (const x of [px0, (px0 + px1) / 2, px1]) for (const z of [pz0, pz1]) {
+    cols.push(new THREE.CylinderGeometry(0.22, 0.26, ph, 10, 6).translate(x, y + 0.25 + ph / 2, z));
+    bases.push(new THREE.CylinderGeometry(0.42, 0.46, 0.25, 12).translate(x, y + 0.125, z));
+  }
+  for (const z of [pz0, pz1]) beams.push(box(px0 - 0.9, y + ph + 0.25, z - 0.25, px1 + 0.4, y + ph + 0.65, z + 0.25));
+  for (let x = px0 - 0.6; x <= px1 + 0.2; x += 0.9) beams.push(new THREE.CylinderGeometry(0.13, 0.13, pz1 - pz0 + 2.4, 7).rotateX(Math.PI / 2).translate(x, y + ph + 0.8, 0));
+  roof.push(box(px0 - 1.1, y + ph + 0.93, pz0 - 1.3, px1 + 0.5, y + ph + 1.18, pz1 + 1.3));
+  // back wall with rebated doorway & glazed surround
+  const wx0 = px1 + 0.5, wx1 = px1 + 1.5, wTop = y + ph + 1.4;
+  wall.push(box(wx0, y, pz0 - 1.3, wx1, wTop, -1.9), box(wx0, y, 1.9, wx1, wTop, pz1 + 1.3), box(wx0, y + 3.4, -1.9, wx1, wTop, 1.9));
+  glz.push(box(wx0 - 0.12, y, -2.6, wx0 + 0.01, y + 4.1, -1.9), box(wx0 - 0.12, y, 1.9, wx0 + 0.01, y + 4.1, 2.6), box(wx0 - 0.12, y + 3.4, -2.6, wx0 + 0.01, y + 4.1, 2.6));
+  wall.push(box(wx0 - 0.22, y, -1.9, wx0, y + 3.4, -1.55), box(wx0 - 0.22, y, 1.55, wx0, y + 3.4, 1.9));
+  dark.push(box(wx0 + 0.3, y, -1.9, wx1 + 3, y + 3.4, 1.9));
+  grp.add(mesh(cols, M.palmPost || M.timber, { name: 'pav-cols' }));
+  grp.add(mesh(bases, M.bitumen, { name: 'pav-bases' }));
+  grp.add(mesh(beams, M.timber, { name: 'pav-beams' }));
+  grp.add(mesh(roof, M.roof, { name: 'pav-roof' }));
+  grp.add(mesh(wall, M.brick, { name: 'pav-back' }));
+  grp.add(mesh(glz, M.throne, { name: 'pav-glaze' }));
+  grp.add(mesh(dark, M.gallery, { name: 'pav-door' }));
+  grp.add(crenellations([[wx0 + 0.5, pz0 - 1.3, wx0 + 0.5, pz1 + 1.3, wTop]], M.brick, 0.6));
   // pergolas (vine walks) on tier 1 and summit
-  const posts = [], rails = []; const pergolas = [[L.TIERS[1], -48, -30], [L.TIERS[1], 30, 48], [L.TIERS[4], 18, 30]];
-  const vineSpots = [];
-  for (const [tt, z0, z1] of pergolas) {
-    const yy = tt.y1 + 0.35; const xs = tt.i === 4 ? [16, 22] : [tt.xw + 6, tt.xw + 10];
+  // vine arbours: two on tier 1 (in the beds) and the royal walk on the summit axis (Garden Party relief)
+  const posts = [], rails = []; const vineSpots = [];
+  for (const z0 of [-48, 30]) {
+    const tt = L.TIERS[1], yy = tt.y1 + L.SOIL_TOP, xs = [tt.xw + 6, tt.xw + 10], z1 = z0 + 18;
     for (let z = z0; z <= z1; z += 3) for (const x of xs) posts.push(box(x - 0.12, yy, z - 0.12, x + 0.12, yy + 2.8, z + 0.12));
     for (const x of xs) rails.push(box(x - 0.1, yy + 2.8, z0, x + 0.1, yy + 3.0, z1));
     for (let z = z0; z <= z1; z += 1.0) rails.push(box(xs[0] - 0.4, yy + 3.0, z - 0.05, xs[1] + 0.4, yy + 3.1, z + 0.05));
-    vineSpots.push({ x0: xs[0], x1: xs[1], z0, z1, y: yy + 3.1 });
+    vineSpots.push({ x0: xs[0], x1: xs[1], z0, z1, y: yy + 3.1, axis: 'z' });
+  }
+  { // summit arbour over the royal walk, x 17..31, posts at z = +-2.9 on the paving
+    const yy = t.y1 + L.WALK, x0 = 17, x1 = 31, zs = [-2.9, 2.9];
+    for (let x = x0; x <= x1 + 0.01; x += 3.5) for (const z of zs) posts.push(box(x - 0.11, yy, z - 0.11, x + 0.11, yy + 3.3, z + 0.11));
+    for (const z of zs) rails.push(box(x0, yy + 3.3, z - 0.1, x1, yy + 3.5, z + 0.1));
+    for (let x = x0; x <= x1 + 0.01; x += 0.9) rails.push(box(x - 0.05, yy + 3.5, zs[0] - 0.4, x + 0.05, yy + 3.6, zs[1] + 0.4));
+    vineSpots.push({ x0, x1, z0: zs[0], z1: zs[1], y: yy + 3.6, axis: 'x' });
   }
   grp.add(mesh(posts.concat(rails), M.timber, { name: 'pergola' }));
   return { grp, vineSpots };
@@ -154,7 +206,7 @@ export function buildPavilion(M) {
 /* ===================== SOUTHERN PALACE ===================== */
 export function buildPalace(M) {
   const grp = new THREE.Group(); grp.name = 'palace'; const P = L.PALACE; const r = mulberry32(44);
-  const walls = [], inner = [], merl = [], glaze = [];
+  const walls = [], inner = [], merl = [], glaze = [], wells = [];
   const H = 18, th = 6;
   // outer enceinte with projecting towers (Neo-Babylonian buttressed walls)
   const ring = [[P.x0, P.z0, P.x1, P.z0], [P.x1, P.z0, P.x1, P.z1], [P.x1, P.z1, P.x0, P.z1], [P.x0, P.z1, P.x0, P.z0]];
@@ -168,21 +220,29 @@ export function buildPalace(M) {
   // pilaster relief on the outer walls (rhythm of shallow buttresses between towers)
   for (const [x0, z0, x1, z1] of ring) { const len = Math.hypot(x1 - x0, z1 - z0); for (let d = 4; d < len; d += 4) { if (d % 16 < 3 || d % 16 > 13) continue; const t = d / len; const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; walls.push(box(x - 0.7, 0, z - 0.7, x + 0.7, H - 1.2, z + 0.7).translate(x0 === x1 ? (x0 === P.x0 ? -th / 2 : th / 2) : 0, 0, z0 === z1 ? (z0 === P.z0 ? -th / 2 : th / 2) : 0)); } walls.push(box(Math.min(x0, x1) - th / 2 - 0.4, H - 1.6, Math.min(z0, z1) - th / 2 - 0.4, Math.max(x0, x1) + th / 2 + 0.4, H - 1.0, Math.max(z0, z1) + th / 2 + 0.4)); }
   // five courtyards in a row W->E with building ranges between (Koldewey's plan, simplified)
-  const courts = [[95, 140], [150, 190], [200, 250], [262, 300], [305, 326]];
+  const courts = [[95, 140], [150, 190], [200, 250], [262, 300], [310, 345], [352, 380]];
   for (const [cx0, cx1] of courts) {
     // north range
     const hN = 11 + r() * 5, hS = 12 + r() * 6;
     inner.push(box(cx0, 0, P.z0 + 3, cx1, hN, P.z0 + 40)); merl.push([cx0, P.z0 + 40, cx1, P.z0 + 40, hN]);
     inner.push(box(cx0, 0, P.z1 - 70, cx1, hS, P.z1 - 3)); merl.push([cx0, P.z1 - 70, cx1, P.z1 - 70, hS]);
+    // roofscape: parapet rims, light-well courts (dark) and stair/roof rooms so the ranges don't read as slabs from the air
+    for (const [z0, z1, hh] of [[P.z0 + 3, P.z0 + 40, hN], [P.z1 - 70, P.z1 - 3, hS]]) {
+      inner.push(box(cx0, hh, z0, cx1, hh + 0.8, z0 + 0.6), box(cx0, hh, z1 - 0.6, cx1, hh + 0.8, z1), box(cx0, hh, z0, cx0 + 0.6, hh + 0.8, z1), box(cx1 - 0.6, hh, z0, cx1, hh + 0.8, z1));
+      const nw = Math.max(1, Math.floor((cx1 - cx0) / 18));
+      for (let k = 0; k < nw; k++) { const wx = cx0 + (k + 0.5) * (cx1 - cx0) / nw; const wz = (z0 + z1) / 2 + (r() - 0.5) * (z1 - z0) * 0.3; const ws = 5 + r() * 4; wells.push(box(wx - ws, hh - 3.5, wz - ws * 0.8, wx + ws, hh + 0.02, wz + ws * 0.8)); inner.push(box(wx - ws - 0.5, hh, wz - ws * 0.8 - 0.5, wx + ws + 0.5, hh + 0.5, wz - ws * 0.8), box(wx - ws - 0.5, hh, wz + ws * 0.8, wx + ws + 0.5, hh + 0.5, wz + ws * 0.8 + 0.5)); }
+      if (r() < 0.7) { const rx = cx0 + 3 + r() * (cx1 - cx0 - 10); const rz = z0 + 2 + r() * (z1 - z0 - 8); inner.push(box(rx, hh, rz, rx + 5, hh + 2.8, rz + 5)); }
+    }
     inner.push(box(cx1, 0, P.z0 + 3, cx1 + 8, 13, P.z1 - 3));
   }
   // throne room (south of the central court) with glazed facade facing the court
-  inner.push(box(200, 0, 52, 252, 20, 100));
-  glaze.push(box(200, 0.5, 51.2, 252, 19.5, 52.1));
-  merl.push([200, 52, 252, 52, 20]);
+  inner.push(box(200, 0, 26, 252, 20, 70));
+  glaze.push(box(200, 0.5, 25.2, 252, 19.5, 26.1));
+  merl.push([200, 26, 252, 26, 20]);
   grp.add(mesh(walls, M.brick, { name: 'palace-walls' }));
   grp.add(mesh(inner, M.mud, { name: 'palace-inner' }));
   grp.add(mesh(glaze, M.throne, { name: 'throne-facade' }));
+  grp.add(mesh(wells, M.gallery, { name: 'palace-wells', cast: false }));
   grp.add(crenellations(merl, M.brick, 1.0));
   // courtyard paving
   grp.add(mesh([box(P.x0, 0.02, P.z0, P.x1, 0.06, P.z1)], M.paving, { cast: false, name: 'palace-paving' }));
@@ -242,7 +302,7 @@ export function buildWalls(M) {
   grp.add(crenellations(merl, M.brick, 1.1));
   // processional way paving: limestone slabs with red breccia edges
   const pav = new THREE.MeshStandardMaterial({ color: 0xcfc3ad, roughness: 0.8 });
-  grp.add(mesh([box(gx - L.PROC.half, 0.01, pz0, gx + L.PROC.half, 0.08, 1200)], pav, { cast: false, name: 'proc-paving' }));
+  grp.add(mesh([box(gx - L.PROC.half, 0.01, pz0, gx + L.PROC.half, 0.08, L.BRIDGE_Z + L.PROC.half), box(L.RIVER.xEast, 0.012, L.BRIDGE_Z - L.PROC.half, gx - L.PROC.half, 0.082, L.BRIDGE_Z + L.PROC.half)], pav, { cast: false, name: 'proc-paving' }));
   return grp;
 }
 
@@ -261,7 +321,8 @@ export function buildZiggurat(M) {
   glaze.push(box(x - 12, y, z - 10.5, x + 12, y + 15, z + 10.5)); merl.push([x - 12, z - 10.5, x + 12, z - 10.5, y + 15], [x - 12, z + 10.5, x + 12, z + 10.5, y + 15], [x - 12, z - 10.5, x - 12, z + 10.5, y + 15], [x + 12, z - 10.5, x + 12, z + 10.5, y + 15]);
   // triple staircase on the south side
   for (let k = 0; k < 40; k++) { const t = k / 40; g.push(box(x - 5, 0, z + 45.5 + 50 * (1 - t), x + 5, 33 * (t + 1 / 40), z + 45.5 + 50 * (1 - t) + 1.3)); }
-  for (const sx of [-1, 1]) for (let k = 0; k < 30; k++) { const t = k / 30; g.push(box(x + sx * 38 - 3, 0, z + 45.5 + 1, x + sx * 38 + 3, 33 * (t + 1 / 30), z + 45.5 + 4)); }
+  // two lateral flights against the south face, rising from the corners towards the central stair
+  for (const sx of [-1, 1]) for (let k = 0; k < 44; k++) { const t = k / 44, xa = x + sx * (44 - 35 * t), xb = x + sx * 9; g.push(box(Math.min(xa, xb), 0, z + 45.5, Math.max(xa, xb), 33 * (t + 1 / 44), z + 51.5)); }
   // temenos wall (enclosure ~ 400 m square)
   const tw = [[x - 200, z - 200, x + 200, z - 200], [x - 200, z + 200, x + 200, z + 200], [x - 200, z - 200, x - 200, z + 200], [x + 200, z - 200, x + 200, z + 200]];
   for (const [a, b, c, d] of tw) { g.push(box(Math.min(a, c) - 2, 0, Math.min(b, d) - 2, Math.max(a, c) + 2, 9, Math.max(b, d) + 2)); merl.push([a, b, c, d, 9]); }
@@ -295,44 +356,104 @@ export function buildCity(M, reserved) {
   };
   area(-60, -100, 1500, 2200);                // east city (inside walls)
   area(-1400, -100, L.RIVER.xWest - 12, 2200); // west city across the river
-  const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
-  const im = new THREE.InstancedMesh(geo, M.mud, houses.length);
-  const roofGeo = new THREE.BoxGeometry(1, 0.35, 1); roofGeo.translate(0, 0.175, 0);
+  // far houses: plain blocks; near houses (< 700 m from the garden): courtyard houses with parapet rim & doorway
+  const unitBox = (x0, y0, z0, x1, y1, z1, shade) => { const g = box(x0, y0, z0, x1, y1, z1).toNonIndexed(); const n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n * 3).fill(shade), 3)); return g; };
+  const ringParts = [unitBox(0, 0, 0, 1, 1, 0.3, 1), unitBox(0, 0, 0.7, 1, 1, 1, 1), unitBox(0, 0, 0.3, 0.3, 1, 0.7, 1), unitBox(0.7, 0, 0.3, 1, 1, 0.7, 1), unitBox(0.3, 0, 0.3, 0.7, 0.02, 0.7, 0.62),
+    unitBox(0, 1, 0, 1, 1.07, 0.035, 0.92), unitBox(0, 1, 0.965, 1, 1.07, 1, 0.92), unitBox(0, 1, 0.035, 0.035, 1.07, 0.965, 0.92), unitBox(0.965, 1, 0.035, 1, 1.07, 0.965, 0.92),
+    unitBox(0.44, 0, -0.012, 0.56, 0.42, 0.001, 0.12)];
+  const ringGeo = mergeGeometries(ringParts.map((g) => { g.deleteAttribute('uv'); return g; })); ringGeo.translate(-0.5, 0, -0.5);
+  const blockGeo = mergeGeometries([unitBox(0, 0, 0, 1, 1, 1, 1), unitBox(0, 1, 0, 1, 1.07, 0.035, 0.92), unitBox(0, 1, 0.965, 1, 1.07, 1, 0.92), unitBox(0, 1, 0.035, 0.035, 1.07, 0.965, 0.92), unitBox(0.965, 1, 0.035, 1, 1.07, 0.965, 0.92), unitBox(0.6, 1, 0.55, 0.92, 1.38, 0.92, 0.95)].map((g) => { g.deleteAttribute('uv'); return g; })); blockGeo.translate(-0.5, 0, -0.5);
+  const farGeo = new THREE.BoxGeometry(1, 1, 1); farGeo.translate(0, 0.5, 0);
+  const houseMat = M.mud.clone(); houseMat.vertexColors = true; if (M.mud.onBeforeCompile) { houseMat.onBeforeCompile = M.mud.onBeforeCompile; houseMat.customProgramCacheKey = () => 'houses-vc'; }
+  const near = [], mid = [], far = [];
+  houses.forEach((hh) => { const [x, z, w, dd] = hh; const dist = Math.hypot(x + w / 2, z + dd / 2); (dist < 700 ? (w > 10 && dd > 10 ? near : mid) : far).push(hh); });
   const d = new THREE.Object3D(); const c = new THREE.Color();
-  houses.forEach(([x, z, w, dd, h], i) => {
-    d.position.set(x + w / 2, 0, z + dd / 2); d.scale.set(w, h, dd); d.rotation.set(0, 0, 0); d.updateMatrix(); im.setMatrixAt(i, d.matrix);
-    const v = 0.82 + r() * 0.28; const warm = r() * 0.08; im.setColorAt(i, c.setRGB(v + warm, v, v - warm * 1.5));
-  });
-  im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.name = 'houses';
+  const palette = [[0.86, 0.76, 0.6], [0.8, 0.68, 0.5], [0.9, 0.84, 0.72], [0.74, 0.62, 0.46], [0.88, 0.8, 0.66]];
+  const mk = (list, geo, mat, name) => {
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach(([x, z, w, dd, h], i) => {
+      d.position.set(x + w / 2, 0, z + dd / 2); d.scale.set(w, h, dd); d.rotation.set(0, r() < 0.5 ? 0 : Math.PI, 0); d.updateMatrix(); im.setMatrixAt(i, d.matrix);
+      const p = palette[Math.floor(r() * palette.length)]; const v = 0.9 + r() * 0.2; im.setColorAt(i, c.setRGB(p[0] * v * 1.12, p[1] * v * 1.12, p[2] * v * 1.12));
+    });
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.name = name; return im;
+  };
+  const im = new THREE.Group(); im.name = 'houses';
+  im.add(mk(near, ringGeo, houseMat, 'houses-court'), mk(mid, blockGeo, houseMat, 'houses-block'), mk(far, farGeo, M.mud, 'houses-far'));
   return { mesh: im, palmSpots, houses };
 }
 
 /* ===================== Bridge on boat-shaped piers (Herodotus 1.186; Diodorus 2.8) ===================== */
 export function buildBridge(M) {
   const g = []; const z = L.BRIDGE_Z;
-  for (let x = L.RIVER.xWest + 10; x < L.RIVER.xEast - 5; x += 18) { g.push(box(x - 4.5, L.RIVER.level - 2, z - 3, x + 4.5, 2, z + 3)); }
+  const sh = new THREE.Shape(); sh.moveTo(0, -10.5); sh.lineTo(4.5, -5.5); sh.lineTo(4.5, 6.5); sh.lineTo(0, 10.5); sh.lineTo(-4.5, 6.5); sh.lineTo(-4.5, -5.5); sh.closePath();
+  for (let x = L.RIVER.xWest + 12; x < L.RIVER.xEast - 6; x += 18) {
+    const pg = new THREE.ExtrudeGeometry(sh, { depth: 2 - (L.RIVER.level - 2), bevelEnabled: false }); pg.rotateX(-Math.PI / 2); pg.translate(x, L.RIVER.level - 2, z); g.push(pg);
+  }
   const deck = [box(L.RIVER.xWest, 2, z - 2.5, L.RIVER.xEast, 2.6, z + 2.5)];
   const grp = new THREE.Group(); grp.add(mesh(g, M.brickFar, { name: 'bridge-piers' })); grp.add(mesh(deck, M.timber, { name: 'bridge-deck' })); return grp;
 }
 
 /* ===================== Water stair (cascade of shadufs) + aqueduct ===================== */
 export function buildWaterStair(M) {
-  const W = L.WATERSTAIR; const g = [], bit = [], basins = [];
-  for (let k = 0; k <= W.stages; k++) {
-    const x = W.x0 + k * W.dx; const y = L.RIVER.level + k * W.dy;
-    g.push(box(x - 2.3, L.RIVER.level - 1, W.z - 4, x + 2.3, y, W.z + 4));          // stepped platform
-    bit.push(box(x - 1.9, y - 0.05, W.z + 1.2, x + 1.9, y + 0.5, W.z + 3.6));        // bitumen-lined basin
+  // Shaduf stair on the north flank. basins[0] = the river itself; basins[k] = brick tank on platform k.
+  const W = L.WATERSTAIR; const g = [], bit = [], basins = [], water = [], rims = [];
+  basins.push({ x: W.x0 - 1.6, y: L.RIVER.level, z: W.z + 2.4, river: true });
+  for (let k = 1; k <= W.stages; k++) {
+    const x = W.x0 + k * W.dx; const y = W.y1 + (k - 1) * W.dy;
+    g.push(box(x - 2.3, k === 1 ? -0.2 : 0, W.z - 4, x + 2.3, y, W.z + 4));          // stepped platform
+    bit.push(box(x - 2.3, 0, W.z - 4.12, x + 2.3, Math.min(y, 0.6), W.z - 4), box(x - 2.3, 0, W.z + 4, x + 2.3, Math.min(y, 0.6), W.z + 4.12));
+    rims.push(box(x - 1.95, y - 0.05, W.z + 1.15, x + 1.95, y + 0.55, W.z + 1.4), box(x - 1.95, y - 0.05, W.z + 3.4, x + 1.95, y + 0.55, W.z + 3.65), box(x - 1.95, y - 0.05, W.z + 1.15, x - 1.7, y + 0.55, W.z + 3.65), box(x + 1.7, y - 0.05, W.z + 1.15, x + 1.95, y + 0.55, W.z + 3.65)); // brick basin rim
+    bit.push(box(x - 1.7, y + 0.55, W.z + 1.4, x + 1.7, y + 0.6, W.z + 1.46), box(x - 1.7, y + 0.55, W.z + 3.34, x + 1.7, y + 0.6, W.z + 3.4)); // bitumen lining lip
     basins.push({ x, y: y + 0.45, z: W.z + 2.4 });
   }
-  // aqueduct channel on arches from the top of the water stair to the summit cistern
-  const top = L.RIVER.level + W.stages * W.dy; const xs = W.x0 + W.stages * W.dx;
-  const aq = [];
-  const runE = [xs + 2.3, 30];
-  aq.push(box(runE[0], top - 1.2, W.z - 1.2, runE[1], top + 0.4, W.z + 1.2));
-  for (let x = runE[0] + 4; x < runE[1]; x += 6) aq.push(box(x - 0.9, 0, W.z - 1.1, x + 0.9, top - 1.2, W.z + 1.1));
-  aq.push(box(28.8, top - 1.2, W.z, 31.2, top + 0.4, -38));
-  for (let z = W.z + 6; z < -40; z += 6) aq.push(box(29.1, 0, z - 0.9, 30.9, top - 1.2, z + 0.9));
+  // workers' stair: a continuous flight up the north face of the platforms (a diagonal leading line)
+  const fl = [];
+  for (let k = 2; k <= W.stages; k++) {
+    const xa = W.x0 + (k - 1) * W.dx - 2.3, xb = W.x0 + k * W.dx - 2.3, ya = W.y1 + (k - 2) * W.dy, yb = W.y1 + (k - 1) * W.dy; const n = 15;
+    for (let i = 0; i < n; i++) fl.push(box(xa + (i / n) * (xb - xa), 0, W.z - 5.3, xb, ya + ((i + 1) / n) * (yb - ya), W.z - 4));
+    fl.push(box(xa, 0, W.z - 5.55, xb, ya + 0.9, W.z - 5.3).translate(0, 0, 0)); // low outer kerb wall
+  }
+  g.push(...fl);
+  // short spill channel from each tank down to the next platform's tank is implicit (shaduf lifts it);
+  // head tank spills into a bitumen-lined channel on a solid feeder wall built against the north flank
+  const head = basins[W.stages]; const cy = head.y - 0.25; const C = L.CISTERN;
+  const fw = [], ch = [];
+  // ramp block linking the head platform to the feeder wall
+  fw.push(box(head.x - 2.3, 0, W.z + 4, head.x + 2.3, cy - 0.3, -60));
+  fw.push(box(head.x - 2.3, 0, -63.6, C.x0 + 4.4, cy - 0.3, -60));                // feeder wall (3.6 m thick)
+  for (let x = head.x + 1.2; x < C.x0 + 4; x += 3.5) fw.push(box(x - 0.3, 0, -63.85, x + 0.3, cy - 0.3, -63.6)); // buttress strips
+  // channel on the crown: bitumen lining + brick cheeks, then a right-angle turn south into the cistern
+  ch.push(box(head.x - 1.0, cy - 0.3, -63.2, C.x0 + 4, cy - 0.2, -60.4));
+  fw.push(box(head.x - 1.0, cy - 0.3, -63.6, C.x0 + 4, cy + 0.35, -63.2), box(head.x - 1.0, cy - 0.3, -60.4, C.x0 + 1.5, cy + 0.35, -60.0));
+  water.push([head.x - 1.0, -63.2, C.x0 + 4, -60.4, cy - 0.05]);
+  // cistern on the summit (raised brick tank, bitumen lined)
+  const ty = L.TIERS[4].y1 + L.WALK, top = cy - 0.1;
+  fw.push(box(C.x0, ty, C.z0, C.x1, top, C.z0 + 0.5), box(C.x0, ty, C.z1 - 0.5, C.x1, top, C.z1), box(C.x0, ty, C.z0, C.x0 + 0.5, top, C.z1), box(C.x1 - 0.5, ty, C.z0, C.x1, top, C.z1));
+  ch.push(box(C.x0 + 0.5, ty, C.z0 + 0.5, C.x1 - 0.5, ty + 0.1, C.z1 - 0.5));
+  ch.push(box(C.x0 + 1.5, cy - 0.3, -60.4, C.x0 + 4, cy - 0.2, C.z0 + 0.5)); // inflow through the parapet
+  fw.push(box(C.x0 + 1.1, cy - 0.3, -60.4, C.x0 + 1.5, cy + 0.35, C.z0 + 0.5), box(C.x0 + 4, cy - 0.3, -60.4, C.x0 + 4.4, cy + 0.35, C.z0 + 0.5));
+  water.push([C.x0 + 1.5, -60.4, C.x0 + 4, C.z0 + 0.5, cy - 0.05], [C.x0 + 0.5, C.z0 + 0.5, C.x1 - 0.5, C.z1 - 0.5, top - 0.15]);
   const grp = new THREE.Group();
-  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(bit, M.bitumen, { name: 'basins' })); grp.add(mesh(aq, M.brick, { name: 'aqueduct' }));
-  return { grp, basins, top };
+  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(rims, M.paving, { name: 'basin-rims' })); grp.add(mesh(bit.concat(ch), M.bitumen, { name: 'basins' })); grp.add(mesh(fw, M.brick, { name: 'feeder-wall' }));
+  return { grp, basins, top: cy, water, cistern: { y: top - 0.15, outlet: { x: C.x0, z: C.z1 - 1.2 } } };
+}
+
+/* ===================== NORTHERN PALACE (outside Imgur-Enlil, between river & Processional Way) ===================== */
+export function buildNorthPalace(M) {
+  const P = L.NPALACE; const r = mulberry32(77); const walls = [], inner = [], merl = []; const H = 16, th = 5;
+  const ring = [[P.x0, P.z0, P.x1, P.z0], [P.x1, P.z0, P.x1, P.z1], [P.x1, P.z1, P.x0, P.z1], [P.x0, P.z1, P.x0, P.z0]];
+  for (const [x0, z0, x1, z1] of ring) {
+    walls.push(box(Math.min(x0, x1) - th / 2, 0, Math.min(z0, z1) - th / 2, Math.max(x0, x1) + th / 2, H, Math.max(z0, z1) + th / 2)); merl.push([x0, z0, x1, z1, H]);
+    const len = Math.hypot(x1 - x0, z1 - z0); const n = Math.floor(len / 18);
+    for (let k = 0; k <= n; k++) { const t = k / n; const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; walls.push(box(x - 2.4, 0, z - 2.4, x + 2.4, H + 3, z + 2.4)); merl.push([x - 2.4, z - 2.4, x + 2.4, z - 2.4, H + 3], [x - 2.4, z + 2.4, x + 2.4, z + 2.4, H + 3]); }
+  }
+  for (let x = P.x0 + 12; x < P.x1 - 30; x += 52) {
+    const w = 34 + r() * 8, h1 = 10 + r() * 5, h2 = 11 + r() * 6;
+    inner.push(box(x, 0, P.z0 + 4, x + w, h1, P.z0 + 42)); merl.push([x, P.z0 + 42, x + w, P.z0 + 42, h1]);
+    inner.push(box(x, 0, P.z1 - 46, x + w, h2, P.z1 - 4)); merl.push([x, P.z1 - 46, x + w, P.z1 - 46, h2]);
+  }
+  const grp = new THREE.Group(); grp.name = 'north-palace';
+  grp.add(mesh(walls, M.brickFar || M.brick, { name: 'npalace-walls' })); grp.add(mesh(inner, M.mud, { name: 'npalace-inner' })); grp.add(crenellations(merl, M.brick, 1.0));
+  grp.add(mesh([box(P.x0, 0.02, P.z0, P.x1, 0.06, P.z1)], M.paving, { cast: false, name: 'npalace-paving' }));
+  return grp;
 }

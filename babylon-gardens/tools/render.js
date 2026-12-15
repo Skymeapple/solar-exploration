@@ -12,7 +12,7 @@ const FPS=24, H=0.5;
     for(let k=0;k<n;k++){const f=path.join(out,`shot${i}`,`f${String(k).padStart(4,'0')}.jpg`); if(!fs.existsSync(f)) tasks.push({i,t:a+k/FPS,f});}});
   console.log('tasks',tasks.length); const T0=Date.now(); let done=0;
   const worker=async(wi)=>{
-    const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+    const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-gpu-watchdog','--disable-gpu-process-crash-limit']});
     const p=await b.newPage({viewport:{width:w,height:h}}); p.on('pageerror',e=>console.log('ERR',e.message));
     await p.goto(`http://localhost:8130/src/index.html?w=${w}&h=${h}`); await p.waitForFunction('window.ready===true',null,{timeout:600000});
     for(let j=wi;j<tasks.length;j+=nW){const k=tasks[j];

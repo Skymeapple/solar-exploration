@@ -1,3 +1,8 @@
 node_modules/
 build/
 *.tmp
+*.mp4
+*.wav
+review/*/frames/
+review/*/work_*/
+.proj*_tmp.mjs

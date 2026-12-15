@@ -8,7 +8,7 @@ i=0; for f in $(ls $O/frames/f*.jpg | sort); do t=$(python3 -c "print(f'{($i)/2+
 python3 - "$O" <<'PY'
 import sys,glob,os,json
 from PIL import Image,ImageDraw
-O=sys.argv[1]; shots=json.load(open(os.path.join(os.path.dirname(os.path.abspath('tools/shots.json')),'tools','shots.json')))
+O=sys.argv[1]; shots=json.load(open('tools/shots.json'))
 fs=sorted(glob.glob(O+'/frames/t*.jpg'))
 for s in shots:
   sel=[f for f in fs if s['t0']<=float(os.path.basename(f)[1:-4])<s['t1']]

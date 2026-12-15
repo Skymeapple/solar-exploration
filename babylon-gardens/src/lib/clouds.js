@@ -23,9 +23,11 @@ export function makeClouds() {
         float fwd = pow(max(dot(V, sunDir), 0.0), 4.0);
         // thin edges glow gold, thick cores pick up a cooler mauve underside
         vec3 lit = sunColor * (1.1 + 3.0*fwd) * vec3(1.0,0.8,0.62);
-        vec3 shade = vec3(0.55,0.47,0.48)*0.9;
-        vec3 col = mix(lit, shade, smoothstep(0.35, 1.0, d)*0.55);
-        gl_FragColor = vec4(col*0.55, d*0.75*horizon);
+        // underside: blue skylight from above + warm bounce, darker in thick cores
+        vec3 skyl = vec3(0.42,0.50,0.66)*0.75 + vec3(0.30,0.20,0.14)*0.35;
+        vec3 shade = mix(skyl, vec3(0.50,0.42,0.44)*0.8, 0.5);
+        vec3 col = mix(lit, shade, smoothstep(0.35, 1.0, d)*0.6);
+        gl_FragColor = vec4(col*0.85, d*0.75*horizon);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

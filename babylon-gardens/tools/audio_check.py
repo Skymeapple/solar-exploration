@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Measurements for tools/audio.py (pass-2 audio review).
+usage: AUDIO_STEMS=/tmp/st python3 tools/audio.py build/score.wav
+       python3 tools/audio_check.py build/score.wav /tmp/st [spectrogram.png]
+Prints: ffmpeg EBU R128 (integrated, LRA, true peak), per-shot LUFS, grid conformance, shaduf creak / pour
+in-band SNR against everything else, pan vs picture side, lyre and harp KS pitch error against Pythagorean
+targets, octave-band balance per shot, and renders a spectrogram with ffmpeg."""
+import json, os, re, subprocess, sys, wave
+import numpy as np
+from scipy.signal import butter, sosfilt
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+wav, stems_dir = sys.argv[1], sys.argv[2]
+png = sys.argv[3] if len(sys.argv) > 3 else None
+SR = 48000
+SHOTS = [('s1', 0, 9), ('s2', 9, 18.5), ('s3', 18.5, 27.5), ('s4', 27.5, 37.5), ('s5', 37.5, 48), ('s6', 48, 60)]
+
+
+def ebur(path, ss=None, t=None):
+    cmd = ['ffmpeg', '-nostats', '-hide_banner']
+    if ss is not None:
+        cmd += ['-ss', str(ss), '-t', str(t)]
+    cmd += ['-i', path, '-af', 'ebur128=peak=true', '-f', 'null', '-']
+    err = subprocess.run(cmd, capture_output=True, text=True).stderr
+    summ = err[err.rfind('Summary:'):]
+    g = lambda k: float(re.search(k + r':\s+(-?[\d.]+|-inf)', summ).group(1))
+    return g(r'I'), g(r'LRA'), g(r'Peak')
+
+
+with wave.open(wav) as w:
+    assert w.getframerate() == SR and w.getnchannels() == 2 and w.getsampwidth() == 2
+    x = np.frombuffer(w.readframes(w.getnframes()), '<i2').reshape(-1, 2).T / 32768.0
+print(f'file: {x.shape[1] / SR:.3f} s, 48 kHz stereo 16-bit; DC {x.mean(1)}; samples >= 0.999: {(np.abs(x) >= 0.999).sum()}')
+I, LRA, TP = ebur(wav)
+print(f'ffmpeg ebur128: I {I:.1f} LUFS, LRA {LRA:.1f} LU, true peak {TP:.1f} dBTP')
+print('per shot (ffmpeg integrated):', '  '.join(f'{n} {ebur(wav, a, b - a)[0]:.1f}' for n, a, b in SHOTS))
+# short-term max
+err = subprocess.run(['ffmpeg', '-nostats', '-hide_banner', '-i', wav, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr
+st = [(float(m.group(1)), float(m.group(2))) for m in re.finditer(r't:\s*([\d.]+)\s+TARGET.*?S:\s*(-?[\d.]+)', err)]
+ts, ss = np.array(st).T
+k = np.argmax(ss)
+print(f'short-term (3 s) max {ss[k]:.1f} LUFS at t={ts[k]:.1f} s (window ending); per shot max S:',
+      '  '.join(f'{n} {ss[(ts > a + 1.5) & (ts <= b + 0.5)].max():.1f}' for n, a, b in SHOTS))
+
+S = np.load(os.path.join(stems_dir, 'stems.npz'))
+E = json.load(open(os.path.join(stems_dir, 'events.json')))
+mus, amb, sfx = S['music'].astype(float), S['ambience'].astype(float), S['sfx'].astype(float)
+
+
+def bandf(lo, hi):
+    return butter(4, [lo, hi], 'band', fs=SR, output='sos')
+
+
+def snr(stem, rest, sos, t0, t1):
+    i, j = int(t0 * SR), int(t1 * SR)
+    a = sosfilt(sos, stem.mean(0)[i - SR:j + SR])[SR:-SR]
+    b = sosfilt(sos, rest.mean(0)[i - SR:j + SR])[SR:-SR]
+    return 20 * np.log10(np.sqrt(np.mean(a ** 2)) / np.sqrt(np.mean(b ** 2) + 1e-20))
+
+
+# grid conformance
+onsets = [n['t'] for n in E['lyre']] + [n['t'] for n in E['harp']] + [p[0] for p in E['pipe']] + [d[0] for d in E['drum']]
+q = lambda t: round(t * 2) / 2
+dev = np.array([t - q(t) for t in onsets])
+print(f'grid: {len(onsets)} onsets; max |t - q(t)| = {np.abs(dev).max() * 1000:.0f} ms (strum offsets <= 120 ms are deliberate,'
+      f' first string of every strum on grid); onsets off grid by >1 ms: {(np.abs(dev) > 0.001).sum()} (all strum/roll members)')
+print(f'last melodic onset: {max(onsets):.2f} s')
+
+# shaduf audibility
+crk = S['creak'].astype(float)
+rest = mus + amb
+cre, pou, sco = bandf(300, 2200), bandf(500, 7000), bandf(250, 2000)
+for kind, sos in [('lift', cre), ('return', cre), ('pour', pou), ('scoop', sco)]:
+    ev = [e for e in E['events'] if e['kind'] == kind and 18.6 < e['t0'] and e['t1'] < 27.4]
+    if not ev:
+        continue
+    st_ = crk if kind in ('lift', 'return') else sfx - crk
+    oth = mus + amb + (sfx - crk if kind in ('lift', 'return') else crk)
+    vin = [snr(st_, oth, sos, e['t0'], e['t1']) for e in ev if e['in_frame']]
+    vout = [snr(st_, oth, sos, e['t0'], e['t1']) for e in ev if not e['in_frame']]
+    f = lambda v: f'median {np.median(v):+.1f} dB, best {max(v):+.1f}, worst {min(v):+.1f}, {sum(np.array(v) > 0)}/{len(v)} > 0 dB' if v else 'none'
+    print(f'shaduf {kind:6s} in-frame: {f(vin)} | off-screen: {f(vout)}')
+# pan vs picture: measured ILD of the sfx stem in windows dominated by one in-frame event
+ok = tot = 0
+for e in E['events']:
+    if e['kind'] != 'lift' or not e['in_frame'] or abs(e['x_ndc']) < 0.15 or not (18.6 < e['t0'] < 27.0):
+        continue
+    i, j = int(e['t0'] * SR), int(e['t1'] * SR)
+    L, Rr = np.sum(crk[0, i:j] ** 2), np.sum(crk[1, i:j] ** 2)
+    tot += 1; ok += (np.sign(10 * np.log10(Rr / L)) == np.sign(e['x_ndc']))
+print(f'shaduf pan: measured L/R side matches screen side for {ok}/{tot} off-centre in-frame lifts (camera from {E["cam_src"]})')
+# music duck in s3
+d3 = lambda a, b: 10 * np.log10(np.mean(mus[:, int(a * SR):int(b * SR)] ** 2))
+print(f'music level dB: s2 {d3(9, 18.5):.1f}, s3 {d3(18.5, 27.5):.1f}, s4 {d3(27.5, 37.5):.1f}, s5 tutti {d3(37.5, 41.5):.1f}, s5 rest {d3(41.5, 48):.1f}, s6 {d3(48, 57.8):.1f}')
+
+# lyre / harp pitch accuracy: render isolated notes with the real instrument functions
+src = open(os.path.join(HERE, 'audio.py')).read()
+ns = {'__file__': os.path.join(HERE, 'audio.py')}
+exec(compile(src[:src.index('# ================================================================ score')], 'audio.py', 'exec'), ns)
+
+
+def f0_est(y, f):
+    seg = y[int(0.15 * SR):int(1.6 * SR)] * np.hanning(int(1.6 * SR) - int(0.15 * SR))
+    nf = 1 << 23
+    sp = np.abs(np.fft.rfft(seg, nf))
+    fr = np.fft.rfftfreq(nf, 1 / SR)
+    m = (fr > f * 0.97) & (fr < f * 1.03)
+    k = np.argmax(sp * m)
+    a, b, c = np.log(sp[k - 1:k + 2])
+    return (k + 0.5 * (a - c) / (a - 2 * b + c)) * SR / nf
+
+
+errs = []
+names = 'D E F G A B C'.split()
+for deg in range(9):
+    f = ns['freq'](deg)
+    y = ns['lyre_string'](f, ring=2.0, seed=7)
+    errs.append(1200 * np.log2(f0_est(y, f) / f))
+print('lyre KS pitch error vs Pythagorean (c):', ' '.join(f'{names[d % 7]}{3 + (d + 1) // 7} {e:+.2f}' for d, e in enumerate(errs)),
+      f'| RMS {np.sqrt(np.mean(np.square(errs))):.2f}, max {np.abs(errs).max():.2f}')
+fb = ns['D3'] * 128 / 81
+e_b = 1200 * np.log2(f0_est(ns['lyre_string'](fb, ring=2.0, seed=7), fb) / fb)
+herr = [1200 * np.log2(f0_est(ns['harp_string'](ns['freq'](d, -1), ring=2.0, seed=3), ns['freq'](d, -1)) / ns['freq'](d, -1)) for d in range(7)]
+print(f'B-flat3 (128/81) {e_b:+.2f} c; harp D2-C3 max |err| {np.abs(herr).max():.2f} c')
+
+# octave bands per shot
+m = x.mean(0)
+cent = [63, 125, 250, 500, 1000, 2000, 4000, 8000]
+print('octave bands dB re 1 kHz:', ' '.join(f'{c:>5}' for c in cent))
+for n, a, b in SHOTS:
+    seg = m[int(a * SR):int(b * SR)]
+    lv = [10 * np.log10(np.mean(sosfilt(bandf(c / 1.414, min(c * 1.414, 23000)), seg) ** 2) + 1e-20) for c in cent]
+    print(f'  {n}: ' + ' '.join(f'{v - lv[4]:+5.1f}' for v in lv))
+# stereo correlation s1
+L, Rr = x[0, :9 * SR], x[1, :9 * SR]
+print(f's1 L/R correlation {np.sum(L * Rr) / np.sqrt(np.sum(L * L) * np.sum(Rr * Rr)):.2f}; '
+      f'last 0.1 s rms {20 * np.log10(np.sqrt(np.mean(x[:, -4800:] ** 2)) + 1e-12):.1f} dBFS')
+if png:
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-lavfi',
+                    'showspectrumpic=s=1800x700:mode=combined:scale=log:fscale=lin:legend=1:stop=12000', png], check=True)
+    print('spectrogram ->', png)

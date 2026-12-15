@@ -1,0 +1,325 @@
+// Wildlife and working animals of late-October Babylon. Everything is a pure function of time t (seconds), with no
+// wrap-around, so nothing teleports between frames.
+//   - laughing doves and rock doves on and over the summit; barn swallows hawking over the river and promenade
+//   - great and little egrets and a grey heron on a low-water mud bar; a line of egrets flying to roost in s1
+//   - great white pelicans in the channel; house sparrows and a hoopoe on the summit walk
+//   - bitumen-coated coracles (quffa) and a pack donkey. No water buffalo (a Sasanian / early Islamic introduction).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mulberry32 } from './rng.js';
+import * as L from './layout.js';
+import { makePerson } from './life.js';
+
+const V3 = THREE.Vector3;
+const std = (c, r = 0.85, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const bez = (a, c, b, u) => a.clone().multiplyScalar((1 - u) * (1 - u)).addScaledVector(c, 2 * u * (1 - u)).addScaledVector(b, u * u);
+
+// s1 low glide over the river: where the egret line and the mud bar are framed (see camera.js)
+export const MUDBAR = [[-186, 232], [-172, 205], [-158, 180], [-145, 152], [-133, 122], [-124, 95], [-116, 70]]; // centre line, head to tail
+export const MUDBAR_W = [9, 12, 11, 10, 9, 7, 4]; // half-widths
+
+/* ===================== Flying birds ===================== */
+function birdGeo(kind) {
+  const k = { dove: { body: [0.15, 0.065], wing: [0.3, 0.14] }, egret: { body: [0.3, 0.085], wing: [0.72, 0.24] }, swallow: { body: [0.085, 0.032], wing: [0.17, 0.06] } }[kind];
+  const bodyG = new THREE.SphereGeometry(1, 8, 6); bodyG.scale(k.body[1], k.body[1], k.body[0]);
+  const headG = new THREE.SphereGeometry(k.body[1] * 0.8, 6, 5).translate(0, k.body[1] * 0.5, k.body[0] * 0.95);
+  const extra = [];
+  if (kind === 'egret') { // neck retracted, legs trailing, dagger bill
+    extra.push(new THREE.CylinderGeometry(0.014, 0.014, 0.55, 4).rotateX(Math.PI / 2).translate(0, -0.02, -0.5));
+    extra.push(new THREE.ConeGeometry(0.018, 0.15, 4).rotateX(Math.PI / 2).translate(0, k.body[1] * 0.5, k.body[0] * 1.25));
+  }
+  if (kind === 'dove') extra.push(new THREE.BoxGeometry(0.07, 0.015, 0.13).translate(0, 0.01, -0.2)); // tail
+  if (kind === 'swallow') for (const s of [-1, 1]) extra.push(new THREE.BoxGeometry(0.008, 0.004, 0.11).rotateY(s * 0.25).translate(s * 0.015, 0, -0.12)); // forked tail streamers
+  const body = mergeGeometries([bodyG, headG, ...extra].map((g) => { const n = g.toNonIndexed(); n.deleteAttribute('uv'); return n; }));
+  const wing = new THREE.BufferGeometry(); const [ws, wd] = k.wing;
+  wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, wd * 0.5, ws, 0, wd * 0.15, ws * 0.95, 0, -wd * 0.35, 0, 0, -wd * 0.5, 0, 0, wd * 0.5, ws * 0.95, 0, -wd * 0.35], 3)); wing.computeVertexNormals();
+  return { body, wing };
+}
+
+// birds: array of { fn(t) -> {p, dir, flap, rate, ph, hidden, wingsOff, pitch}, col }
+function flock(kind, birds, flapRate) {
+  const { body, wing } = birdGeo(kind); const mat = std(0xffffff, 0.8, { side: THREE.DoubleSide }); const n = birds.length;
+  const B = new THREE.InstancedMesh(body, mat, n), WL = new THREE.InstancedMesh(wing, mat, n), WR = new THREE.InstancedMesh(wing, mat, n);
+  const col = new THREE.Color();
+  birds.forEach((b, i) => { col.set(b.col); B.setColorAt(i, col); col.multiplyScalar(b.wingK ?? 1); WL.setColorAt(i, col); WR.setColorAt(i, col); });
+  const grp = new THREE.Group(); grp.name = kind;
+  for (const m of [B, WL, WR]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; grp.add(m); }
+  const d = new THREE.Object3D(); const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const update = (t) => {
+    birds.forEach((b, i) => {
+      const s = b.fn(t);
+      if (s.hidden) { B.setMatrixAt(i, zero); WL.setMatrixAt(i, zero); WR.setMatrixAt(i, zero); return; }
+      d.position.copy(s.p); d.scale.set(1, 1, 1); d.rotation.set(0, 0, 0); d.lookAt(s.p.clone().add(s.dir)); if (s.pitch) d.rotateX(s.pitch); d.updateMatrix(); B.setMatrixAt(i, d.matrix);
+      if (s.wingsOff) { WL.setMatrixAt(i, zero); WR.setMatrixAt(i, zero); return; }
+      const fl = (s.flap ?? 1) * Math.sin(t * flapRate * (b.rate ?? 1) + (b.ph ?? 0)) * 0.85 + (s.bias ?? 0);
+      d.rotateZ(fl); d.updateMatrix(); WL.setMatrixAt(i, d.matrix);
+      d.rotateZ(-fl); d.rotateZ(-fl); d.scale.set(-1, 1, 1); d.updateMatrix(); WR.setMatrixAt(i, d.matrix);
+    });
+    B.instanceMatrix.needsUpdate = WL.instanceMatrix.needsUpdate = WR.instanceMatrix.needsUpdate = true;
+  };
+  return { grp, update };
+}
+
+export function makeBirds() {
+  const grp = new THREE.Group(); grp.name = 'birds'; const r = mulberry32(808); const parts = [];
+  const top = L.TIERS[4]; const walkY = top.y1 + L.WALK; const soilY = top.y1 + L.SOIL_TOP;
+  const doveCol = () => (r() < 0.6 ? [0xb59a86, 0xa98c78, 0xbea490][Math.floor(r() * 3)] : [0x8e9098, 0x9a9ca4, 0x83868e][Math.floor(r() * 3)]); // laughing dove / rock dove
+
+  /* --- doves --- */
+  const doves = [];
+  // a flock wheeling above the summit, clear of the tree tops (seen as the camera climbs in s6)
+  for (let i = 0; i < 20; i++) {
+    const R = 12 + r() * 13, y = 40 + r() * 6, ph = r() * 6.28, w = (8 + r() * 2) / R, cz = (r() - 0.5) * 8;
+    const pos = (t) => new V3(30 + Math.cos(t * w + ph) * R, y + Math.sin(t * 0.7 + ph * 3) * 1.5, cz + Math.sin(t * w + ph) * R * 0.85);
+    doves.push({ col: doveCol(), ph: r() * 9, rate: 0.9 + r() * 0.2, fn: (t) => { const p = pos(t); return { p, dir: pos(t + 0.05).sub(p), flap: Math.sin(t * 0.6 + ph) > 0.5 ? 0.15 : 1 }; } });
+  }
+  // doves pecking on the summit walk and the bed edges beside the s5 camera; some take off as the royal party nears
+  const perch = [
+    [19.5, 3.2, null], [20.4, 2.6, null], [21.8, -3.4, null], [22.6, -2.8, null], [23.5, 3.9, 43.2], [24.4, 4.4, null], [25.6, -4.1, 41.5],
+    [26.8, -3.2, 44.6], [27.9, 2.9, 40.2], [28.8, 3.6, 42.4], [29.6, -2.4, 39.0], [18.2, -4.4, null], [21.0, 5.9, null], [26.0, -6.0, null],
+  ];
+  perch.forEach(([x, z, T], i) => {
+    const y = Math.abs(z) > 5.5 ? soilY : walkY; const yaw = r() * 6.28; const P0 = new V3(x, y, z);
+    const side = z === 0 ? 1 : Math.sign(z); const P2 = new V3(x + 4 + r() * 6, 31 + r() * 3, side * (11 + r() * 3)); const P1 = new V3(x + 1, y + 2.5, z + side * 3);
+    const dur = 1.4 + r() * 0.6, ph = r() * 20, hop = r() * 10;
+    doves.push({ col: doveCol(), ph: r() * 9, rate: 1.1, fn: (t) => {
+      if (T === null || t < T) { // pecking walk: head-bob pitch, occasional short hops and turns
+        const k = Math.max(0, Math.sin(t * 2.6 + ph)); const hopU = ((t + hop) % 7.3); const hp = hopU < 0.35 ? Math.sin(hopU / 0.35 * Math.PI) * 0.12 : 0;
+        const a = yaw + Math.floor((t + hop) / 7.3) * 0.9;
+        return { p: P0.clone().add(new V3(Math.cos(a) * 0.15 * Math.floor((t + hop) / 7.3 % 3), hp, 0)), dir: new V3(Math.sin(a), 0, Math.cos(a)), pitch: 0.55 * k * k, wingsOff: hp === 0 };
+      }
+      const u = (t - T) / dur; if (u > 1) return { hidden: true }; // settled into the trees
+      const p = bez(P0, P1, P2, smooth(0, 1, u) * 0.6 + u * 0.4); const q = bez(P0, P1, P2, Math.min(1, smooth(0, 1, u + 0.03) * 0.6 + (u + 0.03) * 0.4));
+      return { p, dir: q.sub(p).lengthSq() > 1e-6 ? q.sub(p) : new V3(0, 1, 0.2), flap: 1 };
+    } });
+  });
+  // a pair crossing low over the walk in mid-shot (between the tree lines)
+  for (let i = 0; i < 3; i++) {
+    const T0 = 39.5 + i * 2.7, x = 25 + i * 2.2, y = 28.4 + i * 0.6, dz = i % 2 ? 1 : -1;
+    const A = new V3(x - 2, y + 1, -dz * 16), B = new V3(x + 3, y + 1.5, dz * 16), Cc = new V3(x, y - 0.8, 0);
+    doves.push({ col: doveCol(), ph: r() * 9, rate: 1.1, fn: (t) => { const u = (t - T0) / 2.6; if (u < 0 || u > 1) return { hidden: true }; const p = bez(A, Cc, B, u); return { p, dir: bez(A, Cc, B, Math.min(1, u + 0.02)).sub(p), flap: 1 }; } });
+  }
+  parts.push(flock('dove', doves, 30));
+
+  /* --- egrets flying to roost across the s1 frame: a loose echelon, linear in t (never wraps) --- */
+  const egrets = []; const E0 = new V3(-201, L.RIVER.level + 9.5, 58), E1 = new V3(-101, L.RIVER.level + 7.5, 128); const ev = E1.clone().sub(E0).divideScalar(9);
+  const side = new V3(-ev.z, 0, ev.x).normalize(); const back = ev.clone().normalize();
+  for (let i = 0; i < 7; i++) {
+    const rank = Math.ceil(i / 2), s = i === 0 ? 0 : (i % 2 ? 1 : -1);
+    const off = side.clone().multiplyScalar(s * rank * 2.4).addScaledVector(back, -rank * 3.2 - r() * 1.2).add(new V3(0, (r() - 0.5) * 0.8, 0));
+    const ph = r() * 6, sp = 0.96 + r() * 0.08;
+    egrets.push({ col: 0xf2efe6, wingK: 1, ph, rate: sp, fn: (t) => { const p = E0.clone().addScaledVector(ev, t * sp).add(off); p.y += Math.sin(t * 1.3 + ph) * 0.25; const glide = Math.sin(t * 0.8 + ph) > 0.55; return { p, dir: ev, flap: glide ? 0.12 : 1, bias: glide ? 0.05 : 0 }; } });
+  }
+  parts.push(flock('egret', egrets, 17.6));
+
+  /* --- barn swallows hawking low over the river and the promenade --- */
+  const swallows = [];
+  for (let i = 0; i < 28; i++) {
+    const cx = -125 + r() * 65, cz = -90 + r() * 230, R = 7 + r() * 16, low = r() < 0.55;
+    const y = low ? L.RIVER.level + 1.2 + r() * 4 : 14 + r() * 18; const w = (9 + r() * 4) / R, ph = r() * 6.28;
+    const pos = (t) => { const a = t * w + ph; return new V3(cx + Math.cos(a) * R + Math.sin(a * 2.3) * 3, y + Math.sin(a * 1.7) * (low ? 0.8 : 3), cz + Math.sin(a * 1.3) * R); };
+    swallows.push({ col: r() < 0.5 ? 0x1e2230 : 0x262a36, ph: r() * 9, rate: 0.9 + r() * 0.2, fn: (t) => { const p = pos(t); return { p, dir: pos(t + 0.04).sub(p), flap: Math.sin(t * 1.9 + ph) > 0.3 ? 0.1 : 1, bias: 0.1 }; } });
+  }
+  parts.push(flock('swallow', swallows, 40));
+
+  /* --- house sparrows hopping at the summit bed edges --- */
+  {
+    const g = new THREE.SphereGeometry(1, 7, 5); g.scale(0.04, 0.045, 0.075); g.translate(0, 0.06, 0);
+    const h = new THREE.SphereGeometry(0.032, 6, 4).translate(0, 0.1, 0.06); const tl = new THREE.BoxGeometry(0.03, 0.01, 0.06).translate(0, 0.07, -0.09);
+    const geo = mergeGeometries([g, h, tl].map((x) => { const n = x.toNonIndexed(); n.deleteAttribute('uv'); return n; }));
+    const spots = [[18.6, 5.8], [19.3, 6.3], [20.1, 5.7], [22.7, -5.8], [23.3, -6.4], [24.0, -5.9], [27.4, 5.9], [17.4, -6.1], [21.5, -6.2]];
+    const im = new THREE.InstancedMesh(geo, std(0xffffff, 0.9), spots.length); const c = new THREE.Color();
+    spots.forEach((_, i) => im.setColorAt(i, c.set(i % 3 ? 0x7a5a3c : 0x8a6a48)));
+    im.castShadow = true; im.frustumCulled = false; grp.add(im); const d = new THREE.Object3D(); const ph = spots.map(() => r() * 10);
+    parts.push({ grp: new THREE.Group(), update: (t) => {
+      spots.forEach(([x, z], i) => { const u = (t + ph[i]) % 2.3; const hop = u < 0.25 ? Math.sin(u / 0.25 * Math.PI) * 0.08 : 0; const n = Math.floor((t + ph[i]) / 2.3);
+        const a = ph[i] + n * 1.9; d.position.set(x + Math.sin(n * 2.1 + i) * 0.2, soilY + hop, z + Math.cos(n * 1.7 + i) * 0.15); d.rotation.set(Math.max(0, Math.sin(t * 5 + ph[i])) * 0.5, a, 0); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+      im.instanceMatrix.needsUpdate = true;
+    } });
+  }
+  /* --- a hoopoe probing the soil beside the walk --- */
+  {
+    const hp = new THREE.Group(); const buff = std(0xd09a68, 0.8), blk = std(0x1c1a18, 0.8), wht = std(0xe8e0d0, 0.8);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), buff); body.scale.set(0.85, 0.85, 1.5); body.position.y = 0.12; hp.add(body);
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.035, 0.05), k % 2 ? wht : blk); b.position.set(s * 0.058, 0.14, -0.02 - k * 0.045); hp.add(b); }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.12), blk); tail.position.set(0, 0.13, -0.15); hp.add(tail);
+    const head = new THREE.Group(); head.position.set(0, 0.18, 0.08); hp.add(head);
+    head.add(new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), buff));
+    const bill = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.09, 5), blk); bill.rotation.x = Math.PI / 2 + 0.35; bill.position.set(0, -0.015, 0.07); head.add(bill);
+    const crest = new THREE.Group(); head.add(crest);
+    for (let k = 0; k < 5; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.06, 0.02), k === 2 ? buff : buff); f.position.set(0, 0.04, -0.03 + k * 0.012); f.rotation.x = -0.9 + k * 0.4; const tip = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.015, 0.021), blk); tip.position.y = 0.03; f.add(tip); crest.add(f); }
+    hp.position.set(22.2, soilY, 6.4); hp.rotation.y = -2.2; hp.traverse((o) => { if (o.isMesh) o.castShadow = true; }); grp.add(hp);
+    parts.push({ grp: new THREE.Group(), update: (t) => { const k = Math.max(0, Math.sin(t * 1.9)); head.rotation.x = k * k * 1.0; body.rotation.x = k * 0.25; crest.scale.y = (Math.sin(t * 0.45) > 0.7) ? 1.6 : 0.7; crest.rotation.x = (Math.sin(t * 0.45) > 0.7) ? -0.3 : 0.6; hp.rotation.y = -2.2 + Math.floor(t / 3.1) * 0.7; } });
+  }
+  for (const p of parts) grp.add(p.grp);
+  const update = (t) => parts.forEach((p) => p.update(t));
+  return { grp, update };
+}
+
+/* ===================== Mud bar and low-water margins ===================== */
+// Late October is the Euphrates' lowest water: a low sand-and-mud bar lies in mid-channel and silt shelves line the quays.
+export function makeMudbar() {
+  const grp = new THREE.Group(); grp.name = 'mudbar'; const r = mulberry32(515); const lv = L.RIVER.level;
+  const cl = MUDBAR.map(([x, z]) => new V3(x, 0, z)); const curve = new THREE.CatmullRomCurve3(cl, false, 'centripetal');
+  const NS = 90, NW = 18; const pos = [], col = [], idx = [];
+  const wet = new THREE.Color(0x3d3326), mud = new THREE.Color(0x5e4c36), silt = new THREE.Color(0x9a8564), c = new THREE.Color();
+  const hw = (u) => { const f = u * (MUDBAR_W.length - 1); const i = Math.min(MUDBAR_W.length - 2, Math.floor(f)); return MUDBAR_W[i] + (MUDBAR_W[i + 1] - MUDBAR_W[i]) * (f - i); };
+  for (let i = 0; i <= NS; i++) {
+    const u = i / NS; const p = curve.getPoint(u); const tg = curve.getTangent(u); const nrm = new V3(-tg.z, 0, tg.x).normalize();
+    const W = hw(u) * (1 + 0.18 * Math.sin(u * 23 + 1) + 0.1 * Math.sin(u * 51));
+    const end = Math.min(1, u * 8, (1 - u) * 6);
+    for (let j = 0; j <= NW; j++) {
+      const w = j / NW * 2 - 1; const ww = W * w * (1.35 - 0.35 * end); const ridge = Math.pow(Math.max(0, 1 - w * w), 0.6);
+      const h = lv - 0.55 + (0.55 + 0.42 * end) * ridge + (r() - 0.5) * 0.04 + 0.05 * Math.sin(p.z * 0.4 + w * 3);
+      pos.push(p.x + nrm.x * ww, h, p.z + nrm.z * ww);
+      const above = h - lv; c.copy(above < 0.05 ? wet : above < 0.22 ? mud : silt).lerp(above < 0.22 ? mud : silt, Math.min(1, Math.max(0, (above - 0.02) * 4)) * 0.5);
+      c.multiplyScalar(0.9 + r() * 0.2); col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NW; j++) { const a = i * (NW + 1) + j, b = a + NW + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+  const bar = new THREE.Mesh(g, mat); bar.receiveShadow = true; grp.add(bar);
+  // silt shelves at the foot of both quays (irregular width, sloping under the water)
+  const shelf = (x0, dir, z0, z1, seed) => {
+    const rr = mulberry32(seed); const n = Math.round((z1 - z0) / 4); const p = [], cc = [], id = [];
+    for (let i = 0; i <= n; i++) { const z = z0 + (z1 - z0) * i / n; const w = 3 + 2.5 * (0.5 + 0.5 * Math.sin(z * 0.05 + seed)) + rr() * 1.2;
+      for (const [k, h] of [[0, lv + 0.18], [0.55, lv + 0.06], [1, lv - 0.35]]) { p.push(x0 + dir * w * k, h + (rr() - 0.5) * 0.03, z); const cl2 = (h > lv + 0.1 ? mud : wet).clone().multiplyScalar(0.9 + rr() * 0.2); cc.push(cl2.r, cl2.g, cl2.b); } }
+    for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; id.push(a, b, a + 1, a + 1, b, b + 1); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); sg.setIndex(id); sg.computeVertexNormals();
+    const m = new THREE.Mesh(sg, mat); m.receiveShadow = true; grp.add(m);
+  };
+  shelf(L.RIVER.xWest + 3, 1, -1200, 1200, 3); // west quay inner face at xWest + 3
+  shelf(L.RIVER.xEast - 6, -1, -1200, L.WALL_N.z, 5); // east quay north of the city wall (6 m thick)
+  shelf(L.RIVER.xEast - 3, -1, L.WALL_N.z, 600, 7);
+  return grp;
+}
+// points on the bar for planting / birds: u along the bar 0..1, w across -1 (west) .. 1 (east)
+export function mudbarPoint(u, w) {
+  const curve = new THREE.CatmullRomCurve3(MUDBAR.map(([x, z]) => new V3(x, 0, z)), false, 'centripetal');
+  const p = curve.getPoint(u), tg = curve.getTangent(u); const nrm = new V3(-tg.z, 0, tg.x).normalize();
+  const f = u * (MUDBAR_W.length - 1); const i = Math.min(MUDBAR_W.length - 2, Math.floor(f)); const W = MUDBAR_W[i] + (MUDBAR_W[i + 1] - MUDBAR_W[i]) * (f - i);
+  // nrm points west (-x) for this south-east running bar: flip so w > 0 is east
+  const s = nrm.x < 0 ? -1 : 1; const ww = w * W * s;
+  const end = Math.min(1, u * 8, (1 - u) * 6); const ridge = Math.pow(Math.max(0, 1 - w * w), 0.6);
+  return new V3(p.x + nrm.x * ww, L.RIVER.level - 0.55 + (0.55 + 0.42 * end) * ridge, p.z + nrm.z * ww);
+}
+
+/* ===================== Wading birds ===================== */
+// kinds: 'great' (great egret, winter: yellow bill, black legs, ~1 m), 'little' (little egret: black bill, yellow feet),
+// 'heron' (grey heron ~0.95 m: grey back, white head and neck, black eye-stripe and crest, yellow dagger bill)
+export function wadingBirds(spots) {
+  const grp = new THREE.Group(); grp.name = 'waders';
+  const white = std(0xf3f0e8, 0.7), grey = std(0x8a8e92, 0.8), pale = std(0xdedcd4, 0.8), black = std(0x1c1c1a, 0.7), yellow = std(0xd8b030, 0.5), legDark = std(0x222018, 0.6), legHeron = std(0x8a7a52, 0.7);
+  const rigs = [];
+  spots.forEach((s, i) => {
+    const kind = s.kind || (s.heron ? 'heron' : 'great'); const heron = kind === 'heron', little = kind === 'little';
+    const b = new THREE.Group(); const bodyM = heron ? grey : white; const legLen = heron ? 0.62 : 0.56;
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), bodyM); body.scale.set(0.8, 0.9, 1.75); body.position.y = legLen + 0.08; body.rotation.x = -0.2; b.add(body);
+    if (heron) { const sh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.12), black); sh.position.set(0, legLen + 0.16, 0.14); b.add(sh); const tl = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.2), std(0x5e6266)); tl.position.set(0, legLen + 0.05, -0.28); tl.rotation.x = 0.3; b.add(tl); }
+    else { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.26), white); pl.position.set(0, legLen + 0.03, -0.3); pl.rotation.x = 0.35; b.add(pl); }
+    const neck = new THREE.Group(); neck.position.set(0, legLen + 0.15, 0.2); b.add(neck);
+    const nm = heron ? pale : white; const nl = heron ? 0.42 : 0.4;
+    const n1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, nl * 0.55, 6).translate(0, nl * 0.27, 0), nm); n1.rotation.x = 0.45; neck.add(n1);
+    const upper = new THREE.Group(); upper.position.set(0, Math.cos(0.45) * nl * 0.55, Math.sin(0.45) * nl * 0.55); neck.add(upper);
+    const n2 = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, nl * 0.5, 6).translate(0, nl * 0.25, 0), nm); n2.rotation.x = -0.35; upper.add(n2);
+    const head = new THREE.Group(); head.position.set(0, Math.cos(0.35) * nl * 0.5, -Math.sin(0.35) * nl * 0.5); upper.add(head);
+    head.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6).scale(0.9, 0.9, 1.2), heron ? pale : white));
+    const bk = new THREE.Mesh(new THREE.ConeGeometry(0.017, heron ? 0.16 : 0.14, 5), little ? black : yellow); bk.rotation.x = Math.PI / 2; bk.position.set(0, -0.005, 0.12); head.add(bk);
+    if (heron) { for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.014, 0.08), black); st.position.set(sx * 0.04, 0.012, -0.01); head.add(st); } const cr = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.003, 0.16, 4), black); cr.rotation.x = -1.2; cr.position.set(0, 0.02, -0.1); head.add(cr); }
+    if (little) { const cr = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.002, 0.12, 4), white); cr.rotation.x = -1.3; cr.position.set(0, 0.03, -0.08); head.add(cr); }
+    for (const sx of [-1, 1]) {
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.01, legLen, 4), heron ? legHeron : legDark); l.position.set(sx * 0.05, legLen / 2, 0.02); b.add(l);
+      if (little) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.08), yellow); f.position.set(sx * 0.05, 0.006, 0.04); b.add(f); }
+    }
+    b.position.set(s.x, s.y, s.z); b.rotation.y = s.ry ?? i; b.scale.setScalar(s.k ?? (little ? 0.6 : heron ? 1.0 : 1.0));
+    b.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    grp.add(b); rigs.push({ neck, upper, head, period: 6.5 + (i % 5) * 1.7, ph: i * 2.3, yaw: b.rotation.y, b, still: !!s.still });
+  });
+  const update = (t) => rigs.forEach((g, i) => {
+    // slow scanning, then a fast strike (neck shoots forward-down ~0.15 s) and recovery, then a swallow-lift
+    const u = (t + g.ph) % g.period; let k = 0;
+    if (!g.still) { if (u < 0.15) k = u / 0.15; else if (u < 0.5) k = 1 - (u - 0.15) / 0.35; }
+    const scan = Math.sin(t * 0.5 + g.ph);
+    g.neck.rotation.x = 1.15 * k - 0.1 * Math.max(0, scan); g.upper.rotation.x = 0.55 * k; g.head.rotation.x = 0.4 * k + (u > 0.5 && u < 1.1 ? -0.4 * Math.sin((u - 0.5) / 0.6 * Math.PI) : 0);
+    g.neck.rotation.y = 0.25 * Math.sin(t * 0.3 + g.ph);
+  });
+  return { grp, update };
+}
+
+/* ===================== Great white pelicans resting on the river ===================== */
+export function pelicans(spots) {
+  const grp = new THREE.Group(); grp.name = 'pelicans'; const wh = std(0xf4eee6, 0.75), pouch = std(0xe0a040, 0.55), dark = std(0x2a2826, 0.8);
+  const items = spots.map((s, i) => {
+    const b = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), wh); body.scale.set(0.9, 0.62, 1.6); body.position.y = 0.08; b.add(body);
+    const prim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.35), dark); prim.position.set(0, 0.22, -0.38); b.add(prim);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.45, 8), wh); neck.position.set(0, 0.42, 0.42); neck.rotation.x = -0.25; b.add(neck);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), wh); head.position.set(0, 0.66, 0.38); b.add(head);
+    const bill = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.42, 6), pouch); bill.rotation.x = Math.PI / 2 + 0.55; bill.position.set(0, 0.55, 0.58); b.add(bill);
+    b.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    b.scale.setScalar(s.k ?? 1.1); grp.add(b); return { b, s, ph: i * 1.7 };
+  });
+  const update = (t) => items.forEach(({ b, s, ph }) => {
+    b.position.set(s.x + Math.sin(t * 0.1 + ph) * 0.6, L.RIVER.level - 0.02 + Math.sin(t * 1.2 + ph) * 0.02, s.z + t * (s.drift ?? 0.22));
+    b.rotation.y = (s.ry ?? 0) + Math.sin(t * 0.15 + ph) * 0.25;
+  });
+  return { grp, update };
+}
+
+/* ===================== Boats: round coracles (quffa) of bitumen-coated reed (Herodotus 1.194) ===================== */
+export function makeBoats() {
+  const grp = new THREE.Group(); grp.name = 'boats'; const bit = std(0x231c16, 0.45); const reedRim = std(0x9a8556, 0.9);
+  const boats = [];
+  const mk = (x, z, speed, cargo, seed) => {
+    const b = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.SphereGeometry(1.6, 18, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), bit); hull.scale.set(1, 0.42, 1); b.add(hull);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.08, 6, 24), reedRim); rim.rotation.x = Math.PI / 2; b.add(rim);
+    const p = makePerson({ type: 'labourer', robe: 0xb9a88a, trim: 0x6a4a2a, seed });
+    p.g.position.set(0.3, -0.35, 0); p.g.scale.setScalar(0.95); b.add(p.g);
+    const oar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 5), std(0x6b4a2e)); oar.position.set(0.9, 0.2, 0.3); b.add(oar);
+    if (cargo) for (let k = 0; k < 5; k++) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), std(cargo === 'jars' ? 0xa86a42 : 0xc8a050, 0.8)); j.scale.set(1, 1.3, 1); j.position.set(-0.6 + (k % 3) * 0.35, 0.0, -0.5 + Math.floor(k / 3) * 0.6); b.add(j); }
+    b.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    grp.add(b); boats.push({ b, p, oar, x, z, speed, seed });
+  };
+  // routes keep clear of the mid-channel bar (MUDBAR, x -186..-116, z 70..232)
+  mk(-140, -150, 0.9, 'jars', 3); mk(-195, -20, 0.6, 'dates', 4); mk(-99, 112, 1.1, null, 5); mk(-205, 300, 0.7, 'jars', 6);
+  const update = (t) => boats.forEach((o, i) => {
+    o.b.position.set(o.x + Math.sin(t * 0.13 + i) * 3, L.RIVER.level + 0.15 + Math.sin(t * 1.3 + i) * 0.04, o.z + t * o.speed);
+    o.b.rotation.y = t * 0.08 + i; o.b.rotation.z = Math.sin(t * 1.1 + i) * 0.03;
+    if (typeof o.p.idle === 'function') o.p.idle(t);
+    o.oar.rotation.set(Math.sin(t * 1.5 + i) * 0.5, 0, 0.9); if (o.p.aR) o.p.aR.sh.rotation.x = -0.8 + Math.sin(t * 1.5 + i) * 0.5; if (o.p.aL) o.p.aL.sh.rotation.x = -0.8 + Math.sin(t * 1.5 + i) * 0.5;
+  });
+  return { grp, update };
+}
+
+/* ===================== Donkey with panniers (grey-dun ass with dorsal stripe and shoulder cross) ===================== */
+export function makeDonkey() {
+  const g = new THREE.Group(); const c = std(0x8a7f72, 0.9), dark = std(0x3a332c, 0.9), muzzle = std(0xcfc4b0, 0.9), belly = std(0xb0a696, 0.9), hoof = std(0x26211c, 0.8);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.72, 4, 12), c); body.rotation.z = Math.PI / 2; body.position.y = 0.98; g.add(body);
+  const bel = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.6, 4, 10), belly); bel.rotation.z = Math.PI / 2; bel.position.y = 0.9; g.add(bel);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 0.6, 10), c); neck.position.set(0.58, 1.24, 0); neck.rotation.z = -0.75; g.add(neck);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.2, 0.19), c); head.position.set(0.86, 1.38, 0); head.rotation.z = -0.55; g.add(head);
+  const mz = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.17, 0.17), muzzle); mz.position.set(1.04, 1.25, 0); mz.rotation.z = -0.55; g.add(mz);
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.04), dark); mane.position.set(0.55, 1.38, 0); mane.rotation.z = -0.75; g.add(mane);
+  for (const s of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.3, 5), c); ear.position.set(0.72, 1.62, s * 0.07); ear.rotation.set(s * 0.25, 0, 0.35); g.add(ear); const tip = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 5), dark); tip.position.y = 0.12; ear.add(tip); }
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.02, 0.05), dark); stripe.position.set(0, 1.275, 0); g.add(stripe);
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.62), dark); cross.position.set(0.32, 1.255, 0); cross.rotation.x = 0; g.add(cross);
+  for (const s of [-1, 1]) { const cr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.02), dark); cr.position.set(0.32, 1.15, s * 0.28); cr.rotation.x = s * 0.35; g.add(cr); }
+  const tail = new THREE.Group(); tail.position.set(-0.65, 1.08, 0); g.add(tail);
+  const tl = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.5, 5).translate(0, -0.25, 0), c); tail.add(tl);
+  const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), dark); tuft.position.y = -0.52; tuft.rotation.x = Math.PI; tail.add(tuft); tail.rotation.z = -0.25;
+  const legs = [];
+  for (const [x, z] of [[0.42, 0.14], [0.42, -0.14], [-0.4, 0.14], [-0.4, -0.14]]) {
+    const l = new THREE.Group(); l.position.set(x, 0.82, z);
+    l.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.042, 0.76, 7).translate(0, -0.38, 0), c));
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.08), hoof); h.position.y = -0.79; l.add(h);
+    g.add(l); legs.push(l);
+  }
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.2), std(0x9a8456)); p.position.set(0, 0.98, s * 0.38); g.add(p); }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.rotation.y = -Math.PI / 2; // local +x is forward; caller's rotation overrides
+  const walk = (ph) => { legs.forEach((l, i) => { l.rotation.z = Math.sin(ph + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.35; }); tail.rotation.x = Math.sin(ph * 0.5) * 0.15; };
+  return { g, walk };
+}

@@ -1,27 +1,37 @@
 // Vegetation generators. Every species is built once as geometry and drawn with InstancedMesh.
+// Season: late October at Babylon. Irrigated gardens are still green, but fig, pomegranate, quince, vine and the
+// Euphrates poplar are starting to turn; dates, pomegranates and quinces are ripe; tamarisk and reeds are in plume.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './rng.js';
 import * as T from './textures.js';
 import { foliage, triplanar } from './materials.js';
 
-const V3 = THREE.Vector3;
+const V3 = THREE.Vector3; const UP = new V3(0, 1, 0);
 
 /* ---------- geometry helpers ---------- */
-function cardCluster(points, { size = 1.0, center = new V3(), upBias = 0.35, r = Math.random, sizeJitter = 0.4, hang = 0 }) {
-  // points: array of V3 card centres. Normals point away from the crown centre (soft volumetric shading).
+// points: array of V3 card centres. Normals point away from the crown centre (soft volumetric shading).
+// plates: share of near-horizontal cards (cedar foliage plates); hang: share of vertical drooping sprays.
+function cardCluster(points, { size = 1.0, center = new V3(), upBias = 0.35, r = Math.random, sizeJitter = 0.4, hang = 0, plates = 0 }) {
   const pos = [], nor = [], uv = [], idx = [];
-  points.forEach((p, i) => {
+  points.forEach((p) => {
     const s = size * (1 - sizeJitter / 2 + r() * sizeJitter);
     const n = p.clone().sub(center); n.y += upBias * n.length(); n.normalize();
-    // random card orientation
-    const ax = new V3(r() - 0.5, r() - 0.5, r() - 0.5).normalize();
-    const bx = new V3().crossVectors(ax, new V3(r() - 0.5, r() - 0.5, r() - 0.5)).normalize();
-    if (hang) { ax.set(r() - 0.5, 0, r() - 0.5).normalize(); bx.set(0, 1, 0); }
+    let ax, bx; const mode = r(); let c = p;
+    if (mode < plates) {
+      ax = new V3(r() - 0.5, 0, r() - 0.5).normalize();
+      bx = new V3().crossVectors(ax, UP).normalize();
+      const tilt = (r() - 0.5) * 0.8; bx.multiplyScalar(Math.cos(tilt)).addScaledVector(UP, Math.sin(tilt));
+      n.lerp(UP, 0.55).normalize();
+    } else if (mode < plates + hang) {
+      ax = new V3(r() - 0.5, 0, r() - 0.5).normalize(); bx = UP.clone(); c = p.clone().addScaledVector(UP, -s * 0.35);
+    } else {
+      ax = new V3(r() - 0.5, r() - 0.5, r() - 0.5).normalize();
+      bx = new V3().crossVectors(ax, new V3(r() - 0.5, r() - 0.5, r() - 0.5)).normalize();
+    }
     const a = ax.multiplyScalar(s / 2), b = bx.multiplyScalar(s / 2);
     const base = pos.length / 3;
-    const corners = [p.clone().sub(a).sub(b), p.clone().add(a).sub(b), p.clone().add(a).add(b), p.clone().sub(a).add(b)];
-    corners.forEach((c) => { pos.push(c.x, c.y, c.z); nor.push(n.x, n.y, n.z); });
+    for (const q of [c.clone().sub(a).sub(b), c.clone().add(a).sub(b), c.clone().add(a).add(b), c.clone().sub(a).add(b)]) { pos.push(q.x, q.y, q.z); nor.push(n.x, n.y, n.z); }
     uv.push(0, 0, 1, 0, 1, 1, 0, 1);
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   });
@@ -39,16 +49,31 @@ function branchCyl(a, b, r0, r1, seg = 6) {
   g.applyQuaternion(q); g.translate(a.x, a.y, a.z); return g;
 }
 
+// position + normal + vertex colour only (so different primitives can be merged into one vertex-coloured mesh)
+function colored(g, col, jit = 0, r = Math.random) {
+  const ng = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(ng.attributes)) if (k !== 'position' && k !== 'normal') ng.deleteAttribute(k);
+  const n = ng.attributes.position.count; const c = new Float32Array(n * 3); const k = 1 + (r() - 0.5) * jit;
+  for (let i = 0; i < n; i++) { c[i * 3] = col.r * k; c[i * 3 + 1] = col.g * k; c[i * 3 + 2] = col.b * k; }
+  ng.setAttribute('color', new THREE.BufferAttribute(c, 3)); return ng;
+}
+const C = (hex) => new THREE.Color(hex);
+
 function crownPoints(shape, n, R, H, base, r) {
-  const pts = [];
-  while (pts.length < n) {
-    const x = (r() * 2 - 1), y = r(), z = (r() * 2 - 1);
-    let ok = false, rr = Math.hypot(x, z);
-    if (shape === 'sphere') ok = Math.hypot(x, (y - 0.5) * 2, z) < 1 && Math.hypot(x, (y - 0.5) * 2, z) > 0.45;
+  const pts = []; const offs = [0, 1, 2, 3, 4, 5].map(() => [(r() - 0.5) * 0.28, (r() - 0.5) * 0.28]);
+  let guard = 0;
+  while (pts.length < n && guard++ < n * 400) {
+    let x = (r() * 2 - 1), y = r(), z = (r() * 2 - 1);
+    let ok = false; const rr = Math.hypot(x, z);
+    if (shape === 'sphere') { const d = Math.hypot(x, (y - 0.5) * 2, z); ok = d < 1 && d > 0.45; }
     else if (shape === 'spindle') { const prof = Math.pow(Math.sin(Math.PI * Math.pow(y, 0.75)), 0.9); ok = rr < prof && rr > prof * 0.55; }
+    else if (shape === 'cone') { const prof = Math.pow(1 - y, 0.85) * 0.92 + 0.08; ok = rr < prof && rr > prof * 0.45; }
     else if (shape === 'umbrella') ok = Math.hypot(x, (y - 0.6) * 3, z) < 1 && y > 0.35;
-    else if (shape === 'irregular') { const lobe = 0.75 + 0.35 * Math.sin(Math.atan2(z, x) * 3 + y * 5); ok = Math.hypot(x, (y - 0.5) * 2, z) < lobe && Math.hypot(x, (y - 0.5) * 2, z) > 0.4 * lobe; }
-    else if (shape === 'tiered') { const layer = Math.floor(y * 5); const ly = layer / 5 + 0.1; const lr = 1 - layer * 0.17; ok = Math.abs(y - ly) < 0.05 && rr < lr && rr > 0.15; }
+    else if (shape === 'irregular') { const lobe = 0.75 + 0.35 * Math.sin(Math.atan2(z, x) * 3 + y * 5); const d = Math.hypot(x, (y - 0.5) * 2, z); ok = d < lobe && d > 0.4 * lobe; }
+    else if (shape === 'tiered') { // cedar of Lebanon: flat, layered plates, widest at the bottom, drooping at the tips
+      const L = 5; const layer = Math.min(L - 1, Math.floor(y * L)); const ly = (layer + 0.5) / L; const lr = 1 - layer * 0.16;
+      ok = Math.abs(y - ly) < 0.065 && rr < lr && rr > 0.1;
+      if (ok) { y -= 0.05 * (rr / lr) * (rr / lr); x += offs[layer][0]; z += offs[layer][1]; }
+    }
     else if (shape === 'bush') ok = Math.hypot(x, (y - 0.4) * 2.2, z) < 1;
     if (ok) pts.push(new V3(x * R, base + y * H, z * R));
   }
@@ -65,19 +90,33 @@ function leafMat(key, texOpts, foliageOpts = {}, matOpts = {}) {
 }
 const barkMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [92, 76, 60], seed: 77, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.95 }); triplanar(mm, 1.5, 1.0); foliage(mm, { amp: 0.25, flutter: 0, transl: 0, keepNormals: false }); return mm; })()); })();
 
+// autumn: list of [share of instances, rgb multiplier] (per-instance leaf tint); stems: extra leaning stems from the base
 export const SPECIES = {
-  pomegranate: { shape: 'sphere', R: 2.2, H: 3.2, trunk: 1.4, cards: 230, card: 1.05, tex: { seed: 33, hue: [64, 104, 40], leaf: [8, 3], count: 160, fruit: { n: 6, r: 7, col: '#8e1a14', hi: '#d8553c' } }, fol: { amp: 0.25, flutter: 0.03 } },
-  fig: { shape: 'umbrella', R: 4.2, H: 4.0, trunk: 2.2, cards: 260, card: 1.6, tex: { seed: 34, hue: [70, 112, 46], leaf: [11, 9], count: 70, lobed: true }, fol: { amp: 0.2, flutter: 0.04 } },
-  quince: { shape: 'sphere', R: 2.4, H: 3.4, trunk: 1.6, cards: 220, card: 1.05, tex: { seed: 35, hue: [86, 116, 52], leaf: [8, 5], count: 130, fruit: { n: 6, r: 7, col: '#c9a227', hi: '#f2e07a' } }, fol: { amp: 0.25, flutter: 0.03 } },
-  poplar: { shape: 'irregular', R: 3.6, H: 8.5, trunk: 4.5, cards: 380, card: 1.5, tex: { seed: 36, hue: [98, 118, 78], leaf: [7, 5], count: 150 }, fol: { amp: 0.35, flutter: 0.06 } },
-  willow: { shape: 'sphere', R: 3.2, H: 5.0, trunk: 2.4, cards: 300, card: 1.5, tex: { seed: 37, hue: [96, 120, 60], leaf: [10, 2], count: 170 }, fol: { amp: 0.4, flutter: 0.05 } },
-  tamarisk: { shape: 'irregular', R: 2.6, H: 3.6, trunk: 1.0, cards: 260, card: 1.3, tex: { type: 'needle', seed: 42, col: [110, 120, 98], density: 800, len: 8 }, fol: { amp: 0.35, flutter: 0.05 }, bloom: true },
-  cypress: { shape: 'spindle', R: 1.25, H: 11, trunk: 0.6, cards: 360, card: 1.1, tex: { type: 'needle', seed: 43, col: [40, 62, 38], density: 1300, len: 7 }, fol: { amp: 0.18, flutter: 0.02 }, core: true },
-  cedar: { shape: 'tiered', R: 5.0, H: 10, trunk: 3.0, cards: 420, card: 1.7, tex: { type: 'needle', seed: 44, col: [52, 74, 50], density: 1200, len: 6 }, fol: { amp: 0.15, flutter: 0.02 } },
-  pine: { shape: 'umbrella', R: 4.0, H: 4.0, trunk: 7.0, cards: 300, card: 1.5, tex: { type: 'needle', seed: 45, col: [54, 80, 48], density: 1200, len: 9 }, fol: { amp: 0.15, flutter: 0.02 } },
+  pomegranate: { shape: 'sphere', R: 2.2, H: 3.2, trunk: 1.4, cards: 230, card: 1.05, tex: { seed: 33, hue: [92, 120, 42], leaf: [8, 3], count: 160, yellow: 0.06, fruit: { n: 4, r: 11, col: '#9c2a1a', hi: '#e07a50', rim: '#6a1a10', calyx: '#5a1a10' } }, fol: { amp: 0.25, flutter: 0.03 }, autumn: [[0.3, [1.35, 1.2, 0.5]]], stems: 2 },
+  fig: { shape: 'umbrella', R: 4.2, H: 4.0, trunk: 2.2, cards: 260, card: 1.6, tex: { seed: 34, hue: [88, 128, 52], leaf: [11, 9], count: 70, lobed: true, yellow: 0.06 }, fol: { amp: 0.2, flutter: 0.04 }, autumn: [[0.25, [1.3, 1.15, 0.6]]] },
+  quince: { shape: 'sphere', R: 2.4, H: 3.4, trunk: 1.6, cards: 220, card: 1.05, tex: { seed: 35, hue: [96, 118, 74], leaf: [8, 5], count: 130, yellow: 0.06, fruit: { n: 5, r: 11, col: '#cfa92c', hi: '#f4e48c', rim: '#9a7a1a', pear: true } }, fol: { amp: 0.25, flutter: 0.03 }, autumn: [[0.2, [1.3, 1.1, 0.55]]] },
+  // Populus euphratica: grey-green, glaucous, open and irregular, often leaning or multi-stemmed; turns gold in Oct-Nov
+  poplar: { shape: 'irregular', R: 3.4, H: 8.0, trunk: 3.6, cards: 240, card: 1.5, tex: { seed: 36, hue: [132, 142, 112], leaf: [6, 4], count: 120, yellow: 0.12 }, fol: { amp: 0.35, flutter: 0.06 }, autumn: [[0.3, [1.3, 1.12, 0.55]], [0.1, [1.45, 1.2, 0.4]]], stems: 2, tilt: 0.12 },
+  willow: { shape: 'sphere', R: 3.2, H: 5.0, trunk: 2.4, cards: 300, card: 1.5, tex: { seed: 37, hue: [96, 120, 60], leaf: [10, 2], count: 170 }, fol: { amp: 0.4, flutter: 0.05 }, autumn: [[0.15, [1.2, 1.15, 0.7]]] },
+  // tamarisk: feathery glaucous grey-green with pale pink plumes at the twig tips on part of the instances
+  tamarisk: { shape: 'irregular', R: 2.6, H: 3.6, trunk: 1.0, cards: 260, card: 1.3, upBias: 0.1, hang: 0.5, tex: { type: 'needle', seed: 42, col: [122, 140, 126], density: 1100, len: 8, lw: 1.2 }, fol: { amp: 0.35, flutter: 0.05 }, stems: 3, tilt: 0.1,
+    bloom: { frac: 0.4, cards: 40, card: 0.6, tex: { type: 'needle', seed: 46, col: [232, 182, 196], density: 500, len: 4, lw: 1.3 } } },
+  cypress: { shape: 'spindle', R: 1.25, H: 11, trunk: 0.6, cards: 520, card: 1.3, tex: { type: 'needle', seed: 43, col: [36, 56, 36], density: 1300, len: 7 }, fol: { amp: 0.18, flutter: 0.02, transl: 0.12 }, core: 0.45, tilt: 0.015 },
+  juniper: { shape: 'cone', R: 1.6, H: 5.0, trunk: 0.4, cards: 300, card: 1.0, tex: { type: 'needle', seed: 47, col: [46, 64, 52], density: 1300, len: 5 }, fol: { amp: 0.2, flutter: 0.02, transl: 0.12 }, core: 0.42, tilt: 0.04 },
+  cedar: { shape: 'tiered', R: 5.0, H: 10, trunk: 3.0, cards: 750, card: 2.0, plates: 0.8, tex: { type: 'needle', seed: 44, col: [44, 66, 58], density: 1500, len: 6 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.15 } },
+  // Aleppo / Calabrian pine (Zagros import): irregular, open, conical-to-rounded, yellow-green
+  pine: { shape: 'irregular', R: 3.2, H: 6.5, trunk: 3.5, cards: 260, card: 1.4, tex: { type: 'needle', seed: 45, col: [78, 100, 58], density: 900, len: 11 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.3 }, tilt: 0.06 },
+  oak: { shape: 'irregular', R: 3.4, H: 5.0, trunk: 2.2, cards: 260, card: 1.4, tex: { seed: 48, hue: [84, 104, 60], leaf: [8, 4], count: 120, yellow: 0.05 }, fol: { amp: 0.2, flutter: 0.03 }, autumn: [[0.25, [1.25, 1.05, 0.6]]] },
+  olive: { shape: 'sphere', R: 2.3, H: 2.8, trunk: 1.3, cards: 200, card: 1.0, tex: { seed: 49, hue: [118, 128, 104], leaf: [7, 1.6], count: 200 }, fol: { amp: 0.22, flutter: 0.04, transl: 0.4 }, stems: 2, tilt: 0.08 },
+  almond: { shape: 'sphere', R: 2.4, H: 3.0, trunk: 1.4, cards: 190, card: 1.05, tex: { seed: 50, hue: [100, 124, 64], leaf: [8, 2], count: 150, yellow: 0.15 }, fol: { amp: 0.25, flutter: 0.04 }, autumn: [[0.5, [1.35, 1.15, 0.55]]] },
   shrub: { shape: 'bush', R: 0.9, H: 1.1, trunk: 0, cards: 46, card: 0.7, tex: { seed: 38, hue: [70, 104, 50], leaf: [6, 3], count: 160 }, fol: { amp: 0.4, flutter: 0.03 } },
+  // myrtle / box: dark small-leaved hedging
+  hedge: { shape: 'bush', R: 0.8, H: 1.0, trunk: 0, cards: 40, card: 0.65, tex: { seed: 52, hue: [48, 74, 44], leaf: [4, 2], count: 220 }, fol: { amp: 0.3, flutter: 0.02 } },
   herb: { shape: 'bush', R: 0.5, H: 0.6, trunk: 0, cards: 18, card: 0.55, tex: { seed: 39, hue: [92, 120, 60], leaf: [4, 2], count: 200 }, fol: { amp: 0.4, flutter: 0.02 } },
+  // grey aromatic herbs (thyme, sage, wormwood) for variety in the herb beds
+  herbGrey: { shape: 'bush', R: 0.45, H: 0.5, trunk: 0, cards: 16, card: 0.5, tex: { seed: 53, hue: [122, 130, 104], leaf: [3, 1.4], count: 260 }, fol: { amp: 0.4, flutter: 0.02 } },
 };
+export const CROWN_R = Object.fromEntries(Object.entries(SPECIES).map(([k, s]) => [k, s.R]));
 
 function buildSpecies(name) {
   const s = SPECIES[name]; const r = mulberry32(name.length * 997 + s.cards);
@@ -85,31 +124,48 @@ function buildSpecies(name) {
   // leaves
   const pts = crownPoints(s.shape, s.cards, s.R, s.H, s.trunk, r);
   const center = new V3(0, s.trunk + s.H * 0.5, 0);
-  parts.leaves = cardCluster(pts, { size: s.card, center, r });
-  // trunk + scaffold branches
+  parts.leaves = cardCluster(pts, { size: s.card, center, r, upBias: s.upBias ?? 0.35, hang: s.hang || 0, plates: s.plates || 0 });
+  // trunk + branches (conifers carry no scaffold branches: their foliage hides the stem)
   if (s.trunk > 0) {
     const gs = []; const top = new V3((r() - 0.5) * 0.4, s.trunk + s.H * 0.35, (r() - 0.5) * 0.4);
     const tr = Math.max(0.12, s.R * 0.07);
     gs.push(branchCyl(new V3(0, -0.3, 0), top, tr, tr * 0.6, 7));
-    const nb = s.shape === 'spindle' ? 0 : 5;
+    const conifer = ['spindle', 'tiered', 'cone'].includes(s.shape);
+    const nb = conifer ? 0 : 5;
     for (let i = 0; i < nb; i++) {
       const a = i / nb * Math.PI * 2 + r(); const from = top.clone().multiplyScalar(0.6 + r() * 0.3);
-      const to = new V3(Math.cos(a) * s.R * 0.7, s.trunk + s.H * (0.4 + r() * 0.35), Math.sin(a) * s.R * 0.7);
+      const to = new V3(Math.cos(a) * s.R * 0.55, s.trunk + s.H * (0.4 + r() * 0.3), Math.sin(a) * s.R * 0.55);
       gs.push(branchCyl(from, to, tr * 0.55, tr * 0.2, 5));
     }
-    if (s.shape === 'tiered') for (let l = 0; l < 5; l++) for (let k = 0; k < 4; k++) { const a = k * 1.57 + l; const y = s.trunk + (l / 5 + 0.1) * s.H; gs.push(branchCyl(new V3(0, y, 0), new V3(Math.cos(a) * s.R * (1 - l * 0.17), y + 0.2, Math.sin(a) * s.R * (1 - l * 0.17)), tr * 0.4, tr * 0.15, 4)); }
+    for (let k = 0; k < (s.stems || 0); k++) { // multi-stemmed habit
+      const a = r() * Math.PI * 2; const to = new V3(Math.cos(a) * s.R * 0.32, s.trunk + s.H * (0.2 + r() * 0.2), Math.sin(a) * s.R * 0.32);
+      gs.push(branchCyl(new V3(0, -0.3, 0), to, tr * 0.7, tr * 0.35, 5));
+    }
+    if (s.shape === 'tiered') for (let l = 0; l < 5; l++) for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3 + l * 0.7 + r() * 0.3; const lr = 1 - l * 0.16; const y = s.trunk + ((l + 0.5) / 5) * s.H - 0.15;
+      gs.push(branchCyl(new V3(0, y - 0.3, 0), new V3(Math.cos(a) * s.R * 0.8 * lr * 0.8, y, Math.sin(a) * s.R * 0.8 * lr * 0.8), tr * 0.4, tr * 0.12, 4));
+    }
     parts.trunk = mergeGeometries(gs.map((g) => g.toNonIndexed()));
   }
-  if (s.core) { // dense dark core so a cypress reads as solid
-    const prof = []; for (let i = 0; i <= 12; i++) { const y = i / 12; prof.push(new THREE.Vector2(Math.pow(Math.sin(Math.PI * Math.pow(y, 0.75)), 0.9) * s.R * 0.62 + 0.01, s.trunk + y * s.H)); }
+  if (s.core) { // dense dark inner volume so a cypress / juniper reads as solid, kept well inside the needle shell
+    const prof = []; for (let i = 0; i <= 12; i++) {
+      const y = i / 12; const p = s.shape === 'cone' ? Math.pow(1 - y, 0.85) * 0.92 + 0.08 : Math.pow(Math.sin(Math.PI * Math.pow(y, 0.75)), 0.9);
+      prof.push(new THREE.Vector2(p * s.R * s.core + 0.01, s.trunk + y * s.H));
+    }
     parts.core = new THREE.LatheGeometry(prof, 10);
+  }
+  if (s.bloom) { // pink plumes at the crown periphery
+    const all = crownPoints(s.shape, s.bloom.cards * 4, s.R, s.H, s.trunk, r);
+    const outer = all.filter((p) => Math.hypot(p.x, (p.y - center.y) * 2 * s.R / s.H, p.z) > s.R * 0.62).slice(0, s.bloom.cards);
+    parts.bloom = cardCluster(outer, { size: s.bloom.card, center, r, upBias: 0.3, hang: 0.5 });
   }
   return parts;
 }
 
 const CACHE = {};
 /**
- * Plants a species at an array of {x,y,z,s,rot}. Returns a Group of InstancedMeshes.
+ * Plants a species at an array of {x,y,z,s,rot,tint}. Returns a Group of InstancedMeshes.
+ * Per instance: brightness variation, optional tint, and the species' autumn shares.
  */
 export function plant(name, spots, { castShadow = true, tint = null } = {}) {
   const s = SPECIES[name]; const parts = CACHE[name] || (CACHE[name] = buildSpecies(name));
@@ -118,57 +174,91 @@ export function plant(name, spots, { castShadow = true, tint = null } = {}) {
   const mats = {
     leaves: leafMat(name, s.tex, s.fol),
     trunk: barkMat(),
-    core: (() => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.10, 0.16, 0.09), roughness: 0.9 }); foliage(m, { amp: s.fol.amp, flutter: 0, transl: 0.2, keepNormals: false }); return m; })(),
+    core: parts.core ? (() => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.05, 0.08, 0.045), roughness: 1 }); foliage(m, { amp: s.fol.amp, flutter: 0, transl: 0, keepNormals: false }); return m; })() : null,
+    bloom: s.bloom ? leafMat(name + '_bloom', s.bloom.tex, { ...s.fol, transl: 0.5 }) : null,
   };
-  const dummy = new THREE.Object3D(); const col = new THREE.Color();
-  for (const key of ['trunk', 'core', 'leaves']) {
+  const dummy = new THREE.Object3D();
+  const inst = spots.map((p) => {
+    const tl = p.tilt ?? s.tilt ?? 0.03;
+    dummy.position.set(p.x, p.y, p.z); dummy.rotation.set((r() - 0.5) * 2 * tl, p.rot ?? r() * 6.28, (r() - 0.5) * 2 * tl); dummy.scale.setScalar(p.s ?? (0.8 + r() * 0.45)); dummy.updateMatrix();
+    const v = 0.84 + r() * 0.28; const c = [v, v, v];
+    for (const t of [tint, p.tint]) if (t) for (let k = 0; k < 3; k++) c[k] *= t[k];
+    let rr = r(); for (const [f, k] of (p.autumn === false ? [] : s.autumn || [])) { if (rr < f) { for (let j = 0; j < 3; j++) c[j] *= k[j]; break; } rr -= f; }
+    return { m: dummy.matrix.clone(), c: new THREE.Color(...c), bloom: s.bloom && r() < s.bloom.frac };
+  });
+  for (const key of ['trunk', 'core', 'leaves', 'bloom']) {
     if (!parts[key]) continue;
-    const im = new THREE.InstancedMesh(parts[key], mats[key], spots.length);
-    spots.forEach((p, i) => {
-      dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.rot ?? r() * 6.28, 0); dummy.scale.setScalar(p.s ?? (0.8 + r() * 0.45)); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-      if (key === 'leaves') {
-        const v = 0.82 + r() * 0.3; col.setRGB(v * (tint ? tint[0] : 1), v * (tint ? tint[1] : 1), v * (tint ? tint[2] : 1));
-        if (s.bloom && r() < 0.6) col.setRGB(1.25, 0.95, 1.05); // tamarisk in autumn bloom: pinkish haze
-        im.setColorAt(i, col);
-      }
-    });
-    im.castShadow = castShadow; im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
+    const list = key === 'bloom' ? inst.filter((o) => o.bloom) : inst; if (!list.length) continue;
+    const im = new THREE.InstancedMesh(parts[key], mats[key], list.length);
+    list.forEach((o, i) => { im.setMatrixAt(i, o.m); if (key === 'leaves') im.setColorAt(i, o.c); if (key === 'bloom') im.setColorAt(i, new THREE.Color(0.9 + (i % 3) * 0.06, 0.9, 0.9)); });
+    im.castShadow = castShadow && key !== 'bloom'; im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
   }
   return grp;
 }
 
 /* ---------- Date palm (Phoenix dactylifera) ---------- */
 let PALM; const PALM_VARIANTS = {};
+const DATE_COLS = [0xb0661e, 0x9a5a1e, 0xc8862a, 0x8a4418, 0xc8962e]; // amber, amber-brown, orange, deep amber, khalal yellow
+
+// One fruiting bunch: an orange stalk arching out from between the frond bases and drooping, carrying a pendant
+// broom of orange strands loaded with dates (late-October tamr/rutab stage, amber to orange-brown).
+function dateBunch(top, a, r, out) {
+  const dir = new V3(Math.cos(a), 0, Math.sin(a)); const stalk = C(0xc98a2b); const base = C(DATE_COLS[Math.floor(r() * DATE_COLS.length)]);
+  const P0 = top.clone().addScaledVector(dir, 0.26).add(new V3(0, -0.35, 0));
+  const P1 = P0.clone().addScaledVector(dir, 0.42).add(new V3(0, 0.05, 0));
+  const P2 = P0.clone().addScaledVector(dir, 0.72).add(new V3(0, -0.3, 0));
+  const P3 = P0.clone().addScaledVector(dir, 0.82).add(new V3(0, -0.85 - r() * 0.25, 0));
+  out.push(colored(branchCyl(P0, P1, 0.045, 0.04, 5), stalk, 0.1, r), colored(branchCyl(P1, P2, 0.04, 0.035, 5), stalk, 0.1, r), colored(branchCyl(P2, P3, 0.035, 0.03, 5), stalk, 0.1, r));
+  const L = 0.5 + r() * 0.3, W = 0.3 + r() * 0.06;
+  const lean = dir.clone().multiplyScalar(0.12);
+  for (let k = 0; k < 9; k++) { // strands (spikelets)
+    const b = r() * Math.PI * 2, rad = W * 0.5 * (0.5 + r() * 0.5);
+    const end = P3.clone().add(new V3(Math.cos(b) * rad, -L * (0.75 + r() * 0.25), Math.sin(b) * rad)).add(lean);
+    out.push(colored(branchCyl(P3, end, 0.009, 0.007, 3), stalk, 0.15, r));
+  }
+  // inner mass so the bunch reads solid from a distance
+  const core = new THREE.IcosahedronGeometry(1, 0); core.scale(W * 0.3, L * 0.42, W * 0.3); core.translate(P3.x + lean.x * 0.5, P3.y - L * 0.45, P3.z + lean.z * 0.5);
+  out.push(colored(core, base.clone().multiplyScalar(0.72), 0.1, r));
+  const dg = new THREE.OctahedronGeometry(1, 0);
+  for (let k = 0; k < 42; k++) {
+    const u = Math.pow(r(), 0.8); const b = r() * Math.PI * 2; const rad = W * 0.5 * (1 - 0.55 * u) * (0.55 + 0.45 * Math.sqrt(r()));
+    const g = dg.clone(); g.scale(0.024, 0.038, 0.024); g.rotateZ((r() - 0.5) * 0.8); g.rotateY(r() * 3);
+    g.translate(P3.x + Math.cos(b) * rad + lean.x * u, P3.y - 0.06 - u * L, P3.z + Math.sin(b) * rad + lean.z * u);
+    const c = base.clone(); if (r() < 0.15) c.set(DATE_COLS[Math.floor(r() * DATE_COLS.length)]);
+    out.push(colored(g, c, 0.25, r));
+  }
+}
+
 function buildPalm(variant, lod = 0) {
-  const r = mulberry32(900 + variant); const H = 11 + variant * 2.2;
+  const r = mulberry32(900 + variant * 7 + lod * 31); const H = lod ? 11 + variant * 2.2 : 10.5 + variant * 1.1;
   // gently curving trunk
-  const lean = new V3((r() - 0.5) * 1.6, 0, (r() - 0.5) * 1.6);
+  const lean = new V3((r() - 0.5) * (1.2 + variant * 0.35), 0, (r() - 0.5) * (1.2 + variant * 0.35));
   const pathPt = (t) => new V3(lean.x * t * t, t * H, lean.z * t * t);
   const curve = new THREE.CatmullRomCurve3([0, 0.25, 0.5, 0.75, 1].map(pathPt));
   const trunk = new THREE.TubeGeometry(curve, lod ? 4 : 14, 0.3, lod ? 5 : 8, false);
-  // taper: scale radius by height
+  // taper: scale radius by height (slight swelling at the foot, none under the crown)
   const p = trunk.attributes.position; const top = pathPt(1);
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); const t = y / H; const c = pathPt(t); const k = 1.15 - 0.3 * t + (t > 0.93 ? (t - 0.93) * 6 : 0); p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, y, c.z + (p.getZ(i) - c.z) * k); }
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); const t = y / H; const c = pathPt(t); const k = 1.15 - 0.3 * t + (t < 0.05 ? (0.05 - t) * 4 : 0); p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, y, c.z + (p.getZ(i) - c.z) * k); }
   trunk.computeVertexNormals();
-  // UV: repeat bark pattern vertically
   const uvA = trunk.attributes.uv; for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 2, uvA.getY(i) * H / 1.2);
   // fronds
   const pos = [], nor = [], uv = [], col = [], idx = [];
-  const NF = lod ? 16 : 30;
+  const NF = lod ? 16 : 26 + (variant % 3) * 3;
   for (let f = 0; f < NF; f++) {
     const age = f / NF; // 0 young (upright) .. 1 old (drooping)
-    const az = f * 2.39996 + r() * 0.3; const elev = THREE.MathUtils.lerp(1.15, -0.55, age) + (r() - 0.5) * 0.25;
+    const az = f * 2.39996 + r() * 0.3; const elev = THREE.MathUtils.lerp(1.15, -0.5, age) + (r() - 0.5) * 0.25;
     const L = 3.6 + r() * 1.0 - age * 0.4; const W = 1.25; const segs = lod ? 3 : 9;
     const dir0 = new V3(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev));
     const side = new V3(-Math.sin(az), 0, Math.cos(az));
-    const dry = age > 0.86; const base = pos.length / 3;
+    const dry = lod && age > 0.86; // garden palms are pruned of dead fronds; countryside palms keep a few
+    const base = pos.length / 3;
     let P = top.clone().add(new V3(0, 0.2, 0)); let d = dir0.clone();
     for (let k = 0; k <= segs; k++) {
       const t = k / segs; const up = new V3().crossVectors(side, d).normalize().multiplyScalar(-1);
       const w = W * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.5 + 0.12) * (1 - t * 0.5);
-      const fold = up.clone().multiplyScalar(w * 0.28);
-      const L1 = P.clone().sub(side.clone().multiplyScalar(w / 2)).add(fold), C = P.clone(), R1 = P.clone().add(side.clone().multiplyScalar(w / 2)).add(fold);
-      for (const [v, u] of [[L1, 0], [C, 0.5], [R1, 1]]) { pos.push(v.x, v.y, v.z); nor.push(up.x * 0.6, Math.abs(up.y) * 0.6 + 0.4, up.z * 0.6); uv.push(u, t); }
+      const fold = up.clone().multiplyScalar(w * 0.45);
+      const L1 = P.clone().sub(side.clone().multiplyScalar(w / 2)).add(fold), C0 = P.clone(), R1 = P.clone().add(side.clone().multiplyScalar(w / 2)).add(fold);
+      for (const [v, u] of [[L1, 0], [C0, 0.5], [R1, 1]]) { pos.push(v.x, v.y, v.z); nor.push(up.x * 0.6, Math.abs(up.y) * 0.6 + 0.4, up.z * 0.6); uv.push(u, t); }
       const c = dry ? [0.62, 0.5, 0.33] : [1, 1, 1]; for (let j = 0; j < 3; j++) col.push(...c);
       P = P.add(d.clone().multiplyScalar(L / segs)); d.y -= 0.11 + age * 0.06; d.normalize();
     }
@@ -177,31 +267,62 @@ function buildPalm(variant, lod = 0) {
   const fr = new THREE.BufferGeometry();
   fr.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fr.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   fr.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fr.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); fr.setIndex(idx);
-  // date bunches (ripe in late October: amber-brown)
-  const dates = []; for (let b = 0; b < 5; b++) { const a = b * 1.3 + r(); const g = new THREE.SphereGeometry(0.2, 6, 5); g.scale(1, 1.7, 1); g.translate(top.x + Math.cos(a) * 0.5, top.y - 0.45, top.z + Math.sin(a) * 0.5); dates.push(g); }
-  return { trunk, fronds: fr, dates: mergeGeometries(dates) };
+  // crown extras (vertex-coloured): leaf-base 'boot' under the crown + fruit. 'full' = 8-10 bunches, 'few' = partly harvested
+  const boot = [];
+  if (!lod) for (let j = 0; j < 3; j++) for (let k = 0; k < 12; k++) {
+    const a = k / 12 * Math.PI * 2 + j * 0.26 + r() * 0.1; const y = top.y - 0.1 - j * 0.3; const o = new V3(Math.cos(a), 0, Math.sin(a)), sd = new V3(-Math.sin(a), 0, Math.cos(a));
+    const b0 = top.clone().setY(y).addScaledVector(o, 0.25), b1 = top.clone().setY(y + 0.34).addScaledVector(o, 0.42);
+    const q = [b0.clone().addScaledVector(sd, -0.09), b0.clone().addScaledVector(sd, 0.09), b1.clone().addScaledVector(sd, 0.05), b1.clone().addScaledVector(sd, -0.05)];
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([q[0], q[1], q[2], q[0], q[2], q[3]].flatMap((v) => [v.x, v.y, v.z]), 3)); g.computeVertexNormals();
+    const nA = g.attributes.normal; for (let i = 0; i < nA.count; i++) nA.setXYZ(i, o.x * 0.8, 0.6, o.z * 0.8);
+    boot.push(colored(g, C(0x7a6448), 0.3, r));
+  }
+  const full = [...boot], few = [...boot];
+  if (!lod) {
+    const NB = 8 + (variant % 3); const a0 = r() * 6.28;
+    for (let b = 0; b < NB; b++) { const tmp = []; dateBunch(top, a0 + b / NB * Math.PI * 2 + (r() - 0.5) * 0.3, r, tmp); full.push(...tmp); if (b % 4 === 1) few.push(...tmp); }
+  } else { // far LOD: four simple amber bunches
+    for (let b = 0; b < 4; b++) {
+      const a = b * 1.57 + r(); const dir = new V3(Math.cos(a), 0, Math.sin(a)); const P0 = top.clone().addScaledVector(dir, 0.3).add(new V3(0, -0.4, 0)); const P1 = P0.clone().addScaledVector(dir, 0.6).add(new V3(0, -0.8, 0));
+      const s = colored(branchCyl(P0, P1, 0.05, 0.04, 3), C(0xc98a2b), 0.1, r); const g = new THREE.OctahedronGeometry(1, 0); g.scale(0.17, 0.33, 0.17); g.translate(P1.x, P1.y - 0.3, P1.z);
+      const c = colored(g, C(DATE_COLS[b % 4]), 0.2, r); full.push(s, c); if (b < 2) few.push(s, c);
+    }
+  }
+  return { trunk, fronds: fr, full: mergeGeometries(full), few: few.length ? mergeGeometries(few) : null };
 }
 
+/**
+ * Date palms at {x,y,z,s,rot,v,fruit}. fruit: 'full' | 'few' (partly harvested). lod 1 = cheap countryside palms.
+ */
 export function palms(spots, { castShadow = true, lod = 0 } = {}) {
   if (!PALM) {
     const frondMap = T.palmFrondTexture({}); const bark = T.palmTrunkTexture({});
     PALM = {
-      frondMat: foliage(new THREE.MeshStandardMaterial({ map: frondMap, vertexColors: true, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7 }), { amp: 0.06, flutter: 0.05, transl: 0.7 }),
-      trunkMat: foliage(new THREE.MeshStandardMaterial({ map: bark, roughness: 0.95 }), { amp: 0.06, flutter: 0, transl: 0, keepNormals: false }),
-      dateMat: foliage(new THREE.MeshStandardMaterial({ color: 0x5e3416, roughness: 0.55 }), { amp: 0.06, flutter: 0, transl: 0.2, keepNormals: false }),
+      frondMat: foliage(new THREE.MeshStandardMaterial({ map: frondMap, vertexColors: true, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7 }), { amp: 0.1, flutter: 0.08, transl: 0.6 }),
+      trunkMat: foliage(new THREE.MeshStandardMaterial({ map: bark, normalMap: bark.userData.normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.95 }), { amp: 0.06, flutter: 0, transl: 0, keepNormals: false }),
+      fruitMat: foliage(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), { amp: 0.06, flutter: 0, transl: 0.15, keepNormals: false }),
     };
   }
-  const variants = PALM_VARIANTS[lod] || (PALM_VARIANTS[lod] = [0, 1, 2].map((v) => buildPalm(v, lod)));
-  const grp = new THREE.Group(); grp.name = 'palms'; const r = mulberry32(spots.length + 5);
-  const byVar = [[], [], []]; spots.forEach((s, i) => byVar[s.v ?? (i % 3)].push(s));
-  const dummy = new THREE.Object3D(); const col = new THREE.Color();
+  const nV = lod ? 3 : 5;
+  const variants = PALM_VARIANTS[lod] || (PALM_VARIANTS[lod] = Array.from({ length: nV }, (_, v) => buildPalm(v, lod)));
+  const grp = new THREE.Group(); grp.name = 'palms'; const r = mulberry32(spots.length + 5 + lod);
+  const byVar = variants.map(() => []);
+  const dummy = new THREE.Object3D();
+  spots.forEach((s) => {
+    const v = s.v ?? Math.floor(r() * nV); const tl = 0.07;
+    dummy.position.set(s.x, s.y, s.z); dummy.rotation.set((r() - 0.5) * tl * 2, s.rot ?? r() * 6.28, (r() - 0.5) * tl * 2); dummy.scale.setScalar(s.s ?? (0.75 + r() * 0.4)); dummy.updateMatrix();
+    const fruit = s.fruit ?? (r() < (lod ? 0.4 : 0.25) ? 'few' : 'full');
+    const k = 0.85 + r() * 0.25; byVar[v % nV].push({ m: dummy.matrix.clone(), fruit, c: new THREE.Color(k * (0.97 + r() * 0.06), k, k * 0.95) });
+  });
   byVar.forEach((list, v) => {
     if (!list.length) return; const g = variants[v];
-    for (const [geo, mat] of [[g.trunk, PALM.trunkMat], [g.fronds, PALM.frondMat], [g.dates, PALM.dateMat]]) {
-      const im = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((p, i) => { dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.rot ?? r() * 6.28, 0); dummy.scale.setScalar(p.s ?? (0.75 + r() * 0.4)); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); if (mat === PALM.frondMat) { const k = 0.85 + r() * 0.25; im.setColorAt(i, col.setRGB(k, k, k * 0.95)); } });
-      im.castShadow = castShadow; im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
-    }
+    const add = (geo, mat, items, shadow, colors = false) => {
+      if (!geo || !items.length) return; const im = new THREE.InstancedMesh(geo, mat, items.length);
+      items.forEach((o, i) => { im.setMatrixAt(i, o.m); if (colors) im.setColorAt(i, o.c); });
+      im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
+    };
+    add(g.trunk, PALM.trunkMat, list, castShadow); add(g.fronds, PALM.frondMat, list, castShadow, true);
+    add(g.full, PALM.fruitMat, list.filter((o) => o.fruit === 'full'), false); add(g.few, PALM.fruitMat, list.filter((o) => o.fruit === 'few'), false);
   });
   return grp;
 }
@@ -209,24 +330,70 @@ export function palms(spots, { castShadow = true, lod = 0 } = {}) {
 /* ---------- Reeds (Phragmites australis) ---------- */
 export function reeds(spots) {
   const map = T.reedTexture({});
-  const m = foliage(new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), { amp: 0.6, flutter: 0.03, transl: 0.7 });
+  const m = foliage(new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 }), { amp: 0.6, flutter: 0.06, transl: 0.7 });
   const gs = []; for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(3, 3.4); g.translate(0, 1.7, 0); g.rotateY(k * Math.PI / 3); gs.push(g); }
   const geo = mergeGeometries(gs); const nA = geo.attributes.normal; for (let i = 0; i < nA.count; i++) nA.setXYZ(i, 0, 1, 0);
   const im = new THREE.InstancedMesh(geo, m, spots.length); const d = new THREE.Object3D(); const r = mulberry32(17); const c = new THREE.Color();
-  spots.forEach((p, i) => { d.position.set(p.x, p.y, p.z); d.rotation.set(0, r() * 6.28, 0); d.scale.set(1, 0.8 + r() * 0.5, 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix); const k = 0.8 + r() * 0.3; im.setColorAt(i, c.setRGB(k, k, k * 0.9)); });
+  spots.forEach((p, i) => { const sc = p.s ?? 1; d.position.set(p.x, p.y, p.z); d.rotation.set((r() - 0.5) * 0.12, r() * 6.28, (r() - 0.5) * 0.12); d.scale.set(sc * (0.8 + r() * 0.4), sc * (0.8 + r() * 0.5), sc * (0.8 + r() * 0.4)); d.updateMatrix(); im.setMatrixAt(i, d.matrix); const k = 0.82 + r() * 0.3; im.setColorAt(i, c.setRGB(k, k, k * 0.92)); });
   im.receiveShadow = true; im.castShadow = true; im.frustumCulled = false; return im;
 }
 
-/* ---------- Vines trailing over parapets ---------- */
+/* ---------- Grapevine and caper trailing over parapets ---------- */
+const VINE_MATS = {};
+function vineMat(kind) {
+  return VINE_MATS[kind] || (VINE_MATS[kind] = foliage(new THREE.MeshStandardMaterial({ map: T.vineTexture({ kind }), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 }), { amp: -0.06, flutter: 0.03, transl: 0.5 }));
+}
 export function vines(spots) {
-  // spots: {x,y,z, ry, len}
-  const map = T.vineTexture({});
-  const m = foliage(new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 }), { amp: -0.06, flutter: 0.03, transl: 0.5 });
+  // spots: {x,y,z, ry, len, kind: 'grape' | 'caper'}
   const g = new THREE.PlaneGeometry(2.4, 1, 1, 6); g.translate(0, -0.5, 0);
   // slight outward bulge so vines drape over the parapet lip
   const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, 0.35 * Math.sin(-y * Math.PI) * (1 + y * 0.3)); }
   const nA = g.attributes.normal; for (let i = 0; i < nA.count; i++) nA.setXYZ(i, 0, 0.3, 1);
-  const im = new THREE.InstancedMesh(g, m, spots.length); const d = new THREE.Object3D(); const r = mulberry32(19); const c = new THREE.Color();
-  spots.forEach((s, i) => { d.position.set(s.x, s.y, s.z); d.rotation.set(0, s.ry, 0); d.scale.set(1 + r() * 0.4, s.len, 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix); const k = 0.8 + r() * 0.35; im.setColorAt(i, c.setRGB(k, k, k)); });
-  im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; return im;
+  const grp = new THREE.Group(); grp.name = 'vines'; const d = new THREE.Object3D(); const r = mulberry32(19); const c = new THREE.Color();
+  for (const kind of ['grape', 'caper']) {
+    const list = spots.filter((s) => (s.kind || 'grape') === kind); if (!list.length) continue;
+    const im = new THREE.InstancedMesh(g, vineMat(kind), list.length);
+    list.forEach((s, i) => { d.position.set(s.x, s.y, s.z); d.rotation.set(0, s.ry, 0); d.scale.set(kind === 'caper' ? 0.8 + r() * 0.5 : 1 + r() * 0.4, s.len, 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix); const k = 0.8 + r() * 0.35; im.setColorAt(i, c.setRGB(k, k, k)); });
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; grp.add(im);
+  }
+  return grp;
+}
+
+/* ---------- Grapevine canopy on pergolas, with hanging bunches ---------- */
+export function pergolaVines(rects) {
+  // rects: {x0,x1,z0,z1,y} (y = top of the rails)
+  const grp = new THREE.Group(); grp.name = 'pergola-vines'; const r = mulberry32(23);
+  const leafM = leafMat('grapeLeaf', { seed: 54, hue: [80, 110, 48], leaf: [10, 8], count: 80, lobed: true, yellow: 0.28 }, { amp: 0.1, flutter: 0.04, transl: 0.6 });
+  const pts = []; const hangs = []; const fruit = [];
+  for (const s of rects) {
+    const xa = Math.min(s.x0, s.x1) - 0.4, xb = Math.max(s.x0, s.x1) + 0.4, za = s.z0 - 0.3, zb = s.z1 + 0.3;
+    const open = s.axis === 'x'; // the summit arbour over the royal walk stays dappled so the low sun reaches the walkers
+    const n = Math.round((xb - xa) * (zb - za) * (open ? 0.75 : 2.2));
+    for (let i = 0; i < n; i++) {
+      // clumps along the rails/beams with gaps between, rather than a uniform slab
+      const x = xa + r() * (xb - xa), z = za + r() * (zb - za);
+      if (open && Math.sin(x * 1.7 + 1.3) * Math.sin(z * 2.1) > 0.35 && r() < 0.8) continue;
+      pts.push(new V3(x, s.y + 0.05 + r() * 0.3, z));
+    }
+    const step = 0.9;
+    if (s.axis === 'x') { for (let x = xa + 0.3; x <= xb - 0.3; x += step) for (const z of [za, zb]) if (r() < 0.6) hangs.push({ x: x + (r() - 0.5) * 0.4, y: s.y + 0.1, z: z + (r() - 0.5) * 0.2, ry: z === za ? Math.PI : 0, len: 0.6 + r() * 1.0, kind: 'grape' }); }
+    else for (let z = s.z0; z <= s.z1; z += step) for (const x of [xa, xb]) if (r() < 0.7) hangs.push({ x: x + (r() - 0.5) * 0.3, y: s.y + 0.1, z: z + (r() - 0.5) * 0.4, ry: x === xa ? -Math.PI / 2 : Math.PI / 2, len: 0.8 + r() * 1.4, kind: 'grape' });
+    for (let k = 0; k < (xb - xa) * (zb - za) * (open ? 0.3 : 0.25); k++) fruit.push(new V3(xa + 0.4 + r() * (xb - xa - 0.8), s.y - 0.05, za + 0.3 + r() * (zb - za - 0.6)));
+  }
+  if (pts.length) {
+    const g = new THREE.BufferGeometry(); const parts = [];
+    // flat-ish leaf cards lying over the rails (normals up)
+    const cc = cardCluster(pts, { size: 1.2, center: new V3(0, -1e4, 0), upBias: 0, r, plates: 1 }); parts.push(cc);
+    const m = new THREE.Mesh(mergeGeometries(parts), leafM); m.castShadow = true; m.receiveShadow = true; grp.add(m); g.dispose();
+  }
+  if (hangs.length) grp.add(vines(hangs));
+  if (fruit.length) {
+    const gs = []; const dg = new THREE.OctahedronGeometry(1, 0);
+    for (const f of fruit) {
+      gs.push(colored(branchCyl(f, f.clone().add(new V3(0, -0.12, 0)), 0.01, 0.008, 3), C(0x5a4a2a), 0, r));
+      for (let k = 0; k < 16; k++) { const u = r(); const b = r() * 6.28; const rad = 0.07 * (1 - u * 0.7); const g = dg.clone(); g.scale(0.022, 0.024, 0.022); g.translate(f.x + Math.cos(b) * rad, f.y - 0.12 - u * 0.2, f.z + Math.sin(b) * rad); gs.push(colored(g, C(r() < 0.8 ? 0x3a2236 : 0x5e3a50), 0.2, r)); }
+    }
+    const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 })); m.castShadow = false; grp.add(m);
+  }
+  return grp;
 }

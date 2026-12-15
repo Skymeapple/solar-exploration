@@ -36,7 +36,7 @@ export function buildRiver(scene, fog) {
         vec3 V = normalize(cameraPosition - vFogWorld); float dist = length(cameraPosition - vFogWorld);
         float fres = 0.025 + 0.975*pow(1.0 - max(dot(n,V),0.0), 5.0);
         vec2 ruv = vUvR.xy / vUvR.w + n.xz * 0.022 * clamp(80.0/dist, 0.2, 1.0);
-        vec4 rr = texture2D(tDiffuse, ruv); vec3 Rd = reflect(-V, n); Rd.y = abs(Rd.y); vec3 skyR = textureCube(tSky, Rd).rgb; vec3 refl = mix(skyR, rr.rgb, rr.a);
+        vec4 rr = texture2D(tDiffuse, ruv); vec3 Rd = reflect(-V, n); Rd.y = abs(Rd.y); vec3 skyR = textureCube(tSky, Rd).rgb; vec3 refl = rr.rgb + skyR * (1.0 - rr.a);
         // silty Euphrates body colour lit by sun & sky
         vec3 body = waterColor * (0.35 + 0.65*max(sunDir.y,0.0)) * (sunColor*0.9 + vec3(0.25,0.3,0.35));
         vec3 col = mix(body, refl, clamp(fres*0.95 + 0.06, 0.0, 1.0));
@@ -66,58 +66,83 @@ export function hookSkyless(river, sky, renderer) {
 
 export function stillWaterMaterial() {
   const n = normalTex().clone(); n.needsUpdate = true; n.wrapS = n.wrapT = THREE.RepeatWrapping; n.repeat.set(0.3, 0.3);
-  const m = new THREE.MeshStandardMaterial({ color: 0x3c4636, roughness: 0.06, metalness: 0.0, normalMap: n, normalScale: new THREE.Vector2(0.25, 0.25), envMapIntensity: 1.4 });
+  const m = new THREE.MeshStandardMaterial({ color: 0x141a14, roughness: 0.04, metalness: 0.0, normalMap: n, normalScale: new THREE.Vector2(0.2, 0.2), envMapIntensity: 1.0 });
+  m.userData.envExplicit = 1.0;
   m.userData.animate = (t) => { n.offset.set(t * 0.01, t * 0.017); };
   return m;
 }
 
-export function buildCascades(scene, waterMat) {
+export function buildCascades(scene, waterMat, cistern) {
+  // Narrow chutes (spouts) at z = CASCADE_Z, on solid piers of each terrace's west wall:
+  // summit cistern -> channel along the summit's west edge -> notch in the parapet -> chute -> raised basin
+  // at the foot of the wall on the terrace below -> rill across that terrace (bridged where the walk crosses)
+  // -> next notch ... -> ground basin on the quay -> covered drain -> outfall into the Euphrates.
   const grp = new THREE.Group(); grp.name = 'cascades';
-  const map = T.cascadeTexture({}); map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  const fallMat = new THREE.MeshStandardMaterial({ map, transparent: true, opacity: 1.0, roughness: 0.08, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5 });
+  const map = T.cascadeTexture({}); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(0.35, 1);
+  const fallMat = new THREE.MeshStandardMaterial({ map, color: 0x9aa4a2, transparent: true, opacity: 0.92, roughness: 0.25, depthWrite: false, side: THREE.DoubleSide });
+  fallMat.userData.envExplicit = 0.8;
   fallMat.userData.animate = (t) => { map.offset.y = t * 1.6; };
-  const rills = [], falls = [], foamPts = [];
-  const add = (g, list) => list.push(g);
-  for (const t of L.TIERS) {
-    for (const z of L.CASCADE_Z) {
-      // sheet of water over the arcade face of this tier, from its parapet down to the terrace below
-      const top = t.y1 + 0.55, bot = t.y0 + (t.i ? 0.4 : 0.05); const h = top - bot;
-      const g = new THREE.PlaneGeometry(3.2, h, 1, 8); g.rotateY(-Math.PI / 2);
-      const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); const s = (h / 2 - y) / h; p.setX(i, -0.35 - 1.1 * s * s); }
-      g.translate(t.xw, bot + h / 2, z); g.computeVertexNormals(); falls.push(g);
-      foamPts.push([t.xw - 1.4, bot + 0.2, z]);
-      // rill (channel) across this tier's terrace, feeding the fall at its west edge
-      const xEnd = L.TIERS[t.i + 1] ? L.TIERS[t.i + 1].xw : 14;
-      if (t.i < 4) rills.push([t.xw + 0.5, t.y1 + 0.37, z, xEnd - 0.5]);
+  const falls = [], foamPts = [], rg = [], edge = [], stone = [];
+  const WK = L.WALK, CW = 0.8;
+  const chute = (xTop, yTop, yBot, z, w = CW) => {
+    const h = yTop - yBot; const g = new THREE.PlaneGeometry(w, h, 1, 10); g.rotateY(-Math.PI / 2);
+    const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); const s = Math.min(1, Math.max(0, (h / 2 - y) / h)); p.setX(i, -0.25 - 0.9 * Math.sqrt(s) * s); p.setZ(i, p.getZ(i) * (1 + 0.25 * s)); }
+    g.translate(xTop, yBot + h / 2, z); g.computeVertexNormals(); falls.push(g); foamPts.push([xTop - 1.0, yBot + 0.05, z]);
+  };
+  const channel = (x0, z0, x1, z1, yw, k = 0.22) => { // water surface yw, bitumen-lined edges
+    rg.push(boxG(x0, yw - 0.03, z0, x1, yw, z1));
+    if (z1 - z0 < x1 - x0) edge.push(boxG(x0, yw - 0.35, z0 - k, x1, yw + 0.12, z0), boxG(x0, yw - 0.35, z1, x1, yw + 0.12, z1 + k));
+    else edge.push(boxG(x0 - k, yw - 0.35, z0, x0, yw + 0.12, z1), boxG(x1, yw - 0.35, z0, x1 + k, yw + 0.12, z1));
+  };
+  const basin = (x0, z0, x1, z1, yb, yw) => { // raised kerbed basin from floor yb, water yw
+    rg.push(boxG(x0, yw - 0.03, z0, x1, yw, z1)); const k = 0.25, top = yw + 0.1;
+    stone.push(boxG(x0 - k, yb, z0 - k, x1 + k, top, z0), boxG(x0 - k, yb, z1, x1 + k, top, z1 + k), boxG(x0 - k, yb, z0, x0, top, z1), boxG(x1, yb, z0, x1 + k, top, z1));
+  };
+  for (const t of L.TIERS) for (const z of L.CASCADE_Z) {
+    const yw = t.y1 + WK + 0.05;   // channel water on this terrace
+    // stone spout lip through the parapet notch
+    stone.push(boxG(t.xw - 0.55, t.y1 + WK - 0.15, z - 0.6, t.xw + 0.7, t.y1 + WK - 0.02, z + 0.6));
+    stone.push(boxG(t.xw - 0.55, t.y1 + WK - 0.02, z - 0.6, t.xw + 0.7, t.y1 + WK + 0.3, z - 0.45), boxG(t.xw - 0.55, t.y1 + WK - 0.02, z + 0.45, t.xw + 0.7, t.y1 + WK + 0.3, z + 0.6));
+    rg.push(boxG(t.xw - 0.55, yw - 0.06, z - 0.45, t.xw + 0.7, yw - 0.03, z + 0.45));
+    // receiving basin at the foot of this wall
+    const below = L.TIERS[t.i - 1];
+    const fy = below ? below.y1 + WK : 0.1; const by = fy + 0.42;
+    chute(t.xw - 0.55, yw - 0.05, by, z);
+    basin(t.xw - 1.9, z - 1.1, t.xw - 0.02, z + 1.1, fy, by);
+    // rill across this terrace from the basin at the foot of the next wall (or the summit channel) to the lip
+    const nx = L.TIERS[t.i + 1];
+    if (nx) {
+      channel(t.xw + 0.7, z - 0.35, nx.xw - 1.9 - 0.25, z + 0.35, yw);
+      // slab bridge where the walk at the foot of the next wall crosses the rill
+      stone.push(boxG(nx.xw - 3.2, t.y1 + WK, z - 0.75, nx.xw - 2.15, yw + 0.22, z + 0.75));
+      // overflow spout from the basin into the rill
+      stone.push(boxG(nx.xw - 2.4, nx.y0 + WK + 0.3, z - 0.15, nx.xw - 2.0, nx.y0 + WK + 0.38, z + 0.15));
+    } else {
+      channel(t.xw + 0.7, z - 0.35, L.SUMMIT_RILL_X - 0.4, z + 0.35, yw);
     }
   }
-  // summit rill from the cistern to both cascade heads
-  rills.push([14, L.TIERS[4].y1 + 0.37, 0, 14]);
-  // ground pool at the foot of each lowest cascade, draining to the river
+  // summit: outlet from the cistern, then N-S channel along x = SUMMIT_RILL_X, bridged at the stair head
+  const t4 = L.TIERS[4], yw4 = t4.y1 + WK + 0.05, X = L.SUMMIT_RILL_X;
+  if (cistern) { channel(X - 0.4, cistern.outlet.z - 0.35, cistern.outlet.x, cistern.outlet.z + 0.35, yw4); stone.push(boxG(cistern.outlet.x - 0.2, yw4 + 0.1, cistern.outlet.z - 0.2, cistern.outlet.x + 0.1, cistern.y - 0.05, cistern.outlet.z + 0.2)); }
+  channel(X - 0.4, (cistern ? cistern.outlet.z - 0.35 : -24), X + 0.4, L.CASCADE_Z[1] + 0.35, yw4);
+  stone.push(boxG(X - 0.75, t4.y1 + WK, -L.STAIR_W / 2 - 1.2, X + 0.75, yw4 + 0.22, L.STAIR_W / 2 + 1.2)); // bridge at the stair head
+  // ground level: drain from each ground basin across the quay to an outfall in the river wall
+  for (const z of L.CASCADE_Z) {
+    const x0 = L.TIERS[0].xw - 1.9;
+    channel(L.RIVER.xEast + 0.2, z - 0.3, x0 - 0.25, z + 0.3, 0.32);
+    stone.push(boxG(L.RIVER.xEast - 0.6, 0.0, z - 0.45, L.RIVER.xEast + 0.4, 0.2, z + 0.45));
+    chute(L.RIVER.xEast - 0.2, 0.28, L.RIVER.level, z, 0.55);
+  }
   const fallsMesh = new THREE.Mesh(mergeAll(falls), fallMat); fallsMesh.renderOrder = 2; grp.add(fallsMesh);
-  // rills: channel water + bitumen-lined edges
-  const rg = [], edge = [];
-  for (const [x0, y, z, x1] of rills) {
-    if (x0 === x1) { // N-S summit rill
-      rg.push(boxG(13.3, y + 0.02, -38, 14.7, y + 0.05, 24.8)); edge.push(boxG(12.9, y - 0.2, -38, 13.3, y + 0.15, 24.8), boxG(14.7, y - 0.2, -38, 15.1, y + 0.15, 24.8));
-      for (const zz of L.CASCADE_Z) rg.push(boxG(12.4, y + 0.02, zz - 0.7, 13.3, y + 0.05, zz + 0.7));
-      continue;
-    }
-    rg.push(boxG(x0, y + 0.02, z - 0.7, x1, y + 0.05, z + 0.7));
-    edge.push(boxG(x0, y - 0.2, z - 1.1, x1, y + 0.15, z - 0.7), boxG(x0, y - 0.2, z + 0.7, x1, y + 0.15, z + 1.1));
-    // basin where the fall from above lands
-    rg.push(boxG(x1 - 3.2, y + 0.03, z - 2.2, x1 - 0.2, y + 0.06, z + 2.2));
-    edge.push(boxG(x1 - 3.6, y - 0.2, z - 2.6, x1 - 0.2, y + 0.3, z - 2.2), boxG(x1 - 3.6, y - 0.2, z + 2.2, x1 - 0.2, y + 0.3, z + 2.6), boxG(x1 - 3.6, y - 0.2, z - 2.6, x1 - 3.2, y + 0.3, z + 2.6));
-  }
-  for (const z of L.CASCADE_Z) { rg.push(boxG(-66, 0.05, z - 2.5, -61, 0.1, z + 2.5), boxG(L.RIVER.xEast, 0.05, z - 0.6, -66, 0.1, z + 0.6)); edge.push(boxG(-66.4, -0.2, z - 2.9, -61, 0.4, z - 2.5), boxG(-66.4, -0.2, z + 2.5, -61, 0.4, z + 2.9)); }
   const wm = new THREE.Mesh(mergeAll(rg), waterMat); wm.receiveShadow = true; grp.add(wm);
   const bm = new THREE.Mesh(mergeAll(edge), new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.6 })); bm.receiveShadow = true; bm.castShadow = true; grp.add(bm);
-  // spray/foam particles at the foot of every fall
-  const r = mulberry32(5); const N = foamPts.length * 70; const pos = new Float32Array(N * 3); const seeds = new Float32Array(N);
-  foamPts.forEach(([x, y, z], k) => { for (let i = 0; i < 70; i++) { const j = k * 70 + i; pos[j * 3] = x + (r() - 0.5) * 1.6; pos[j * 3 + 1] = y + r() * 0.8; pos[j * 3 + 2] = z + (r() - 0.5) * 3.6; seeds[j] = r(); } });
+  const sm = new THREE.Mesh(mergeAll(stone), new THREE.MeshStandardMaterial({ color: 0xb8a487, roughness: 0.85 })); sm.receiveShadow = true; sm.castShadow = true; sm.name = 'stone-lips'; grp.add(sm);
+  // fine spray where each chute strikes its basin
+  const r = mulberry32(5); const NP = 36; const N = foamPts.length * NP; const pos = new Float32Array(N * 3); const seeds = new Float32Array(N);
+  foamPts.forEach(([x, y, z], k) => { for (let i = 0; i < NP; i++) { const j = k * NP + i; pos[j * 3] = x + (r() - 0.5) * 0.7; pos[j * 3 + 1] = y + r() * 0.3; pos[j * 3 + 2] = z + (r() - 0.5) * 0.9; seeds[j] = r(); } });
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('seed', new THREE.BufferAttribute(seeds, 1));
-  const pm = new THREE.PointsMaterial({ map: T.softSprite(), size: 0.9, transparent: true, opacity: 0.35, depthWrite: false, color: 0xe8f0f0, sizeAttenuation: true });
-  pm.onBeforeCompile = (sh) => { sh.uniforms.uTime = G.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float seed;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float ph = fract(uTime*0.8 + seed); transformed.y += ph*1.2; transformed.x -= ph*0.8;'); };
+  const pm = new THREE.PointsMaterial({ map: T.softSprite(), size: 0.45, transparent: true, opacity: 0.3, depthWrite: false, color: 0xe8f0f0, sizeAttenuation: true });
+  pm.onBeforeCompile = (sh) => { sh.uniforms.uTime = G.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float seed;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float ph = fract(uTime*0.9 + seed); transformed.y += ph*0.5; transformed.x -= ph*0.4;'); };
   pm.customProgramCacheKey = () => 'foam';
   const pts = new THREE.Points(pg, pm); pts.frustumCulled = false; pts.renderOrder = 3; grp.add(pts);
   return { grp, mats: [fallMat, waterMat] };
@@ -128,6 +153,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 function mergeAll(gs) { return mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g))); }
 
 export function buildMoat(waterMat) {
-  const g = new THREE.PlaneGeometry(3200, L.MOAT.z1 - L.MOAT.z0); g.rotateX(-Math.PI / 2); g.translate(1400, -1.4, (L.MOAT.z0 + L.MOAT.z1) / 2);
+  // moat runs from the river's east bank eastwards (it must not overlap the Euphrates)
+  const x0 = L.RIVER.xEast, x1 = 3000;
+  const g = new THREE.PlaneGeometry(x1 - x0, L.MOAT.z1 - L.MOAT.z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, -1.4, (L.MOAT.z0 + L.MOAT.z1) / 2);
   const m = new THREE.Mesh(g, waterMat); m.receiveShadow = true; m.name = 'moat'; return m;
 }

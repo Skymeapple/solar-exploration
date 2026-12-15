@@ -23,18 +23,21 @@ def load(i, t):
     k = min(n - 1, max(0, int(round((t - a) * FR))))
     return Image.open(os.path.join(src, f'shot{i}', f'f{k:04d}.jpg')).convert('RGB')
 
+DISS = [0.0, 0.375, 0.5, 0.375, 0.0]
+
 def smooth(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
 
 def picture(t):
     for i, s in enumerate(shots):
         if s['t0'] <= t < s['t1'] or i == len(shots) - 1: break
     img = load(i, t)
-    # dissolves around each cut (0.75 s)
-    W = 0.375
-    if i + 1 < len(shots) and t > shots[i]['t1'] - W:
-        a = smooth((t - (shots[i]['t1'] - W)) / (2 * W)); img = Image.blend(img, load(i + 1, t), a)
-    elif i > 0 and t < shots[i]['t0'] + W:
-        a = smooth((t - (shots[i]['t0'] - W)) / (2 * W)); img = Image.blend(load(i - 1, t), img, a)
+    # per-cut transitions (half-widths): hard cut on the rise into s2, dissolves through the water story,
+    # and none at s5->s6, which is one continuous camera move
+    Wo = DISS[i] if i < len(DISS) else 0; Wi = DISS[i - 1] if i > 0 else 0
+    if Wo and i + 1 < len(shots) and t > shots[i]['t1'] - Wo:
+        a = smooth((t - (shots[i]['t1'] - Wo)) / (2 * Wo)); img = Image.blend(img, load(i + 1, t), a)
+    elif Wi and t < shots[i]['t0'] + Wi:
+        a = smooth((t - (shots[i]['t0'] - Wi)) / (2 * Wi)); img = Image.blend(load(i - 1, t), img, a)
     return img
 
 def text_layer(draw_fn, alpha):
@@ -53,11 +56,19 @@ def centered(d, y, s, font, fill, tracking=0):
         w = d.textlength(s, font=font); d.text(((OW - w) / 2, y), s, font=font, fill=fill)
 
 CAPTIONS = [  # (start, end, text, source) — shown in the lower letterbox band
-    (10.4, 16.9, 'The approach sloped like a hillside, the terraces rising one above another like a theatre.', 'after Diodorus Siculus, Library of History 2.10'),
-    (19.4, 26.8, 'Water was drawn up from the Euphrates, stage by stage, to the highest terrace.', 'after Strabo, Geography 16.1.5 · shown here with the shaduf, used in Mesopotamia since the 3rd millennium BCE'),
-    (28.8, 36.6, 'Beneath the soil: reeds laid in bitumen, baked brick bonded with gypsum, and sheets of lead to keep the damp from the vaults.', 'after Diodorus Siculus 2.10'),
-    (38.8, 46.6, 'He planted high terraces with every kind of tree, to resemble the mountains of his queen’s homeland.', 'after Berossus, quoted by Josephus, Against Apion 1.141'),
+    (10.4, 16.9, 'The approach sloped like a hillside, the terraces rising one above another like a theatre.', 'after Diodorus Siculus, Library of History 2.10.2'),
+    (19.4, 26.8, 'Men set to the task raised water from the Euphrates, beside the stairway, to the top of the garden.', 'after Strabo, Geography 16.1.5 · Strabo speaks of screws; shown here is the older shaduf'),
+    (28.8, 36.6, 'Over the galleries: reeds laid in bitumen, two courses of baked brick set in gypsum, then a covering of lead, so that damp could not seep below.', 'after Diodorus Siculus, Library of History 2.10.5'),
+    (38.8, 46.6, 'Within his palace he raised lofty stone terraces, made to look like mountains and planted with every kind of tree, for his wife, raised in Media.', 'after Berossus, quoted by Josephus, Against Apion 1.141'),
 ]
+
+def wrap2(d, txt, font, maxw):
+    if d.textlength(txt, font=font) <= maxw: return [txt]
+    words = txt.split(' '); best = None
+    for k in range(1, len(words)):
+        a, b = ' '.join(words[:k]), ' '.join(words[k:]); m = max(d.textlength(a, font=font), d.textlength(b, font=font))
+        if best is None or m < best[0]: best = (m, [a, b])
+    return best[1]
 
 def overlay(img, t):
     bar = (OH - int(OW / 2.39)) // 2
@@ -68,8 +79,8 @@ def overlay(img, t):
     a = fade(t, 1.0, 7.4, 1.1)
     if a > 0:
         def f(d):
-            centered(d, OH * 0.40, 'BABYLON', cinzel(118, 500), (246, 232, 200, 255), tracking=26)
-            centered(d, OH * 0.40 + 150 * S, 'c. 575 BCE  ·  the reign of Nebuchadnezzar II', cormi(40, 500), (238, 226, 200, 255))
+            centered(d, OH * 0.205, 'BABYLON', cinzel(118, 500), (246, 232, 200, 255), tracking=26)
+            centered(d, OH * 0.205 + 132 * S, 'c. 575 BCE  ·  the reign of Nebuchadnezzar II', cormi(40, 500), (238, 226, 200, 255))
         sh = text_layer(f, a).filter(ImageFilter.GaussianBlur(6 * S)); sh = Image.eval(sh, lambda v: v)  # soft glow/shadow
         shadow = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); shadow.putalpha(sh.split()[3].point(lambda v: int(v * 0.55)))
         canvas = Image.alpha_composite(canvas, shadow); canvas = Image.alpha_composite(canvas, text_layer(f, a))
@@ -77,20 +88,23 @@ def overlay(img, t):
         a = fade(t, s0, s1, 0.7)
         if a > 0:
             def f(d, txt=txt, srcs=srcs):
-                centered(d, OH - bar + 26 * S, txt, cormi(37, 500), (232, 222, 200, 255))
-                centered(d, OH - bar + 80 * S, srcs.upper(), corm(19, 600), (178, 160, 128, 255), tracking=2.2)
+                fnt = cormi(37, 500); lines = wrap2(d, txt, fnt, OW * 0.7)
+                y = OH - bar + (26 if len(lines) == 1 else 12) * S
+                for ln in lines: centered(d, y, ln, fnt, (232, 222, 200, 255)); y += 44 * S
+                centered(d, y + 8 * S, srcs.upper(), corm(23, 600), (190, 172, 140, 255), tracking=1.6)
             canvas = Image.alpha_composite(canvas, text_layer(f, a))
-    # end title
-    a = smooth((t - 50.2) / 1.4) * smooth((59.7 - t) / 1.3)
+    # end title, in the band of sky of the final pull-back
+    a = smooth((t - 53.2) / 1.4) * smooth((59.7 - t) / 1.3)
     if a > 0:
         def f(d):
-            centered(d, OH * 0.38, 'THE HANGING GARDENS', cinzel(78, 500), (246, 232, 200, 255), tracking=12)
-            centered(d, OH * 0.38 + 96 * S, 'OF BABYLON', cinzel(52, 500), (246, 232, 200, 255), tracking=18)
-            centered(d, OH * 0.38 + 178 * S, 'A reconstruction from the classical sources and the archaeology of the city', cormi(34, 500), (236, 224, 198, 255))
-        lay = text_layer(f, a); shadow = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); shadow.putalpha(lay.filter(ImageFilter.GaussianBlur(8 * S)).split()[3].point(lambda v: int(v * 0.6)))
+            y0 = OH * 0.205
+            centered(d, y0, 'THE HANGING GARDENS', cinzel(78, 500), (246, 232, 200, 255), tracking=12)
+            centered(d, y0 + 96 * S, 'OF BABYLON', cinzel(52, 500), (246, 232, 200, 255), tracking=18)
+            centered(d, y0 + 172 * S, 'A reconstruction after the classical sources.', cormi(34, 500), (236, 224, 198, 255))
+            centered(d, y0 + 214 * S, 'No trace of the garden has yet been found at Babylon, and its site is still debated.', cormi(30, 500), (226, 214, 188, 255))
+        lay = text_layer(f, a); shadow = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); shadow.putalpha(lay.filter(ImageFilter.GaussianBlur(8 * S)).split()[3].point(lambda v: int(v * 0.65)))
         canvas = Image.alpha_composite(canvas, shadow); canvas = Image.alpha_composite(canvas, lay)
     return canvas.convert('RGB')
-
 if __name__ == '__main__':
     only = os.environ.get('STILLS')  # comma list of times -> write PNG stills instead of video
     if only:

@@ -1,0 +1,556 @@
+// Human figures (Neo-Babylonian costume), their poses and walk cycle, and the shaduf rig.
+// Everything is animated as a pure function of time t (seconds).
+import * as THREE from 'three';
+import { mulberry32 } from './rng.js';
+
+const V3 = THREE.Vector3;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const frac = (x) => x - Math.floor(x);
+const std = (c, r = 0.85, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...extra });
+const hexs = (c) => '#' + new THREE.Color(c).getHexString();
+
+/* ------------------------------------------------------------------ costume textures */
+const texCache = new Map();
+function canvasTex(key, w, h, draw) {
+  if (texCache.has(key)) return texCache.get(key);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4; t.needsUpdate = true; texCache.set(key, t); return t;
+}
+function weave(ctx, w, h, seed, amt) {
+  const img = ctx.getImageData(0, 0, w, h); const d = img.data; const r = mulberry32(seed);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4; const n = (r() - 0.5) * amt + (((x >> 1) + (y >> 1)) % 2 ? amt * 0.25 : -amt * 0.25);
+    d[i] = clamp(d[i] + n, 0, 255); d[i + 1] = clamp(d[i + 1] + n, 0, 255); d[i + 2] = clamp(d[i + 2] + n, 0, 255);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+// Garment cloth. The canvas bottom is v = 0 (hem of a lathe / cuff of a sleeve): trim band + bead-like fringe.
+function garmentTex(base, trim, { hem = true, rosette = 0, stripe = 0 } = {}) {
+  return canvasTex(`g${base}-${trim}-${hem}-${rosette}-${stripe}`, 128, 128, (ctx, S) => {
+    ctx.fillStyle = hexs(base); ctx.fillRect(0, 0, S, S); weave(ctx, S, S, 7, 14);
+    if (stripe) { ctx.globalAlpha = 0.35; ctx.fillStyle = hexs(stripe); for (let x = 0; x < S; x += 16) ctx.fillRect(x, 0, 2, S); ctx.globalAlpha = 1; }
+    if (rosette) { // gold appliqué rosettes (Marduk-apla-iddina kudurru, Neo-Babylonian temple textile texts)
+      ctx.fillStyle = hexs(rosette);
+      for (let y = 8, row = 0; y < S * 0.82; y += 16, row++) for (let x = (row % 2) * 8 + 4; x < S; x += 16) {
+        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 2.6, y + Math.sin(a) * 2.6, 1.3, 0, 7); ctx.fill(); }
+        ctx.beginPath(); ctx.arc(x, y, 1.2, 0, 7); ctx.fill();
+      }
+    }
+    if (hem) {
+      ctx.fillStyle = hexs(trim); ctx.fillRect(0, S * 0.84, S, S * 0.1);
+      ctx.fillStyle = hexs(rosette || base); ctx.fillRect(0, S * 0.865, S, S * 0.012);
+      ctx.fillStyle = hexs(trim); for (let x = 0; x < S; x += 3) ctx.fillRect(x, S * 0.94, 1.6, S * 0.06); // fringe tassels
+    }
+  });
+}
+// Flat shawl band: patterned band in the top 70 %, open fringe (alpha) in the bottom 30 %.
+function bandTex(base, edge) {
+  return canvasTex(`b${base}-${edge}`, 128, 64, (ctx, W, H) => {
+    ctx.clearRect(0, 0, W, H); const bh = H * 0.7;
+    ctx.fillStyle = hexs(base); ctx.fillRect(0, 0, W, bh); weave(ctx, W, Math.floor(bh), 11, 12);
+    ctx.fillStyle = hexs(edge); ctx.fillRect(0, 2, W, 3); ctx.fillRect(0, bh - 6, W, 3);
+    for (let x = 4; x < W; x += 10) ctx.fillRect(x, bh * 0.42, 4, 4);
+    ctx.fillStyle = hexs(base); for (let x = 0; x < W; x += 4) ctx.fillRect(x, bh, 2, H - bh - (x % 8 ? 2 : 0));
+  });
+}
+function wickerTex() {
+  return canvasTex('wicker', 128, 128, (ctx, S) => {
+    ctx.fillStyle = '#8a7046'; ctx.fillRect(0, 0, S, S);
+    for (let r = 6; r < 64; r += 5) { ctx.strokeStyle = r % 10 ? '#6e5634' : '#a48a5a'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(64, 64, r, 0, 7); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(60,44,26,0.6)'; ctx.lineWidth = 1; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; ctx.beginPath(); ctx.moveTo(64, 64); ctx.lineTo(64 + Math.cos(a) * 64, 64 + Math.sin(a) * 64); ctx.stroke(); }
+  });
+}
+
+/* ------------------------------------------------------------------ body profiles (bottom -> top) */
+const V2 = (P) => P.map(([r, y]) => new THREE.Vector2(r, y));
+function radiusAt(P, y) { // P: [[r, y]...] sorted by y
+  if (y <= P[0][1]) return P[0][0];
+  for (let i = 1; i < P.length; i++) if (y <= P[i][1]) { const [r0, y0] = P[i - 1], [r1, y1] = P[i]; return lerp(r0, r1, (y - y0) / (y1 - y0)); }
+  return P[P.length - 1][0];
+}
+function bodyProfile(female, hem, flare, w = 1) {
+  const s = (r) => r * w;
+  if (female) return [[s(0.14) + flare, hem], [s(0.15) + flare * 0.6, hem + 0.14], [s(0.165), 0.72], [s(0.145), 0.95], [s(0.135), 1.05], [s(0.16), 1.2], [s(0.18), 1.3], [s(0.175), 1.38], [0.11, 1.43], [0.052, 1.47]];
+  return [[s(0.15) + flare, hem], [s(0.145) + flare * 0.6, hem + 0.12], [s(0.155), 0.75], [s(0.152), 0.95], [s(0.15), 1.02], [s(0.165), 1.18], [s(0.2), 1.33], [s(0.19), 1.39], [0.12, 1.44], [0.055, 1.47]];
+}
+const split = (P, y0, y1) => { // sub-profile between y0 and y1 with interpolated ends
+  const out = [[radiusAt(P, y0), y0]]; for (const p of P) if (p[1] > y0 && p[1] < y1) out.push(p); out.push([radiusAt(P, y1), y1]); return out;
+};
+// band wrapped around a lathe body: centre line y = yc + tilt*cos(theta - phase)
+function wrapBand(P, yc, tilt, phase, w, fr, pad = 0.013, seg = 32, rep = 3) {
+  const pos = [], uv = [], idx = []; const rows = [[w / 2, 1], [-w / 2, 0.3], [-w / 2 - fr, 0]];
+  for (let i = 0; i <= seg; i++) {
+    const th = (i / seg) * Math.PI * 2; const cy = yc + tilt * Math.cos(th - phase);
+    for (const [dy, v] of rows) {
+      const y = cy + dy; const r = radiusAt(P, v === 0 ? cy - w / 2 : y) + pad + (v === 0 ? 0.008 : 0);
+      pos.push(r * Math.sin(th), y, r * Math.cos(th)); uv.push((i / seg) * rep, v);
+    }
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+/* ------------------------------------------------------------------ two-bone IK helpers */
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _t = new V3(), _p = new V3(), _e = new V3(), _f = new V3(), _x = new V3(), _y = new V3(), _z = new V3();
+const ARM_A = 0.3, ARM_B = 0.29;
+// Arm: aim the hand at `target` (in the shoulder's parent space) with the elbow toward `pole`; blend weight w with the rest pose.
+function solveArm(arm, target, pole, w = 1) {
+  if (w <= 0.001) return;
+  _t.copy(target).sub(arm.sh.position); let d = _t.length(); const tn = _t.normalize();
+  d = clamp(d, 0.1, ARM_A + ARM_B - 0.002);
+  const beta = Math.acos(clamp((ARM_A * ARM_A + d * d - ARM_B * ARM_B) / (2 * ARM_A * d), -1, 1));
+  _p.copy(pole).addScaledVector(tn, -pole.dot(tn)); if (_p.lengthSq() < 1e-6) _p.set(0, -1, 0).addScaledVector(tn, tn.y); _p.normalize();
+  _e.copy(tn).multiplyScalar(ARM_A * Math.cos(beta)).addScaledVector(_p, ARM_A * Math.sin(beta));
+  _f.copy(tn).multiplyScalar(d).sub(_e);
+  _y.copy(_e).normalize().negate();                       // local -y = upper arm direction
+  _z.copy(_f).addScaledVector(_y, -_f.dot(_y)); if (_z.lengthSq() < 1e-8) _z.copy(_p); _z.normalize();
+  _x.crossVectors(_y, _z);
+  _m.makeBasis(_x, _y, _z); _q.setFromRotationMatrix(_m);
+  const flex = Math.acos(clamp(-_y.dot(_f.normalize()), -1, 1));
+  if (w >= 0.999) { arm.sh.quaternion.copy(_q); arm.el.rotation.set(-flex, 0, 0); }
+  else { arm.sh.quaternion.slerp(_q, w); arm.el.rotation.set(lerp(arm.el.rotation.x, -flex, w), 0, 0); }
+}
+const LEG_A = 0.4, LEG_B = 0.39, ANKLE = 0.07;
+// Leg (sagittal plane): foot sole at local height fy and forward position fz; hip at (hy, hz).
+function solveLeg(leg, hy, hz, fz, fy, pitch = 0) {
+  const dz = fz - hz, dy = (fy + ANKLE) - hy; let d = Math.hypot(dz, dy); d = clamp(d, 0.2, LEG_A + LEG_B - 0.0005);
+  const alpha = Math.atan2(dz, -dy);
+  const beta = Math.acos(clamp((LEG_A * LEG_A + d * d - LEG_B * LEG_B) / (2 * LEG_A * d), -1, 1));
+  const knee = Math.PI - Math.acos(clamp((LEG_A * LEG_A + LEG_B * LEG_B - d * d) / (2 * LEG_A * LEG_B), -1, 1));
+  leg.hip.rotation.set(-(alpha + beta), 0, 0); leg.knee.rotation.set(knee, 0, 0); leg.ankle.rotation.set(alpha + beta - knee + pitch, 0, 0);
+}
+
+/* ------------------------------------------------------------------ person */
+const SKIN = [0x8d5a3b, 0x7a4b30, 0x9a6744, 0x6e4329, 0x85553a];
+const HAIR = 0x1a120c;
+// types: king, queen, courtier, eunuch, priest, woman, gardener, labourer, guard
+export function makePerson(opts = {}) {
+  const r = mulberry32(opts.seed ?? 1);
+  const type = opts.type || 'gardener';
+  const female = type === 'woman' || type === 'queen';
+  const long = !['gardener', 'labourer', 'guard'].includes(type);
+  const elite = ['king', 'queen', 'courtier', 'eunuch'].includes(type);
+  const beardless = female || type === 'priest' || type === 'eunuch' || !!opts.beardless;
+  const skinCol = SKIN[Math.floor(r() * SKIN.length)];
+  const scale = (opts.scale ?? (0.96 + r() * 0.08)) * (female ? 0.94 : 1);
+  const wJit = 0.95 + r() * 0.1;
+  const robeCol = opts.robe ?? 0xb9a27a, trimCol = opts.trim ?? 0x7a4a2a;
+  const skin = std(skinCol, 0.68), hair = std(HAIR, 0.55), dark = std(0x16100c, 0.5);
+  const robeTex = garmentTex(robeCol, trimCol, { rosette: opts.rosette || 0 }); robeTex.repeat.set(3, 1);
+  const bodTex = garmentTex(robeCol, trimCol, { hem: false, rosette: opts.rosette || 0 }); bodTex.repeat.set(3, 1);
+  const robeMat = new THREE.MeshStandardMaterial({ map: robeTex, roughness: 0.92, side: THREE.DoubleSide });
+  const bodMat = new THREE.MeshStandardMaterial({ map: bodTex, roughness: 0.92, side: THREE.DoubleSide });
+  const sleeveTex = garmentTex(robeCol, trimCol, { rosette: opts.rosette || 0 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ map: sleeveTex, roughness: 0.92 });
+
+  const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
+  const upper = new THREE.Group(); upper.position.y = 0.95; body.add(upper); // hip pivot: bending happens here
+  const U = (m, y = 0) => { m.position.y += y - 0.95; upper.add(m); return m; };
+
+  // garment: skirt (stays with the legs) + bodice (bends with the upper body)
+  const hemY = long ? 0.05 : (type === 'guard' ? 0.52 : 0.48);
+  const prof = bodyProfile(female, hemY, long ? (female ? 0.07 : 0.09) : 0.05, wJit);
+  const skirt = new THREE.Mesh(new THREE.LatheGeometry(V2(split(prof, hemY, 1.06)), 18), robeMat); body.add(skirt);
+  const bodiceP = split(prof, 0.88, 1.47); bodiceP.push([0.0, 1.475]);
+  const bodice = new THREE.Mesh(new THREE.LatheGeometry(V2(bodiceP.map(([rr, y]) => [rr, y - 0.95])), 18), bodMat); upper.add(bodice);
+  // belt (broad on tunics)
+  const beltW = long ? 0.06 : 0.09;
+  const beltR = radiusAt(prof, 1.0) + 0.012;
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(beltR, beltR + 0.004, beltW, 18), std(type === 'guard' ? 0x3a2618 : trimCol, 0.8)); U(belt, 1.0);
+  if (type === 'guard') { const bk = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.02), std(0xa07a40, 0.35, { metalness: 0.7 })); bk.position.set(0, 1.0 - 0.95, beltR + 0.01); upper.add(bk); }
+  // flat fringed shawl wrapped diagonally (left shoulder -> right hip), Nabonidus stele / kudurru dress
+  if (long && !female && type !== 'priest') {
+    const sc = opts.shawl ?? trimCol;
+    const bm = new THREE.MeshStandardMaterial({ map: bandTex(sc, opts.shawlEdge ?? robeCol), roughness: 0.9, side: THREE.DoubleSide, alphaTest: 0.5 });
+    const band = new THREE.Mesh(wrapBand(prof, 1.17, 0.13, Math.PI / 2, 0.11, 0.05), bm); band.position.y = -0.95; upper.add(band);
+    if (type === 'king') { const b2 = new THREE.Mesh(wrapBand(prof, 0.8, 0.07, -Math.PI / 2, 0.09, 0.06), bm); body.add(b2); }
+  }
+
+  // ---- head
+  const head = new THREE.Group(); U(head, 1.5);
+  head.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.14, 10).translate(0, -0.03, 0.005), skin));
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 14), skin); skull.scale.set(0.9, 1.08, 1); skull.position.y = 0.1; head.add(skull);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), skin); jaw.scale.set(1, 0.8, 1); jaw.position.set(0, 0.045, 0.035); head.add(jaw);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.055, 6), skin); nose.rotation.x = Math.PI / 2 + 0.35; nose.position.set(0, 0.092, 0.105); head.add(nose);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), skin); ear.scale.set(0.45, 1, 0.75); ear.position.set(s * 0.093, 0.095, 0); head.add(ear);
+    const scl = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 6), std(0xd9ccb0, 0.5)); scl.scale.set(1.7, 0.75, 0.35); scl.position.set(s * 0.036, 0.117, 0.09); head.add(scl);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), dark); iris.position.set(s * 0.036, 0.117, 0.096); head.add(iris);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.011, 0.014), type === 'priest' ? std(0x2a1d14, 0.6) : hair); brow.position.set(s * 0.036, 0.137, 0.093); brow.rotation.z = -s * 0.12; head.add(brow);
+  }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.008, 0.01), std(0x5a2a22, 0.6)); mouth.position.set(0, 0.058, 0.098); head.add(mouth);
+  // hair: cap tilted back (hairline at the forehead, low at the nape) + bunched shoulder-length hair
+  if (type !== 'priest') {
+    const hr = new THREE.Mesh(new THREE.SphereGeometry(0.114, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hair); hr.position.set(0, 0.105, -0.008); hr.rotation.x = -0.55; hr.scale.set(0.93, 1.05, 1.03); head.add(hr);
+    if (!female) {
+      const nape = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8), hair); nape.scale.set(1.3, type === 'labourer' || type === 'gardener' ? 0.75 : 0.95, 0.8); nape.position.set(0, 0.0, -0.078); head.add(nape);
+    }
+  }
+  if (!beardless) { // squared beard in horizontal curl rows + moustache
+    const L = type === 'king' ? 0.25 : (type === 'courtier' ? 0.2 : type === 'guard' ? 0.15 : 0.12);
+    const rows = Math.max(3, Math.round(L / 0.05)); const top = 0.075;
+    for (let k = 0; k < rows; k++) {
+      const h = L / rows; const bx = new THREE.Mesh(new THREE.BoxGeometry(0.155 - k * 0.006, h - 0.007, 0.085 - k * 0.006), hair);
+      bx.position.set(0, top - (k + 0.5) * h, 0.058 - k * 0.002); head.add(bx);
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.15 - k * 0.006, 0.008, 0.01), std(0x2a1d14, 0.7)); ridge.position.set(0, top - (k + 1) * h + 0.004, 0.1 - k * 0.008); head.add(ridge);
+    }
+    for (const s of [-1, 1]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.09, 0.08), hair); sb.position.set(s * 0.083, 0.1, 0.035); head.add(sb); }
+    const mo = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.03), hair); mo.position.set(0, 0.07, 0.098); head.add(mo);
+    mouth.visible = false;
+  }
+  // ---- headgear
+  const gold = std(0xc79a35, 0.32, { metalness: 0.85 });
+  const fillet = (col, y = 0.122, rr = 0.111) => { const f = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 6, 24), std(col, 0.7)); f.rotation.x = Math.PI / 2 - 0.3; f.position.set(0, y, -0.006); head.add(f); return f; };
+  if (type === 'king') {
+    // Neo-Babylonian royal cap: tall, slightly tapering, rounded top; diadem band with lappets down the back
+    const capMat = new THREE.MeshStandardMaterial({ map: garmentTex(opts.cap ?? 0x7a2a22, 0xc79a35, { hem: false, rosette: 0xc9a040 }), roughness: 0.8 });
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.11, 0.22, 20, 1, true), capMat); cap.position.y = 0.25; head.add(cap);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.084, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), capMat); dome.scale.y = 0.62; dome.position.y = 0.36; head.add(dome);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.113, 0.116, 0.045, 20), gold); band.position.y = 0.155; head.add(band);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; const ro = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 8), gold); ro.rotation.x = Math.PI / 2; ro.rotation.z = 0; ro.position.set(Math.sin(a) * 0.118, 0.155, Math.cos(a) * 0.118); ro.lookAt(Math.sin(a) * 2, 0.155, Math.cos(a) * 2); head.add(ro); }
+    for (const s of [-1, 1]) { const lap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.44, 0.006), std(opts.cap ?? 0x7a2a22, 0.8)); lap.geometry.translate(0, -0.22, 0); lap.position.set(s * 0.032, 0.15, -0.118); lap.rotation.x = 0.17; head.add(lap); const tip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.04, 0.008), gold); tip.position.y = -0.42; lap.add(tip); }
+  } else if (type === 'courtier' || type === 'eunuch') {
+    fillet(opts.fillet ?? trimCol);
+  } else if (type === 'gardener' || type === 'labourer') {
+    if (opts.headband !== false) fillet(opts.fillet ?? 0xb4a07a, 0.12, 0.112);
+  } else if (type === 'guard') {
+    const bronze = std(0x8a6a3a, 0.35, { metalness: 0.7 });
+    const helm = new THREE.Mesh(new THREE.ConeGeometry(0.121, 0.25, 16, 1, true), bronze); helm.position.y = 0.255; head.add(helm);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.121, 0.011, 6, 20), bronze); rim.rotation.x = Math.PI / 2; rim.position.y = 0.132; head.add(rim);
+    for (const s of [-1, 1]) { const ch = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.075, 0.06), bronze); ch.position.set(s * 0.108, 0.1, 0.03); head.add(ch); }
+  } else if (female) {
+    // mantle drawn over the head: open hood (gap at the face) + drape over the shoulders and down the back
+    const vc = opts.veil ?? 0xc9b48c;
+    const vMat = new THREE.MeshStandardMaterial({ map: garmentTex(vc, opts.veilTrim ?? trimCol), roughness: 0.92, side: THREE.DoubleSide });
+    vMat.map.repeat.set(2, 1);
+    const hp = [[0.215, -0.13], [0.19, -0.075], [0.152, -0.03], [0.132, 0.04], [0.13, 0.12], [0.114, 0.19], [0.072, 0.238], [0.0, 0.252]];
+    const hood = new THREE.Mesh(new THREE.LatheGeometry(V2(hp), 24, Math.PI * 0.3, Math.PI * 1.4), vMat); head.add(hood);
+    const mp = [[0.27, 0.55], [0.285, 0.85], [0.29, 1.15], [0.285, 1.3], [0.25, 1.38], [0.2, 1.42]].map(([rr, y]) => [rr, y - 0.95]);
+    const mantle = new THREE.Mesh(new THREE.LatheGeometry(V2(mp), 20, Math.PI * 0.56, Math.PI * 0.88), vMat); upper.add(mantle);
+    if (type === 'queen') {
+      const di = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.134, 0.04, 22, 1, true), gold); di.position.y = 0.155; head.add(di);
+      for (let k = -3; k <= 3; k++) { const a = k * 0.42; const ro = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), gold); ro.scale.z = 0.4; ro.position.set(Math.sin(a) * 0.135, 0.155, Math.cos(a) * 0.135); ro.lookAt(Math.sin(a) * 2, 0.155, Math.cos(a) * 2); head.add(ro); }
+    }
+    const fr = new THREE.Mesh(new THREE.SphereGeometry(0.113, 16, 6, Math.PI * 0.7, Math.PI * 0.6, Math.PI * 0.18, Math.PI * 0.18), hair); fr.position.set(0, 0.1, 0.0); head.add(fr); // hair at the forehead
+    for (const s of [-1, 1]) { const er = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 4, 10), gold); er.position.set(s * 0.096, 0.065, 0.01); er.rotation.y = Math.PI / 2; head.add(er); }
+  }
+
+  // ---- arms (shoulder pivots in the upper body)
+  const sleeveLen = long ? 0.27 : 0.13;
+  const arm = (side) => {
+    const sh = new THREE.Group(); sh.position.set(side * 0.2 * wJit, 1.36 - 0.95, 0); upper.add(sh);
+    sh.add(new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), sleeveMat));
+    sh.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.3, 8).translate(0, -0.15, 0), skin));
+    const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, long ? 0.058 : 0.056, sleeveLen, 10, 1, true).translate(0, -sleeveLen / 2, 0), sleeveMat); sh.add(sl);
+    const el = new THREE.Group(); el.position.y = -ARM_A; sh.add(el);
+    el.add(new THREE.Mesh(new THREE.SphereGeometry(0.043, 8, 6), skin));
+    el.add(new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.032, 0.26, 8).translate(0, -0.13, 0), skin));
+    if (elite) { const bang = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.007, 4, 12), gold); bang.rotation.x = Math.PI / 2; bang.position.y = -0.23; el.add(bang); }
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), skin); hand.scale.set(0.8, 1.3, 0.6); hand.position.y = -ARM_B; el.add(hand);
+    return { sh, el, hand, side };
+  };
+  const aL = arm(1), aR = arm(-1);
+
+  // ---- legs: hip -> knee -> ankle; feet bare (labour) or in sandals with heel caps (elites, guards)
+  const sandal = std(0x4a3220, 0.8);
+  const shod = elite || type === 'guard' || type === 'woman';
+  const leg = (side) => {
+    const hip = new THREE.Group(); hip.position.set(side * 0.085 * wJit, 0.86, 0); body.add(hip);
+    const th = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.048, LEG_A, 8).translate(0, -LEG_A / 2, 0), skin); hip.add(th);
+    const knee = new THREE.Group(); knee.position.y = -LEG_A; hip.add(knee);
+    const kn = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), skin); knee.add(kn);
+    const sn = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.033, LEG_B, 8).translate(0, -LEG_B / 2, 0), skin); knee.add(sn);
+    const ankle = new THREE.Group(); ankle.position.y = -LEG_B; knee.add(ankle);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.2), skin); foot.position.set(0, -ANKLE + 0.0275 + (shod ? 0.014 : 0), 0.045); ankle.add(foot);
+    if (shod) {
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.014, 0.225), sandal); sole.position.set(0, -ANKLE + 0.007, 0.045); ankle.add(sole);
+      const heel = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.03), sandal); heel.position.set(0, -ANKLE + 0.035, -0.055); ankle.add(heel);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.012, 0.02), sandal); strap.position.set(0, -ANKLE + 0.055, 0.06); ankle.add(strap);
+    }
+    if (long) th.visible = kn.visible = sn.visible = false;
+    return { hip, knee, ankle, side };
+  };
+  const lL = leg(1), lR = leg(-1);
+
+  // ---- props
+  let prop = null; const hold = {}; // hold.L / hold.R : () => target point in g-local space
+  if (opts.prop === 'basket') {
+    prop = new THREE.Group(); const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.2, 14, 1, true), new THREE.MeshStandardMaterial({ map: wickerTex(), color: 0xd8c090, roughness: 0.95, side: THREE.DoubleSide })); prop.add(bk);
+    const fill = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.35), std(opts.load ?? 0x6a4a2a, 0.95)); fill.position.y = -0.1; prop.add(fill);
+    const pad = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 5, 12), std(0xb8a47a)); pad.rotation.x = Math.PI / 2; pad.position.y = -0.11; prop.add(pad);
+    prop.position.set(0, 1.85 - 0.95, 0); upper.add(prop);
+    hold.Lu = new V3(0.2, 1.8 - 0.95, 0.04); // left hand steadies the rim (upper-body space)
+  }
+  if (opts.prop === 'jar') {
+    prop = new THREE.Group(); const jar = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), std(0xa86a42, 0.75)); jar.scale.set(1, 1.2, 1); prop.add(jar);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.09, 10), std(0xa86a42, 0.75)); neck.position.y = 0.16; prop.add(neck);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 5, 12), std(0x9a5e3a)); lip.rotation.x = Math.PI / 2; lip.position.y = 0.205; prop.add(lip);
+    prop.position.set(0, 1.86 - 0.95, 0); prop.rotation.z = 0.08; upper.add(prop);
+    hold.Lu = new V3(0.13, 1.84 - 0.95, 0.03);
+  }
+  let spear = null, shield = null;
+  if (opts.prop === 'spear' || type === 'guard') {
+    spear = new THREE.Group(); const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 2.3, 6).translate(0, 1.15, 0), std(0x6b4a2e)); spear.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.22, 4), std(0x9a7a48, 0.35, { metalness: 0.75 })); tip.scale.z = 0.35; tip.position.y = 2.41; spear.add(tip);
+    const butt = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.06, 6), std(0x9a7a48, 0.35, { metalness: 0.7 })); butt.rotation.x = Math.PI; butt.position.y = 0.03; spear.add(butt);
+    spear.position.set(-0.29, 0.005, 0.14); g.add(spear);
+    hold.R = new V3(-0.29, 1.08, 0.14);
+  }
+  if (type === 'guard') {
+    shield = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.035, 24), [new THREE.MeshStandardMaterial({ color: 0x6e5634, roughness: 0.9 }), new THREE.MeshStandardMaterial({ map: wickerTex(), roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: 0x5a4428, roughness: 0.95 })]);
+    shield.add(disc); const boss = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), std(0x9a7a48, 0.3, { metalness: 0.8 })); boss.position.y = 0.018; shield.add(boss);
+    const rimS = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.014, 5, 28), std(0x8a6a3a, 0.4, { metalness: 0.6 })); rimS.rotation.x = Math.PI / 2; shield.add(rimS);
+    shield.rotation.z = -Math.PI / 2; shield.position.set(0.075, -0.13, 0.02); aL.el.add(shield);
+    // short sword at the left hip on a baldric
+    const sc = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 0.025), std(0x3a2618, 0.7)); sc.position.set(0.21, 0.82, 0.07); sc.rotation.set(0.25, 0, 0.3); body.add(sc);
+    const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), std(0x8a6a3a, 0.4, { metalness: 0.6 })); hilt.position.y = 0.3; sc.add(hilt);
+  }
+  if (opts.prop === 'hoe') { // short-handled hoe: shaft + broad blade
+    prop = new THREE.Group(); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 1, 6).translate(0, 0.5, 0), std(0x6b4a2e)); prop.add(sh);
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.015, 0.2), std(0x6a5a46, 0.6, { metalness: 0.3 })); bl.position.set(0, 1.0, -0.08); bl.rotation.x = 0.4; prop.add(bl);
+    upper.add(prop); prop.visible = true;
+  }
+  let parasol = null;
+  if (opts.prop === 'parasol') {
+    // small domed royal parasol with knob finial and a fringed rear flap (Assyrian royal reliefs)
+    parasol = new THREE.Group(); const red = 0x8e2a20;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1, 6).translate(0, 0.5, 0), std(0x5a3a22)); parasol.add(pole);
+    const top = new THREE.Group(); parasol.add(top);
+    const cMat = new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { rosette: 0xd8b050 }), roughness: 0.85, side: THREE.DoubleSide });
+    const can = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.2, 20, 1, true), cMat); top.add(can);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), cMat); crown.scale.y = 0.6; crown.position.y = 0.07; top.add(crown);
+    const fin = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), gold); fin.position.y = 0.21; top.add(fin);
+    const val = new THREE.Mesh(new THREE.CylinderGeometry(0.585, 0.585, 0.09, 20, 1, true), new THREE.MeshStandardMaterial({ map: garmentTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide })); val.position.y = -0.14; top.add(val);
+    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.6).translate(0, -0.3, 0), new THREE.MeshStandardMaterial({ map: garmentTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.12, -0.55); top.add(flap);
+    g.add(parasol); parasol.userData = { pole, top, flap };
+    rigParasol(parasol, new V3(0.0, 0.58, 0.27), new V3(opts.parasolOffset ?? 0.45, 2.46, opts.parasolAhead ?? 0.78));
+  }
+  let bowl = null;
+  if (opts.prop === 'bowl') { bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std(0xb08a40, 0.35, { metalness: 0.7, side: THREE.DoubleSide })); bowl.position.set(0, 1.04, 0.3); g.add(bowl); }
+  let sceptre = null;
+  if (opts.prop === 'sceptre') {
+    sceptre = new THREE.Group(); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.62, 6).translate(0, 0.25, 0), std(0x4a2a1a, 0.6)); sceptre.add(s);
+    const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), gold); k.position.y = 0.57; sceptre.add(k);
+    sceptre.position.y = -ARM_B; sceptre.rotation.x = 1.05; aL.el.add(sceptre);
+  }
+
+  g.scale.setScalar(scale);
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const rig = { g, body, upper, head, aL, aR, lL, lR, long, type, female, elite, prop, parasol, spear, shield, stride: long ? 0.7 : 1.1, seed: opts.seed || 0 };
+
+  /* ---------------- pose machinery ---------------- */
+  const setArmRest = (a, fwd = 0.06, el = -0.18) => { a.sh.rotation.set(fwd, 0, a.side * (long ? 0.09 : 0.07)); a.el.rotation.set(el, 0, 0); };
+  const legsStand = (spread = 0, hyDrop = 0, hz = 0, fzL = 0.02, fzR = -0.02) => {
+    body.position.set(0, hyDrop, hz); const hy = 0.86 + hyDrop;
+    solveLeg(lL, hy, hz, fzL, 0); solveLeg(lR, hy, hz, fzR, 0);
+  };
+  const base = () => { upper.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); setArmRest(aL); setArmRest(aR); };
+  const toUpper = (pG) => { g.updateMatrixWorld(true); const w = pG.clone().applyMatrix4(g.matrixWorld); return upper.worldToLocal(w); };
+  const worldToUpper = (pW) => { g.updateMatrixWorld(true); return upper.worldToLocal(pW.clone()); };
+  const POLE_L = new V3(0.8, -0.5, -0.6), POLE_R = new V3(-0.8, -0.5, -0.6);
+  // hand holds applied after every pose (props carried in the hands)
+  const applyHolds = () => {
+    if (hold.Lu) { upper.updateMatrixWorld(true); solveArm(aL, hold.Lu, new V3(1, 0.2, -0.3)); }
+    if (hold.R) solveArm(aR, toUpper(hold.R), POLE_R);
+    if (parasol) { const u = parasol.userData; solveArm(aL, toUpper(u.hL), POLE_L); solveArm(aR, toUpper(u.hR), POLE_R); }
+    if (bowl) { solveArm(aL, toUpper(new V3(0.1, 1.04, 0.3)), POLE_L); solveArm(aR, toUpper(new V3(-0.1, 1.04, 0.3)), POLE_R); }
+  };
+  rig.applyHolds = applyHolds; rig.toUpper = toUpper; rig.worldToUpper = worldToUpper; rig.solveArm = solveArm; rig.POLE_L = POLE_L; rig.POLE_R = POLE_R;
+
+  // standing at rest; attention = no head turning (guards)
+  rig.stand = (t, { attention = type === 'guard', look = 1 } = {}) => {
+    base(); legsStand(0, -0.004, 0, 0.03, -0.01);
+    const sd = (opts.seed || 0) * 1.7; const b = Math.sin(t * 1.4 + sd);
+    upper.rotation.x = 0.01 * b; aL.sh.rotation.x += 0.02 * b; aR.sh.rotation.x -= 0.02 * b;
+    if (!attention) { head.rotation.y = Math.sin(t * 0.23 + sd) * 0.32 * look; head.rotation.x = Math.sin(t * 0.17 + sd) * 0.05; }
+    applyHolds();
+  };
+  rig.idle = rig.stand;
+  // walking: c = cycle position (1 cycle = 2 steps), D = distance per cycle; amt 0..1 blends from standing
+  const DUTY = 0.6;
+  rig.walkCycle = (c, D = rig.stride, amt = 1) => {
+    base(); const A = 0.3 * D * amt; const lift = (long ? 0.045 : 0.07) * Math.min(1, amt * 1.5);
+    const feet = [];
+    for (const [lg, off] of [[lL, 0], [lR, 0.5]]) {
+      const p = frac(c + off); let fz, fy = 0, pitch = 0, stance;
+      if (p < DUTY) { const s = p / DUTY; fz = A * (1 - 2 * s); stance = true; pitch = 0; }
+      else { const s = (p - DUTY) / (1 - DUTY); const e = s * s * (3 - 2 * s); fz = -A + 2 * A * e; fy = lift * Math.sin(Math.PI * s); pitch = 0.35 * Math.sin(Math.PI * s) * (s < 0.5 ? 1 : -0.6) * amt; stance = false; }
+      feet.push({ lg, fz, fy, pitch, stance });
+    }
+    let hy = 0.855; for (const f of feet) if (f.stance) hy = Math.min(hy, ANKLE + Math.sqrt(0.784 * 0.784 - f.fz * f.fz));
+    hy -= 0.008 * amt; body.position.set(0, hy - 0.86, 0);
+    for (const f of feet) solveLeg(f.lg, hy, 0, f.fz, f.fy, f.pitch);
+    const s = Math.sin(c * Math.PI * 2) * amt; const swing = rig.elite || type === 'priest' ? 0.14 : (female ? 0.22 : 0.38);
+    aL.sh.rotation.x = 0.05 - s * swing; aR.sh.rotation.x = 0.05 + s * swing; aL.el.rotation.x = aR.el.rotation.x = -0.22 - Math.abs(s) * 0.1;
+    upper.rotation.y = s * 0.05; upper.rotation.x = 0.03 * amt; skirt.rotation.y = -s * 0.03;
+    applyHolds();
+  };
+  rig.walk = (phase, amt = 1) => rig.walkCycle(phase / (Math.PI * 2), rig.stride, amt);
+  // simple rope pull (k 0..1) kept for compatibility
+  rig.pull = (k) => { base(); legsStand(0, -0.06 * k, -0.04 * k, 0.12, -0.1); upper.rotation.x = 0.3 * k; aL.sh.rotation.x = -2.6 + k * 1.6; aR.sh.rotation.x = -2.5 + k * 1.6; aL.el.rotation.x = aR.el.rotation.x = -0.3; };
+  // gardening at a raised bed in front (bed surface ~0.55 m above the feet, ~0.6 m ahead)
+  const act = opts.activity || (opts.prop === 'hoe' ? 'hoe' : 'weed');
+  const fq = 0.85 + ((opts.seed || 0) * 0.37 % 1) * 0.3;
+  rig.tend = (t) => {
+    base(); const ph = t * 2.0 * fq + (opts.seed || 0);
+    if (act === 'hoe') {
+      const s = 0.5 + 0.5 * Math.sin(ph); const chop = Math.pow(s, 2.2);
+      legsStand(0, -0.07, -0.07, 0.16, -0.14); upper.rotation.x = 0.42 + 0.1 * chop;
+      // hoe in g-local: grip end G, blade end B (B lifted on the back-swing)
+      const B = new V3(0.02, 0.62 + 0.35 * (1 - chop), 0.82 - 0.15 * (1 - chop)), G = new V3(0.0, 1.0 + 0.12 * (1 - chop), 0.3);
+      const dir = B.clone().sub(G); const len = dir.length(); dir.normalize();
+      const Gu = toUpper(G), Bu = toUpper(B); const du = Bu.clone().sub(Gu).normalize();
+      prop.position.copy(Gu).addScaledVector(du, -0.1); prop.quaternion.setFromUnitVectors(new V3(0, 1, 0), du); prop.scale.set(1, (len + 0.1) / 1.0, 1);
+      prop.children[1].scale.set(1, 1 / prop.scale.y, 1);
+      solveArm(aR, Gu.clone().addScaledVector(du, 0.0), POLE_R); solveArm(aL, Gu.clone().addScaledVector(du, 0.3), POLE_L);
+    } else if (act === 'prune') {
+      const s = Math.sin(ph * 0.7); legsStand(0, -0.02, -0.02, 0.1, -0.06); upper.rotation.x = 0.12;
+      head.rotation.x = -0.25;
+      solveArm(aR, toUpper(new V3(-0.08 + 0.05 * s, 1.5 + 0.08 * Math.sin(ph * 1.3), 0.5)), POLE_R);
+      solveArm(aL, toUpper(new V3(0.12, 1.42 + 0.05 * s, 0.48)), POLE_L);
+    } else { // weeding / working the soil by hand at the bed edge
+      const s = Math.sin(ph); legsStand(0, -0.12, -0.1, 0.18, -0.12); upper.rotation.x = 0.62 + 0.05 * s; head.rotation.x = 0.15;
+      solveArm(aR, toUpper(new V3(-0.12, 0.66 + 0.06 * Math.max(0, s), 0.62 + 0.04 * s)), POLE_R);
+      solveArm(aL, toUpper(new V3(0.15, 0.67 + 0.05 * Math.max(0, -s), 0.58)), POLE_L);
+    }
+  };
+  rig.gesture = (t) => { rig.stand(t); solveArm(aR, toUpper(new V3(-0.32, 1.35 + Math.sin(t * 0.7) * 0.05, 0.42)), POLE_R); };
+  if (prop && opts.prop === 'hoe') prop.visible = true;
+  return rig;
+}
+
+// Parasol: pole from bottom B to canopy centre C (both in the bearer's root space); hands on the pole.
+function rigParasol(par, B, C) {
+  const u = par.userData; const d = C.clone().sub(B); const L = d.length(); const dn = d.clone().normalize();
+  u.pole.position.copy(B); u.pole.quaternion.setFromUnitVectors(new V3(0, 1, 0), dn); u.pole.scale.set(1, L + 0.05, 1);
+  u.top.position.copy(C); // canopy stays level; flap hangs at the rear rim
+  u.hL = B.clone().addScaledVector(dn, 0.44 * L); u.hR = B.clone().addScaledVector(dn, 0.28 * L);
+}
+
+/* ------------------------------------------------------------------ walking along paths */
+// walker(rig, path, speed, t0, loop, opts) -> fn(t)
+//   opts.start: time the walk starts (rig stands before), opts.ease: ease-in seconds (smoothstep speed ramp)
+//   opts.phaseOff: per-walker step phase offset (cycles); opts.pingpong + opts.dwell: walk back and forth, pausing to turn
+//   Leg phase is driven by distance travelled, so feet never slide; feet stay on the path's y.
+export function walker(rig, path, speed, t0 = 0, loop = true, o = {}) {
+  const pts = path.map((p) => new V3(...p)); const segs = []; let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const l = pts[i].distanceTo(pts[i + 1]); segs.push(l); total += l; }
+  const D = o.stride ?? rig.stride; const off = o.phaseOff ?? 0; const dwell = o.dwell ?? 1.4;
+  const at = (d) => { let i = 0; while (i < segs.length - 1 && d > segs[i]) { d -= segs[i]; i++; } const a = pts[i], b = pts[i + 1]; return { p: a.clone().lerp(b, clamp(d / segs[i], 0, 1)), yaw: Math.atan2(b.x - a.x, b.z - a.z) }; };
+  return (t) => {
+    let pos, yaw, cum, amt = 1;
+    if (o.pingpong) {
+      const legT = total / speed, half = legT + dwell; const tt = Math.max(0, t + t0); const n = Math.floor(tt / half); const r = tt - n * half;
+      const fwd = n % 2 === 0; const dl = Math.min(total, r * speed); const d = fwd ? dl : total - dl;
+      const q = at(d); pos = q.p; yaw = q.yaw + (fwd ? 0 : Math.PI); cum = n * total + dl;
+      if (r > legT) { const k = smooth(0, 1, (r - legT) / dwell); yaw += Math.PI * k; amt = 0; }
+      else amt = smooth(0, 0.6, r) * (1 - smooth(legT - 0.5, legT, r)) * 0.999 + 0.001;
+    } else if (o.start !== undefined) {
+      const E = o.ease ?? 1.2; const tau = Math.max(0, t - o.start); let d;
+      if (tau < E) { const u = tau / E; d = speed * E * (u * u * u - u * u * u * u / 2); amt = u * u * (3 - 2 * u); } else d = speed * (tau - E / 2);
+      d = Math.min(d, total); if (d >= total) amt = 0; const q = at(d); pos = q.p; yaw = q.yaw; cum = d;
+    } else {
+      let d = (t + t0) * speed; cum = d; d = loop ? ((d % total) + total) % total : Math.min(d, total); const q = at(d); pos = q.p; yaw = q.yaw;
+    }
+    rig.g.position.copy(pos); rig.g.rotation.y = yaw;
+    if (amt < 0.002) rig.stand(t, { look: 0.4 }); else rig.walkCycle(cum / D + off, D, amt);
+    return { pos, yaw, amt };
+  };
+}
+
+/* ------------------------------------------------------------------ shaduf (counterpoise water-lifting sweep) */
+// lower, upper: water surface points of the two basins (V3). platformY: top of the upper platform.
+// opts.river: the lower 'basin' is the river below the quay. Returns { grp, update(t), P, stand, tipDip }.
+// Timing: period = 6.5 + r()*1.5, off = r()*period with r = mulberry32(seed) (the audio track depends on it).
+export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
+  const grp = new THREE.Group(); const wood = std(0x6b4a2e, 0.9); const r = mulberry32(seed);
+  const river = !!opts.river; const westX = upper.x - 2.3; // west edge of the upper platform
+  // stance of the operator, dip point (bucket centre) in the lower water, beam pivot north of the tanks
+  const stand = river ? new V3(westX + 0.25, platformY, lower.z - 1.55) : new V3(lower.x + 1.25, lower.y - 0.45, lower.z - 1.44);
+  const D = river ? new V3(westX - 0.5, lower.y - 0.05, stand.z) : new V3(lower.x + 1.35, lower.y - 0.05, lower.z - 0.84);
+  const La = river ? 3.9 : 4.0, Ls = 1.7;
+  const P = new V3(westX + (river ? 0.8 : 0.5), 0, lower.z - (river ? 2.3 : 1.95));
+  // pitch from the horizontal distance (beam tip directly above the bucket)
+  const dhA = Math.hypot(D.x - P.x, D.z - P.z); const sA = Math.sqrt(La * La - dhA * dhA);
+  const tipA = stand.y + 1.95; P.y = tipA + sA; const ropeL = tipA - 0.1 - D.y;
+  // pour point in the upper tank: same rope length, solved for the horizontal reach
+  const Uy = upper.y + 0.4; const tipB = Uy + 0.1 + ropeL; const sB = tipB - P.y; // >0: tip above the pivot
+  const dhB = Math.sqrt(Math.max(0, La * La - sB * sB));
+  let Ux = upper.x + 1.45; let Uz = P.z + Math.sqrt(Math.max(0, dhB * dhB - (Ux - P.x) ** 2));
+  Uz = clamp(Uz, upper.z - 0.75, upper.z + 0.75); const U = new V3(Ux, Uy, Uz);
+  const cfg = (T) => { const dx = T.x - P.x, dz = T.z - P.z; const dh = Math.hypot(dx, dz); const above = T.y + 0.1 + ropeL > P.y;
+    const pitch = (above ? 1 : -1) * Math.acos(clamp(dh / La, 0, 1)); const ty = P.y + La * Math.sin(pitch); return { yaw: Math.atan2(-dz, dx), pitch, rope: ty - T.y - 0.1 }; };
+  const A = cfg(D), B = cfg(U);
+  // frame: two posts across the mean beam direction, crossbar on top, swivel block
+  const my = (A.yaw + B.yaw) / 2; const perp = new V3(Math.sin(my), 0, Math.cos(my));
+  for (const s of [-1, 1]) { const h = P.y - 0.12 - platformY; const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, h, 7), wood); post.position.set(P.x + perp.x * s * 0.36, platformY + h / 2, P.z + perp.z * s * 0.36); post.castShadow = true; grp.add(post);
+    const fork = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.2), wood); fork.position.set(post.position.x, P.y - 0.14, post.position.z); grp.add(fork); }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 7), wood); bar.quaternion.setFromUnitVectors(new V3(0, 1, 0), perp); bar.position.set(P.x, P.y - 0.08, P.z); bar.castShadow = true; grp.add(bar);
+  const yawG = new THREE.Group(); yawG.position.copy(P); grp.add(yawG); const pitchG = new THREE.Group(); yawG.add(pitchG);
+  const swivel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.16), wood); swivel.position.y = -0.02; yawG.add(swivel);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, La + Ls, 8).rotateZ(Math.PI / 2).translate((La - Ls) / 2, 0.03, 0), wood); pole.castShadow = true; pitchG.add(pole);
+  const cw = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 9), std(0x7d6448, 1)); cw.scale.set(1, 0.85, 0.95); cw.position.set(-Ls, -0.08, 0); cw.castShadow = true; pitchG.add(cw); // clay counterweight
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 4).translate(0, -0.5, 0), std(0x8a7a5a)); rope.castShadow = true; grp.add(rope);
+  const bucket = new THREE.Group(); const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.12, 0.3, 12, 1, true), std(0x4a3626, 0.7, { side: THREE.DoubleSide })); bucket.add(bk);
+  const bb = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12).rotateX(Math.PI / 2).translate(0, -0.15, 0), std(0x3a2a1e, 0.7, { side: THREE.DoubleSide })); bucket.add(bb);
+  const bail = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.008, 4, 12, Math.PI), std(0x5a4430)); bail.position.y = 0.15; bucket.add(bail);
+  bucket.traverse((o) => { if (o.isMesh) o.castShadow = true; }); grp.add(bucket);
+  const spill = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 1, 8, 1, true).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: 0xa9b8b0, transparent: true, opacity: 0.55, roughness: 0.1 })); grp.add(spill);
+  const period = 6.5 + r() * 1.5, off = r() * period;
+  const eu = new THREE.Euler(), ey = new THREE.Euler();
+  const update = (t) => {
+    const u = ((t + off) % period) / period; // 0..1 cycle
+    // dip (0-.15) lift (.15-.45) swing (.45-.6) pour (.6-.72) return (.72-1)
+    const lift = smooth(0.12, 0.45, u) * (1 - smooth(0.75, 0.98, u));
+    const swing = smooth(0.4, 0.6, u) * (1 - smooth(0.72, 0.9, u));
+    const yaw = A.yaw + (B.yaw - A.yaw) * swing; const pitch = A.pitch + (B.pitch - A.pitch) * lift;
+    yawG.rotation.y = yaw; pitchG.rotation.z = pitch;
+    const tip = new V3(La, 0, 0).applyEuler(eu.set(0, 0, pitch)).applyEuler(ey.set(0, yaw, 0)).add(P);
+    const rl = A.rope + (B.rope - A.rope) * lift; rope.position.copy(tip); rope.scale.y = rl;
+    const tilt = smooth(0.6, 0.66, u) * (1 - smooth(0.7, 0.75, u));
+    bucket.position.copy(tip).add(new V3(0, -rl - 0.1, 0)); bucket.rotation.set(0, yaw, tilt * 1.6);
+    spill.visible = tilt > 0.3; spill.position.copy(bucket.position).add(new V3(Math.cos(yaw) * 0.12, 0, -Math.sin(yaw) * 0.12)); spill.scale.y = Math.max(0.01, bucket.position.y - upper.y);
+    return { k: lift, swing, u, tip, rope: rl, bucket: bucket.position };
+  };
+  const tipDip = new V3(D.x, D.y + 0.1 + ropeL, D.z);
+  return { grp, update, P, stand, tipDip, period, off, info: { A, B, D, U, ropeL, La } };
+}
+
+// Shaduf operator: stands at sh.stand facing the rope, pulls it down hand over hand on the return,
+// holds it at the dip and guides it up as the counterweight lifts, letting go when it rises out of reach.
+export function operateShaduf(rig, sh) {
+  const S = sh.stand; rig.g.position.copy(S);
+  const yaw0 = Math.atan2(sh.tipDip.x - S.x, sh.tipDip.z - S.z);
+  const g0 = sh.tipDip.y - (S.y + 1.12); // grip point below the tip at the dip
+  const shoulder = new V3();
+  return (t) => {
+    const s = sh.update(t); const tip = s.tip, u = s.u;
+    const yawR = Math.atan2(tip.x - S.x, tip.z - S.z); let dy = yawR - yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    rig.g.rotation.y = yaw0 + clamp(dy, -0.5, 0.5) * 0.6;
+    const grip = new V3(tip.x, tip.y - g0, tip.z); const rel = grip.y - S.y;
+    // phase weight: hold during return / dip / start of lift
+    const wP = (1 - smooth(0.3, 0.42, u)) + smooth(0.74, 0.84, u);
+    // estimate the reach from the (unbent) shoulder line
+    shoulder.set(0, S.y + 1.3, 0); const hd = Math.hypot(grip.x - S.x, grip.z - S.z);
+    const reachD = Math.hypot(Math.max(0, hd - 0.12), rel - 1.28); const wR = 1 - smooth(0.52, 0.66, reachD);
+    const w = clamp(wP, 0, 1) * wR; const wArm = clamp(wP, 0, 1) * Math.max(wR, 0.55);
+    const lean = clamp((1.42 - rel) * 0.9, 0, 0.42) * w + 0.04, crouch = clamp((1.35 - rel) * 0.3, 0, 0.11) * w;
+    // body
+    rig.stand(t, { attention: true });
+    rig.body.position.set(0, -crouch, -0.05 * lean); const hy = 0.86 - crouch;
+    solveLegPair(rig, hy, -0.05 * lean, 0.17, -0.13);
+    rig.upper.rotation.set(lean, 0, 0); rig.head.rotation.x = -0.35 * (1 - w) * smooth(0.2, 0.5, s.k) - 0.15 * w;
+    // hands on the rope (hand over hand while hauling down on the return)
+    const hh = (u > 0.74 ? Math.sin((u - 0.74) * 60) * 0.06 : 0);
+    const gR = rig.worldToUpper(grip.clone().add(new V3(0, hh, 0)));
+    const gL = rig.worldToUpper(grip.clone().add(new V3(0, 0.13 - hh, 0)));
+    rig.aL.sh.rotation.set(0.1, 0, 0.08); rig.aR.sh.rotation.set(0.1, 0, -0.08); rig.aL.el.rotation.set(-0.35, 0, 0); rig.aR.el.rotation.set(-0.35, 0, 0);
+    solveArm(rig.aR, gR, new V3(-1, -0.4, -0.2), wArm); solveArm(rig.aL, gL, new V3(1, -0.4, -0.2), wArm);
+    return { s, w };
+  };
+}
+function solveLegPair(rig, hy, hz, fzL, fzR) { solveLeg(rig.lL, hy, hz, fzL, 0); solveLeg(rig.lR, hy, hz, fzR, 0); }
