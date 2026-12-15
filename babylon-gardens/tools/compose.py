@@ -96,6 +96,9 @@ def overlay(img, t):
     # end title, in the band of sky of the final pull-back
     a = smooth((t - 53.2) / 1.4) * smooth((59.7 - t) / 1.3)
     if a > 0:
+        gy = np.linspace(1, 0, int(OH * 0.5))[:, None] ** 1.6
+        grad = np.zeros((OH, OW), np.uint8); grad[:len(gy)] = (gy * 255 * 0.32 * a).astype(np.uint8)
+        dark = Image.new('RGBA', (OW, OH), (10, 8, 6, 0)); dark.putalpha(Image.fromarray(grad)); canvas = Image.alpha_composite(canvas, dark)
         def f(d):
             y0 = OH * 0.205
             centered(d, y0, 'THE HANGING GARDENS', cinzel(78, 500), (246, 232, 200, 255), tracking=12)

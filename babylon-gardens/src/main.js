@@ -143,9 +143,9 @@ anim.push((t) => shadufs.forEach((s) => s.run(t)));
 // royal party on the summit: they leave the pavilion at 35.5 s and walk west down the arbour axis toward the
 // s5 camera (sun low in the WSW behind it). Everyone keeps within |z| < 2.5 (arbour posts at z = +-2.9).
 const yTop = L.TIERS[4].y1 + L.WALK;
-const ROYAL = { start: 35.5, ease: 1.2 };
+const ROYAL = { start: 36.5, ease: 1.2 };
 const party = [];
-const royal = (o, x, z, off) => { const p = P(o, x, yTop, z, -Math.PI / 2); party.push(Life.walker(p, [[x, yTop, z], [x - 19, yTop, z]], 0.5, 0, false, { ...ROYAL, phaseOff: off })); return p; };
+const royal = (o, x, z, off) => { const p = P(o, x, yTop, z, -Math.PI / 2); party.push(Life.walker(p, [[x, yTop, z], [x - 19, yTop, z]], 0.72, 0, false, { ...ROYAL, phaseOff: off })); return p; };
 const king = royal({ type: 'king', robe: 0x8e2620, trim: 0x2d4a8a, rosette: 0xc9a040, shawl: 0x2d4a8a, shawlEdge: 0xc79a35, seed: 1, prop: 'sceptre' }, 34.0, -0.75, 0);
 const queen = royal({ type: 'queen', robe: 0x2f4f8e, trim: 0x8e2a20, rosette: 0xc9a040, veil: 0xc9a050, veilTrim: 0x8e2a20, seed: 2 }, 34.6, 0.75, 0.37);
 // beardless long-robed attendant (sa resi) carrying the parasol over the king from just behind him
@@ -255,7 +255,7 @@ function render(view, t) {
   frameShadow(view.shadowCenter || view.target, view.shadowRadius || 160);
   bokeh.enabled = !!view.dof; if (view.dof) { bokeh.uniforms.focus.value = view.dof.focus ?? view.pos.distanceTo(view.target); bokeh.uniforms.aperture.value = view.dof.aperture; bokeh.uniforms.maxblur.value = view.dof.maxblur ?? 0.006; }
   grade.uniforms.uFade.value = view.fade ?? 1;
-  renderer.toneMappingExposure = BASE_EXPOSURE * (view.exposure ?? 1);
+  renderer.toneMappingExposure = BASE_EXPOSURE * (typeof view.exposure === 'function' ? view.exposure : (view.exposure ?? 1));
   composer.render();
 }
 window.renderAt = (t) => { const v = cameraAt(t); render(v, t); return v.shot; };

@@ -14,9 +14,9 @@ export const SHOTS = [
   { name: 's5_summit', t0: 37.5, t1: 48, shadowRadius: 50, shadowCenter: [26, 25, 0], exposure: 1.35, dof: { aperture: 0.00006, maxblur: 0.004 },
     keys: [{ pos: [12.5, 26.6, -1.8], target: [31, 26.9, 0.2], fov: 20 }, { pos: [14.5, 26.6, -1.1], target: [30.5, 26.9, 0.2], fov: 20 }, { pos: [16.5, 26.6, -0.5], target: [30, 26.85, 0.2], fov: 21 }] },
   // continuous from the last pose of s5 (no dissolve): rise over the stair head, then pull back over the river
-  { name: 's6_farewell', t0: 48, t1: 60, shadowRadius: 300, shadowCenter: [-20, 0, 10], exposure: 1.0, easeInOut: true,
+  { name: 's6_farewell', t0: 48, t1: 60, shadowRadius: 300, shadowCenter: [-20, 0, 10], exposure: 1.0, easeInOut: true, exposureAt: (e) => 1.0 + 0.4 * (1 - Math.min(1, Math.max(0, (e - 0.08) / 0.5))) * Math.min(1, e / 0.08 + 0.85),
     shadowAt: (e) => { const k = Math.min(1, e / 0.35); return { r: 50 + (300 - 50) * k * k, c: [26 + (-20 - 26) * k, 25 - 25 * k, 10 * k] }; },
-    keys: [{ pos: [16.5, 26.6, -0.5], target: [30, 26.85, 0.2], fov: 21 }, { pos: [6, 41, -1], target: [44, 30, 0], fov: 28 }, { pos: [-80, 62, 12], target: [22, 30, -2], fov: 34 }, { pos: [-230, 75, 70], target: [20, 30, -5], fov: 36 }],
+    keys: [{ pos: [16.5, 26.6, -0.5], target: [30, 26.85, 0.2], fov: 21 }, { pos: [6, 41, -1], target: [44, 30, 0], fov: 28 }, { pos: [-80, 62, 12], target: [22, 30, -2], fov: 34 }, { pos: [-230, 75, 70], target: [20, 56, -5], fov: 36 }],
     fade: (t) => Math.min(1, Math.max(0, (60 - t) / 2.2)) },
 ];
 const ease = (u) => u * u * (3 - 2 * u);
@@ -40,7 +40,7 @@ export function cameraForShot(s, t) {
   const f = Math.min(1, Math.max(0, (ec - kd[i]) / Math.max(1e-6, kd[i + 1] - kd[i])));
   const fov = s.keys[i].fov + (s.keys[i + 1].fov - s.keys[i].fov) * ease(f);
   const sh = s.shadowAt ? s.shadowAt(ec) : { r: s.shadowRadius, c: s.shadowCenter };
-  return { shot: s.name, pos, target, fov, shadowRadius: sh.r, shadowCenter: sh.c ? new THREE.Vector3(...sh.c) : null, dof: s.dof, exposure: s.exposure, fade: s.fade ? s.fade(t) : 1 };
+  return { shot: s.name, pos, target, fov, shadowRadius: sh.r, shadowCenter: sh.c ? new THREE.Vector3(...sh.c) : null, dof: s.dof, exposure: s.exposureAt ? s.exposureAt(ec) : s.exposure, fade: s.fade ? s.fade(t) : 1 };
 }
 export function cameraAt(t) { const s = SHOTS.find((s) => t >= s.t0 && t < s.t1) || SHOTS[SHOTS.length - 1]; return cameraForShot(s, t); }
 // exported for the Node renderer (times only)
