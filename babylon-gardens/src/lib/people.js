@@ -244,7 +244,7 @@ export function makePerson(opts = {}) {
   const sleeveLen = long ? 0.27 : 0.13;
   const arm = (side) => {
     const sh = new THREE.Group(); sh.position.set(side * 0.2 * wJit, 1.36 - 0.95, 0); upper.add(sh);
-    sh.add(new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), sleeveMat));
+    sh.add(new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), sleeveMat));
     sh.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.3, 8).translate(0, -0.15, 0), skin));
     const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, long ? 0.058 : 0.056, sleeveLen, 10, 1, true).translate(0, -sleeveLen / 2, 0), sleeveMat); sh.add(sl);
     const el = new THREE.Group(); el.position.y = -ARM_A; sh.add(el);
@@ -333,13 +333,12 @@ export function makePerson(opts = {}) {
   }
   let bowl = null;
   if (opts.prop === 'bowl') { bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std(0xb08a40, 0.35, { metalness: 0.7, side: THREE.DoubleSide })); bowl.position.set(0, 1.04, 0.3); g.add(bowl); }
-  let sceptre = null;
-  if (opts.prop === 'sceptre') {
-    sceptre = new THREE.Group(); const s = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.62, 6).translate(0, 0.25, 0), std(0x4a2a1a, 0.6)); sceptre.add(s);
-    const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), gold); k.position.y = 0.57; sceptre.add(k);
-    sceptre.position.y = -ARM_B; sceptre.rotation.x = 1.05; aL.el.add(sceptre);
+  if (opts.prop === 'sceptre') { // long royal staff carried upright in the left hand (Nabonidus stele)
+    const st = new THREE.Group(); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 1.62, 7).translate(0, 0.81, 0), std(0x4a2a1a, 0.55)); st.add(sh);
+    const k = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), gold); k.position.y = 1.64; st.add(k);
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.02, 0.05, 8), gold); f.position.y = 0.02; st.add(f);
+    st.position.set(0.29, 0.13, 0.17); g.add(st); hold.L = new V3(0.29, 1.0, 0.17);
   }
-
   g.scale.setScalar(scale);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const rig = { g, body, upper, head, aL, aR, lL, lR, long, type, female, elite, prop, parasol, spear, shield, stride: long ? 0.7 : 1.1, seed: opts.seed || 0 };
@@ -367,6 +366,7 @@ export function makePerson(opts = {}) {
   const applyHolds = () => {
     if (hold.Lu) { upper.updateMatrixWorld(true); solveArm(aL, hold.Lu, new V3(1, 0.2, -0.3)); }
     if (hold.R) solveArm(aR, toUpper(hold.R), POLE_R);
+    if (hold.L) solveArm(aL, toUpper(hold.L), POLE_L);
     if (parasol) { const u = parasol.userData; solveArm(aL, toUpper(u.hL), POLE_L); solveArm(aR, toUpper(u.hR), POLE_R); }
     if (bowl) { solveArm(aL, toUpper(new V3(0.1, 1.04, 0.3)), POLE_L); solveArm(aR, toUpper(new V3(-0.1, 1.04, 0.3)), POLE_R); }
   };
