@@ -1,0 +1,37 @@
+[
+ {
+  "name": "aerial",
+  "start": 0,
+  "dur": 7
+ },
+ {
+  "name": "military_road",
+  "start": 7,
+  "dur": 9
+ },
+ {
+  "name": "lions",
+  "start": 16,
+  "dur": 9
+ },
+ {
+  "name": "gate_reveal",
+  "start": 25,
+  "dur": 10
+ },
+ {
+  "name": "glaze_macro",
+  "start": 35,
+  "dur": 7
+ },
+ {
+  "name": "through_arch",
+  "start": 42,
+  "dur": 9
+ },
+ {
+  "name": "closing_crane",
+  "start": 51,
+  "dur": 9
+ }
+]
