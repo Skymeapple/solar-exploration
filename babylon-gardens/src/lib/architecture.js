@@ -466,9 +466,9 @@ export function buildWaterStair(M) {
     wsStone.push(box(xa, 0.6, zf - 0.2, xb, 1.45, zf));
     for (const bx of [xa + 0.35, xb - 0.35]) if (top > 2.2) fl.push(box(bx - 0.3, 1.45, zf - 0.25, bx + 0.3, top, zf));
     if (top > 7) {
-      const cx = (xa + xb) / 2, n0 = 2.4, n1 = Math.min(top - 1.4, 2.4 + (top - 3.8));
+      const cx = (xa + xb) / 2, n0 = 2.4, n1 = Math.min(top - 1.4, 6.2);
       wsNiche.push(box(cx - 1.0, n0, zf - 0.02, cx + 1.0, n1, zf)); // shadowed niche back
-      fl.push(box(cx - 1.35, n0 - 0.2, zf - 0.35, cx - 1.0, n1 + 0.35, zf), box(cx + 1.0, n0 - 0.2, zf - 0.35, cx + 1.35, n1 + 0.35, zf), box(cx - 1.35, n1, zf - 0.35, cx + 1.35, n1 + 0.35, zf));
+      fl.push(box(cx - 1.3, n0 - 0.2, zf - 0.22, cx - 1.0, n1 + 0.3, zf), box(cx + 1.0, n0 - 0.2, zf - 0.22, cx + 1.3, n1 + 0.3, zf), box(cx - 1.3, n1, zf - 0.22, cx + 1.3, n1 + 0.3, zf));
       wsStone.push(box(cx - 1.4, n0 - 0.25, zf - 0.4, cx + 1.4, n0, zf));
     }
   }
@@ -501,7 +501,7 @@ export function buildWaterStair(M) {
   fw.push(box(C.x0 + 1.1, cy - 0.3, -60.4, C.x0 + 1.5, cy + 0.35, C.z0 + 0.5), box(C.x0 + 4, cy - 0.3, -60.4, C.x0 + 4.4, cy + 0.35, C.z0 + 0.5));
   water.push([C.x0 + 1.5, -60.4, C.x0 + 4, C.z0 + 0.5, cy - 0.05], [C.x0 + 0.5, C.z0 + 0.5, C.x1 - 0.5, C.z1 - 0.5, top - 0.15]);
   const grp = new THREE.Group();
-  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(rims, M.paving, { name: 'basin-rims' })); grp.add(mesh(bit.concat(ch), M.bitumen, { name: 'basins' })); grp.add(mesh(fw, M.brick, { name: 'feeder-wall' })); grp.add(crenellations(fwMerl, M.brick, 0.6)); grp.add(mesh(fwBit, M.bitumen, { name: 'feeder-bitumen', cast: false })); grp.add(mesh(wsBit, M.bitumen, { name: 'ws-bitumen', cast: false })); grp.add(mesh(wsStone, M.limestone, { name: 'ws-stone' })); grp.add(mesh(wsNiche, M.gallery, { name: 'ws-niches', cast: false })); grp.add(mesh(fwStone, M.limestone, { name: 'feeder-stone' }));
+  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(rims, M.paving, { name: 'basin-rims' })); grp.add(mesh(bit.concat(ch), M.bitumen, { name: 'basins' })); grp.add(mesh(fw, M.brick, { name: 'feeder-wall' })); grp.add(crenellations(fwMerl, M.brick, 0.6)); grp.add(mesh(fwBit, M.bitumen, { name: 'feeder-bitumen', cast: false })); grp.add(mesh(wsBit, M.bitumen, { name: 'ws-bitumen', cast: false })); grp.add(mesh(wsStone, M.limestone, { name: 'ws-stone' })); grp.add(mesh(wsNiche, M.brick, { name: 'ws-niches', cast: false })); grp.add(mesh(fwStone, M.limestone, { name: 'feeder-stone' }));
   return { grp, basins, top: cy, water, cistern: { y: top - 0.15, outlet: { x: C.x0, z: C.z1 - 1.2 } } };
 }
 

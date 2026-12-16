@@ -40,13 +40,13 @@ The spectrogram (`review/pass3_audio_spectrogram.png`) shows the s3 creaks as se
 | 7.25 | Egret | 45 m | +0.35 | +0.29 | yes |
 | 4.20 | Heron | 33 m | +0.77 | +0.66 | yes |
 | 25.6 | Heron (−90.2, −178) | 81 m | n/a | −0.95, LP 2 kHz | no |
-| 42.8 / 45.9 / 49.0 | Hoopoe (22.2, 6.4) | 9–12 m | −0.57 / −0.66 / −0.46 | −0.48 / −0.56 / −0.39 | yes |
+| 42.8 / 45.9 / 49.0 | Hoopoe (24.5, −2.6), read live by tools/fauna_dump.mjs | 9–12 m | −0.56 / −0.66 / −0.48 | −0.48 / −0.56 / −0.41 | yes |
 
 Two calls come out differently from the reviewer's figures, because the shots have moved since:
 - **s3 heron.** It is now *behind-left* of the moved s3 camera, so it pans hard left rather than to the +1.33 the reviewer measured.
 - **Hoopoe.** With the current s5 framing it is in frame on the left, not off-screen right.
 
-If the flora agent moves the hoopoe to about (24.5, walkY, −2.6), the next build will follow automatically.
+The hoopoe now sits at (24.5, walkY, −2.6). `fauna_dump.mjs` reads that position live from `fauna.js` on every build, and the table above shows the current values.
 
 ## Changes
 
@@ -126,3 +126,62 @@ Measured on the final build (deterministic; a second render is bit-identical):
 | Creak 100 ms envelope spread | **14.7 dB** (the target of ≥ 12 is now met) |
 | Creak lift SNR vs music + ambience | median −3.2 dB |
 | Lyre pitch error | ≤ 0.01 c |
+
+
+## Pass 4 (pass-3 review fixes 1, 3, 4, 5, 6 + the coordinator's fix 2; s5 split at 42.0)
+
+**Cuts.** 42.0 is a hard cut (`XF[42.0] = 0.04`) between `s5a_reverse` (37.5–42.0, looking west) and `s5_summit` (42–48, looking east).
+- Every pan follows the shot via `camera_dump.mjs`. The s5 musicians flip side at the cut: in s5a the lyre is at +0.21…+0.24 and the harp at −0.22…−0.20; in s5 the lyre is at −0.34…−0.31 and the harp at +0.24…+0.26.
+- Doves and the hoopoe are panned per shot as well.
+- The cut is marked musically by the harp F–B♭ strum, the retuned lyre phrase and a new soft dum (0.45), all landing on 42.0.
+
+**Fix 1 (limiting).**
+- `gain_curve()` is now shared by the music-bus control, the sfx-bus control and the master limiter, and works in dB:
+  - look-ahead attack: max over ±look, then a centred ramp;
+  - hold that looks back, i.e. starts at the peak (the old hold ran forwards, so gain reduction began before the peak);
+  - linear release at 25 dB/s.
+- An assert checks that the music-bus gain-reduction minimum falls between 6 ms before and 130 ms after the bus peak.
+- Master: 2 ms look-ahead and a 40 ms hold, so recovery always takes ≥40 ms. Measured: max GR 1.54 dB, attack 1.9 ms, release 162 ms, steepest change 0.76 dB/ms.
+- Music-bus peak control: 2.1 dB at 37.53 s, i.e. after the 37.5 tutti, not before it.
+
+**Fix 3 (workers' calls).**
+- Calls are at q(20.5) and q(23.0); the 23.0 lyre call was removed and its strum lowered to 0.2.
+- Each call is spatialised to the nearest in-frame operator, using `stand` from people.js plus 1.6 m.
+- Formant glides are smooth: 24 fixed filters with per-sample linear crossfade.
+- tanh shaping lowers the crest factor.
+- Gain is 0.3 (was 0.2) after compression, which is about +9 dB RMS.
+- In-band SNR (300–3000 Hz) against everything else: +1.2 dB and +2.1 dB.
+
+**Fix 4 (farewell).**
+- The 52.0 dum is gone. From 51.5 the pipe is −1.5 dB.
+- The arc is 1.05 → 0.95 (50.5) → 0.86 (53.5–55.3) → 1.0 at the 55.5 cadence.
+- s6 is −17.3 LUFS.
+
+**Fix 5 (drone and breath).**
+- The drone is silent until 20.5 and fades in over 20.5–21.0. A soft harp D2 pedal sounds at 1.0 (ring 7.5) and 19.0.
+- Shared breath gaps for both pipes, each about 0.3 s: 24.3–24.6, 27.65–27.95, 36.66–36.94, 42.6–42.9 and 51.5–51.8. An assert keeps them clear of pipe onsets.
+
+**Fix 6 (500 Hz).**
+- Music bus: −3.5 dB at 500 Hz (Q 0.75).
+- Pipe: −4 dB at 460 Hz for the whole film. The pipe dominated this octave in every shot.
+- The lyre body mode at 390 Hz drops to 0.5 and the harp box mode at 470 Hz to 0.15.
+- The 500 Hz octave relative to 1 kHz, per shot:
+
+| s1 | s2 | s3 | s4 | s5a | s5 | s6 |
+|---|---|---|---|---|---|---|
+| −0.6 | +1.1 | +1.3 | +1.7 | 0.0 | +2.2 | +2.0 dB |
+
+**Fix 2 (s5 ensemble).**
+- Pipe, drone, drum and cymbal are centred and form a separate group with music-IR mix 0.3. Lyre, harp and sympathetic strings use 0.15.
+- Both groups get the same arc, EQ and bus gain.
+- `build/music_cues.json` is written next to the wav. It holds 192 cues, `[{t, instr, deg, amp}]`, sorted by t, with instr one of harp, lyre, pipe or drum. Strums list each string at its swept time.
+
+**Loudness.**
+- Integrated −16.0 LUFS, LRA 4.6 LU, true peak −2.1 dBTP.
+- Per shot (LUFS):
+
+| s1 | s2 | s3 | s4 | s5a | s5 | s6 |
+|---|---|---|---|---|---|---|
+| −18.2 | −16.4 | −16.2 | −16.2 | −13.3 | −14.3 | −17.3 |
+
+- s5a+s5 together: −13.8 LUFS, +2.4 LU over the next loudest shot.

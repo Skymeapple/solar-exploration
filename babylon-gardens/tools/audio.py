@@ -444,7 +444,7 @@ for t, ds in [(29, [4, 7]), (31, [5, 8]), (33, [3, 6]), (35, [4, 7])]:
 strum('lyre', [4, 8], 37.0, 0.5, ring=0.6)                    # suspended A-E
 # ---- s5 (37.5-48): tutti on D-A at the summit cut, then drum out, retuned (B-flat) phrase for the couple
 for t in (37.5, 39.5):
-    strum('harp', [-7, -3, 0], t, 0.4, spread=0.045, ring=3.0)    # wider sweep: attacks don't stack on one sample
+    strum('harp', [-7, -3, 0], t, 0.37, spread=0.045, ring=3.0)    # wider sweep: attacks don't stack on one sample
     strum('lyre', [0, 4, 7], t + 0.5, 0.32, spread=0.045, ring=1.8)   # lyre answers on the 'and': peaks don't stack
 strum('lyre', [4, 7], 41.0, 0.45, ring=1.0)
 phrase('pipe', 37.5, [(0, 0, 2, 'g'), (2, 4, 1, 'g'), (3, 3, .5), (3.5, 4, .5, 't')], 0)
