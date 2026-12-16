@@ -72,7 +72,7 @@ CFG = {
     '02': dict(title='Hanging Gardens', root=146.8, mode='babylonian_b', bpm=60, seed=202, hero=22, meter=4,
                drone=('reed', 0.13), melody=['reed', 'flute'], strings='harp', perc=['frame', 'cymbal'],
                cue='cymbal', voice='male', reverb=(1.4, 0.16),
-               interior={'gallery'},
+               interior={'gallery'}, interior_until={'gallery': 0.8},
                amb={'*': dict(wind=0.07, doves=0.1),
                     'plain': dict(wind=0.1, doves=0.0, birds=0.04),
                     'quay': dict(water=0.16, creak=0.1, frogs=0.04, crowd=0.03),
@@ -505,6 +505,14 @@ def compose(wid, out_path, shots=None, dur=60.0):
         if ra > 0:
             ext += S.rumble(dur, ra, coda_t - 0.2, rl)
     ienv = shot_env(shots, [1.0 if nm in interior else 0.0 for nm in names], n, xfade=0.8, lead=0.3)
+    # an interior shot whose camera walks out into daylight: open the room up from a given fraction
+    tt = np.arange(n) / S.SR
+    for sh in shots:
+        f = c.get('interior_until', {}).get(sh['name'])
+        if f is not None:
+            t0 = sh['start'] + f * sh['dur']; t1 = sh['start'] + sh['dur']
+            m = (tt >= t0 - 0.6) & (tt < t1)
+            ienv[m] *= np.clip((t0 + 0.6 - tt[m]) / 1.2, 0, 1)
     if interior:
         muff = S.lp(ext.T, 400).T * 0.13
         ext = ext * (1 - ienv)[:, None] + muff * ienv[:, None]
