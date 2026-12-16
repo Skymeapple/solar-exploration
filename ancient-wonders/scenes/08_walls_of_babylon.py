@@ -581,7 +581,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
         sg_ = -dg
         if g.get('leg'):     # a leg's contour stops where it enters the body (no 'bubble' at the shoulder)
             c0 = g['chains'][0][0]
-            sg_ = np.where(PZ > c0[1] - 0.6 * c0[2], np.maximum(sg_, 0.02), sg_)
+            sg_ = np.where(PZ > c0[1] - 1.3 * c0[2], np.maximum(sg_, 0.02), sg_)
         hs.append(hg); ss.append(sg_); mats_g.append(g.get('mat', 0)); rs.append(rg); ds.append(-dg)
     for i, g in enumerate(G):
         if g.get('ride') and hbody is not None:      # near legs, horn, crest lie ON the body
@@ -1726,7 +1726,7 @@ def build(quality):
         # starts mid-range on the whole animal (the aurochs register above just entering the top
         # edge), then slides along the body and pushes in to the head and horn on the right third
         SH('glaze_macro', 35, 7, [(0, G((mid[0] + 0.6, mid[1] + 5.5, mid[2] - 0.25)), G(mid), 50),
-                                  (7, G((head[0] + 0.75, head[1] + 3.3, head[2] - 0.12)), G((head[0] + 0.3, head[1], head[2] - 0.2)), 70)],
+                                  (7, G((head[0] + 0.75, head[1] + 3.3, head[2] - 0.12)), G((head[0] + 0.3, head[1], head[2] - 0.05)), 70)],
            fstop=4.0),
         # 6. through both arches toward Etemenanki
         SH('through_arch', 42, 9, [(0, G((0, 13, 1.7)), (0, -960, 48), 35),
