@@ -690,11 +690,11 @@ def mat_bronze(name='Bronze', base='#D0A26C', hi='#E2BA88', recess='#7A5232', gr
     L.new(c2.outputs['Result'], c3.inputs['A']); c3.inputs['B'].default_value = W.hexc('#7A5230')
     L.new(c3.outputs['Result'], p.inputs['Base Color'])
     # roughness: polished on the broad planes, duller in recesses and streaks
-    # broad roughness variation (rough-0.07 .. rough+0.10: 0.18-0.35 for the statue)
+    # broad roughness variation (rough-0.09 .. rough+0.14: 0.16-0.39 for the statue)
     nzr = n.new('ShaderNodeTexNoise'); nzr.inputs['Scale'].default_value = 1.4; nzr.inputs['Detail'].default_value = 2
     L.new(co, nzr.inputs['Vector'])
     rr_ = n.new('ShaderNodeMapRange'); rr_.inputs['From Min'].default_value = 0.3; rr_.inputs['From Max'].default_value = 0.7
-    rr_.inputs['To Min'].default_value = rough - 0.07; rr_.inputs['To Max'].default_value = rough + 0.10
+    rr_.inputs['To Min'].default_value = rough - 0.09; rr_.inputs['To Max'].default_value = rough + 0.14
     L.new(nzr.outputs['Fac'], rr_.inputs['Value'])
     r1 = n.new('ShaderNodeMath'); r1.operation = 'MULTIPLY_ADD'; r1.inputs[1].default_value = 0.22
     L.new(rr_.outputs['Result'], r1.inputs[2])
@@ -702,6 +702,53 @@ def mat_bronze(name='Bronze', base='#D0A26C', hi='#E2BA88', recess='#7A5232', gr
     r2 = n.new('ShaderNodeMath'); r2.operation = 'MULTIPLY_ADD'; r2.inputs[1].default_value = 1.2
     L.new(gf, r2.inputs[0]); L.new(r1.outputs[0], r2.inputs[2])
     L.new(r2.outputs[0], p.inputs['Roughness'])
+    W._finish_material(m, p.outputs[0], True)
+    return m
+
+
+def mat_paving(name='Paving'):
+    """Temenos paving: warm mid-tone local limestone flags (~1.4 x 0.9 m, running bond) with dark joints,
+    per-flag tone variation, broad dirt and wear, and a joint bump (r3 follow-up: the old #D9CFBC
+    flat paving rendered as a near-white void)."""
+    m = W._new_mat(name)
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+    p = n.new('ShaderNodeBsdfPrincipled')
+    co = n.new('ShaderNodeTexCoord').outputs['Object']
+    br = n.new('ShaderNodeTexBrick')
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Brick Width'].default_value = 1.4; br.inputs['Row Height'].default_value = 0.9
+    br.inputs['Mortar Size'].default_value = 0.018; br.inputs['Mortar Smooth'].default_value = 0.3
+    br.inputs['Bias'].default_value = 0.0
+    br.offset = 0.5; br.squash = 1.0
+    br.inputs['Color1'].default_value = W.hexc('#BCAC90'); br.inputs['Color2'].default_value = W.hexc('#A8977A')
+    br.inputs['Mortar'].default_value = W.hexc('#5E5242')
+    L.new(co, br.inputs['Vector'])
+    # broad dirt / wear: darker, browner patches, and a finer grime noise
+    nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.08; nz.inputs['Detail'].default_value = 5
+    L.new(co, nz.inputs['Vector'])
+    dm = n.new('ShaderNodeMapRange'); dm.inputs['From Min'].default_value = 0.45; dm.inputs['From Max'].default_value = 0.70
+    dm.inputs['To Max'].default_value = 0.55
+    L.new(nz.outputs['Fac'], dm.inputs['Value'])
+    c1 = n.new('ShaderNodeMix'); c1.data_type = 'RGBA'
+    L.new(dm.outputs['Result'], c1.inputs['Factor'])
+    L.new(br.outputs['Color'], c1.inputs['A']); c1.inputs['B'].default_value = W.hexc('#7E6E58')
+    nz2 = n.new('ShaderNodeTexNoise'); nz2.inputs['Scale'].default_value = 2.5; nz2.inputs['Detail'].default_value = 8
+    L.new(co, nz2.inputs['Vector'])
+    gm = n.new('ShaderNodeMapRange'); gm.inputs['From Min'].default_value = 0.3; gm.inputs['From Max'].default_value = 0.7
+    gm.inputs['To Min'].default_value = 0.0; gm.inputs['To Max'].default_value = 0.22
+    L.new(nz2.outputs['Fac'], gm.inputs['Value'])
+    c2 = n.new('ShaderNodeMix'); c2.data_type = 'RGBA'
+    L.new(gm.outputs['Result'], c2.inputs['Factor'])
+    L.new(c1.outputs['Result'], c2.inputs['A']); c2.inputs['B'].default_value = W.hexc('#6A5C4A')
+    L.new(c2.outputs['Result'], p.inputs['Base Color'])
+    # worn flags are a little smoother; joints rough
+    rr = n.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = 0.55; rr.inputs['To Max'].default_value = 0.9
+    L.new(br.outputs['Fac'], rr.inputs['Value'])
+    L.new(rr.outputs['Result'], p.inputs['Roughness'])
+    bmp = n.new('ShaderNodeBump'); bmp.inputs['Strength'].default_value = 0.6; bmp.inputs['Distance'].default_value = 0.01
+    inv = n.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
+    L.new(br.outputs['Fac'], inv.inputs[1]); L.new(inv.outputs[0], bmp.inputs['Height'])
+    L.new(bmp.outputs['Normal'], p.inputs['Normal'])
     W._finish_material(m, p.outputs[0], True)
     return m
 
@@ -1352,8 +1399,7 @@ def build(quality):
     court = W.mat('Court', '#9C8C70', rough=0.9, var=0.2, var_scale=0.5)
     ashlar = W.mat('Ashlar', '#CDBB98', rough=0.8, var=0.08, var_scale=0.08,
                    courses=dict(h=0.6, w=0.02, depth=0.15, vjoint=1.3, block_var=0.05), dirt=0.2)
-    paving = W.mat('Paving', '#D9CFBC', rough=0.55, var=0.05, var_scale=0.2,
-                   courses=dict(h=1e6, w=0, depth=0))
+    paving = mat_paving()
     temple_m = W.mat('TempleStone', '#E2D8C4', rough=0.55, var=0.05, var_scale=0.2, sss=0.05)
     ground = W.mat_ground('Ground', ['#B49E78', '#9E8A60', '#8A7D55'], scale=0.004, detail_scale=0.08,
                           slope_rock='#BDAE90', bump=0.25, bump_scale=0.6, low=(1.2, 3.0, '#CDBB94', '#C1AE88'))
@@ -1403,14 +1449,21 @@ def build(quality):
                         green_amt=1.0, patina=0.85, rough=0.45)
     make_ruin(statue, ruin_m)
     # low warm rim light on the fallen body (coda only; toggled in light())
-    ld = bpy.data.lights.new('RuinRim', 'AREA'); ld.size = 12.0; ld.energy = 3500.0
-    ld.spread = math.radians(75)          # soft raking fill on the body; no visible pool on the paving
+    # light-linked to the bronze pieces only, so it leaves no footprint on the paving or the people
+    ld = bpy.data.lights.new('RuinRim', 'AREA'); ld.size = 16.0; ld.energy = 5000.0
+    ld.spread = math.radians(90)
     ld.color = (1.0, 0.72, 0.48)
     rim = bpy.data.objects.new('RuinRimLight', ld); W.link(rim)
     rim.location = local_dir(34, 40, ZS + 3.5)
     tgt = Vector(local_dir(0, 24, ZS + 1.5))
     rim.rotation_euler = (tgt - rim.location).to_track_quat('-Z', 'Y').to_euler()
     rim.hide_render = True
+    recv = bpy.data.collections.new('RuinRimReceivers')
+    for o in list(bpy.data.objects):
+        if o.type == 'MESH' and o.name.startswith('Ruin') and 'Block' not in o.name and 'Fill' not in o.name:
+            recv.objects.link(o)
+    rim.light_linking.receiver_collection = recv
+    print('rim light receivers', len(recv.objects))
 
     # (ships, people and birds are built before the town and the vegetation: their joins and bakes
     #  re-evaluate the depsgraph, which is slow once ~15k instances exist)

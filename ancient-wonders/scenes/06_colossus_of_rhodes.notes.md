@@ -102,7 +102,7 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
   - Noisy elliptical tears are cut into the fallen torso's back and one thigh (`_tear`). Inside them, `_cavity_fill` places ballast stones and an iron armature of bars and hoops (Pliny NH 34.41).
   - The stump cores now sit below the bronze rim, so the shell reads as the outer skin up to the break.
   - `BronzeWeathered` is lighter (#8A6A48 / #A27C54) with roughness 0.45. A new `patina` input in `mat_bronze` adds a broad verdigris crust (#6FA58E): blotchy, heaviest on upward-facing surfaces, with metallic falling to 0.15 where the crust is.
-  - A soft warm area light (`RuinRimLight`) is visible in the coda only.
+  - A soft warm area light (`RuinRimLight`, 16 m, 5000 W) is on in the coda only. It is light-linked to the bronze ruin pieces (`RuinRimReceivers`), so it leaves no pool on the paving.
 - **People (people).** The `raised` pose is replaced by `greet` (an open palm toward the statue). Cloth colours are now mostly undyed: 6 of 9 entries are white, cream or brown wool and linen, and 3 are muted dyes.
 - **Shot 4 (cinema).** Now 14 s.
   - The camera stays low and back on the terrace, 52–58 m from the axis, at ZS+1.8 → ZS+3.4, on a 15 mm lens with a slow arc.
@@ -119,6 +119,14 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
   - The hinterland pines now come down to 12 m elevation (was 25 m), and 300 extra maquis/pine clusters sit on the lower slopes.
   - I did not change the toolkit's pine tuft radius: that needs `lib/wonders.py`.
 - **Frame ranges.** Every shot renders local frames from 1. The statue and harbour gull circles now run `total_frames=360` (shot 4 is 336 frames), and the ships are keyed 1→361. The walkers already loop per shot.
+- **Follow-up pass (paving, fill, gold).**
+  - The temenos paving is a new `mat_paving`: warm mid-tone limestone flags (#BCAC90 / #A8977A, 1.4 × 0.9 m running bond), dark joints with a bump, broad dirt patches and fine grime. The old flat #D9CFBC is gone.
+  - Paving crop means in the preview stills, before → after:
+    - shot 4 foreground 125 → 99;
+    - shot 7 lower half 76 → 49;
+    - shot 6 foreground 165 → 137.
+  - The statue bronze's roughness variation is widened to rough −0.09 … +0.14.
+  - Stills: `/tmp/claude-0/s/435046331946/scratchpad/r06_r3q/s{4,6,7}/`.
 - **Not changed here.** The audio items (paeonic metre at the cuts, the coda rumble, keleustes filtering) live in `audio/score.py`, which is not this scene's file.
 - **Verification.** Preview stills: `/tmp/claude-0/s/435046331946/scratchpad/r06_r3p/s{1..7}/` and `/tmp/claude-0/s/435046331946/scratchpad/r06_r3p7/` (the final coda light). Peak RSS is about 3.4 GB.
 
@@ -136,7 +144,7 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
 ## Known weaknesses
 - In shot 3 the near rooftops hide the statue's legs below the thighs, and the pedestal is not visible. That is the price of a true deck-level camera, since the town rises between the harbour and the temenos.
 - From the front, a ring of rays still recalls the Statue of Liberty. In shot 5 the lip line still reads slightly dark at preview size.
-- In the coda, the warm fill still leaves a soft pool on the paving behind the body. The leg stumps are only at the right edge of the frame.
+- In the coda, the leg stumps are only at the right edge of the frame.
 - The hero pines are fuller, but tuft size is a toolkit parameter (`make_tree` kind='pine'), and the needle masses are still smaller than *P. brutia* proper.
 - Houses are plain boxes with simple openings, and the town is uniform and very dense in the wide shots.
 - Ships have simplified hulls and no crew, and the oars are static.
