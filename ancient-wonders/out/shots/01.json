@@ -2,31 +2,31 @@
  {
   "name": "flood",
   "start": 0,
-  "dur": 10
+  "dur": 8
  },
  {
   "name": "harbour",
-  "start": 10,
+  "start": 8,
   "dur": 10
  },
  {
   "name": "haulers",
-  "start": 20,
-  "dur": 10
+  "start": 18,
+  "dur": 12
  },
  {
   "name": "orbit",
   "start": 30,
-  "dur": 10
+  "dur": 7
  },
  {
   "name": "slope",
-  "start": 40,
-  "dur": 10
+  "start": 37,
+  "dur": 8
  },
  {
-  "name": "pullback",
-  "start": 50,
-  "dur": 10
+  "name": "silhouette",
+  "start": 45,
+  "dur": 15
  }
 ]

@@ -13,11 +13,12 @@ import numpy as np
 import bpy, bmesh
 import wonders as W
 from wonders import Vector, Matrix
+from mathutils import Quaternion
 
 SUN_ELEV, SUN_AZ = 18.5, 86.0
 RENDER = dict(exposure=0.0)
 EXT_EXPOSURE = -0.25
-INT_EXPOSURE = 1.2
+INT_EXPOSURE = 0.6
 INT_SPP = 2.0
 
 # ---------------- temple dimensions ----------------
@@ -153,12 +154,12 @@ def mat_himation(name):
     nt = m.node_tree; n = nt.nodes; L = nt.links
     p = n.new('ShaderNodeBsdfPrincipled')
     tc = n.new('ShaderNodeTexCoord')
-    vor = n.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 2.2
+    vor = n.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 1.5
     L.new(tc.outputs['Object'], vor.inputs['Vector'])
     sepc = n.new('ShaderNodeSeparateColor'); L.new(vor.outputs['Color'], sepc.inputs[0])
-    lt = n.new('ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = 0.13
+    lt = n.new('ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = 0.2
     L.new(vor.outputs['Distance'], lt.inputs[0])
-    gt = n.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0.45
+    gt = n.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0.3
     L.new(sepc.outputs[1], gt.inputs[0])
     msk = n.new('ShaderNodeMath'); msk.operation = 'MULTIPLY'
     L.new(lt.outputs[0], msk.inputs[0]); L.new(gt.outputs[0], msk.inputs[1])
@@ -166,9 +167,9 @@ def mat_himation(name):
     e = ramp.color_ramp.elements
     e[0].position = 0.0; e[0].color = W.hexc('#2E6DB0')
     e[1].position = 0.45; e[1].color = W.hexc('#3E8F5C')
-    e3 = e.new(0.78); e3.color = W.hexc('#E8E2D0')
+    e3 = e.new(0.78); e3.color = W.hexc('#C9B07A')
     L.new(sepc.outputs[0], ramp.inputs['Fac'])
-    gold = W.hexc('#F2BE55')
+    gold = W.hexc('#E8B85A')
     nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.5
     L.new(tc.outputs['Object'], nz.inputs['Vector'])
     gmix = n.new('ShaderNodeMix'); gmix.data_type = 'RGBA'
@@ -467,6 +468,33 @@ def lion(name, mat, s=1.0, couchant=True):
     J = [tuple(c * s for c in j) for j in J]
     R = [r * s for r in R]
     return W.skeleton_statue(name, J, E, R, mat, subdiv=1)
+
+
+def lion_couchant(name, mat, s=1.0):
+    """Couchant lion for the footstool (front +X, ~1 m long at s=1): body, haunches, extended forepaws
+    with paws, a big maned head with muzzle and ears, tail curled along the flank."""
+    J = [(0, 0, 0.27), (-0.36, 0, 0.25), (0.26, 0, 0.33), (0.43, 0, 0.42), (0.6, 0, 0.37),
+         (0.32, 0.12, 0.14), (0.76, 0.13, 0.05), (0.32, -0.12, 0.14), (0.76, -0.13, 0.05),
+         (-0.3, 0.15, 0.14), (-0.02, 0.17, 0.06), (-0.3, -0.15, 0.14), (-0.02, -0.17, 0.06)]
+    E = [(0, 1), (0, 2), (2, 3), (3, 4), (2, 5), (5, 6), (2, 7), (7, 8), (1, 9), (9, 10), (1, 11), (11, 12)]
+    R = [0.19, 0.19, 0.21, 0.16, 0.085, 0.07, 0.05, 0.07, 0.05, 0.12, 0.055, 0.12, 0.055]
+    body = W.skeleton_statue(name + '_b', J, E, R, mat, subdiv=2)
+    a = Acc()
+    a.ell((0.36, 0, 0.42), (0.17, 0.25, 0.26), sub=3)                          # mane
+    for k in range(10):                                                           # mane tufts
+        th = 2 * math.pi * k / 10
+        a.ell((0.33, 0.24 * math.cos(th), 0.42 + 0.24 * math.sin(th)), (0.08, 0.07, 0.07), sub=1)
+    a.ell((0.62, 0, 0.35), (0.09, 0.075, 0.07), sub=2)                           # muzzle
+    a.ell((0.56, 0, 0.44), (0.07, 0.11, 0.05), sub=2)                            # brow
+    for sd in (-1, 1):
+        a.ell((0.45, sd * 0.11, 0.55), (0.03, 0.04, 0.05), sub=1)                # ears
+        a.ell((0.82, sd * 0.13, 0.045), (0.08, 0.055, 0.045), sub=2)             # forepaws
+        a.ell((0.02, sd * 0.17, 0.05), (0.08, 0.055, 0.045), sub=2)              # hind paws
+    a.tube([(-0.5, 0.0, 0.2), (-0.55, 0.2, 0.06), (-0.25, 0.26, 0.04), (0.05, 0.25, 0.05)], [0.03, 0.025, 0.022, 0.03], 6)
+    det = a.obj(name + '_d', mat, smooth=True)
+    ob = W.join([body, det], name)
+    ob.scale = (s, s, s)
+    return ob
 
 
 def eagle(name, mat, s=1.0, mat_eye=None):
@@ -816,7 +844,7 @@ def build_cella(M):
     refl = Vector((-sun_d.x, -sun_d.y, sun_d.z))
     ad = bpy.data.lights.new('PoolBounce', 'AREA')
     ad.shape = 'RECTANGLE'; ad.size = 2.6; ad.size_y = 2.4
-    ad.energy = 900.0
+    ad.energy = 350.0
     ad.color = W.blackbody_rgb(3600)
     try:
         ad.spread = math.radians(70)
@@ -827,19 +855,19 @@ def build_cella(M):
     ao.rotation_euler = refl.to_track_quat('-Z', 'Y').to_euler()
     # dim cool fill (skylight from the door bouncing about the cella)
     fd = bpy.data.lights.new('CellaFill', 'AREA'); fd.shape = 'RECTANGLE'; fd.size = 4.5; fd.size_y = 8.5
-    fd.energy = 220.0; fd.color = W.blackbody_rgb(5600)
+    fd.energy = 110.0; fd.color = W.blackbody_rgb(5600)
     fo = bpy.data.objects.new('CellaFill', fd); W.link(fo, col)
     fo.location = (CX1 - 0.3, 0, SZ + 4.5)
     fo.rotation_euler = Vector((-1, 0, 0.12)).to_track_quat('-Z', 'Y').to_euler()
     sk = bpy.data.lights.new('CeilingSkyBounce', 'AREA'); sk.shape = 'RECTANGLE'; sk.size = 22.0; sk.size_y = 6.0
-    sk.energy = 260.0; sk.color = (0.72, 0.82, 1.0)
+    sk.energy = 130.0; sk.color = (0.72, 0.82, 1.0)
     sko = bpy.data.objects.new('CeilingSkyBounce', sk); W.link(sko, col)
     sko.location = ((CX0 + CX1) / 2 + 2, 0, BEAM_Z - 0.4)
     hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.6
-    hk.energy = 90.0; hk.color = W.blackbody_rgb(5200)
+    hk.energy = 50.0; hk.color = W.blackbody_rgb(5200)
     hko = bpy.data.objects.new('HeadKey', hk); W.link(hko, col)
     head_c = U(0.0, 0, 0.79)
-    hko.location = head_c + Vector((4.6, -3.6, 2.4))
+    hko.location = head_c + Vector((3.2, -5.6, 4.8))
     hko.rotation_euler = (head_c - hko.location).to_track_quat('-Z', 'Y').to_euler()
     for o_ in (ao, fo, sko, hko):
         o_.visible_camera = False
@@ -884,8 +912,9 @@ def build_statue(M):
     W.box('FootstoolTop', (fx1 - fx0 + 0.1, 4.1, 0.18), ((fx0 + fx1) / 2, 0, BZ + 0.71), gold)
     W.box('FootstoolFrieze', (0.05, 3.6, 0.3), (fx1 + 0.02, 0, BZ + 0.36), M['gold_relief'])
     for sd in (-1, 1):
-        ln = lion('FootLion%d' % sd, gold, s=0.75, couchant=True)
-        ln.location = (fx1 + 0.12, sd * 1.55, BZ); ln.rotation_euler = (0, 0, 0)
+        ln = lion_couchant('FootLion%d' % sd, gold, s=1.3)
+        relink(ln, col)
+        ln.location = (fx1 - 0.95, sd * 2.5, BZ); ln.rotation_euler = (0, 0, 0)
 
     # --- the throne (ebony frame, gold, ivory, gems) ---
     tx0, tx1, ty = -11.45, -6.35, 2.6
@@ -971,6 +1000,469 @@ def build_statue(M):
     build_zeus(M, col)
 
 
+def remesh_smooth(ob, voxel, iters, factor=0.5):
+    """Fuse overlapping primitives into one skin (voxel remesh) and soften it (as in film 06)."""
+    rm = ob.modifiers.new('remesh', 'REMESH')
+    rm.mode = 'VOXEL'; rm.voxel_size = voxel; rm.adaptivity = 0.0
+    sm = ob.modifiers.new('smooth', 'SMOOTH'); sm.iterations = iters; sm.factor = factor
+    W.apply_modifiers(ob)
+    ob.data.shade_smooth()
+    return ob
+
+
+def relink(ob, col):
+    for c in list(ob.users_collection):
+        c.objects.unlink(ob)
+    col.objects.link(ob)
+    return ob
+
+
+EYE_X = 0.37
+
+
+def _g2(a, b, ca, cb, sa, sb):
+    return math.exp(-((a - ca) / sa) ** 2 - ((b - cb) / sb) ** 2)
+
+
+def _blade(acc, base, dirv, nrm, L, Wd, cup=0.15):
+    """Lanceolate leaf / feather vane as a folded quad: base, two shoulders, tip."""
+    dirv = dirv.normalized()
+    perp = nrm.cross(dirv).normalized()
+    n2 = dirv.cross(perp).normalized()
+    tip = base + dirv * L
+    s1 = base + dirv * (0.42 * L) + perp * (Wd / 2) - n2 * (cup * Wd)
+    s2 = base + dirv * (0.42 * L) - perp * (Wd / 2) - n2 * (cup * Wd)
+    acc.quad(base, s1, tip, s2)
+
+
+def _feather(acc, base, dirv, nrm, L, Wd, th):
+    dirv = dirv.normalized()
+    perp = nrm.cross(dirv).normalized()
+    n2 = dirv.cross(perp).normalized()
+    R = Matrix((dirv, perp, n2)).transposed().to_4x4()
+    acc.ell(base + dirv * (L / 2), (L / 2, Wd / 2, th), R, sub=2)
+
+
+class HeadFrame:
+    """Classical head built on a unit sphere in head space (x lateral, y depth with the face at -y,
+    z up) and mapped to world with the face toward +X. Facial relief after film 06's Rhodian head,
+    tuned for the Elean-coin Zeus: a straight brow-nose line, deep-set almond eyes under heavy lids,
+    a calm level mouth, a broad forehead swelling."""
+
+    def __init__(self, c, rl, rf, ru, female=False, nose=0.22, eyeballs=False):
+        self.c, self.rl, self.rf, self.ru = Vector(c), rl, rf, ru
+        self.female, self.nose, self.eyeballs = female, nose, eyeballs
+
+    def w(self, p):
+        return self.c + Vector((-p.y * self.rf, p.x * self.rl, p.z * self.ru))
+
+    def disp(self, x, z):
+        ax = abs(x)
+        d = 0.042 * _g2(ax, z, 0.32, 0.215, 0.3, 0.06)                # brow ridge, firm and level
+        if not self.female:
+            d += 0.022 * _g2(ax, z, 0.14, 0.40, 0.16, 0.08)            # forehead swelling (Zeus type)
+        d -= 0.11 * _g2(ax, z, EYE_X, 0.085, 0.2, 0.068)               # deep eye sockets
+        d += 0.028 * _g2(ax, z, EYE_X, 0.134, 0.16, 0.02)              # heavy upper lids
+        d += 0.012 * _g2(ax, z, EYE_X, 0.03, 0.15, 0.016)              # lower lids
+        if self.eyeballs:
+            d += 0.052 * _g2(ax, z, EYE_X, 0.078, 0.1, 0.04)
+        if -0.36 < z < 0.30:                                            # straight nose continuing the brow
+            prof = (0.30 - z) / 0.58 if z > -0.28 else max(0.0, 1 - (-0.28 - z) / 0.08)
+            wdt = 0.09 + 0.055 * max(0.0, -z)
+            d += self.nose * prof * math.exp(-(x / wdt) ** 4)
+        d += 0.045 * _g2(ax, z, 0.12, -0.31, 0.06, 0.05)               # nostril wings
+        d -= 0.02 * _g2(x, z, 0.0, -0.40, 0.05, 0.04)                  # philtrum
+        d += 0.05 * _g2(x, z, 0.0, -0.475, 0.22, 0.045)                # upper lip
+        d -= 0.045 * _g2(x, z, 0.0, -0.530, 0.25, 0.016)               # level mouth line
+        d -= 0.022 * _g2(ax, z, 0.25, -0.545, 0.04, 0.04)              # mouth corners, not upturned
+        d += 0.06 * _g2(x, z, 0.0, -0.590, 0.19, 0.045)                # full lower lip
+        d -= 0.035 * _g2(x, z, 0.0, -0.675, 0.20, 0.035)               # labiomental groove
+        d += (0.11 if self.female else 0.06) * _g2(x, z, 0.0, -0.830, 0.27, 0.11)   # chin
+        d += 0.022 * _g2(ax, z, 0.56, 0.00, 0.14, 0.10)                # cheekbones
+        return d
+
+    def shape(self, d, face=True):
+        d = d.normalized()
+        x, y, z = d
+        sx = sy = 1.0
+        if z < 0:                                   # jaw: square, back of the jaw pulled in
+            t = -z
+            sx *= 1 - 0.16 * t ** 2.2
+            sy *= (1 - 0.45 * t ** 1.3) if y > 0 else (1 - 0.06 * t ** 2)
+        if y < 0:                                   # flatter facial plane
+            sy *= 1 - 0.14 * max(0.0, -y) ** 3
+        p = Vector((x * sx, y * sy, z))
+        if face:
+            wf = max(0.0, min(1.0, (-y - 0.22) / 0.40))
+            if wf > 0:
+                p = p + p.normalized() * (self.disp(x, z) * wf)
+        return p
+
+    def face_fwd(self, x, z):
+        q = 1 - x * x - z * z
+        if q <= 0.0004:
+            return None
+        return -self.shape(Vector((x, -math.sqrt(q), z))).y
+
+    def head_mesh(self, name, mat, col):
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=112, v_segments=84, radius=1.0)
+        for v in bm.verts:
+            v.co = self.w(self.shape(v.co))
+        return W.bm_to_obj(name, bm, mat, collection=col, smooth=True)
+
+    def eyes(self, name, m_white, m_iris, m_pupil, col, gaze_down=0.05):
+        """Inlaid eyes: a white stone ball in the socket, framed by the lids into an almond; a dark
+        iris and pupil set in it, gazing a little down toward the worshipper."""
+        a, b, c_ = Acc(), Acc(), Acc()
+        X = Vector((1, 0, 0))
+        for s in (-1, 1):
+            de = Vector((s * EYE_X, -math.sqrt(1 - EYE_X ** 2 - 0.085 ** 2), 0.085))
+            floor = self.w(self.shape(de))
+            erf = 0.16 * self.rf
+            ctr = floor + X * (0.09 * self.rf - erf)
+            ry, rz = 0.25 * self.rl, 0.13 * self.ru
+            a.ell(ctr, (erf, ry, rz), sub=3)
+            g = Vector((1.0, -s * 0.05, -gaze_down)).normalized()
+            ip = ctr + Vector((g.x * erf, g.y * ry, g.z * rz))
+            rot = g.to_track_quat('X', 'Z').to_matrix().to_4x4()
+            b.ell(ip, (0.014 * self.rf, 0.078 * self.rl, 0.078 * self.rl), rot, sub=2)
+            c_.ell(ip + g * (0.009 * self.rf), (0.008 * self.rf, 0.032 * self.rl, 0.032 * self.rl), rot, sub=2)
+        return [a.obj(name + '_eyes', m_white, smooth=True, coll=col), b.obj(name + '_irises', m_iris, smooth=True, coll=col),
+                c_.obj(name + '_pupils', m_pupil, smooth=True, coll=col)]
+
+    def scalp(self, d, lift=1.0):
+        d = d.normalized()
+        return self.w(Vector((d.x * 1.05 * lift, d.y * 1.04 * lift + 0.02, d.z * 1.02 * lift + 0.03)))
+
+    def hair(self, name, mat, col, long_locks=True, voxel=0.014, bun=False):
+        """Hair parted at the centre, thick wavy locks sweeping back over the temples and ears (film 06
+        method); for Zeus long locks falling behind the neck to the shoulders (Elean coins)."""
+        bm = bmesh.new()
+        rnd = random.Random(6)
+        cap = Matrix.Translation(self.w(Vector((0, 0.22, 0.18)))) @ Matrix.Diagonal((self.rf * 0.97, self.rl * 0.98, self.ru * 0.92, 1))
+        bmesh.ops.create_uvsphere(bm, u_segments=36, v_segments=24, radius=1.0, matrix=cap)
+        rl = self.rl
+        for s in (-1, 1):
+            for k in range(18):
+                yk = -0.80 + k * 0.09
+                pts, rad = [], []
+                n = 14
+                for i in range(n + 1):
+                    u = i / n
+                    a_ = 0.10 + u * (1.45 if yk > -0.55 else 1.25)
+                    wave = 0.07 * math.sin(u * math.pi * 3.0 + k * 0.9)
+                    yy = yk + 0.25 * u * (1 if yk > -0.6 else 0.6) + wave
+                    d = Vector((s * math.sin(a_), yy, math.cos(a_)))
+                    if d.normalized().z < -0.15 and yy < 0.25:
+                        break
+                    pts.append(self.scalp(d, 0.99 + 0.02 * math.sin(u * math.pi)))
+                    rad.append(rl * (0.2 * (1.0 - 0.40 * u) + 0.035 * rnd.random()))
+                if len(pts) > 2:
+                    W._tube(bm, pts, rad, 7)
+        for k in range(9):                               # back of the skull to the nape
+            xk = -0.6 + k * 0.15
+            pts, rad = [], []
+            for i in range(11):
+                u = i / 10
+                a_ = 0.35 + u * 1.6
+                d = Vector((xk * (1 - 0.3 * u) + 0.05 * math.sin(u * 9 + k), math.sin(a_), math.cos(a_)))
+                pts.append(self.scalp(d, 1.0))
+                rad.append(rl * 0.21 * (1 - 0.4 * u))
+            W._tube(bm, pts, rad, 7)
+        for k in range(12):                              # front: hair rising from the hairline and rolling back
+            xk = -0.66 + k * 0.12
+            pts, rad = [], []
+            for i in range(9):
+                u = i / 8
+                dv = Vector((xk * (1 + 0.35 * u), -0.92 + 0.75 * u, 0.44 + 0.5 * u + 0.05 * math.sin(3 * u + k)))
+                pts.append(self.scalp(dv, 1.0 + 0.03 * math.sin(math.pi * u)))
+                rad.append(rl * (0.15 + 0.06 * math.sin(math.pi * u)))
+            W._tube(bm, pts, rad, 7)
+        for s in (-1, 1):                                # temples: locks sweeping down over the ears to the beard
+            for k in range(5):
+                pts, rad = [], []
+                for i in range(9):
+                    u = i / 8
+                    pts.append(self.scalp(Vector((s * (0.7 + 0.25 * u), -0.55 + 0.12 * k + 0.25 * u, 0.42 - 0.75 * u)), 1.0))
+                    rad.append(rl * (0.17 - 0.04 * u))
+                W._tube(bm, pts, rad, 7)
+        if long_locks:
+            for k in range(14):                          # long locks behind the neck onto the shoulders
+                xk = -0.78 + k * (1.56 / 13)
+                pts, rad = [], []
+                for i in range(15):
+                    u = i / 14
+                    if u < 0.3:
+                        a_ = 0.9 + u / 0.3 * 1.2
+                        d = Vector((xk * (1 - 0.2 * u), math.sin(a_), math.cos(a_)))
+                        pts.append(self.scalp(d, 1.02))
+                    else:
+                        t = (u - 0.3) / 0.7
+                        wv = 0.06 * math.sin(8 * t + k * 1.3)
+                        pts.append(self.w(Vector((xk * (0.88 + 0.55 * t) + wv, 0.8 + 0.42 * t, -0.42 - 1.45 * t))))
+                    rad.append(rl * (0.19 - 0.06 * u))
+                W._tube(bm, pts, rad, 7)
+            for s in (-1, 1):                            # locks behind the ears, down the sides of the neck
+                for k in range(3):
+                    pts, rad = [], []
+                    for i in range(11):
+                        t = i / 10
+                        wv = 0.05 * math.sin(7 * t + k * 2.0)
+                        pts.append(self.w(Vector((s * (0.84 + 0.3 * t + 0.07 * k) + wv, 0.22 + 0.14 * k - 0.05 * t, -0.12 - 1.5 * t))))
+                        rad.append(rl * (0.17 - 0.06 * t))
+                    W._tube(bm, pts, rad, 7)
+        if bun:                                          # krobylos knot at the back
+            bc = self.w(Vector((0, 1.0, 0.05)))
+            bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0,
+                                       matrix=Matrix.Translation(bc) @ Matrix.Diagonal((0.42 * self.rf, 0.5 * self.rl, 0.4 * self.ru, 1)))
+        ob = W.bm_to_obj(name, bm, mat, collection=col, smooth=True)
+        return remesh_smooth(ob, voxel, 8, 0.5)
+
+    def beard_pt(self, u, v, lift):
+        z = -0.22 - 1.45 * v
+        hw = 0.98 - 0.5 * min(1.0, max(0.0, v)) ** 1.6
+        x = u * hw
+        ff = self.face_fwd(x, z) if z > -0.97 else None
+        fm = (0.66 + 0.45 * min(1.0, max(0.0, v))) * math.sqrt(max(0.0, 1 - min(1.0, abs(u)) ** 2))
+        f = max(ff + 0.02 if ff is not None else -1.0, fm)
+        return self.w(Vector((x, -(f + lift), z)))
+
+    def beard(self, name, mat, col, voxel=0.013):
+        """Full beard of layered curling locks in four tiers (cheeks -> chin -> onto the chest), the
+        upper tiers lying over the lower like tiles, roots sunk into the jaw; drooping moustache."""
+        bm = bmesh.new()
+        rnd = random.Random(11)
+        tiers = [(-0.12, (0.7, 0.8, 0.9, 0.98), 0.3, 0.07),
+                 (0.0, (0.5, 0.6, 0.7, 0.8, 0.9), 0.32, 0.068),
+                 (0.16, (0.42, 0.55, 0.68, 0.81, 0.94), 0.34, 0.06),
+                 (0.3, (0.06, 0.19, 0.32, 0.45, 0.58, 0.71, 0.84, 0.95), 0.4, 0.06),
+                 (0.53, (0.04, 0.19, 0.34, 0.49, 0.64, 0.79, 0.92), 0.38, 0.036),
+                 (0.74, (0.08, 0.25, 0.42, 0.59, 0.75), 0.27, 0.022)]
+        for (v0, us, L, lf) in tiers:
+            for s in (-1, 1):
+                for u0 in us:
+                    u0s = s * u0 + rnd.uniform(-0.02, 0.02)
+                    ph = rnd.uniform(0, 6.3)
+                    LL = L * rnd.uniform(0.9, 1.1)
+                    pts, rad = [], []
+                    n = 11
+                    for i in range(n + 1):
+                        t = i / n
+                        v = v0 + LL * t
+                        u = u0s * (1 - 0.16 * t) + 0.045 * math.sin(5.5 * t + ph) * t
+                        lift = lf - 0.1 * (1 - t) ** 3 + 0.03 * math.sin(math.pi * t)
+                        pts.append(self.beard_pt(u, v, lift))
+                        rad.append(self.rl * 0.16 * (0.5 + 0.5 * math.sin(math.pi * min(1.0, 0.3 + t * 1.2))))
+                    # curl: the lock end turns forward and up
+                    ve = v0 + LL
+                    for (dv, dl, rr) in ((0.025, 0.03, 0.62), (0.01, 0.055, 0.52), (-0.015, 0.05, 0.42)):
+                        pts.append(self.beard_pt(u, ve + dv, lf + dl))
+                        rad.append(self.rl * 0.16 * rr)
+                    W._tube(bm, pts, rad, 7)
+        for vi in range(12):                               # core mass under the locks (keeps the mouth free)
+            v = -0.08 + vi * 0.095
+            for ui in range(9):
+                u = -0.9 + ui * 0.225
+                if (abs(u) < 0.36 and v < 0.3) or (abs(u) < 0.5 and v < 0.05):
+                    continue
+                c = self.beard_pt(u, v, -0.03)
+                r = self.rl * 0.17
+                bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(c) @ Matrix.Diagonal((r, r, r * 1.2, 1)))
+        for s in (-1, 1):                                  # moustache: from under the nose past the mouth corners
+            xz = [(0.03, -0.385), (0.14, -0.425), (0.25, -0.49), (0.34, -0.585), (0.40, -0.70), (0.44, -0.82)]
+            pts, rad = [], []
+            for i, (x, z) in enumerate(xz):
+                ff = self.face_fwd(s * x, z) or 0.6
+                pts.append(self.w(Vector((s * x, -(ff + 0.035), z))))
+                rad.append(self.rl * (0.075 - 0.007 * i))
+            W._tube(bm, pts, rad, 8)
+        ob = W.bm_to_obj(name, bm, mat, collection=col, smooth=True)
+        return remesh_smooth(ob, voxel, 6, 0.5)
+
+    def wreath(self, name, m_leaf, m_band, col, n_side=17, leaf_len=0.42, leaf_w=0.1, lift=1.2, z0=0.5, z1=0.72,
+               ties=True):
+        """Olive wreath: a band round the head with paired lanceolate leaves all pointing toward the
+        front, where the two branches meet over the forehead."""
+        lv = Acc(); bd = Acc()
+        L = leaf_len * self.rl; Wd = leaf_w * self.rl
+        def band_pt(th):
+            return self.scalp(Vector((math.sin(th), -math.cos(th), z0 + (z1 - z0) * (1 - math.cos(th)) / 2)), lift)
+        ths = [math.radians(-168 + 336 * i / 60) for i in range(61)]
+        bd.tube([band_pt(t) for t in ths], [0.035 * self.rl] * len(ths), 6)
+        for s in (-1, 1):
+            for k in range(n_side):
+                th = s * math.radians(8 + 158 * k / (n_side - 1))
+                p = band_pt(th)
+                fwd = (band_pt(th - s * 0.05) - p).normalized()          # along the band toward the front
+                nrm = (p - self.c).normalized()
+                for side, ang in ((1, 0.55), (-1, -0.5)):
+                    q = Quaternion(nrm, ang + 0.1 * math.sin(k * 2.3))
+                    dv = q @ fwd
+                    dv = (dv + nrm * 0.18).normalized()
+                    _blade(lv, p + nrm * 0.01 * self.rl, dv, nrm, L * (0.85 + 0.15 * ((k + side) % 2)), Wd)
+        out = []
+        o = lv.obj(name + '_leaves', m_leaf, smooth=True, coll=col)
+        so = o.modifiers.new('sol', 'SOLIDIFY'); so.thickness = 0.012 * self.rl / 0.47
+        out.append(o)
+        if ties:                                                         # ribbon ends tied at the back
+            for s in (-1, 1):
+                p = band_pt(math.radians(178) * s)
+                bd.tube([p, p + Vector((-0.25 * self.rf, s * 0.12 * self.rl, -0.6 * self.ru)),
+                         p + Vector((-0.35 * self.rf, s * 0.2 * self.rl, -1.3 * self.ru))],
+                        [0.04 * self.rl, 0.035 * self.rl, 0.025 * self.rl], 6)
+        out.append(bd.obj(name + '_band', m_band, smooth=True, coll=col))
+        return out
+
+
+def build_nike(M, col, loc, rot_z, scale_h=2.0):
+    """The Nike on Zeus's palm: ivory flesh, gold peplos with an overfold, gold hair in a knot with a
+    wreath, gold feathered wings from the shoulder blades; she turns to Zeus and lifts a wreath to
+    him, a red taenia hanging from her other hand. Built in human units (1.7 m) under a scaled root."""
+    ivory, gold = M['ivory'], M['gold']
+    root = bpy.data.objects.new('Nike', None); W.link(root, col)
+    parts = []
+
+    def own(o):
+        o.parent = root
+        parts.append(o)
+        return o
+    # body: torso and bare arms (the right arm lifts the wreath toward Zeus)
+    J = [('pelvis', (0, 0, 0.95), (0.1, 0.14)), ('waist', (0, 0, 1.08), (0.08, 0.11)), ('chest', (0.005, 0, 1.25), (0.092, 0.128)),
+         ('neckb', (0.0, 0, 1.41), (0.05, 0.065)), ('neck', (0.014, 0, 1.49), 0.041),
+         ('shR', (-0.005, -0.162, 1.372), 0.045), ('elR', (0.15, -0.19, 1.36), 0.035), ('wrR', (0.3, -0.135, 1.5), 0.025),
+         ('haR', (0.345, -0.12, 1.545), 0.024),
+         ('shL', (-0.005, 0.162, 1.372), 0.045), ('elL', (0.04, 0.215, 1.135), 0.035), ('wrL', (0.13, 0.215, 0.96), 0.025),
+         ('haL', (0.16, 0.205, 0.9), 0.024)]
+    nm = [j[0] for j in J]
+    E = [('pelvis', 'waist'), ('waist', 'chest'), ('chest', 'neckb'), ('neckb', 'neck'), ('neckb', 'shR'), ('shR', 'elR'),
+         ('elR', 'wrR'), ('wrR', 'haR'), ('neckb', 'shL'), ('shL', 'elL'), ('elL', 'wrL'), ('wrL', 'haL')]
+    own(W.skeleton_statue('Nike_body', [j[1] for j in J], [(nm.index(a), nm.index(b)) for a, b in E],
+                          [j[2] for j in J], ivory, subdiv=2, collection=col))
+    # head tilted up toward Zeus's face
+    HF = HeadFrame((0.022, 0, 1.588), 0.072, 0.094, 0.11, female=True, nose=0.2, eyeballs=True)
+    hp = [HF.head_mesh('Nike_head', ivory, col), HF.hair('Nike_hair', M['gold_hair'], col, long_locks=False, voxel=0.0045, bun=True)]
+    hp += HF.wreath('Nike_headwreath', M['olive_leaf'], gold, col, n_side=9, leaf_len=0.42, leaf_w=0.11, lift=1.16, ties=False)
+    piv = Vector((0.014, 0, 1.49))
+    Tm = Matrix.Translation(piv) @ Matrix.Rotation(-0.33, 4, 'Y') @ Matrix.Translation(-piv)
+    for o in hp:
+        o.data.transform(Tm)
+        own(o)
+    # peplos (gold) with deep vertical folds, bust, the left knee pressing through, hem trailing back
+    prof = [(0.02, 0.2, 0.27, 0.10), (0.15, 0.185, 0.25, 0.09), (0.4, 0.165, 0.22, 0.07), (0.7, 0.15, 0.2, 0.05),
+            (0.92, 0.135, 0.185, 0.035), (1.05, 0.1, 0.14, 0.02), (1.15, 0.104, 0.145, 0.015), (1.27, 0.11, 0.152, 0.012),
+            (1.36, 0.09, 0.172, 0.01), (1.415, 0.05, 0.085, 0.0)]
+
+    def pf(z):
+        for (za, *a), (zb, *b) in zip(prof[:-1], prof[1:]):
+            if za <= z <= zb:
+                t = (z - za) / (zb - za)
+                return [a[i] + (b[i] - a[i]) * t for i in range(3)]
+        return prof[-1][1:] if z > prof[-1][0] else prof[0][1:]
+
+    def ppt(z, th, grow=0.0):
+        ax_, ay_, amp = pf(z)
+        c_, s_ = math.cos(th), math.sin(th)
+        r = 1 + amp * (0.7 * math.sin(13 * th + 3 * z) + 0.3 * math.sin(29 * th + 5 * z))
+        x = ax_ * c_ * r - 0.07 * max(0.0, (0.6 - z) / 0.6) ** 1.5
+        y = ay_ * s_ * r
+        if c_ > 0:
+            x += (0.036 * (_g2(y, z, 0.066, 1.235, 0.05, 0.06) + _g2(y, z, -0.066, 1.235, 0.05, 0.06))
+                  + 0.04 * _g2(y, z, 0.075, 0.52, 0.07, 0.22)) * c_
+        if grow:
+            hl = math.hypot(x, y) or 1.0
+            x += x / hl * grow; y += y / hl * grow
+        return Vector((x, y, z))
+    nseg = 64
+    zs = [0.02 + (1.415 - 0.02) * (i / 30) ** 0.9 for i in range(31)]
+    rings = [[ppt(z, 2 * math.pi * k / nseg) for k in range(nseg)] for z in zs]
+    pe = own(loft('Nike_peplos', rings, gold, closed=True, solid=0.012, coll=col))
+    pe.modifiers.new('sub', 'SUBSURF').levels = 1
+    # overfold (apoptygma) from the shoulders to the hips, hem dipping at the sides
+    rings = []
+    for i in range(14):
+        t = i / 13
+        ring = []
+        for k in range(nseg):
+            th = 2 * math.pi * k / nseg
+            zh = 0.9 - 0.09 * math.sin(th) ** 2 + 0.015 * math.sin(9 * th)
+            z = 1.37 + (zh - 1.37) * t
+            ring.append(ppt(z, th, grow=0.012 + 0.03 * t * t))
+        rings.append(ring)
+    ov = own(loft('Nike_overfold', rings, gold, closed=True, solid=0.01, coll=col))
+    ov.modifiers.new('sub', 'SUBSURF').levels = 1
+    # feet with gold sandals peeping from the hem
+    ft = Acc(); so = Acc()
+    for sd, fx in ((1, 0.19), (-1, 0.12)):
+        ft.ell(Vector((fx, sd * 0.07, 0.035)), (0.07, 0.036, 0.03), sub=2)
+        so.box((0.2, 0.08, 0.016), Vector((fx - 0.03, sd * 0.07, 0.008)))
+    own(ft.obj('Nike_feet', ivory, smooth=True, coll=col)); own(so.obj('Nike_soles', gold, coll=col))
+    # wings: bone along the leading edge, three rows of coverts, secondaries, a fan of primaries
+    wa = Acc()
+    for sd in (-1, 1):
+        P0 = Vector((-0.085, sd * 0.075, 1.33))
+        A = Vector((-0.5, sd * 0.42, 0.76)).normalized()
+        B0 = Vector((-0.45, sd * 0.2, -0.87))
+        B = (B0 - A * A.dot(B0)).normalized()
+        N = A.cross(B).normalized()
+        if N.x > 0:
+            N = -N                                         # N points to the wing's back (away from her front)
+        A2 = (A + Vector((-0.45, sd * 0.05, 0.05))).normalized()
+        P1 = P0 + A * 0.34
+        P2 = P1 + A2 * 0.26
+
+        def LE(t):
+            return P0.lerp(P1, t / 0.55) if t < 0.55 else P1.lerp(P2, (t - 0.55) / 0.45)
+        wa.tube([P0, LE(0.27), P1, LE(0.78), P2], [0.045, 0.036, 0.03, 0.022, 0.012], 8)
+        for i in range(9):                                  # primaries
+            f = i / 8
+            t = 0.55 + 0.45 * f
+            dv = B.lerp(A2, 0.12 + 0.72 * f)
+            _feather(wa, LE(t) + B * 0.03 + N * (-0.006 * (i % 2)), dv, N, 0.44 + 0.2 * f, 0.075 - 0.02 * f, 0.009)
+        for i in range(11):                                 # secondaries
+            t = i / 10 * 0.55
+            _feather(wa, LE(t) + B * 0.05 + N * 0.004, B + A * (0.08 + 0.3 * t), N, 0.34 + 0.12 * t / 0.55, 0.08, 0.009)
+        for r in range(3):                                  # coverts, rows overlapping like tiles
+            for i in range(12):
+                t = (i + 0.5) / 12 * (0.97 if r == 0 else 0.88)
+                _feather(wa, LE(t) + B * (0.0 + 0.06 * r) + N * (0.012 * (3 - r) + 0.008), B + A * 0.35, N,
+                         0.1 + 0.055 * r, 0.06, 0.012)
+    own(wa.obj('Nike_wings', gold, smooth=True, coll=col))
+    # the wreath she lifts toward Zeus, and the taenia hanging from her left hand
+    hand = Vector((0.345, -0.12, 1.545))
+    up = Vector((-0.45, 0, 1)).normalized()
+    side = Vector((0, 1, 0))
+    nrm = side.cross(up).normalized()
+    cw = hand + up * 0.105 + Vector((0.03, 0, 0))
+    wl = Acc(); wb = Acc()
+    ring = [cw + (up * math.cos(2 * math.pi * k / 32) + side * math.sin(2 * math.pi * k / 32)) * 0.1 for k in range(33)]
+    wb.tube(ring, [0.009] * 33, 6)
+    for k in range(26):
+        a_ = 2 * math.pi * k / 26
+        p = cw + (up * math.cos(a_) + side * math.sin(a_)) * 0.1
+        tang = (-up * math.sin(a_) + side * math.cos(a_))
+        rad = (p - cw).normalized()
+        for sgn in (1, -1):
+            _blade(wl, p, (tang + rad * 0.45 * sgn + nrm * 0.2).normalized(), nrm, 0.055, 0.018)
+    o = own(wl.obj('Nike_wreath_leaves', M['olive_leaf'], smooth=True, coll=col))
+    o.modifiers.new('sol', 'SOLIDIFY').thickness = 0.004
+    own(wb.obj('Nike_wreath_band', gold, smooth=True, coll=col))
+    hl = Vector((0.16, 0.205, 0.9))
+    rings = []
+    for i in range(12):
+        t = i / 11
+        c_ = hl + Vector((0.04 * math.sin(3 * t) - 0.02 * t, 0.02 * math.sin(5 * t), -0.62 * t))
+        tw = 0.6 * math.sin(4 * t)
+        dx = Vector((math.cos(tw), math.sin(tw), 0)) * 0.028
+        rings.append([c_ - dx, c_ + dx])
+    ta = own(loft('Nike_taenia', rings, M['red_ribbon'], solid=0.006, coll=col))
+    root.location = loc
+    root.rotation_euler = (0, 0, rot_z)
+    s = scale_h / 1.7
+    root.scale = (s, s, s)
+    return root
+
+
 def build_zeus(M, col):
     ivory, gold, drape = M['ivory'], M['gold'], M['himation']
     # ---- body (skin-modifier skeleton, human units scaled by K) ----
@@ -978,11 +1470,11 @@ def build_zeus(M, col):
         ('pelvis', (0.0, 0, 0.13), (0.13, 0.165)), ('waist', (0.015, 0, 0.30), (0.12, 0.14)),
         ('chest', (0.0, 0, 0.47), (0.125, 0.165)), ('neckb', (-0.005, 0, 0.635), (0.07, 0.085)),
         ('neck', (-0.002, 0, 0.70), 0.056), ('head', (0.012, 0, 0.80), (0.066, 0.058)), ('crown', (-0.013, 0, 0.845), 0.05),
-        ('chin', (0.067, 0, 0.74), 0.04),
+        ('chin', (0.04, 0, 0.74), 0.03),
         ('shL', (-0.01, 0.185, 0.615), 0.062), ('elL', (0.02, 0.37, 0.47), 0.044), ('haL', (0.10, 0.42, 0.58), 0.036),
         ('shR', (-0.01, -0.185, 0.615), 0.062), ('elR', (0.05, -0.265, 0.355), 0.044), ('haR', (0.32, -0.285, 0.385), 0.034),
-        ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.41), 0.042), ('toL', (0.60, 0.14, -0.475), 0.034),
-        ('hipR', (0.03, -0.10, 0.10), 0.1), ('knR', (0.47, -0.125, 0.07), 0.068), ('anR', (0.53, -0.13, -0.41), 0.042), ('toR', (0.66, -0.14, -0.475), 0.034),
+        ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.398), 0.042), ('toL', (0.60, 0.14, -0.463), 0.034),
+        ('hipR', (0.03, -0.10, 0.10), 0.1), ('knR', (0.47, -0.125, 0.07), 0.068), ('anR', (0.53, -0.13, -0.398), 0.042), ('toR', (0.66, -0.14, -0.463), 0.034),
     ]
     names = [j[0] for j in J]
     pos = {j[0]: U(*j[1]) for j in J}
@@ -993,15 +1485,20 @@ def build_zeus(M, col):
     radii = [tuple(r * K for r in j[2]) if isinstance(j[2], tuple) else j[2] * K for j in J]
     body = W.skeleton_statue('Zeus_body', [tuple(pos[n]) for n in names], [(names.index(a), names.index(b)) for a, b in E],
                              radii, ivory, subdiv=2, collection=col)
-    # musculature masses (ivory): pectorals, deltoids, abdomen, forearm/hands
+    # musculature masses (ivory), fused to the skin body by a voxel remesh + smoothing (as in film 06)
     mu = Acc()
     for sd in (-1, 1):
-        mu.ell(U(0.074, sd * 0.062, 0.55), (0.02 * K, 0.06 * K, 0.04 * K), Matrix.Rotation(sd * 0.45, 4, 'Z') @ Matrix.Rotation(0.15, 4, 'Y'), sub=3)
-        mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)
+        mu.ell(U(0.08, sd * 0.07, 0.548), (0.026 * K, 0.07 * K, 0.044 * K), Matrix.Rotation(sd * 0.45, 4, 'Z') @ Matrix.Rotation(0.15, 4, 'Y'), sub=3)  # pectorals
+        mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)                       # deltoids
+        mu.ell(U(-0.035, sd * 0.09, 0.655), (0.05 * K, 0.09 * K, 0.04 * K), Matrix.Rotation(sd * 0.45, 4, 'X'), sub=3)  # trapezius
+        mu.ell(U(-0.04, sd * 0.14, 0.47), (0.06 * K, 0.04 * K, 0.09 * K), sub=2)                           # lats
+        for k in range(3):                                                                                  # serratus
+            mu.ell(U(0.075, sd * 0.13, 0.5 - k * 0.034), (0.016 * K, 0.02 * K, 0.012 * K), Matrix.Rotation(sd * 0.5, 4, 'Z'), sub=2)
         for z in (0.44, 0.39, 0.34):
-            mu.ell(U(0.118, sd * 0.03, z), (0.02 * K, 0.028 * K, 0.022 * K), sub=2)
+            mu.ell(U(0.112, sd * 0.03, z), (0.013 * K, 0.027 * K, 0.021 * K), sub=2)                      # rectus abdominis
         mu.ell(U(0.07, sd * 0.1, 0.36), (0.03 * K, 0.036 * K, 0.06 * K), sub=2)        # obliques
         mu.tube([U(0.06, sd * 0.02, 0.628), U(0.045, sd * 0.1, 0.632), U(0.015, sd * 0.175, 0.64)], [0.012 * K] * 3, 8)  # clavicles
+        mu.tube([UH(-0.02, sd * 0.05, 0.75), UH(0.02, sd * 0.035, 0.69), U(0.06, sd * 0.016, 0.632)], [0.016 * K, 0.017 * K, 0.014 * K], 8)  # sternomastoid
     mu.ell(U(0.095, 0, 0.3), (0.035 * K, 0.08 * K, 0.045 * K), sub=3)
     # arms: biceps/triceps, elbow, forearm extensor/flexor masses oriented along the bones
     def along(p0, p1, t, rl, rw, rh, off=(0, 0, 0), sub=2):
@@ -1017,114 +1514,82 @@ def build_zeus(M, col):
         along(el_, ha_, 0.28, 0.1, 0.04, 0.036, off=(0, sd * 0.012, 0.01))    # extensor mass
         along(el_, ha_, 0.32, 0.1, 0.034, 0.032, off=(0, -sd * 0.008, -0.01)) # flexor mass
         along(el_, ha_, 0.82, 0.04, 0.026, 0.02)                              # wrist
-    # right hand, palm up, fingers slightly curled, thumb out (the Nike stands on it)
-    mu.ell(U(0.345, -0.288, 0.398), (0.045 * K, 0.038 * K, 0.016 * K), sub=3)
+    mu_o = mu.obj('Zeus_muscle', ivory, smooth=True, coll=col)
+    torso = W.join([body, mu_o], 'Zeus_body')
+    remesh_smooth(torso, 0.03, 14, 0.5)
+    relink(torso, col)
+    # hands (kept crisp, not remeshed): right palm up with separated curled fingers; left fist on the sceptre
+    hd = Acc()
+    hd.ell(U(0.345, -0.288, 0.398), (0.045 * K, 0.038 * K, 0.016 * K), sub=3)
     for f in range(4):
-        y = -0.306 + f * 0.0125
+        y = -0.308 + f * 0.0135
         L_ = (0.034, 0.04, 0.038, 0.03)[f]
-        mu.tube([U(0.382, y, 0.402), U(0.382 + L_ * 0.6, y, 0.404), U(0.382 + L_, y, 0.414), U(0.382 + L_ * 1.12, y, 0.426)],
-                [0.0068 * K, 0.0062 * K, 0.0056 * K, 0.004 * K], 8)
-    mu.tube([U(0.33, -0.262, 0.4), U(0.355, -0.252, 0.408), U(0.375, -0.25, 0.418)], [0.009 * K, 0.0075 * K, 0.006 * K], 8)
-    # left hand gripping the sceptre: fist with four wrapped fingers and the thumb over them
-    mu.ell(U(0.085, 0.428, 0.578), (0.028 * K, 0.022 * K, 0.04 * K), sub=3)
+        pts = [U(0.382, y, 0.402), U(0.382 + L_ * 0.6, y, 0.404), U(0.382 + L_, y, 0.414), U(0.382 + L_ * 1.12, y, 0.426)]
+        hd.tube(pts, [0.006 * K, 0.0056 * K, 0.005 * K, 0.0036 * K], 8)
+        hd.ell(pts[-1], (0.0036 * K, 0.0036 * K, 0.0036 * K), sub=1)
+    hd.tube([U(0.33, -0.262, 0.4), U(0.355, -0.252, 0.408), U(0.375, -0.25, 0.418)], [0.009 * K, 0.0075 * K, 0.006 * K], 8)
+    hd.ell(U(0.085, 0.428, 0.578), (0.028 * K, 0.022 * K, 0.04 * K), sub=3)
     for f in range(4):
-        z = 0.553 + f * 0.014
+        z = 0.553 + f * 0.0145
         pts = []
         for k in range(6):
             th = math.radians(-150 + 50 * k)
             pts.append(U(0.10 + 0.016 * math.cos(th), 0.42 + 0.016 * math.sin(th), z))
-        mu.tube(pts, [0.0072 * K] * 6, 8)
-    mu.tube([U(0.088, 0.405, 0.6), U(0.108, 0.403, 0.607), U(0.118, 0.415, 0.6)], [0.008 * K, 0.007 * K, 0.006 * K], 8)
-    mu.obj('Zeus_muscle', ivory, smooth=True, coll=col)
-    # face: one sculpted ivory head mesh (displaced ellipsoid) - brow, sockets, straight nose, cheekbones, lips
-    face_c = UH(0.02, 0, 0.80)
-    gs = lambda u, v, cu, cv, su, sv: math.exp(-((u - cu) / su) ** 2 - ((v - cv) / sv) ** 2)
+        hd.tube(pts, [0.0066 * K] * 6, 8)
+    hd.tube([U(0.088, 0.405, 0.6), U(0.108, 0.403, 0.607), U(0.118, 0.415, 0.6)], [0.008 * K, 0.007 * K, 0.006 * K], 8)
+    ho = hd.obj('Zeus_hands', ivory, smooth=True, coll=col)
+    ho.modifiers.new('sub', 'SUBSURF').levels = 1
 
-    def face_dx(u, v):
-        d = 0.0
-        for sd in (-1, 1):
-            d += 0.008 * gs(u, v, sd * 0.03, 0.031, 0.022, 0.009)      # brow ridges
-            d -= 0.012 * gs(u, v, sd * 0.031, 0.01, 0.015, 0.011)      # eye sockets
-            d += 0.005 * gs(u, v, sd * 0.047, -0.006, 0.016, 0.012)    # cheekbones
-            d += 0.005 * gs(u, v, sd * 0.011, -0.031, 0.006, 0.006)    # nostril wings
-            d -= 0.003 * gs(u, v, sd * 0.026, -0.052, 0.006, 0.01)     # mouth corners
-        d += 0.004 * gs(u, v, 0, 0.03, 0.01, 0.012)                     # glabella
-        if -0.04 < v < 0.03:                                            # straight Greek nose, brow to tip
-            t = (0.03 - v) / 0.062
-            d += (0.007 + 0.019 * min(1.0, t) ** 1.2) * math.exp(-(u / (0.0065 + 0.005 * t)) ** 2) * min(1.0, (v + 0.04) / 0.008)
-        d += 0.009 * gs(u, v, 0, -0.05, 0.018, 0.0045)                  # upper lip
-        d += 0.011 * gs(u, v, 0, -0.061, 0.015, 0.005)                  # lower lip
-        d -= 0.005 * gs(u, v, 0, -0.0555, 0.021, 0.0018)                # lip line
-        return d
-
-    def face_pt(d):
-        x, y, z = d
-        a = 0.086 if x > 0 else 0.094
-        b = 0.071 * (1 - 0.16 * max(0.0, -z))
-        p = Vector((x * a, y * b, z * (0.104 if z > 0 else 0.1)))
-        if x > 0:
-            p.x += face_dx(p.y, p.z) * min(1.0, x * 2.2)
-        return p
-    fb = bmesh.new()
-    bmesh.ops.create_uvsphere(fb, u_segments=96, v_segments=64, radius=1.0)
-    for vt in fb.verts:
-        vt.co = face_c + face_pt(vt.co.normalized()) * K
-    W.bm_to_obj('Zeus_face', fb, ivory, collection=col, smooth=True)
-
-    def face_front(u, v):
-        y_, z_ = u / 0.071, v / 0.104
-        return 0.086 * math.sqrt(max(0.0, 1 - y_ * y_ - z_ * z_)) + face_dx(u, v)
-    ey = Acc(); ir = Acc()
-    for sd in (-1, 1):
-        fx = 0.02 + face_front(sd * 0.031, 0.01)
-        ey.ell(UH(fx - 0.0012, sd * 0.031, 0.81), (0.0055 * K, 0.0128 * K, 0.0058 * K), sub=2)
-        ir.ell(UH(fx + 0.003, sd * 0.03, 0.8105), (0.0018 * K, 0.0062 * K, 0.0062 * K), sub=2)
-    ir.obj('Zeus_irises', M['eye'], smooth=True, coll=col)
-    ey.obj('Zeus_eyes', M['eye_white'], smooth=True, coll=col)
-    # ---- hair, beard, moustache (gold) ----
-    hb = Acc()
-    hb.ell(UH(-0.022, 0, 0.84), (0.1 * K, 0.088 * K, 0.074 * K), Matrix.Rotation(0.32, 4, 'Y'), sub=3)   # hair cap
-    hb.ell(UH(-0.012, 0, 0.885), (0.07 * K, 0.068 * K, 0.03 * K), sub=3)
-    hb.ell(UH(0.018, 0, 0.872), (0.073 * K, 0.077 * K, 0.046 * K), sub=3)   # hair over the crown, hairline
-    for k in range(13):                                                         # curls along the hairline
-        th = (k / 12 - 0.5) * 2.7
-        hb.ell(UH(0.02 + 0.074 * math.cos(th), 0.074 * math.sin(th), 0.866 - 0.01 * abs(math.sin(th))), (0.014 * K, 0.014 * K, 0.012 * K), sub=1)
-    hb.ell(UH(0.072, 0, 0.662), (0.046 * K, 0.064 * K, 0.064 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
-    hb.ell(UH(0.094, 0, 0.64), (0.033 * K, 0.045 * K, 0.05 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
-    for sd in (-1, 1):
-        hb.ell(UH(0.116, sd * 0.019, 0.756), (0.007 * K, 0.022 * K, 0.0055 * K), Matrix.Rotation(sd * 0.4, 4, 'X'), sub=2)  # moustache
-        hb.ell(UH(0.05, sd * 0.058, 0.728), (0.03 * K, 0.022 * K, 0.058 * K), sub=2)          # beard cheeks
-        for k in range(4):                                                         # long locks to the shoulders
-            y0 = sd * (0.065 + 0.012 * k)
-            hb.tube([UH(-0.02 - 0.02 * k, y0, 0.82), UH(-0.035 - 0.02 * k, sd * (0.09 + 0.01 * k), 0.73),
-                     UH(-0.03 - 0.02 * k, sd * (0.1 + 0.012 * k), 0.64)], [0.022 * K, 0.02 * K, 0.012 * K], 8)
-    for k in range(9):                                                             # beard curls
-        th = (k / 8 - 0.5) * 2.2
-        hb.ell(UH(0.09 + 0.02 * math.cos(th), 0.05 * math.sin(th), 0.65 + 0.012 * (k % 3)), (0.016 * K, 0.016 * K, 0.02 * K), sub=1)
-    hb.obj('Zeus_hair', M['gold_hair'], smooth=True, coll=col)
-    # ---- olive wreath (gold sprays with green glass leaves) ----
-    wl = Acc(); wg = Acc()
-    for k in range(46):
-        th = math.pi * 0.95 * (k / 45 * 2 - 1)
-        c = UH(0.0 + 0.1 * math.cos(th), 0.092 * math.sin(th), 0.872 + 0.006 * math.cos(th))
-        tang = Vector((-math.sin(th), math.cos(th), 0))
-        rot = tang.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Rotation(0.5 if k % 2 else -0.5, 4, 'Z')
-        (wl if k % 3 else wg).ell(c, (0.022 * K, 0.007 * K, 0.004 * K), rot, sub=1)
-    wl.obj('Wreath_leaves', M['olive_glass'], smooth=True, coll=col)
-    wg.obj('Wreath_gold', gold, smooth=True, coll=col)
-    # ---- gold sandals ----
-    sa = Acc()
-    for sd, ax in ((1, 0.47), (-1, 0.53)):
-        sa.box((0.19 * K, 0.075 * K, 0.012 * K), U(ax + 0.08, sd * 0.135, -0.488))
-        sa.box((0.02 * K, 0.08 * K, 0.012 * K), U(ax + 0.02, sd * 0.135, -0.44))
-    sa.obj('Zeus_sandals', gold, coll=col)
-    toes = Acc()
-    for sd, tx in ((1, 0.60), (-1, 0.66)):
+    # ---- the head: Elean-coin type (Hadrianic coins of Elis) ----
+    HF = HeadFrame(UH(0.02, 0, 0.80), 0.064 * K, 0.085 * K, 0.097 * K, female=False, nose=0.2)
+    HF.head_mesh('Zeus_head', ivory, col)
+    HF.eyes('Zeus', M['eye_white'], M['eye'], M['eye_pupil'], col, gaze_down=0.06)
+    hair = HF.hair('Zeus_hair', M['gold_hair'], col, long_locks=True, voxel=0.014)
+    HF.beard('Zeus_beard', M['gold_hair'], col, voxel=0.013)
+    HF.wreath('Zeus_wreath', M['olive_leaf'], gold, col, n_side=17, leaf_len=0.42, leaf_w=0.11)
+    # ---- gold sandals (Paus. 5.11.1: "golden are the sandals of the god") and separated toes ----
+    SOLE_TOP = (SZ + 2.02 - P0.z) / K          # U-z of the sole top (sole 0.12 m thick on the footstool top)
+    sa = Acc(); sl = Acc(); toes = Acc(); nails = Acc()
+    for sd, ax, tx in ((1, 0.47, 0.60), (-1, 0.53, 0.66)):
+        y0 = sd * 0.135
+        L0, L1 = ax - 0.035, tx + 0.05
+        xc, a_ = (L0 + L1) / 2, (L1 - L0) / 2
+        bot, top = [], []
+        for k in range(28):
+            th = 2 * math.pi * k / 28
+            b_ = 0.034 + 0.009 * math.cos(th)                  # wider at the toe end
+            x = xc + a_ * math.cos(th)
+            y = y0 + b_ * math.sin(th) - sd * 0.006 * math.cos(th)   # toe end turned slightly inward
+            bot.append(sl.bm.verts.new(U(x, y, SOLE_TOP - 0.016)))
+            top.append(sl.bm.verts.new(U(x, y, SOLE_TOP)))
+        n_ = len(bot)
+        for k in range(n_):
+            sl.bm.faces.new((bot[k], bot[(k + 1) % n_], top[(k + 1) % n_], top[k]))
+        sl.bm.faces.new(list(reversed(bot))); sl.bm.faces.new(top)
+        # straps: over the instep, toe thong, ankle ring, heel strap; a palmette boss on the instep
+        xi = ax + 0.06
+        arc = [U(xi, y0 - 0.04, SOLE_TOP), U(xi, y0 - 0.034, SOLE_TOP + 0.03), U(xi - 0.004, y0, SOLE_TOP + 0.052),
+               U(xi, y0 + 0.034, SOLE_TOP + 0.03), U(xi, y0 + 0.04, SOLE_TOP)]
+        sa.tube(arc, [0.0055 * K] * 5, 8)
+        bt = tx + 0.024
+        sa.tube([U(bt, y0 - sd * 0.016, SOLE_TOP + 0.002), U(bt - 0.03, y0 - sd * 0.008, SOLE_TOP + 0.03),
+                 U(xi - 0.004, y0, SOLE_TOP + 0.052)], [0.004 * K] * 3, 8)
+        ring = [U(ax - 0.006 + 0.046 * math.cos(2 * math.pi * k / 16), y0 + 0.046 * math.sin(2 * math.pi * k / 16), SOLE_TOP + 0.075)
+                for k in range(17)]
+        sa.tube(ring, [0.0055 * K] * 17, 8)
+        sa.tube([U(ax - 0.052, y0, SOLE_TOP + 0.075), U(ax - 0.06, y0, SOLE_TOP + 0.03), U(ax - 0.05, y0, SOLE_TOP)], [0.005 * K] * 3, 8)
+        sa.ell(U(xi + 0.004, y0, SOLE_TOP + 0.056), (0.01 * K, 0.012 * K, 0.004 * K), sub=2)
+        # toes: big toe medial, decreasing outward, with gaps; nail flats
         for k in range(5):
-            yy = sd * (0.135 + (k - 2) * 0.016 * sd * -1)
-            toes.ell(U(tx + 0.012 - abs(k - 1) * 0.006, sd * 0.14 + (k - 2) * 0.016, -0.468),
-                     (0.016 * K, (0.008 if k else 0.011) * K, 0.01 * K), sub=2)
+            yy = y0 - sd * 0.03 + sd * k * 0.0155
+            xx = tx + 0.02 - k * 0.006 - (0.003 if k == 0 else 0)
+            rx, ry, rz = (0.016 if k == 0 else 0.0125), (0.0095 if k == 0 else 0.0064), (0.0095 if k == 0 else 0.0075)
+            toes.ell(U(xx, yy, SOLE_TOP + rz * 0.85), (rx * K, ry * K, rz * K), sub=2)
+            nails.ell(U(xx + rx * 0.55, yy, SOLE_TOP + rz * 1.55), (rx * 0.42 * K, ry * 0.7 * K, 0.0018 * K), sub=2)
+    sa.obj('Zeus_sandal_straps', gold, smooth=True, coll=col)
+    sl.obj('Zeus_sandal_soles', gold, coll=col)
     toes.obj('Zeus_toes', ivory, smooth=True, coll=col)
+    nails.obj('Zeus_toenails', M['ivory_nail'], smooth=True, coll=col)
 
     # ---- the himation: wrapped across the lap and both legs, falling in vertical folds ----
     def leg_cover(name, pts, radii, amps, nf=7, ph0=0.0):
@@ -1233,18 +1698,8 @@ def build_zeus(M, col):
         rings.append(ring)
     mo = loft('Zeus_himation_shoulder', rings, drape, solid=0.1, coll=col)
     ss = mo.modifiers.new('sub', 'SUBSURF'); ss.levels = 1; ss.render_levels = 1
-    # ---- Nike on the right palm (ivory flesh, gold dress and wings) ----
-    nk = figure('Nike', 2.0, ivory, pose='offer', robe='long', wings=True, mat2=gold, subdiv=2)
-    nk.location = U(0.36, -0.29, 0.43)
-    nk.rotation_euler = (0, 0, math.radians(25))
-    a = Acc()   # her wreath and ribbon (taenia)
-    hand = U(0.36, -0.29, 0.43) + Matrix.Rotation(math.radians(25), 3, 'Z') @ Vector((0.42 * 2 / 1.7, -0.2 * 2 / 1.7, 1.32 * 2 / 1.7))
-    rp = [hand + Vector((0.05 * i, -0.02 * i, -0.18 * i + 0.04 * math.sin(i))) for i in range(7)]
-    a.tube(rp, [0.03] * 7, 6)
-    a.obj('Nike_taenia', M['red_ribbon'], smooth=True, coll=col)
-    wr = W.lathe('Nike_wreath', [(0.16, -0.02), (0.19, 0.0), (0.16, 0.02), (0.13, 0.0), (0.16, -0.02)], segs=16, mat=gold)
-    wr.location = U(0.36, -0.29, 0.43) + Vector((0.15, 0.55, 1.25))
-    wr.rotation_euler = (0, math.radians(80), 0)
+    # ---- Nike on the right palm, turned to Zeus, lifting a wreath to him ----
+    build_nike(M, col, U(0.345, -0.288, 0.414), math.radians(200))
 
     # ---- sceptre with eagle (left hand) ----
     hx, hy = U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y
@@ -1519,7 +1974,7 @@ def set_exposure(v, keys=None, spp_mult=1.0):
         sc.cycles.samples = int(round(W.QUALITY[QUAL[0]][2] * spp_mult))
         interior = spp_mult > 1.0
         sc.cycles.sample_clamp_indirect = 1.5 if interior else 8.0
-        sc.cycles.blur_glossy = 2.0 if interior else 1.0
+        sc.cycles.blur_glossy = 1.0
         if sc.animation_data:
             sc.animation_data_clear()
         sc.view_settings.exposure = v
@@ -1561,12 +2016,12 @@ def build(quality):
     M['bronze'] = W.mat('Bronze', '#8C5A2B', rough=0.35, metal=1.0, var=0.15, var_scale=3)
     M['bronze_dark'] = W.mat('BronzeDark', '#5A3A1E', rough=0.4, metal=1.0)
     M['bronze_new'] = W.mat('VotiveBronze', '#9A6A3A', rough=0.32, metal=1.0, var=0.2, var_scale=2, var_color='#6E4A2A')
-    M['gold'] = W.mat('Gold', '#F2BE55', rough=0.25, metal=1.0, bump=0.08, bump_scale=10)
+    M['gold'] = W.mat('Gold', '#E8B85A', rough=0.2, metal=1.0, bump=0.06, bump_scale=10)
     M['gold_hair'] = W.mat('GoldHair', '#F6D27A', rough=0.24, metal=1.0, bump=0.35, bump_scale=14)
     M['gold_relief'] = W.mat('GoldRelief', '#E8B24C', rough=0.3, metal=1.0, bump=1.0, bump_scale=5)
     M['gold_bronze'] = W.mat('GiltBronze', '#E3AE4E', rough=0.28, metal=1.0, var=0.1, var_scale=2)
     M['himation'] = mat_himation('Himation')
-    M['ivory'] = W.mat('Ivory', '#E9DCC2', rough=0.3, sss=0.6, sss_radius=(1.0, 0.65, 0.4), var=0.04, var_scale=1.5,
+    M['ivory'] = W.mat('Ivory', '#EADBB8', rough=0.3, sss=0.15, sss_radius=(0.2, 0.12, 0.07), var=0.04, var_scale=1.5,
                        spec=0.5, coat=0.15, courses=dict(h=0.62, w=0.006, depth=0.12, vjoint=0.48))
     M['ebony'] = W.mat('Ebony', '#1C1410', rough=0.35, var=0.15, var_scale=8, coat=0.3)
     M['purple'] = W.mat('PurpleCloth', '#4A1C3A', rough=0.9)
@@ -1576,8 +2031,11 @@ def build(quality):
         principled(g).inputs['Transmission Weight'].default_value = 0.6
     M['enamel_blue'] = W.mat('EnamelBlue', '#2E6DB0', rough=0.08)
     M['olive_glass'] = W.mat('OliveGlass', '#4E7A3A', rough=0.08, metal=0.3)
-    M['eye'] = W.mat('EyeStone', '#1A1612', rough=0.1)
-    M['eye_white'] = W.mat('EyeGlassWhite', '#CFC6B4', rough=0.12)
+    M['eye'] = W.mat('EyeIris', '#2A2018', rough=0.35)
+    M['eye_white'] = W.mat('EyeStoneWhite', '#EDE8DC', rough=0.15)
+    M['eye_pupil'] = W.mat('EyePupil', '#060504', rough=0.05)
+    M['olive_leaf'] = W.mat('OliveEnamel', '#5C7434', rough=0.22, metal=0.25, var=0.25, var_scale=40, var_color='#8C9A5A')
+    M['ivory_nail'] = W.mat('IvoryNail', '#F2E8D0', rough=0.12)
     M['red_ribbon'] = W.mat('RibbonRed', '#A8322A', rough=0.5)
     M['blackstone'] = W.mat('BlackStone', '#26272A', rough=0.4, var=0.08, var_scale=2.0)
     M['oil'] = mat_oil('OliveOil')
