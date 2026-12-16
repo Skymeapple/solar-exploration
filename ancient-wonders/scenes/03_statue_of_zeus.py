@@ -1489,7 +1489,7 @@ def build_zeus(M, col):
     # ---- body (skin-modifier skeleton, human units scaled by K) ----
     J = [
         ('pelvis', (0.0, 0, 0.13), (0.13, 0.165)), ('waist', (0.015, 0, 0.30), (0.12, 0.14)),
-        ('chest', (0.0, 0, 0.47), (0.125, 0.165)), ('neckb', (-0.005, 0, 0.635), (0.07, 0.085)),
+        ('chest', (0.005, 0, 0.48), (0.138, 0.182)), ('neckb', (-0.005, 0, 0.635), (0.07, 0.085)),
         ('neck', (-0.002, 0, 0.70), 0.056), ('head', (0.012, 0, 0.80), (0.066, 0.058)), ('crown', (-0.013, 0, 0.845), 0.05),
         ('chin', (0.04, 0, 0.74), 0.03),
         ('shL', (-0.01, 0.185, 0.615), 0.062), ('elL', (0.02, 0.37, 0.47), 0.044), ('haL', (0.10, 0.42, 0.58), 0.036),
@@ -1509,12 +1509,14 @@ def build_zeus(M, col):
     # musculature masses (ivory), fused to the skin body by a voxel remesh + smoothing (as in film 06)
     mu = Acc()
     for sd in (-1, 1):
-        mu.ell(U(0.08, sd * 0.07, 0.548), (0.026 * K, 0.07 * K, 0.044 * K), Matrix.Rotation(sd * 0.45, 4, 'Z') @ Matrix.Rotation(0.15, 4, 'Y'), sub=3)  # pectorals
+        # pectorals: broad, thin plates following the deep ribcage, lower edge rising toward the armpit
+        mu.ell(U(0.1, sd * 0.082, 0.548), (0.014 * K, 0.088 * K, 0.052 * K),
+               Matrix.Rotation(sd * 0.3, 4, 'Z') @ Matrix.Rotation(sd * 0.24, 4, 'X'), sub=3)
+        mu.ell(U(0.098, sd * 0.09, 0.5), (0.008 * K, 0.08 * K, 0.012 * K),
+               Matrix.Rotation(sd * 0.3, 4, 'Z') @ Matrix.Rotation(sd * 0.24, 4, 'X'), sub=2)       # crisp lower shelf
         mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)                       # deltoids
         mu.ell(U(-0.035, sd * 0.09, 0.655), (0.05 * K, 0.09 * K, 0.04 * K), Matrix.Rotation(sd * 0.45, 4, 'X'), sub=3)  # trapezius
         mu.ell(U(-0.04, sd * 0.14, 0.47), (0.06 * K, 0.04 * K, 0.09 * K), sub=2)                           # lats
-        for k in range(3):                                                                                  # serratus
-            mu.ell(U(0.075, sd * 0.13, 0.5 - k * 0.034), (0.016 * K, 0.02 * K, 0.012 * K), Matrix.Rotation(sd * 0.5, 4, 'Z'), sub=2)
         for z in (0.44, 0.39, 0.34):
             mu.ell(U(0.112, sd * 0.03, z), (0.013 * K, 0.027 * K, 0.021 * K), sub=2)                      # rectus abdominis
         mu.ell(U(0.07, sd * 0.1, 0.36), (0.03 * K, 0.036 * K, 0.06 * K), sub=2)        # obliques
@@ -1721,6 +1723,32 @@ def build_zeus(M, col):
         rings.append(ring)
     mo = loft('Zeus_himation_shoulder', rings, drape, solid=0.1, coll=col)
     ss = mo.modifiers.new('sub', 'SUBSURF'); ss.levels = 1; ss.render_levels = 1
+    # the mantle wraps diagonally from behind the left shoulder across the lower torso to the right hip
+    # (coin / reconstruction type): the right pectoral and right arm stay bare, the belly and left side
+    # are under the gold, the upper edge is a thick rolled fold
+    def wrap_top(ph):
+        t = min(1.0, max(0.0, (ph + 75.0) / 165.0))
+        return 0.315 + 0.3 * t ** 1.15
+    def wrap_pt(ph, z, off=0.0):
+        r = math.radians(ph)
+        ry = 0.198 + 0.05 * max(0.0, (z - 0.5) / 0.1)
+        rx = 0.158 + 0.01 * max(0.0, (0.45 - z) / 0.15)
+        return Vector((0.01 + (rx + off) * math.cos(r), (ry + off) * math.sin(r), z))
+    rings = []
+    phs = [-78 + 186 * k / 40 for k in range(41)]
+    for i in range(9):
+        t = i / 8
+        ring = []
+        for ph in phs:
+            zt = wrap_top(ph)
+            z = 0.27 + (zt - 0.27) * t
+            fold = 0.008 * math.sin(math.radians(ph) * 7 + z * 30) * (0.4 + 0.6 * (1 - t))
+            ring.append(U(*wrap_pt(ph, z, 0.012 + fold)))
+        rings.append(ring)
+    wr = loft('Zeus_himation_wrap', rings, drape, solid=0.05, coll=col)
+    wr.modifiers.new('sub', 'SUBSURF').levels = 1
+    edge = [U(*wrap_pt(ph, wrap_top(ph) + 0.004, 0.028)) for ph in phs[::2]]
+    a = Acc(); a.tube(edge, [0.03 * K] * len(edge), 10); a.obj('Zeus_himation_wraproll', drape, smooth=True, coll=col)
     # the mantle continues over the left shoulder and wraps the upper arm (only the forearm and the
     # sceptre hand stay bare), with a loose fold hanging under the arm
     leg_cover('Zeus_himation_sleeve',
