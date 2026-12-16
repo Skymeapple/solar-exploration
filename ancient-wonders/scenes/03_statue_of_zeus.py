@@ -977,7 +977,7 @@ def build_zeus(M, col):
     J = [
         ('pelvis', (0.0, 0, 0.13), (0.13, 0.165)), ('waist', (0.015, 0, 0.30), (0.12, 0.14)),
         ('chest', (0.0, 0, 0.47), (0.125, 0.165)), ('neckb', (-0.005, 0, 0.635), (0.07, 0.085)),
-        ('neck', (-0.002, 0, 0.70), 0.056), ('head', (0.012, 0, 0.80), (0.088, 0.074)), ('crown', (-0.013, 0, 0.855), 0.064),
+        ('neck', (-0.002, 0, 0.70), 0.056), ('head', (0.012, 0, 0.80), (0.066, 0.058)), ('crown', (-0.013, 0, 0.845), 0.05),
         ('chin', (0.067, 0, 0.74), 0.04),
         ('shL', (-0.01, 0.185, 0.615), 0.062), ('elL', (0.02, 0.37, 0.47), 0.044), ('haL', (0.10, 0.42, 0.58), 0.036),
         ('shR', (-0.01, -0.185, 0.615), 0.062), ('elR', (0.05, -0.265, 0.355), 0.044), ('haR', (0.32, -0.285, 0.385), 0.034),
@@ -996,11 +996,11 @@ def build_zeus(M, col):
     # musculature masses (ivory): pectorals, deltoids, abdomen, forearm/hands
     mu = Acc()
     for sd in (-1, 1):
-        mu.ell(U(0.1, sd * 0.078, 0.54), (0.011 * K, 0.07 * K, 0.04 * K), Matrix.Rotation(-sd * 0.2, 4, 'Z') @ Matrix.Rotation(0.4, 4, 'Y'), sub=3)
+        mu.ell(U(0.074, sd * 0.062, 0.55), (0.02 * K, 0.06 * K, 0.04 * K), Matrix.Rotation(sd * 0.45, 4, 'Z') @ Matrix.Rotation(0.15, 4, 'Y'), sub=3)
         mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)
         for z in (0.44, 0.39, 0.34):
             mu.ell(U(0.118, sd * 0.03, z), (0.02 * K, 0.028 * K, 0.022 * K), sub=2)
-        mu.ell(U(0.08, sd * 0.1, 0.38), (0.035 * K, 0.04 * K, 0.07 * K), sub=2)        # obliques
+        mu.ell(U(0.07, sd * 0.1, 0.36), (0.03 * K, 0.036 * K, 0.06 * K), sub=2)        # obliques
         mu.tube([U(0.06, sd * 0.02, 0.628), U(0.045, sd * 0.1, 0.632), U(0.015, sd * 0.175, 0.64)], [0.012 * K] * 3, 8)  # clavicles
     mu.ell(U(0.095, 0, 0.3), (0.035 * K, 0.08 * K, 0.045 * K), sub=3)
     # arms: biceps/triceps, elbow, forearm extensor/flexor masses oriented along the bones
@@ -1035,44 +1035,78 @@ def build_zeus(M, col):
             pts.append(U(0.10 + 0.016 * math.cos(th), 0.42 + 0.016 * math.sin(th), z))
         mu.tube(pts, [0.0072 * K] * 6, 8)
     mu.tube([U(0.088, 0.405, 0.6), U(0.108, 0.403, 0.607), U(0.118, 0.415, 0.6)], [0.008 * K, 0.007 * K, 0.006 * K], 8)
-    # face: brow, nose, lips; eyes inlaid (dark stone)
-    for sd in (-1, 1):
-        mu.ell(UH(0.092, sd * 0.03, 0.83), (0.012 * K, 0.03 * K, 0.008 * K), Matrix.Rotation(-sd * 0.12, 4, 'X'), sub=3)  # brow ridges
-        mu.ell(UH(0.082, sd * 0.05, 0.788), (0.016 * K, 0.02 * K, 0.013 * K), sub=2)                                     # cheekbones
-    mu.ell(UH(0.098, 0, 0.828), (0.01 * K, 0.014 * K, 0.014 * K), sub=2)                                                # glabella
-    mu.ell(UH(0.108, 0, 0.796), (0.015 * K, 0.0115 * K, 0.032 * K), Matrix.Rotation(-0.3, 4, 'Y'), sub=3)               # straight nose
-    for sd in (-1, 1):
-        mu.ell(UH(0.112, sd * 0.009, 0.769), (0.007 * K, 0.008 * K, 0.006 * K), sub=2)                                  # nostrils
-    mu.ell(UH(0.106, 0, 0.751), (0.008 * K, 0.019 * K, 0.0055 * K), sub=2)                                              # lower lip
     mu.obj('Zeus_muscle', ivory, smooth=True, coll=col)
+    # face: one sculpted ivory head mesh (displaced ellipsoid) - brow, sockets, straight nose, cheekbones, lips
+    face_c = UH(0.02, 0, 0.80)
+    gs = lambda u, v, cu, cv, su, sv: math.exp(-((u - cu) / su) ** 2 - ((v - cv) / sv) ** 2)
+
+    def face_dx(u, v):
+        d = 0.0
+        for sd in (-1, 1):
+            d += 0.008 * gs(u, v, sd * 0.03, 0.031, 0.022, 0.009)      # brow ridges
+            d -= 0.012 * gs(u, v, sd * 0.031, 0.01, 0.015, 0.011)      # eye sockets
+            d += 0.005 * gs(u, v, sd * 0.047, -0.006, 0.016, 0.012)    # cheekbones
+            d += 0.005 * gs(u, v, sd * 0.011, -0.031, 0.006, 0.006)    # nostril wings
+            d -= 0.003 * gs(u, v, sd * 0.026, -0.052, 0.006, 0.01)     # mouth corners
+        d += 0.004 * gs(u, v, 0, 0.03, 0.01, 0.012)                     # glabella
+        if -0.04 < v < 0.03:                                            # straight Greek nose, brow to tip
+            t = (0.03 - v) / 0.062
+            d += (0.007 + 0.019 * min(1.0, t) ** 1.2) * math.exp(-(u / (0.0065 + 0.005 * t)) ** 2) * min(1.0, (v + 0.04) / 0.008)
+        d += 0.009 * gs(u, v, 0, -0.05, 0.018, 0.0045)                  # upper lip
+        d += 0.011 * gs(u, v, 0, -0.061, 0.015, 0.005)                  # lower lip
+        d -= 0.005 * gs(u, v, 0, -0.0555, 0.021, 0.0018)                # lip line
+        return d
+
+    def face_pt(d):
+        x, y, z = d
+        a = 0.086 if x > 0 else 0.094
+        b = 0.071 * (1 - 0.16 * max(0.0, -z))
+        p = Vector((x * a, y * b, z * (0.104 if z > 0 else 0.1)))
+        if x > 0:
+            p.x += face_dx(p.y, p.z) * min(1.0, x * 2.2)
+        return p
+    fb = bmesh.new()
+    bmesh.ops.create_uvsphere(fb, u_segments=96, v_segments=64, radius=1.0)
+    for vt in fb.verts:
+        vt.co = face_c + face_pt(vt.co.normalized()) * K
+    W.bm_to_obj('Zeus_face', fb, ivory, collection=col, smooth=True)
+
+    def face_front(u, v):
+        y_, z_ = u / 0.071, v / 0.104
+        return 0.086 * math.sqrt(max(0.0, 1 - y_ * y_ - z_ * z_)) + face_dx(u, v)
     ey = Acc(); ir = Acc()
     for sd in (-1, 1):
-        ey.ell(UH(0.091, sd * 0.032, 0.811), (0.005 * K, 0.0105 * K, 0.0048 * K), sub=2)
-        ir.ell(UH(0.0955, sd * 0.031, 0.811), (0.0016 * K, 0.0048 * K, 0.0048 * K), sub=2)
+        fx = 0.02 + face_front(sd * 0.031, 0.01)
+        ey.ell(UH(fx - 0.0012, sd * 0.031, 0.81), (0.0055 * K, 0.0128 * K, 0.0058 * K), sub=2)
+        ir.ell(UH(fx + 0.003, sd * 0.03, 0.8105), (0.0018 * K, 0.0062 * K, 0.0062 * K), sub=2)
     ir.obj('Zeus_irises', M['eye'], smooth=True, coll=col)
     ey.obj('Zeus_eyes', M['eye_white'], smooth=True, coll=col)
     # ---- hair, beard, moustache (gold) ----
     hb = Acc()
-    hb.ell(UH(-0.018, 0, 0.836), (0.1 * K, 0.086 * K, 0.07 * K), Matrix.Rotation(0.32, 4, 'Y'), sub=3)   # hair cap
+    hb.ell(UH(-0.022, 0, 0.84), (0.1 * K, 0.088 * K, 0.074 * K), Matrix.Rotation(0.32, 4, 'Y'), sub=3)   # hair cap
     hb.ell(UH(-0.012, 0, 0.885), (0.07 * K, 0.068 * K, 0.03 * K), sub=3)
-    hb.ell(UH(0.08, 0, 0.712), (0.048 * K, 0.062 * K, 0.078 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
-    hb.ell(UH(0.1, 0, 0.668), (0.033 * K, 0.045 * K, 0.055 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
+    hb.ell(UH(0.018, 0, 0.872), (0.073 * K, 0.077 * K, 0.046 * K), sub=3)   # hair over the crown, hairline
+    for k in range(13):                                                         # curls along the hairline
+        th = (k / 12 - 0.5) * 2.7
+        hb.ell(UH(0.02 + 0.074 * math.cos(th), 0.074 * math.sin(th), 0.866 - 0.01 * abs(math.sin(th))), (0.014 * K, 0.014 * K, 0.012 * K), sub=1)
+    hb.ell(UH(0.072, 0, 0.662), (0.046 * K, 0.064 * K, 0.064 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
+    hb.ell(UH(0.094, 0, 0.64), (0.033 * K, 0.045 * K, 0.05 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
     for sd in (-1, 1):
-        hb.ell(UH(0.114, sd * 0.02, 0.764), (0.009 * K, 0.024 * K, 0.006 * K), Matrix.Rotation(sd * 0.35, 4, 'X'), sub=2)  # moustache
-        hb.ell(UH(0.062, sd * 0.054, 0.722), (0.026 * K, 0.024 * K, 0.045 * K), sub=2)          # beard cheeks
+        hb.ell(UH(0.116, sd * 0.019, 0.756), (0.007 * K, 0.022 * K, 0.0055 * K), Matrix.Rotation(sd * 0.4, 4, 'X'), sub=2)  # moustache
+        hb.ell(UH(0.05, sd * 0.058, 0.728), (0.03 * K, 0.022 * K, 0.058 * K), sub=2)          # beard cheeks
         for k in range(4):                                                         # long locks to the shoulders
             y0 = sd * (0.065 + 0.012 * k)
             hb.tube([UH(-0.02 - 0.02 * k, y0, 0.82), UH(-0.035 - 0.02 * k, sd * (0.09 + 0.01 * k), 0.73),
                      UH(-0.03 - 0.02 * k, sd * (0.1 + 0.012 * k), 0.64)], [0.022 * K, 0.02 * K, 0.012 * K], 8)
     for k in range(9):                                                             # beard curls
         th = (k / 8 - 0.5) * 2.2
-        hb.ell(UH(0.095 + 0.02 * math.cos(th), 0.05 * math.sin(th), 0.68 + 0.012 * (k % 3)), (0.016 * K, 0.016 * K, 0.02 * K), sub=1)
+        hb.ell(UH(0.09 + 0.02 * math.cos(th), 0.05 * math.sin(th), 0.65 + 0.012 * (k % 3)), (0.016 * K, 0.016 * K, 0.02 * K), sub=1)
     hb.obj('Zeus_hair', M['gold_hair'], smooth=True, coll=col)
     # ---- olive wreath (gold sprays with green glass leaves) ----
     wl = Acc(); wg = Acc()
     for k in range(46):
         th = math.pi * 0.95 * (k / 45 * 2 - 1)
-        c = UH(-0.02 + 0.1 * math.cos(th), 0.09 * math.sin(th), 0.857 + 0.012 * math.cos(th))
+        c = UH(0.0 + 0.1 * math.cos(th), 0.092 * math.sin(th), 0.872 + 0.006 * math.cos(th))
         tang = Vector((-math.sin(th), math.cos(th), 0))
         rot = tang.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Rotation(0.5 if k % 2 else -0.5, 4, 'Z')
         (wl if k % 3 else wg).ell(c, (0.022 * K, 0.007 * K, 0.004 * K), rot, sub=1)

@@ -17,8 +17,12 @@
   - Rationale: water is lifted in stages (a relay). The windlass itself is concealed inside the house.
 - **Planting**: chosen per the brief.
   - Tiers: pomegranate in flower (red-orange), fig, tamarisk with pink spring bloom, cypress, juniper and date palm.
-  - Top terrace: also "mountain" pines (umbrella form), tall date palms, and an avenue of pomegranate and cypress along a brick-paved walk.
-  - Herbs and leafy beds as groundcover; vine and caper curtains hang over every parapet (the *kremastos* overhang); a vine pergola.
+  - Top terrace: also "mountain" pines (umbrella form) and tall date palms.
+  - A N–S garden walk leads to the head of the S stair. It is paved in 33 cm baked brick with dark bitumen joints and brick kerbs, with a running rill (animated water) along it.
+  - An avenue of pomegranate (in red flower), fig, cypress and date palm lines the walk. Palms on its west side let the low sun through, so the path is dappled.
+  - Groundcover herbs come in three green tones.
+  - Herbs and leafy beds as groundcover; a vine pergola with lobed grape leaves.
+  - Curtains spill over every parapet (the *kremastos* overhang): vine and caper with white flowers, and vine with red pomegranate-flower accents.
   - River: willows, Euphrates poplars (broad crowns, not Lombardy) and *Phragmites* reeds on the river bank.
   - Countryside: date-palm groves.
   - Crowns that are seen up close carry procedural leaf cards.
@@ -32,11 +36,14 @@
   - West-bank groves and canals.
 - **Light**: sun at 12° elevation, azimuth 280°, 3700 K, with dusty aerosol sky and warm in-shader haze (fog distance 2.6 km). The dusk shot drops the sun to 5° at 2900 K.
   - Backlighting is reinterpreted (see Known weaknesses): the hero crane looks NE, so the sun rakes the W faces from the left.
-  - The top-terrace walk faces into the sun (true backlight). The gallery shot uses +1.4 EV and a small oil-lamp point light at the shaft.
+  - The top-terrace walk is side-lit with dappled light and the sun out of frame, so nothing clips; it is exposed at +0.7 EV. The gallery shot uses +1.4 EV and a small oil-lamp point light at the shaft.
 - **People** (Neo-Babylonian):
-  - Courtiers: madder or indigo ankle-length robes with a wrapped shawl, saffron belt, gold collar, polos-type cap, square beards.
-  - Elite women: robe, shawl and gold fillet.
-  - Gardeners: undyed knee-length tunics, some with skullcaps.
+  - Courtiers: ankle-length robes in madder, indigo or natural wool, belted in saffron, with a gold collar.
+  - Courtiers also wear a contrasting shawl wrapped diagonally from the left shoulder to the right hip, with a tasselled fringe along its edge and a fringed hem.
+  - Courtiers have shoulder-length hair with curled ends, long square beards ending in curled rows, and a white or gold headband.
+  - Elite women: robe, fringed shawl, gold fillet, and a cream head-veil falling to the shoulders.
+  - Gardeners: undyed knee-length tunics, long hair, some with skullcaps or headbands.
+  - The toolkit's slab-like mantle (`cloth2`) is no longer used.
   - Water-lifters and boatmen: kilts.
   - Skin tones range from #C49A73 to #7A5235.
 - **Boats and fauna**: bitumen quffa coracles (some carrying jars) and reed-bundle boats with punters drift downstream (south). One moored merchant boat. Egrets fly north low over the river, doves circle the gardens, and storks glide.
@@ -48,15 +55,16 @@
 | 2 | quay | 9 | 9 | 35 | Low tracking N along the quay ledge at river level: shadufs swinging, lifters, porters, boats; gardens hidden behind the river wall |
 | 3 | reveal | 18 | 12 | 28 | **Hero**: starts at water level behind a reed boat and cranes up over the river wall; the 5 terraced, planted tiers rise into frame in raking golden light (Quote 1) |
 | 4 | gallery | 30 | 9 | 21 | Dolly S along the tier-0 W gallery: sun throws arch-shaped light across the vault; ends on the chain-of-pots shaft with a lifter and lamp (Caption 2) |
-| 5 | terrace | 39 | 9 | 50 | Top terrace: follows a courtier, a lady and a gardener walking W through the pomegranate/cypress avenue toward the parapet, backlit (Caption 1) |
+| 5 | terrace | 39 | 9 | 35 | Top terrace, chest-height follow shot slightly tilted up: a courtier, a lady and a gardener walk S down the brick-paved, rill-lined avenue under a dappled canopy toward the stair head, with Etemenanki hazy at the end of the vista (Caption 1) |
 | 6 | rack | 48 | 7 | 85 | f/2 rack focus from a sunlit vine spray to Etemenanki in the haze, 900 m S |
 | 7 | dusk | 55 | 5 | 35 | Wide pull-back from the NW over the river at dusk (sun 5°), long shadows over the gardens and city (Caption 3, fade) |
 
 ## Known weaknesses
-- The brief asks for "backlit terraces" in the reveal, but that is geometrically impossible from the river side with a western sun. The reveal is front/side-lit instead, and true contre-jour appears only in the top-terrace walk.
+- The brief asks for "backlit terraces" in the reveal, but that is geometrically impossible from the river side with a western sun. The reveal is front/side-lit instead.
+- The revision note asked for "screw/chain-of-pots" irrigation. Only the chain-of-pots is modelled, because the research brief flags the Archimedes screw as an anachronism before c. 250 BCE.
 - Foliage is procedural: displaced blob crowns plus leaf cards. Mid-distance trees still read as rounded clumps, and palms dominate the silhouette.
 - Brick courses (9 cm) are below thumb resolution: walls read as flat colour at distance, and the courses can shimmer or alias in close-ups.
-- Figures are the toolkit's simple mannequins. The fringe on the robes is not modelled, and the "polos" cap stands in for the brief's tall rounded royal cap. No hoes or baskets.
+- Figures are the toolkit's simple mannequins with added hair, beard, shawl and fringe meshes. No tall royal cap and no hoes or baskets. The faces are featureless.
 - Galleries end in solid corner blocks instead of turning the corners. Soil depth is implied, not modelled. Arches on the S face behind the stair are partly blocked by the stair.
 - Shadufs and pot chains are animated with sine and cycle modifiers, so there is no actual water transfer. The cascades are static water sheets.
 - City houses are random boxes. The Esagila and palace interiors are massing only.

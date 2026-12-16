@@ -43,6 +43,7 @@ ZIG = (-20.0, -900.0)       # Etemenanki
 GATE = (300.0, 222.0)       # Ishtar Gate (on the inner wall line)
 INNER_WALL_Y = 222.0
 STAIR_X = (18.5, 21.5)
+WALK_X = 20.0                # N-S walk on the top terrace, leading to the stair head
 SHAFT = (-58.4, -55.3)      # shaft cell (x and y range, SW corner of tier 0)
 
 
@@ -77,7 +78,7 @@ def height_fn(X, Y):
     flat = 0.25 * W.fbm(X, Y, 0.01, 3, seed=2) + 0.5 * W.fbm(X, Y, 0.0015, 3, seed=3) * W.smoothstep(1500, 3000, np.abs(X) + np.abs(Y))
     z = bed + (9.0 + flat) * bank
     # inside the river wall the city ground is level
-    city = (X > RIVER_WALL_X - 2) & (np.abs(Y) < 1250)
+    city = (X > RIVER_WALL_X + 1.0) & (np.abs(Y) < 1250)
     z = np.where(city, np.maximum(z, 0.0) * 0 + 0.0 + 0.05 * W.fbm(X, Y, 0.05, 2, seed=5), z)
     return z
 
@@ -298,7 +299,7 @@ def build_terraces():
 # vegetation helpers
 # ---------------------------------------------------------------------------
 
-def make_blob_cluster(name, n, spread, height, r_rng, mat, seed, flat=0.6, sub=2, disp=0.35, leaves=0, leaf_size=0.12, core=True):
+def make_blob_cluster(name, n, spread, height, r_rng, mat, seed, flat=0.6, sub=2, disp=0.35, leaves=0, leaf_size=0.12, core=True, lobed=False):
     rnd = random.Random(seed)
     bm = bmesh.new()
     for k in range(n):
@@ -313,7 +314,7 @@ def make_blob_cluster(name, n, spread, height, r_rng, mat, seed, flat=0.6, sub=2
     d.texture = tex; d.strength = disp
     W.apply_modifiers(ob)
     if leaves:
-        ob = leafify(ob, mat, leaves, leaf_size, seed + 1, only=not core)
+        ob = leafify(ob, mat, leaves, leaf_size, seed + 1, only=not core, lobed=lobed)
     return ob
 
 
@@ -344,7 +345,7 @@ def make_drape(name, width, length, mats, seed):
     d.texture = tex; d.strength = 0.22
     W.apply_modifiers(ob)
     ob = leafify(ob, leaf, int(width * length * 110), 0.15, seed + 7)
-    if flower is not None and rnd.random() < 0.6:
+    if flower is not None:
         bm2 = bmesh.new()
         for k in range(int(width * 4)):
             m = Matrix.Translation((rnd.uniform(-width / 2, width / 2), -0.55 + rnd.uniform(-0.15, 0.1), rnd.uniform(-length * 0.7, 0.3)))
@@ -354,7 +355,7 @@ def make_drape(name, width, length, mats, seed):
     return ob
 
 
-def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False):
+def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False, lobed=False):
     """Cover the leaf-material surfaces of a template with individual leaf cards (reads up close)."""
     rnd = random.Random(seed)
     me = ob.data
@@ -374,8 +375,14 @@ def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False):
         b = nrm.cross(t).normalized()
         L = size * rnd.uniform(0.7, 1.3); Wd = L * elong
         o = c + nrm * size * rnd.uniform(-0.3, 1.0) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * size * 0.5
-        pts = [o, o + t * L * 0.3 + b * Wd * 0.5, o + t * L * 0.72 + b * Wd * 0.38, o + t * L,
-               o + t * L * 0.72 - b * Wd * 0.38, o + t * L * 0.3 - b * Wd * 0.5]
+        if lobed:   # grape-like palmate leaf: 5 lobes with sinuses
+            pts = [o]
+            for j, (ang, rr) in enumerate([(-1.25, 0.55), (-0.95, 0.38), (-0.7, 0.85), (-0.35, 0.55), (0.0, 1.0),
+                                           (0.35, 0.55), (0.7, 0.85), (0.95, 0.38), (1.25, 0.55)]):
+                pts.append(o + (t * math.cos(ang) + b * math.sin(ang)) * L * rr)
+        else:
+            pts = [o, o + t * L * 0.3 + b * Wd * 0.5, o + t * L * 0.72 + b * Wd * 0.38, o + t * L,
+                   o + t * L * 0.72 - b * Wd * 0.38, o + t * L * 0.3 - b * Wd * 0.5]
         bm.faces.new([bm.verts.new(q) for q in pts])
     nm = ob.name
     lo = W.bm_to_obj(nm + '_lv', bm, leaf_mat)
@@ -403,26 +410,97 @@ def add_flowers(tree, name, mat, n, centre_z, rad, rz, seed, size=0.12):
 SKINS = ['#C49A73', '#A87A55', '#8E6342', '#7A5235', '#B08560']
 
 
+def _ellipsoid(bm, c, r, segs=12):
+    bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=max(6, segs // 2), radius=1.0,
+                              matrix=Matrix.Translation(c) @ Matrix.Diagonal((r[0], r[1], r[2], 1)))
+
+
+def dress_babylonian(root, name, height, mc, kind, hair='#17110D', shawl='#C79A3A', fringe='#C79A3A', veil=None):
+    """Neo-Babylonian details on a toolkit figure: shoulder-length hair with curled ends, long square beard,
+    a fringed shawl wrapped diagonally over the left shoulder, and a fringed hem."""
+    s = height / 1.7
+    def M(key, col, rough=0.85):
+        k = (key, col)
+        if k not in mc:
+            mc[k] = W.mat('%s_%s' % (key, col), col, rough=rough, var=0.08, var_scale=25)
+        return mc[k]
+    parts = []
+    bm = bmesh.new()
+    _ellipsoid(bm, Vector((0, 0.045, 1.5)) * s, Vector((0.105, 0.085, 0.115)) * s)
+    for k in range(7):                                   # curled ends along the nape
+        a = math.pi * (0.15 + 0.7 * k / 6)
+        _ellipsoid(bm, Vector((0.1 * math.cos(a), 0.05 + 0.05 * math.sin(a), 1.39)) * s, Vector((0.03, 0.03, 0.03)) * s, 8)
+    if kind == 'man':
+        _ellipsoid(bm, Vector((0, -0.07, 1.45)) * s, Vector((0.066, 0.042, 0.105)) * s)
+        for k in range(3):                               # curled rows at the beard tip
+            _ellipsoid(bm, Vector((-0.04 + k * 0.04, -0.08, 1.355)) * s, Vector((0.022, 0.022, 0.022)) * s, 8)
+    o = W.bm_to_obj(name + '_hairB', bm, M('hairB', hair, 0.6), smooth=True); parts.append(o)
+    if veil:
+        bm = bmesh.new()
+        _ellipsoid(bm, Vector((0, 0.03, 1.56)) * s, Vector((0.122, 0.125, 0.135)) * s)
+        _ellipsoid(bm, Vector((0, 0.07, 1.36)) * s, Vector((0.15, 0.085, 0.22)) * s)
+        parts.append(W.bm_to_obj(name + '_veil', bm, M('veil', veil), smooth=True))
+    if kind in ('man', 'woman'):
+        # diagonal shawl: band from the left shoulder to the right hip
+        bm = bmesh.new()
+        tilt = math.radians(38)
+        pts = []
+        for k in range(25):
+            th = 2 * math.pi * k / 24
+            x, y = 0.205 * math.cos(th), 0.15 * math.sin(th)
+            pts.append(Vector((x * math.cos(tilt), y, x * math.sin(tilt) + 1.2)) * s)
+        W._tube(bm, pts, [0.05 * s] * len(pts), 8)
+        parts.append(W.bm_to_obj(name + '_shawl', bm, M('shawl', shawl), smooth=True))
+        # fringes: tassels along the shawl's lower edge and around the hem
+        bm = bmesh.new()
+        for k in range(26):
+            th = math.pi * (0.55 + 0.9 * k / 25)
+            x, y = 0.215 * math.cos(th), 0.16 * math.sin(th)
+            c = Vector((x * math.cos(tilt), y, x * math.sin(tilt) + 1.2 - 0.07)) * s
+            bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(c) @ Matrix.Diagonal((0.012 * s, 0.012 * s, 0.07 * s, 1)))
+        for k in range(44):
+            th = 2 * math.pi * k / 44
+            c = Vector((0.226 * math.cos(th), 0.175 * math.sin(th), 0.1)) * s
+            bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(c) @ Matrix.Rotation(th, 4, 'Z') @
+                                  Matrix.Diagonal((0.018 * s, 0.012 * s, 0.09 * s, 1)))
+        parts.append(W.bm_to_obj(name + '_fringe', bm, M('fringe', fringe, 0.6)))
+    for o in parts:
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+        for c in root.users_collection:
+            c.objects.link(o)
+        o.parent = root
+    return root
+
+
 def person(name, mc, coll, kind='gardener', seed=0, female=False):
     rnd = random.Random(seed)
     sk = rnd.choice(SKINS)
     if kind == 'courtier':
-        return W.make_person(name, 1.72, skin=sk, garment='robe', cloth=rnd.choice(['#8E2F25', '#2E3F6E']),
-                             cloth2=rnd.choice(['#C79A3A', '#6E2A22', '#3A3550']), belt_color='#C79A3A', headgear='polos',
-                             headgear_color=rnd.choice(['#D8CCAE', '#8E2F25']), beard=True, hair='#17110D',
-                             collar_color='#B8862E', mats_cache=mc, collection=coll, seed=seed)
+        cl = rnd.choice(['#8E2F25', '#2E3F6E', '#D8CCAE'])
+        r = W.make_person(name, 1.72, skin=sk, garment='robe', cloth=cl, belt_color='#C79A3A', headgear='fillet',
+                          headgear_color=rnd.choice(['#E8E1CC', '#C9A23A']), beard=False, hair='#17110D',
+                          collar_color='#B8862E', mats_cache=mc, collection=coll, seed=seed)
+        sh = {'#8E2F25': '#C79A3A', '#2E3F6E': '#8E2F25', '#D8CCAE': '#2E3F6E'}[cl]
+        return dress_babylonian(r, name, 1.72, mc, 'man', shawl=sh, fringe=rnd.choice(['#C79A3A', '#D8CCAE']))
     if kind == 'lady':
-        return W.make_person(name, 1.6, skin=sk, garment='robe', cloth=rnd.choice(['#2E3F6E', '#8E2F25', '#C79A3A']),
-                             cloth2='#D8CCAE', female=True, belt_color='#8E2F25', headgear='fillet', headgear_color='#C9A23A',
-                             collar_color='#9E3A2A', mats_cache=mc, collection=coll, seed=seed)
+        cl = rnd.choice(['#2E3F6E', '#8E2F25', '#C79A3A'])
+        r = W.make_person(name, 1.6, skin=sk, garment='robe', cloth=cl, female=True, belt_color='#8E2F25',
+                          headgear='fillet', headgear_color='#C9A23A', collar_color='#9E3A2A', mats_cache=mc,
+                          collection=coll, seed=seed)
+        return dress_babylonian(r, name, 1.6, mc, 'woman', shawl='#8E2F25' if cl != '#8E2F25' else '#2E3F6E',
+                                fringe='#C79A3A', veil='#E3DAC2')
     if kind == 'lifter':
-        return W.make_person(name, rnd.uniform(1.62, 1.72), skin=rnd.choice(SKINS[2:]), garment='kilt',
-                             cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#BDAE8A']), beard=rnd.random() < 0.6,
-                             hair='#17110D', mats_cache=mc, collection=coll, seed=seed)
-    return W.make_person(name, rnd.uniform(1.62, 1.72), skin=sk, garment='tunic',
-                         cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#E0D6BC']), belt_color='#7A5A3A',
-                         headgear=rnd.choice([None, 'cap']), headgear_color='#BDAE8A', beard=rnd.random() < 0.7,
-                         hair='#17110D', mats_cache=mc, collection=coll, seed=seed)
+        r = W.make_person(name, rnd.uniform(1.62, 1.72), skin=rnd.choice(SKINS[2:]), garment='kilt',
+                          cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#BDAE8A']), beard=rnd.random() < 0.6,
+                          hair='#17110D', mats_cache=mc, collection=coll, seed=seed)
+        return r
+    h = rnd.uniform(1.62, 1.72)
+    r = W.make_person(name, h, skin=sk, garment='tunic',
+                      cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#E0D6BC']), belt_color='#7A5A3A',
+                      headgear=rnd.choice([None, 'cap', 'fillet']), headgear_color='#BDAE8A', beard=False,
+                      hair='#17110D', mats_cache=mc, collection=coll, seed=seed)
+    return dress_babylonian(r, name, h, mc, 'worker')
 
 
 def set_z_track(root, z):
@@ -503,6 +581,8 @@ def build(quality):
     wil_leaf = W.mat_leaf('WillowLeaf', '#71913F', 0.45, var_color='#93A85A')
     vine_leaf = W.mat_leaf('VineLeaf', '#4E7A2C', 0.45, var_color='#7A9A3A')
     herb_leaf = W.mat_leaf('Herbs', '#4F6E2E', 0.35, var_color='#738A3C')
+    herb2_leaf = W.mat_leaf('HerbsLight', '#7A9440', 0.4, var_color='#98A85A')
+    herb3_leaf = W.mat_leaf('HerbsBlue', '#55715A', 0.35, var_color='#6F8A6A')
     shrub_leaf = W.mat_leaf('Shrubs', '#3B5726', 0.35, var_color='#5D7630')
     caper_flower = W.mat('CaperFlower', '#EDE4E8', 0.6, translucent=0.3)
     reed_m = W.mat_leaf('Reeds', '#7C8A45', 0.4, var_color='#A39A5A')
@@ -588,10 +668,13 @@ def build(quality):
     T_['pine'] = [W.make_tree('Pine%d' % k, height=10, crown_r=3.8, kind='acacia', seed=60 + k, mats=(bark, pine_leaf), trunk_r=0.28, crown_flat=0.8) for k in range(2)]
     T_['poplar'] = [W.make_tree('EuPoplar%d' % k, height=9, crown_r=3.2, kind='broadleaf', seed=70 + k, mats=(bark, pop_leaf), trunk_r=0.25, crown_flat=0.9) for k in range(2)]
     T_['willow'] = [W.make_tree('Willow%d' % k, height=7, crown_r=4.0, kind='broadleaf', seed=80 + k, mats=(bark, wil_leaf), trunk_r=0.3, crown_flat=0.6) for k in range(2)]
-    T_['herb'] = [make_blob_cluster('Herb%d' % k, 16, 1.5, 0.15, (0.25, 0.45), herb_leaf, 90 + k, disp=0.15, leaves=1400, leaf_size=0.1, core=False) for k in range(3)]
+    T_['herb'] = [make_blob_cluster('Herb%d' % k, 16, 1.5, 0.15, (0.25, 0.45), [herb_leaf, herb2_leaf, herb3_leaf][k], 90 + k, disp=0.15,
+                                    leaves=1400, leaf_size=0.1, core=False) for k in range(3)]
     T_['shrub'] = [make_blob_cluster('Shrub%d' % k, 8, 0.9, 0.6, (0.45, 0.75), shrub_leaf, 95 + k, flat=0.8, disp=0.2, leaves=900, leaf_size=0.13) for k in range(3)]
     # leaf cards on the broadleaf crowns (pomegranate, fig, poplar, willow) and smooth shading
-    for key, lm, n, sz, el in (('pom', pom_leaf, 1600, 0.11, 0.4), ('fig', fig_leaf, 1200, 0.24, 0.8),
+    for key, lm, n, sz, el in (('pom', pom_leaf, 1800, 0.11, 0.4), ('fig', fig_leaf, 1500, 0.24, 0.8),
+                               ('pine', pine_leaf, 1800, 0.22, 0.12), ('cyp', cyp_leaf, 1200, 0.14, 0.3),
+                               ('jun', jun_leaf, 900, 0.14, 0.3),
                                ('poplar', pop_leaf, 1500, 0.16, 0.7), ('willow', wil_leaf, 1500, 0.16, 0.25)):
         T_[key] = [leafify(o, lm, n, sz, 900 + j, elong=el) for j, o in enumerate(T_[key])]
     for lst in T_.values():
@@ -600,7 +683,7 @@ def build(quality):
                 o.data.shade_smooth()
     T_['reed'] = [W.make_reeds('Reed%d' % k, n=110, radius=2.6, height=3.0, mat=reed_m, seed=100 + k) for k in range(3)]
     T_['drape'] = [make_drape('Drape%d' % k, random.uniform(2.0, 3.6), random.uniform(2.2, 3.8),
-                              (vine_leaf if k % 2 else shrub_leaf, caper_flower if k % 3 == 0 else None), 110 + k) for k in range(6)]
+                              (vine_leaf if k % 2 else shrub_leaf, [caper_flower, pom_flower, None][k % 3]), 110 + k) for k in range(6)]
     for lst in T_.values():
         for o in lst:
             W.hide_template(o)
@@ -631,7 +714,7 @@ def build(quality):
         # groundcover: herbs, leeks, low shrubs - keeps the soil lush
         for k in range(int(area / 7)):
             x, y = rnd.uniform(x0 + 0.6, x1 - 0.6), rnd.uniform(y0 + 0.6, y1 - 0.6)
-            if blocked(x, y) or (top and abs(y) < 2.2):
+            if blocked(x, y) or (top and abs(x - WALK_X) < 2.0):
                 continue
             plant(rnd.choice(T_['herb'] + T_['shrub'][:1]), x, y, z, 1.0)
         # shrubs along the parapet (overhanging)
@@ -651,7 +734,7 @@ def build(quality):
         dens = 26.0 if not top else 30.0
         for k in range(int(area / dens)):
             x, y = rnd.uniform(x0 + 1.0, x1 - 1.0), rnd.uniform(y0 + 1.0, y1 - 1.0)
-            if blocked(x, y) or (top and abs(y) < 3.4):
+            if blocked(x, y) or (top and abs(x - WALK_X) < 3.6):
                 continue
             # distance to the next tier face behind
             dback = 99
@@ -668,6 +751,10 @@ def build(quality):
             nm = t.name
             if dback < 3.2 and not (nm.startswith('Date') or nm.startswith('Cyp') or nm.startswith('Jun')):
                 t = rnd.choice(T_['date'] + T_['cyp'])
+            if top and WALK_X - 11 < x < WALK_X - 3.6 and abs(y) < 22:   # palms W of the walk: sun filters under the fronds
+                t = rnd.choice(T_['date'] + T_['date_tall'][:1])
+            if abs(x + 7.8) < 7.0 and y < -18 and not t.name.startswith('Pom'):   # keep the rack-focus sightline clear
+                t = rnd.choice(T_['pom'] + T_['herb'])
             plant(t, x, y, z)
     # drapes over every terrace face
     for (side, i, cs, v, a, b) in faces:
@@ -698,24 +785,45 @@ def build(quality):
     add_box('wood', -12.2, 6.2, -19.15, -18.85, zt + 2.6, zt + 2.8)
     for k in range(13):
         add_box('wood', -12 + k * 1.5 - 0.06, -12 + k * 1.5 + 0.06, -22.3, -18.7, zt + 2.8, zt + 2.9)
-    vine_top = make_blob_cluster('VineCanopy', 40, 1.0, 0.1, (0.35, 0.6), vine_leaf, 300, flat=0.5, sub=1, disp=0.15, leaves=500, leaf_size=0.16)
+    vine_top = make_blob_cluster('VineCanopy', 40, 1.0, 0.1, (0.35, 0.6), vine_leaf, 300, flat=0.5, sub=1, disp=0.15, leaves=500, leaf_size=0.16, lobed=True)
     W.hide_template(vine_top)
     for k in range(16):
         W.instance(vine_top, (-11.5 + k * 1.15, -20.5 + rnd.uniform(-0.8, 0.8), zt + 2.95), (0, 0, rnd.uniform(0, 6)),
                    (1.3, 1.6, 0.7), veg)
     for k in range(7):
         W.instance(T_['drape'][1], (-12 + k * 3.0, -22.2, zt + 2.9), (0, 0, 0), (0.6, 1, 0.7), veg)
-    # avenue of pomegranates & cypress flanking the top walk
-    for k in range(int((EAST - xw(NT - 1)) / 4.2)):
-        x = xw(NT - 1) + 3.5 + k * 4.2
-        if 26 < x < 48:
-            continue
+    # N-S garden walk on the top terrace, from the palace side to the head of the S stair:
+    # baked-brick paving in bitumen, brick kerbs, a running rill and an avenue of pomegranate, fig and cypress
+    y0w, y1w = -ys(NT - 1) + PARA_T, ys(NT - 1) - PARA_T
+    paving = W.mat('BrickPaving', '#B99563', rough=0.85, var=0.15, var_scale=0.6, var_color='#A07E50',
+                   courses=dict(h=0.34, w=0.025, depth=0.6, vjoint=0.34, block_var=0.12), bump=0.15, bump_scale=8)
+    W.box('GardenWalk', (2.4, 0.2, y1w - y0w), (WALK_X, (y0w + y1w) / 2, zt - 0.02), paving, rot=(math.pi / 2, 0, 0))
+    for sgn in (-1, 1):
+        add_box('coping', WALK_X + sgn * 1.2, WALK_X + sgn * 1.45, y0w, y1w, zt - 0.1, zt + 0.2)
+    add_box('bitumen', WALK_X + 1.5, WALK_X + 2.0, y0w, y1w, zt - 0.1, zt + 0.12)
+    rill = W.mat_water('Rill', color='#4E6050', rough=0.03, wave_scale=4.0, wave_strength=0.5, anim_speed=0.08)
+    W.box('RillWater', (0.36, y1w - y0w, 0.1), (WALK_X + 1.75, (y0w + y1w) / 2, zt + 0.06), rill)
+    k = 0
+    y = y1w - 2.0
+    while y > y0w + 3.0:
         for sgn in (-1, 1):
-            t = T_['cyp'][k % 3] if (k + (sgn > 0)) % 3 == 0 else T_['pom'][(k + sgn) % 3]
-            W.instance(t, (x + rnd.uniform(-0.4, 0.4), sgn * 3.0, zt + 0.04), (0, 0, rnd.uniform(0, 6.3)),
-                       rnd.uniform(0.9, 1.1) * (0.8 if t.name.startswith('Cyp') else 1.0), veg)
-    # paved walk on the top terrace (E-W, y=0)
-    add_box('pave', xw(NT - 1) + PARA_T, EAST, -1.6, 1.6, zt - 0.1, zt + 0.08)
+            r_ = (k * 7 + (sgn > 0) * 3) % 10
+            if sgn < 0 and k % 2 == 1:
+                t = T_['date'][k % 3]; sc = 0.95
+            elif r_ in (0, 5):
+                t = T_['cyp'][k % 3]; sc = 0.8
+            elif r_ in (2, 7):
+                t = T_['fig'][k % 2]; sc = 0.75
+            elif r_ == 9:
+                t = T_['date'][k % 3]; sc = 0.9
+            else:
+                t = T_['pom'][(k + sgn) % 3]; sc = 1.05
+            xx = WALK_X + sgn * (3.0 if sgn < 0 else 3.4) + rnd.uniform(-0.3, 0.3)
+            W.instance(t, (xx, y + rnd.uniform(-0.4, 0.4), zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), sc * rnd.uniform(0.9, 1.1), veg)
+            # flowering herbs at the foot of the avenue
+            W.instance(rnd.choice(T_['herb']), (WALK_X + sgn * 2.3, y + 1.5, zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), 0.7, veg)
+        k += 1
+        y -= 3.3
 
     # ---------------- river wall, quay ledge, shadufs ----------------
     add_box('walls', RIVER_WALL_X, RIVER_WALL_X + 7, -1240, INNER_WALL_Y + 10, -9.0, RIVER_WALL_TOP)
@@ -771,12 +879,12 @@ def build(quality):
     gl = person('WaterLifter', mc, people, 'lifter', seed=430)
     gl.location = (-56.6, -52.6, 0.06); gl.rotation_euler = (0, 0, math.radians(15))
     # top terrace walk: courtier, lady and gardener walking west to the parapet (shot 5)
-    walkers = [('Courtier', 'courtier', (5.0, 0.55), 0.85), ('Lady', 'lady', (6.4, -0.65), 0.85),
-               ('Gardener', 'gardener', (3.0, -0.9), 0.85)]
+    walkers = [('Courtier', 'courtier', (WALK_X + 0.45, 10.0), 0.85), ('Lady', 'lady', (WALK_X - 0.5, 11.2), 0.85),
+               ('Gardener', 'gardener', (WALK_X - 0.2, 7.2), 0.85)]
     for nm, kind, (x, y), sp in walkers:
         p = person(nm, mc, people, kind, seed=sum(map(ord, nm)))
-        W.walk(p, [(x, y, zt + 0.08), (x - 30, y, zt + 0.08)], speed=sp)
-        set_z_track(p, zt + 0.08)
+        W.walk(p, [(x, y, zt + 0.06), (x, y - 30, zt + 0.06)], speed=sp)
+        set_z_track(p, zt + 0.06)
     # gardeners at work on the strips (static, baked & instanced)
     gard = [W.bake_person(person('G%d' % k, mc, people, 'gardener', seed=500 + k), 'GardBaked%d' % k) for k in range(3)]
     for g in gard:
@@ -792,7 +900,7 @@ def build(quality):
     elite = [W.bake_person(person('E%d' % k, mc, people, 'courtier' if k % 2 == 0 else 'lady', seed=600 + k), 'EliteBaked%d' % k) for k in range(2)]
     for g in elite:
         W.hide_template(g)
-    for (x, y) in ((30, 1.0), (31, -1.0), (44, 0.6), (-3, 12)):
+    for (x, y) in ((30, 1.0), (31, -1.0), (44, 0.6), (-3, 12)):  # on soil beside the beds
         W.instance(rnd.choice(elite), (x, y, zt + 0.08), (0, 0, rnd.uniform(0, 6.28)), 1.0, people)
     # people on the strip between river wall and gardens
     for k in range(10):
@@ -1055,6 +1163,7 @@ def build(quality):
             shaft_lamp.data.energy = lamp
         return f
     golden = light(SUN_ELEV, 4.6, 3700, 0.12)
+    garden = light(SUN_ELEV, 4.6, 3700, 0.12, expo=0.7)
     gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.4, lamp=60.0)
     dusk = light(5.0, 3.2, 2900, 0.09, expo=0.2)
     zt = ztop(NT - 1)
@@ -1063,8 +1172,8 @@ def build(quality):
     zig_aim = Vector((zx, zy, 55.0))
     d6 = (zig_aim - c6).normalized()
     near6 = c6 + d6 * 2.6
-    spray = make_blob_cluster('VineSpray', 14, 0.55, 0.9, (0.18, 0.3), vine_leaf, 333, disp=0.05, leaves=700,
-                              leaf_size=0.13, core=False)
+    spray = make_blob_cluster('VineSpray', 14, 0.55, 0.9, (0.18, 0.3), vine_leaf, 333, disp=0.05, leaves=520,
+                              leaf_size=0.12, core=False, lobed=True)
     spray.location = (near6.x - 0.85, near6.y, near6.z - 0.75)
     bms = bmesh.new(); W._tube(bms, [(near6.x - 0.85, near6.y, zt), (near6.x - 0.83, near6.y, zt + 2.2)], [0.05, 0.04], 6)
     W.bm_to_obj('VinePost', bms, wood)
@@ -1079,8 +1188,9 @@ def build(quality):
                                   (12, (-156, -128, 38.0), (-8, 2, 11.0), 28)], setup=golden),
         W.Shot('gallery', 30, 9, [(0, (-57.2, -22, 1.65), (-56.9, -60, 2.4), 21),
                                   (9, (-57.0, -44, 1.6), (-56.9, -60, 3.2), 21)], setup=gallery, shake=0.006),
-        W.Shot('terrace', 39, 9, [(0, (17.0, 1.4, zt + 1.7), (-60, -3, zt - 9), 50),
-                                  (9, (6.5, 1.1, zt + 1.65), (-70, -3, zt - 11), 50)], setup=golden, shake=0.008),
+        W.Shot('terrace', 39, 9, [(0, (WALK_X + 0.35, 17.6, zt + 1.3), (WALK_X - 0.2, -40, zt + 3.0), 35),
+                                  (9, (WALK_X + 0.3, 10.0, zt + 1.3), (WALK_X + 0.1, -48, zt + 3.2), 35)],
+               setup=garden, shake=0.008),
         W.Shot('rack', 48, 7, [(0, tuple(c6), tuple(near6), 85), (1.5, tuple(c6), tuple(near6), 85),
                                (4.5, tuple(c6 + Vector((0.3, 0, 0))), tuple(zig_aim), 85),
                                (7, tuple(c6 + Vector((0.4, 0, 0))), tuple(zig_aim), 85)], fstop=2.0, setup=golden),

@@ -14,6 +14,7 @@ import numpy as np
 import bpy, bmesh
 import wonders as W
 from wonders import Vector, Matrix
+from mathutils import Euler
 
 RENDER = dict(exposure=0.0)
 
@@ -215,12 +216,24 @@ def make_triton(mat, scale, name='Triton'):
 def make_donkey(name, mat, load_mat, collection=None):
     """Donkey (front -Y) with bundles of firewood slung on both flanks. Legs on pivots for walking."""
     root = bpy.data.objects.new(name, None); W.link(root, collection)
-    J = [(0, 0.42, 0.93), (0, 0.0, 0.95), (0, -0.34, 0.98), (0, -0.5, 1.08), (0, -0.66, 1.2),
-         (0, -0.84, 1.02), (0.06, -0.63, 1.42), (-0.06, -0.63, 1.42), (0, 0.55, 0.9), (0, 0.6, 0.55)]
-    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (4, 6), (4, 7), (0, 8), (8, 9)]
-    R = [(0.23, 0.25), (0.24, 0.26), (0.2, 0.23), (0.12, 0.14), (0.09, 0.1), (0.065, 0.075), (0.025, 0.045),
-         (0.025, 0.045), (0.03, 0.03), (0.02, 0.02)]
-    b = W._skin_obj(name + '_body', J, B, R, mat, 2, collection); b.parent = root
+    bm = bmesh.new()
+    def ell(c, r, rot=(0, 0, 0)):
+        bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=1.0,
+                                  matrix=Matrix.Translation(c) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((r[0], r[1], r[2], 1)))
+    ell((0, 0.04, 0.96), (0.25, 0.56, 0.27))                       # barrel
+    ell((0, 0.42, 0.95), (0.23, 0.2, 0.24))                        # rump
+    ell((0, -0.38, 1.0), (0.2, 0.2, 0.25))                         # chest / withers
+    W._tube(bm, [(0, -0.42, 1.06), (0, -0.56, 1.2), (0, -0.66, 1.3)], [0.15, 0.11, 0.09], 10)   # neck
+    ell((0, -0.78, 1.2), (0.09, 0.23, 0.1), (math.radians(-35), 0, 0))   # long head, muzzle down
+    for sd in (-1, 1):                                              # long ears
+        bmesh.ops.create_cone(bm, segments=8, radius1=0.04, radius2=0.012, depth=0.26,
+                              matrix=Matrix.Translation((sd * 0.05, -0.64, 1.44)) @ Euler((0.25, sd * 0.25, 0)).to_matrix().to_4x4())
+    W._tube(bm, [(0, 0.6, 0.98), (0, 0.66, 0.75), (0, 0.64, 0.55)], [0.035, 0.025, 0.04], 6)   # tail
+    b = W.bm_to_obj(name + '_body', bm, mat, collection, smooth=True); b.parent = root
+    mane = W.mat('DonkeyMane', '#3A332C', 0.9) if 'DonkeyMane' not in bpy.data.materials else bpy.data.materials['DonkeyMane']
+    bm = bmesh.new()
+    W._tube(bm, [(0, -0.4, 1.2), (0, -0.55, 1.3), (0, -0.64, 1.4)], [0.03, 0.03, 0.025], 6)
+    mn = W.bm_to_obj(name + '_mane', bm, mane, collection, smooth=True); mn.parent = root
     legs = []
     for (lx, ly) in [(0.11, 0.4), (-0.11, 0.4), (0.11, -0.32), (-0.11, -0.32)]:
         piv = bpy.data.objects.new(name + '_legp', None); W.link(piv, collection)
@@ -542,9 +555,9 @@ def build(quality):
                shake=0.04, setup=mk_setup(elev=5.0, sun=4.4, kelvin=3500, sky=0.13, fog=(14000, '#E6BC8E', 0.8, 500),
                                           exp=0.0, ocean=(-2050, 2550))),
         # 2 aerial reveal arc 400 m up, 1.5 km out to sea: island, Heptastadion, Great Harbour, city
-        W.Shot('aerial', 9, 10, [(0, (980, 760, 400), (-300, -620, 0), 35),
-                                 (5, (620, 1040, 395), (-330, -640, 0), 35),
-                                 (10, (180, 1180, 390), (-360, -660, 0), 35)],
+        W.Shot('aerial', 9, 10, [(0, (720, 1180, 400), (260, -1050, 0), 35),
+                                 (5, (330, 1330, 395), (200, -1080, 0), 35),
+                                 (10, (-120, 1350, 390), (130, -1100, 0), 35)],
                setup=mk_setup(elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(16000, '#E2B48A', 0.75, 400), exp=0.0)),
         # 3 crane up the seaward (north) face: square -> octagon -> lantern; Tritons, inscription
         W.Shot('tiers', 19, 10, [(0, (17, 40, G + 1.8), (0, 14, G + 26), 24),
@@ -559,7 +572,7 @@ def build(quality):
                               fog=(8000, '#8A86A0', 0.6, 300), exp=0.7, door_lamp=True)),
         # 5 lantern orbit: the fire is lit, embers rise, bronze Zeus lit from below
         W.Shot('ignite', 38, 8, [(0, (9.0, 12.0, G + 97.6), (0, 0, G + 96.6), 35),
-                                 (8, (46.0, 26.0, G + 101.5), (0, 0, G + 105.5), 35)],
+                                 (8, (46.0, 26.0, G + 101.5), (0, 0, G + 106.6), 35)],
                setup=mk_setup(elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
                               fog=(6000, '#2C3A5E', 0.6, 300), exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
                               lamps=0.4, glare=0.5)),
@@ -811,7 +824,7 @@ def build_tower(lime, lime_plain, lime_weath, granite, bronze, paint_red, paint_
             cu = bpy.data.curves.new('Inscr%d' % i, 'FONT')
             cu.body = txt; cu.size = 0.95; cu.align_x = 'CENTER'; cu.extrude = 0.03
             ob = bpy.data.objects.new('Inscr%d' % i, cu)
-            z = T1_Z0 + 11.0 - i * 1.5
+            z = T1_Z0 + 11.95 - i * 1.5
             ob.location = (0, t1_half(z) + 0.1, G + z)
             ob.rotation_euler = (math.radians(90), 0, math.radians(180))
             cu.materials.append(letters)
@@ -1092,12 +1105,26 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     far = np.hypot(X, Y + 1500)
     ok &= rnd.uniform(0, 1, len(X)) < np.clip(1.3 - far / 3500, 0.35, 1.0)
     X, Y, H = X[ok], Y[ok], H[ok]
+    # gardens, groves and sanctuaries: clear the houses where they sit
+    rg_ = np.random.default_rng(77)
+    gx = rg_.uniform(-2600, 2600, 700); gy = rg_.uniform(-3300, -1550, 700)
+    gh = height_fn(gx, gy)
+    okg = gh > 2.2
+    gx, gy, gh = gx[okg][:200], gy[okg][:200], gh[okg][:200]
+    gs = rg_.uniform(35, 80, len(gx))
+    from scipy.spatial import cKDTree as _T  # noqa
+    tr = _T(np.stack([gx, gy], 1))
+    dd, ii = tr.query(np.stack([X, Y], 1))
+    clear = dd > gs[ii] * 0.5
+    X, Y, H = X[clear], Y[clear], H[clear]
     N = len(X)
     sx = rnd.uniform(9, 19, N); sy = rnd.uniform(9, 19, N); sz = rnd.uniform(6, 12, N)
     centers = np.stack([X, Y, H - 2.0], 1)
     sizes = np.stack([sx, sy, sz + 2.0], 1)
     rot = np.full(N, th) + rnd.choice([0, 0, math.pi / 2], N) * 0
-    midx = rnd.choice([0, 0, 1, 2, 3, 4, 4], N)
+    # neighbourhood-coherent tones (whitewashed quarters vs. ochre / mud-plaster quarters) + per-house jitter
+    hood = W.fbm(X, Y, 0.0025, 2, seed=9)
+    midx = np.where(hood > 0.12, rnd.choice([1, 3, 3, 2], N), np.where(hood < -0.12, rnd.choice([0, 4, 4, 0], N), rnd.choice([0, 1, 2, 4], N)))
     boxes_mesh('CityHouses', centers, sizes, rot, house_m, midx, cc, bottom=False)
     print('CITY houses', N)
     # colonnaded Canopic Way (~30 m wide) and the Street of the Soma: porticoes = roof slab on posts
@@ -1113,7 +1140,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
         AX, AY, AH = avenue(uu, np.full(len(uu), CW_V + off))
         posts_c += list(zip(AX, AY, AH - 0.5)); posts_s += [(0.8, 0.8, 7.0)] * len(AX)
         roof_c += list(zip(AX + 3.0 * math.sin(th) * np.sign(off), AY - 3.0 * math.cos(th) * np.sign(off), AH + 6.4))
-        roof_s += [(5.2, 7.0, 0.9)] * len(AX); roof_r += [th] * len(AX)
+        roof_s += [(5.2, 7.0, 1.4)] * len(AX); roof_r += [th] * len(AX)
     vv = np.arange(-2200, 2200, 5.0)
     for off in (-11.0, 11.0):
         AX, AY, AH = avenue(np.full(len(vv), off), vv)
@@ -1123,17 +1150,10 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     boxes_mesh('ColonnadePosts', posts_c, posts_s, [th] * len(posts_c), lime_plain, collection=cc, bottom=False)
     boxes_mesh('ColonnadeRoofs', roof_c, roof_s, roof_r, roof_tile, collection=cc)
     # paved avenue surfaces
-    for (pu, pv, L_, W_) in [(0.0, CW_V, 7000, 26), (0.0, 0.0, 30, 4400)]:
-        cx_ = pu * math.cos(th) - pv * math.sin(th); cy_ = pu * math.sin(th) + pv * math.cos(th) - 2300
     AX, AY, AH = avenue(np.arange(-3500, 3500, 20.0), np.full(350, CW_V))
-    boxes_mesh('CanopicPaving', list(zip(AX, AY, AH - 0.3)), [(20.5, 26, 0.45)] * len(AX), [th] * len(AX),
-               W.mat('AvenuePaving', '#C9B99A', 0.85, var=0.08, var_scale=0.05), collection=cc, bottom=False)
+    boxes_mesh('CanopicPaving', list(zip(AX, AY, AH - 0.3)), [(20.5, 27, 0.9)] * len(AX), [th] * len(AX),
+               W.mat('AvenuePaving', '#E2D6BA', 0.7, var=0.08, var_scale=0.05), collection=cc, bottom=False)
     # gardens / sacred groves inside the blocks (green patches, palms placed on them later)
-    gx = rnd.uniform(-2600, 2600, 400); gy = rnd.uniform(-3300, -1550, 400)
-    gh = height_fn(gx, gy)
-    okg = gh > 2.2
-    gx, gy, gh = gx[okg][:170], gy[okg][:170], gh[okg][:170]
-    gs = rnd.uniform(22, 55, len(gx))
     boxes_mesh('Gardens', np.stack([gx, gy, gh + 0.2], 1), np.stack([gs, gs * rnd.uniform(0.6, 1.0, len(gx)), np.full(len(gx), 1.2)], 1),
                np.full(len(gx), th), W.mat_leaf('GardenGreen', '#4E5E30', 0.15, var_color='#6E7A3E'), collection=cc, bottom=False)
     W.S['gardens'] = list(zip(gx, gy, gh, gs))
@@ -1330,8 +1350,8 @@ def build_ships(wood, sail, rope, lamp_m):
         if fcv.data_path == 'location' and fcv.array_index == 2:
             md = fcv.modifiers.new('NOISE'); md.scale = 50; md.strength = 0.35
     # shot 6 silhouettes: ships at anchor / under oars between the far camera and the tower
-    for (x, y, az, t) in [(372, 2630, 265, merchT[0]), (95, 2160, 80, galT[1]), (430, 1560, 235, merchT[0]),
-                          (-60, 1250, 100, merchT[1]), (250, 1900, 300, merchT[2])]:
+    for (x, y, az, t) in [(305, 2630, 265, merchT[0]), (160, 2160, 80, galT[1]), (205, 1560, 235, merchT[0]),
+                          (60, 1250, 100, merchT[1]), (95, 1900, 300, merchT[2])]:
         put(t, x, y, az)
     # sailors on the hero ship
     W.S['hero_ship'] = hero
