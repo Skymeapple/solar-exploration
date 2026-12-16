@@ -487,6 +487,117 @@ for t, v in [(48.0, 0.5), (50.0, 0.4), (52.0, 0.3)]:                # farewell p
     drum_hits.append((t, 'dum', v))
 
 # ================================================================ render music
+# ---- camera (real basis) for synced panning (also places the s5 musicians)
+def load_cameras():
+    try:
+        out = subprocess.run(['node', os.path.join(HERE, 'camera_dump.mjs'), '0.05'], cwd=ROOT, capture_output=True,
+                             text=True, timeout=60, check=True).stdout
+        cams = {k: np.array(v) for k, v in json.loads(out).items()}
+        return cams, 'node:src/camera.js'
+    except Exception as e:  # fallback: parse SHOTS and evaluate centripetal Catmull-Rom like three.js
+        return parse_cameras(), f'python port ({type(e).__name__})'
+
+
+def parse_cameras():
+    src = open(os.path.join(ROOT, 'src', 'camera.js')).read()
+    cams = {}
+    num = r'(-?[\d.]+)'
+    vec = r'\[\s*' + r'\s*,\s*'.join([num] * 3) + r'\s*\]'
+    shots = list(re.finditer(r"name:\s*'(\w+)',\s*t0:\s*([\d.]+),\s*t1:\s*([\d.]+)", src))
+    for si, m in enumerate(shots):
+        body_ = src[m.end(): shots[si + 1].start() if si + 1 < len(shots) else len(src)]
+        keys = [(np.array(list(map(float, k[0:3]))), np.array(list(map(float, k[3:6]))), float(k[6]))
+                for k in re.findall(r'pos:\s*' + vec + r',\s*target:\s*' + vec + r',\s*fov:\s*' + num, body_)]
+        t0, t1 = float(m.group(2)), float(m.group(3))
+        rows = []
+        for t in np.arange(t0 - 0.5, t1 + 0.5 + 1e-9, 0.05):
+            u = (t - t0) / (t1 - t0)
+            first, last = si == 0, si == len(shots) - 1
+            ez = u * u * (3 - 2 * u)
+            e = 0.15 * ez + 0.85 * u if first else (0.4 * smoothstep(0, 1, u) + 0.6 * u if last else u)
+            ec = min(1, max(0, e))
+            P_ = crom([k[0] for k in keys], ec); T_ = crom([k[1] for k in keys], ec)
+            over = e - ec
+            if over:
+                for arr, pts in ((P_, [k[0] for k in keys]), (T_, [k[1] for k in keys])):
+                    tan = crom(pts, min(1, ec + 1e-4)) - crom(pts, max(0, ec - 1e-4)); L_ = curve_len(pts)
+                    arr += tan / (np.linalg.norm(tan) + 1e-12) * over * L_
+            nk = len(keys) - 1; fi = ec * nk; i = min(nk - 1, int(fi)); fr = fi - i
+            rows.append([t, *P_, *T_, keys[i][2] + (keys[i + 1][2] - keys[i][2]) * fr])
+        cams[m.group(1)] = np.array(rows)
+    return cams
+
+
+def crom(pts, t):
+    pts = [np.asarray(p, float) for p in pts]
+    l = len(pts); p = (l - 1) * t; ip = int(np.floor(p)); w = p - ip
+    if w == 0 and ip == l - 1:
+        ip, w = l - 2, 1.0
+    tmp = None
+    p0 = pts[ip - 1] if ip > 0 else 2 * pts[0] - pts[1]
+    p1, p2 = pts[ip], pts[ip + 1]
+    if ip + 2 < l:
+        p3 = pts[ip + 2]
+    else:
+        p3 = 2 * pts[-1] - pts[-2]
+        if ip == 0:
+            p0 = p3  # three.js shares one temp vector for both extrapolated points
+    dt0, dt1, dt2 = (np.sum((a_ - b_) ** 2) ** 0.25 for a_, b_ in ((p0, p1), (p1, p2), (p2, p3)))
+    if dt1 < 1e-4: dt1 = 1.0
+    if dt0 < 1e-4: dt0 = dt1
+    if dt2 < 1e-4: dt2 = dt1
+    t1 = ((p1 - p0) / dt0 - (p2 - p0) / (dt0 + dt1) + (p2 - p1) / dt1) * dt1
+    t2 = ((p2 - p1) / dt1 - (p3 - p1) / (dt1 + dt2) + (p3 - p2) / dt2) * dt1
+    c0, c1, c2, c3 = p1, t1, -3 * p1 + 3 * p2 - 2 * t1 - t2, 2 * p1 - 2 * p2 + t1 + t2
+    return c0 + c1 * w + c2 * w * w + c3 * w ** 3
+
+
+def curve_len(pts, n=200):
+    P_ = np.array([crom(pts, u) for u in np.linspace(0, 1, n + 1)])
+    return float(np.sum(np.linalg.norm(np.diff(P_, axis=0), axis=1)))
+
+
+CAMS, CAM_SRC = load_cameras()
+
+
+def load_fauna():
+    try:
+        out = subprocess.run(['node', os.path.join(HERE, 'fauna_dump.mjs')], cwd=ROOT, capture_output=True, text=True,
+                             timeout=60, check=True).stdout
+        return json.loads(out)
+    except Exception:
+        return {'waders': [], 'hoopoe': None, 'doves': [], 'sparrows': [], 'musicians': {}}
+
+
+FAUNA = load_fauna()
+
+
+def shot_at(t):
+    for name, rows in CAMS.items():
+        if rows[0, 0] + 0.5 <= t < rows[-1, 0] - 0.5:
+            return name
+    return list(CAMS)[-1]
+
+
+ASPECT = 1920 / 804
+
+
+def project(shot, t, src):
+    """screen x in NDC (-1..1 = frame edges), depth, distance for a world point at time t"""
+    c = CAMS[shot]
+    row = np.array([np.interp(t, c[:, 0], c[:, j]) for j in range(1, 8)])
+    pos, tgt, fov = row[0:3], row[3:6], row[6]
+    fw = tgt - pos; fw /= np.linalg.norm(fw)
+    right = np.array([-fw[2], 0.0, fw[0]]); right /= np.linalg.norm(right)   # fw x up (three.js camera right)
+    up = np.cross(right, fw)
+    rel = np.asarray(src, float) - pos
+    z = rel @ fw
+    th = np.tan(np.radians(fov) / 2)
+    x = (rel @ right) / (max(z, 0.3) * th * ASPECT)
+    y = (rel @ up) / (max(z, 0.3) * th)
+    return x, y, z, float(np.linalg.norm(rel))
+
+
 mus = {k: np.zeros((2, N)) for k in ('lyre', 'harp', 'pipe', 'drone', 'drum', 'cym', 'symp')}
 
 
@@ -499,13 +610,28 @@ def damp_on_restrike(notes):
 
 damp_on_restrike(lyre_notes)
 damp_on_restrike(harp_notes)
+def musician_pan(t, who, default):
+    """s5 / early s6: the lyre and harp sit where the on-screen musicians are (projected, kept within +-0.8)"""
+    src = FAUNA.get('musicians', {}).get(who)
+    if src is None or not (37.5 <= t < 51.0):
+        return default
+    x, y, z, d = project(shot_at(t), t, np.array(src))
+    if z <= 0:
+        return default
+    w = 1.0 if t < 48.5 else max(0.0, (51.0 - t) / 2.5)          # ease back to the score's layout as the camera rises
+    return float(np.clip(0.8 * x, -0.8, 0.8) * w + default * (1 - w))
+
+
+MUSICIAN_PANS = {}
 lyre_mono = np.zeros(N)
 for i, n in enumerate(lyre_notes):
+    n['pan'] = musician_pan(n['t'], 'lyre', n['pan'])
     f = freq(n['deg'], 0, n['t'])
     s = lyre_string(f, n['ring'], n['bright'], seed=1000 + i) * n['amp']
     place(mus['lyre'], s, n['t'], n['pan'])
     place_mono(lyre_mono, s, n['t'])
 for i, n in enumerate(harp_notes):
+    n['pan'] = musician_pan(n['t'], 'harp', n['pan'])
     f = freq(n['deg'], 0, n['t'])
     s = harp_string(f, n['ring'], t60=7.0 if f < 120 else 5.0, seed=2000 + i) * n['amp']
     place(mus['harp'], s, n['t'], n['pan'] - 0.05 * n['deg'] / 7)
@@ -644,96 +770,6 @@ city = lp(bp(rng.standard_normal((2, N)), 150, 1200), 900) * (10 ** (0.25 * nois
 amb['city'] = city * env_lin([(0, 0), (9, 0.02), (12, 0.035), (18.5, 0.03), (27.5, 0.018), (48, 0.018), (54, 0.035), (60, 0.03)])[None]
 
 
-# ---- camera (real basis) for synced panning
-def load_cameras():
-    try:
-        out = subprocess.run(['node', os.path.join(HERE, 'camera_dump.mjs'), '0.05'], cwd=ROOT, capture_output=True,
-                             text=True, timeout=60, check=True).stdout
-        cams = {k: np.array(v) for k, v in json.loads(out).items()}
-        return cams, 'node:src/camera.js'
-    except Exception as e:  # fallback: parse SHOTS and evaluate centripetal Catmull-Rom like three.js
-        return parse_cameras(), f'python port ({type(e).__name__})'
-
-
-def parse_cameras():
-    src = open(os.path.join(ROOT, 'src', 'camera.js')).read()
-    cams = {}
-    num = r'(-?[\d.]+)'
-    vec = r'\[\s*' + r'\s*,\s*'.join([num] * 3) + r'\s*\]'
-    shots = list(re.finditer(r"name:\s*'(\w+)',\s*t0:\s*([\d.]+),\s*t1:\s*([\d.]+)", src))
-    for si, m in enumerate(shots):
-        body_ = src[m.end(): shots[si + 1].start() if si + 1 < len(shots) else len(src)]
-        keys = [(np.array(list(map(float, k[0:3]))), np.array(list(map(float, k[3:6]))), float(k[6]))
-                for k in re.findall(r'pos:\s*' + vec + r',\s*target:\s*' + vec + r',\s*fov:\s*' + num, body_)]
-        t0, t1 = float(m.group(2)), float(m.group(3))
-        rows = []
-        for t in np.arange(t0 - 0.5, t1 + 0.5 + 1e-9, 0.05):
-            u = (t - t0) / (t1 - t0)
-            first, last = si == 0, si == len(shots) - 1
-            ez = u * u * (3 - 2 * u)
-            e = 0.15 * ez + 0.85 * u if first else (0.4 * smoothstep(0, 1, u) + 0.6 * u if last else u)
-            ec = min(1, max(0, e))
-            P_ = crom([k[0] for k in keys], ec); T_ = crom([k[1] for k in keys], ec)
-            over = e - ec
-            if over:
-                for arr, pts in ((P_, [k[0] for k in keys]), (T_, [k[1] for k in keys])):
-                    tan = crom(pts, min(1, ec + 1e-4)) - crom(pts, max(0, ec - 1e-4)); L_ = curve_len(pts)
-                    arr += tan / (np.linalg.norm(tan) + 1e-12) * over * L_
-            nk = len(keys) - 1; fi = ec * nk; i = min(nk - 1, int(fi)); fr = fi - i
-            rows.append([t, *P_, *T_, keys[i][2] + (keys[i + 1][2] - keys[i][2]) * fr])
-        cams[m.group(1)] = np.array(rows)
-    return cams
-
-
-def crom(pts, t):
-    pts = [np.asarray(p, float) for p in pts]
-    l = len(pts); p = (l - 1) * t; ip = int(np.floor(p)); w = p - ip
-    if w == 0 and ip == l - 1:
-        ip, w = l - 2, 1.0
-    tmp = None
-    p0 = pts[ip - 1] if ip > 0 else 2 * pts[0] - pts[1]
-    p1, p2 = pts[ip], pts[ip + 1]
-    if ip + 2 < l:
-        p3 = pts[ip + 2]
-    else:
-        p3 = 2 * pts[-1] - pts[-2]
-        if ip == 0:
-            p0 = p3  # three.js shares one temp vector for both extrapolated points
-    dt0, dt1, dt2 = (np.sum((a_ - b_) ** 2) ** 0.25 for a_, b_ in ((p0, p1), (p1, p2), (p2, p3)))
-    if dt1 < 1e-4: dt1 = 1.0
-    if dt0 < 1e-4: dt0 = dt1
-    if dt2 < 1e-4: dt2 = dt1
-    t1 = ((p1 - p0) / dt0 - (p2 - p0) / (dt0 + dt1) + (p2 - p1) / dt1) * dt1
-    t2 = ((p2 - p1) / dt1 - (p3 - p1) / (dt1 + dt2) + (p3 - p2) / dt2) * dt1
-    c0, c1, c2, c3 = p1, t1, -3 * p1 + 3 * p2 - 2 * t1 - t2, 2 * p1 - 2 * p2 + t1 + t2
-    return c0 + c1 * w + c2 * w * w + c3 * w ** 3
-
-
-def curve_len(pts, n=200):
-    P_ = np.array([crom(pts, u) for u in np.linspace(0, 1, n + 1)])
-    return float(np.sum(np.linalg.norm(np.diff(P_, axis=0), axis=1)))
-
-
-CAMS, CAM_SRC = load_cameras()
-ASPECT = 1920 / 804
-
-
-def project(shot, t, src):
-    """screen x in NDC (-1..1 = frame edges), depth, distance for a world point at time t"""
-    c = CAMS[shot]
-    row = np.array([np.interp(t, c[:, 0], c[:, j]) for j in range(1, 8)])
-    pos, tgt, fov = row[0:3], row[3:6], row[6]
-    fw = tgt - pos; fw /= np.linalg.norm(fw)
-    right = np.array([-fw[2], 0.0, fw[0]]); right /= np.linalg.norm(right)   # fw x up (three.js camera right)
-    up = np.cross(right, fw)
-    rel = np.asarray(src, float) - pos
-    z = rel @ fw
-    th = np.tan(np.radians(fov) / 2)
-    x = (rel @ right) / (max(z, 0.3) * th * ASPECT)
-    y = (rel @ up) / (max(z, 0.3) * th)
-    return x, y, z, float(np.linalg.norm(rel))
-
-
 def spatialise(buf, sig, t0, shot, src, amp_fn, lp_off=2000.0, events=None, tag='', off_gain=0.25):
     """place a world-located event: pan from the camera's right vector, level from distance, off-screen
     sources at -12 dB and low-passed; parameters follow the moving camera every 50 ms"""
@@ -783,6 +819,9 @@ def read_layout():
     return ws, rv.get('level', -2.6)
 
 
+SHADUF_SRC = 'layout formula'
+
+
 def shaduf_list():
     ws, level = read_layout()
     # architecture.js buildWaterStair: basin 0 is the river itself; basin k>=1 sits on platform y1 + (k-1)*dy
@@ -798,6 +837,30 @@ def shaduf_list():
         pivot = np.array([(lo[0] + hi[0]) / 2 + 0.3, hi[1] - 0.45 + 3.1, lo[2] - 1.7])
         out.append(dict(k=k, period=period, off=off, pivot=pivot, lower=lo, upper=hi, pour_h=0.4,
                         phases=dict(dip=(0.0, 0.12), lift=(0.12, 0.45), swing=(0.4, 0.6), pour=(0.622, 0.735), ret=(0.75, 0.98))))
+    # preferred: the shadufs exactly as the scene builds them (people.js makeShaduf via tools/shaduf_dump.mjs):
+    # pivot P, dip point D (lower tank / river), pour point U over the upper tank, and the sampled bucket trace,
+    # from which the water-entry and spill (tilt > 0.3) phases are measured rather than assumed
+    global SHADUF_SRC
+    try:
+        J = json.loads(subprocess.run(['node', os.path.join(HERE, 'shaduf_dump.mjs'), '16', '30', '0.01'], cwd=ROOT,
+                                      capture_output=True, text=True, timeout=120, check=True).stdout)
+        for it in J:
+            sd = out[it['k']]
+            tr = np.array(it['trace'])                      # t, bx, by, bz, spill, lift, u
+            lo_y, up_y = it['lower'][1], it['upper'][1]
+            sd.update(period=it['period'], off=it['off'], pivot=np.array(it['P']),
+                      lower=np.array([it['D'][0], lo_y, it['D'][2]]), upper=np.array([it['U'][0], up_y, it['U'][2]]),
+                      pour_h=max(0.05, it['U'][1] - up_y))
+            sp = tr[tr[:, 4] > 0.5, 6]
+            enter = [tr[i, 6] for i in range(1, len(tr)) if tr[i - 1, 2] > lo_y >= tr[i, 2]]
+            if len(sp):
+                sd['phases']['pour'] = (float(sp.min()), float(sp.max()))
+            if enter:
+                e_u = float(np.median(enter))                   # bucket meets the water at u ~ 0.96
+                sd['phases']['dip'] = (e_u - 1 + 0.035, 0.12)   # scoop event starts at dip[0] - 0.035
+        SHADUF_SRC = 'node:people.js makeShaduf'
+    except Exception as e:
+        SHADUF_SRC = f'layout formula ({type(e).__name__})'
     jf = os.path.join(HERE, 'shaduf_timing.json')
     if os.path.exists(jf):                       # contract from the geometry agent, if present: it wins
         J = json.load(open(jf))
@@ -1045,34 +1108,14 @@ def swallow(rng):
 
 rng = R('birds')
 B = amb['birds']
+SPARROW_BURSTS = []
 for _ in range(70):                                     # sparrows in the garden shots (bursts of 2-5 chirps)
     t = rng.uniform(9.5, 52)
     a = rng.uniform(0.02, 0.05) * (1.3 if 27.5 < t < 48 else 1.0)
     p = rng.uniform(-0.8, 0.8)
-    for k in range(rng.integers(2, 6)):
-        place(B, sparrow(rng) * a, t + k * rng.uniform(0.15, 0.35), p)
-for t, p in [(38.5, -0.4), (41.0, 0.5), (44.2, -0.55), (47.3, 0.3), (50.2, -0.2)]:   # laughing doves on the summit
-    place(B, laughing_dove(rng) * 0.08, t, p)
+    SPARROW_BURSTS.append((t, a, p, [(sparrow(rng) * a, t + k * rng.uniform(0.15, 0.35)) for k in range(rng.integers(2, 6))]))
+DOVE_CALLS = [(38.5, -0.4), (41.0, 0.5), (44.2, -0.55), (47.3, 0.3), (50.2, -0.2)]   # laughing doves on the summit
 # located calls are panned through the camera like the shadufs (positions from src via tools/fauna_dump.mjs)
-def load_fauna():
-    try:
-        out = subprocess.run(['node', os.path.join(HERE, 'fauna_dump.mjs')], cwd=ROOT, capture_output=True, text=True,
-                             timeout=60, check=True).stdout
-        return json.loads(out)
-    except Exception:
-        return {'waders': [], 'hoopoe': None}
-
-
-FAUNA = load_fauna()
-
-
-def shot_at(t):
-    for name, rows in CAMS.items():
-        if rows[0, 0] + 0.5 <= t < rows[-1, 0] - 0.5:
-            return name
-    return list(CAMS)[-1]
-
-
 def pick(kinds, t, prefer_in_frame=True):
     cands = [np.array([w['x'], w['y'], w['z']]) for w in FAUNA['waders'] if w['kind'] in kinds]
     if not cands:
@@ -1094,6 +1137,17 @@ def bird_call(sig, t, src, fallback_pan, off_gain=0.5, lp_off=2500.0, tag=''):
 
 
 BIRD_EVENTS = []
+rpick = R('birdpick')
+for t, p in DOVE_CALLS:                    # a perched dove that is still on the walk (not yet put up by the party)
+    perched = [np.array([d['x'], d['y'], d['z']]) for d in FAUNA.get('doves', []) if d['T'] is None or t < d['T']]
+    vis = [c for c in perched if (lambda x, y, z, d: z > 0 and abs(x) <= 1 and abs(y) <= 1.1)(*project(shot_at(t), t, c))]
+    src = (vis or perched or [None])[int(rpick.integers(0, max(1, len(vis or perched))))]
+    bird_call(laughing_dove(rng) * 0.08, t, src, p, off_gain=0.6, tag='dove')
+sp_spots = [np.array([d['x'], d['y'], d['z']]) for d in FAUNA.get('sparrows', [])]
+for t, a, p, calls in SPARROW_BURSTS:      # sparrows on the summit walk in s5 sit at their spots; elsewhere unlocated
+    src = sp_spots[int(rpick.integers(0, len(sp_spots)))] if (sp_spots and 37.5 <= t < 48.0) else None
+    for sig, tk in calls:
+        bird_call(sig, tk, src, p, off_gain=0.6, tag='sparrow' if src is not None else '')
 hoopoe_src = np.array(FAUNA['hoopoe']) if FAUNA.get('hoopoe') else None
 for t in (42.8, 45.9, 49.0):                                                             # hoopoe on the terrace
     bird_call(hoopoe(rng) * 0.07, t, hoopoe_src, 0.95, off_gain=0.6, lp_off=2500, tag='hoopoe')
@@ -1248,7 +1302,8 @@ if os.environ.get('AUDIO_STEMS'):
         i, j = int(w0 * SR), int(w1 * SR)
         print(f'  {w0}-{w1}: ' + ' '.join(f'{k} {20 * np.log10(np.abs(v[:, i:j] * gl).max() + 1e-12):.1f}' for k, v in rows if np.abs(v[:, i:j]).max() > 0)
               + f' | music_wet {20 * np.log10(np.abs(music[:, i:j] * gl).max()):.1f} mix {20 * np.log10(np.abs(mix_pre[:, i:j] * gl).max()):.1f}')
-    json.dump(dict(events=EVENTS, birds=BIRD_EVENTS, cam_src=CAM_SRC, lyre=lyre_notes, harp=harp_notes, pipe=pipe_notes,
+    json.dump(dict(events=EVENTS, birds=BIRD_EVENTS, cam_src=CAM_SRC, shaduf_src=SHADUF_SRC,
+                   musicians={'lyre': [(n['t'], n['pan']) for n in lyre_notes if 37.5 <= n['t'] < 51], 'harp': [(n['t'], n['pan']) for n in harp_notes if 37.5 <= n['t'] < 51]}, lyre=lyre_notes, harp=harp_notes, pipe=pipe_notes,
                    drum=[(float(a), b, float(c)) for a, b, c in drum_hits]), open(os.path.join(d, 'events.json'), 'w'), default=float)
 
 # TPDF dither (+-1 LSB triangular) and round to 16 bit
@@ -1261,4 +1316,4 @@ with wave.open(out, 'wb') as w:
     w.writeframes(pcm.T.tobytes())
 print(f'wrote {out}: {N / SR:.1f} s, {lufs(mix):.2f} LUFS, TP {20 * np.log10(true_peak(mix)):.2f} dBTP, '
       f'limiter max GR {-20 * np.log10(gain_total.min() / gain_total.max()):.1f} dB, camera {CAM_SRC}, '
-      f'{len(EVENTS)} shaduf events')
+      f'{len(EVENTS)} shaduf events ({SHADUF_SRC})')

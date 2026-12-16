@@ -86,3 +86,43 @@ If the flora agent moves the hoopoe to about (24.5, walkY, −2.6), the next bui
 - The creak envelope spread is 11.4 dB, just under the 12 dB target.
 - Scoops are now quiet (median −7 dB against music and ambience).
 - The s4 500 Hz octave is still +5 dB re 1 kHz.
+
+## Follow-up: scene-accurate shaduf, musician and bird positions
+
+This follow-up uses the figures agent's new shaduf geometry and the flora agent's new positions.
+
+New dumps:
+- **`tools/shaduf_dump.mjs`.** It calls `people.js` `makeShaduf` with the same arguments as `main.js`, using the basins of `architecture.js` `buildWaterStair`. A DOM stub stands in for the canvas textures. It outputs the pivot `P`, `info.D`, `info.U`, the seed timing, and a sampled trace of the bucket and `spill.visible`. `audio.py` now places the following from this dump:
+  - creaks at `P` (river shaduf: (−82.85, 4.0, −68.03));
+  - the scoop and drips at `D` (xz) on the water surface;
+  - pours at `U` (xz) on the upper tank's water (k=0: (−80.4, 0.75, −65.2)).
+- **Phases from the trace.** Both phases are now measured from the trace rather than assumed:
+  - spill visible at u 0.622–0.732;
+  - the bucket enters the water at u ≈ 0.964.
+- **Fall height** is `U.y − upper.y` = 0.4 m, so the water lands 286 ms after the spill starts.
+- **Fallback.** The layout formula is kept only for when the dump fails. A `tools/shaduf_timing.json` file would still override it.
+- **`tools/fauna_dump.mjs`** now also outputs:
+  - the summit dove perches (with take-off times);
+  - the sparrow spots;
+  - the hoopoe at (24.5, walkY, −2.6);
+  - the harpist (31.6, 2.55) and the lyre player (31.4, −2.55).
+
+What uses the new positions:
+- **Musicians.** In s5, lyre and harp notes are panned to the projected players: lyre −0.29 to −0.34, harp +0.22 to +0.26. The pans ease back to the score layout as the camera rises from 48.5 to 51 s.
+- **Birds.** Laughing-dove calls come from doves still perched at that moment. Sparrow bursts in s5 come from their spots.
+
+Measured on the final build (deterministic; a second render is bit-identical):
+
+| Item | Value |
+|---|---|
+| Loudness / LRA / true peak | −16.0 LUFS / 6.1 LU / −2.1 dBTP |
+| Per shot s1…s6 (LUFS) | −20.0 / −16.0 / −17.0 / −16.1 / **−14.3** / −15.6 |
+| Short-term max | −12.8 LUFS at 37.6–40.6 s |
+| Master limiter | max 1.1 dB |
+| Music-bus peak control | max 2.9 dB at 37.42 s |
+| Pour onset vs `spill.visible` rising edge | 12 pours, max \|Δt\| 5 ms. Pour source on `U` (0.00 m xz offset). |
+| Shaduf pan vs three.js projection | 106/106 (max ΔNDC 0.097) |
+| s3 SFX vs music | −3.0 dB |
+| Creak 100 ms envelope spread | **14.7 dB** (the target of ≥ 12 is now met) |
+| Creak lift SNR vs music + ambience | median −3.2 dB |
+| Lyre pitch error | ≤ 0.01 c |

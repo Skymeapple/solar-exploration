@@ -87,7 +87,26 @@ r = subprocess.run(['node', os.path.join(HERE, 'audio_projcheck.mjs'), os.path.j
                    capture_output=True, text=True, cwd=os.path.dirname(HERE))
 print('shaduf pan:', r.stdout.strip(), f'(audio.py camera from {E["cam_src"]})')
 for e in E.get('birds', []):
+    if e['kind'] == 'sparrow': continue
     print(f"bird {e['kind']:6s} t={e['t0']:5.2f} x_ndc {e['x_ndc']:+.2f} pan {e['pan']:+.2f} dist {e['dist']:.0f} m {'in frame' if e['in_frame'] else 'off-screen'}")
+# pour timing against the scene: spill.visible rising edges (tools/shaduf_dump.mjs) vs pour events
+try:
+    J = json.loads(subprocess.run(['node', os.path.join(HERE, 'shaduf_dump.mjs'), '17', '29', '0.005'], capture_output=True, text=True,
+                                  cwd=os.path.dirname(HERE), timeout=120).stdout)
+    errs_p, errs_src = [], []
+    for e in [e for e in E['events'] if e['kind'] == 'pour' and 18.1 < e['t0'] < 27.9]:
+        sh = min(J, key=lambda s_: abs(s_['U'][0] - e['src'][0]) + abs(s_['U'][2] - e['src'][2]))
+        tr = np.array(sh['trace'])
+        on = [tr[i, 0] for i in range(1, len(tr)) if tr[i, 4] > 0.5 >= tr[i - 1, 4]]
+        errs_p.append(min(on, key=lambda t: abs(t - e['t0'])) - e['t0'])
+        errs_src.append(np.hypot(sh['U'][0] - e['src'][0], sh['U'][2] - e['src'][2]))
+    print(f'pour onset vs spill.visible: {len(errs_p)} pours, max |dt| {1000 * np.abs(errs_p).max():.0f} ms; water lands +{1000 * np.sqrt(2 * 0.4 / 9.81):.0f} ms later; '
+          f'source offset from U (xz) max {max(errs_src):.2f} m; pivots from {E.get("shaduf_src")}')
+except Exception as ex:
+    print('pour timing check failed:', ex)
+mp = E.get('musicians', {})
+if mp:
+    print('s5 musician pans: lyre', sorted({round(p, 2) for t, p in mp['lyre'] if t < 48}), '| harp', sorted({round(p, 2) for t, p in mp['harp'] if t < 48}))
 # music duck in s3
 d3 = lambda a, b: 10 * np.log10(np.mean(mus[:, int(a * SR):int(b * SR)] ** 2))
 print(f'music level dB: s2 {d3(9, 18.5):.1f}, s3 {d3(18.5, 27.5):.1f}, s4 {d3(27.5, 37.5):.1f}, s5 tutti {d3(37.5, 41.5):.1f}, s5 rest {d3(41.5, 48):.1f}, s6 {d3(48, 57.8):.1f}')
