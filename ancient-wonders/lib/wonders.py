@@ -675,9 +675,15 @@ def fcurves_of(idblock):
     return act.fcurves
 
 
-def mat_leaf(name, color, translucency=0.35, rough=0.55, var_color=None):
-    return mat(name, color, rough=rough, translucent=translucency, var=0.25, var_scale=3.0,
-               var_color=var_color, spec=0.4)
+def mat_leaf(name, color, translucency=0.35, rough=0.55, var_color=None, under_color=None):
+    """Leaf material (translucent, mottled). Patched with leaf_ao() so tree crowns darken toward
+    their interior; under_color gives two-tone cards (silvery undersides: white poplar, olive)."""
+    m = mat(name, color, rough=rough, translucent=translucency, var=0.25, var_scale=3.0,
+            var_color=var_color, spec=0.4)
+    leaf_ao(m)
+    if under_color:
+        leaf_two_tone(m, under_color, copy=False)
+    return m
 
 
 # ----------------------------------------------------------------------------
@@ -1034,6 +1040,170 @@ def ocean(name, z=0.0, size=400.0, repeat=6, resolution=12, wave_scale=1.2, chop
 # ----------------------------------------------------------------------------
 # vegetation
 # ----------------------------------------------------------------------------
+# Trees, palms, reeds and ground cover. Every builder returns ONE mesh object at the origin
+# (base at z=0), meant to be used as a hidden template and instanced with scatter()/instance().
+# Leaf cards are instanced together with the template, so their cost is per template, not per
+# instance: a 5000-card crown costs ~20k triangles once, whatever the number of copies.
+#
+# Crown shading: make_tree/leafify write a per-vertex float attribute 'leaf_ao' (0 = outer
+# leaves, up to ~0.8 deep inside the crown). leaf_ao(mat) patches a leaf material to darken
+# toward it (mat_leaf does this automatically); materials without the patch ignore it.
+
+LEAF_AO_ATTR = 'leaf_ao'
+
+
+def _color_inputs(m):
+    out = []
+    for nd in m.node_tree.nodes:
+        if nd.type == 'BSDF_PRINCIPLED':
+            out.append(nd.inputs['Base Color'])
+        elif nd.type in ('BSDF_TRANSLUCENT', 'BSDF_DIFFUSE'):
+            out.append(nd.inputs['Color'])
+    return out
+
+
+def _mix_into_colors(m, fac_socket, color, blend='MIX', fac_scale=1.0):
+    """Insert a colour mix in front of every BSDF colour input of material m."""
+    nt = m.node_tree; L = nt.links
+    col = hexc(color) if isinstance(color, str) else tuple(color)
+    if fac_scale != 1.0:
+        mm = nt.nodes.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'; mm.use_clamp = True
+        mm.inputs[1].default_value = fac_scale
+        L.new(fac_socket, mm.inputs[0]); fac_socket = mm.outputs[0]
+    for inp in _color_inputs(m):
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = blend
+        if inp.is_linked:
+            src = inp.links[0].from_socket
+            L.new(src, mx.inputs['A'])
+        else:
+            mx.inputs['A'].default_value = tuple(inp.default_value)
+        mx.inputs['B'].default_value = col
+        L.new(fac_socket, mx.inputs['Factor'])
+        L.new(mx.outputs['Result'], inp)
+    return m
+
+
+def leaf_ao(m, tint=(0.30, 0.33, 0.22, 1.0)):
+    """Make material m darken with the 'leaf_ao' vertex attribute (inner-crown occlusion).
+    Idempotent; meshes without the attribute render unchanged."""
+    if m is None or m.get('tk_ao'):
+        return m
+    nt = m.node_tree; L = nt.links
+    at = nt.nodes.new('ShaderNodeAttribute')
+    at.attribute_type = 'GEOMETRY'; at.attribute_name = LEAF_AO_ATTR
+    _mix_into_colors(m, at.outputs['Factor'], tint, blend='MULTIPLY')
+    # leafy relief on the crown core (zero where leaf_ao = 0, i.e. on outer cards / other meshes)
+    for nd in list(nt.nodes):
+        if nd.type == 'BSDF_PRINCIPLED' and not nd.inputs['Normal'].is_linked:
+            tc = nt.nodes.new('ShaderNodeTexCoord')
+            vo = nt.nodes.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 7.0
+            L.new(tc.outputs['Object'], vo.inputs['Vector'])
+            st = nt.nodes.new('ShaderNodeMath'); st.operation = 'MULTIPLY'; st.use_clamp = True
+            st.inputs[1].default_value = 1.6
+            L.new(at.outputs['Factor'], st.inputs[0])
+            bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = 0.05
+            L.new(st.outputs[0], bp.inputs['Strength'])
+            L.new(vo.outputs['Distance'], bp.inputs['Height'])
+            L.new(bp.outputs['Normal'], nd.inputs['Normal'])
+            break
+    m['tk_ao'] = 1
+    return m
+
+
+def leaf_two_tone(m, under='#C8CEC0', amount=0.85, copy=True):
+    """Two-tone leaf: back faces of the cards show `under` (silver undersides of white poplar,
+    olive). With copy=True a patched copy '<name>_2t' is returned and m is left untouched."""
+    if m is None:
+        return m
+    if copy:
+        nm = m.name + '_2t'
+        m2 = bpy.data.materials.get(nm)
+        if m2 is not None:
+            return m2
+        m2 = m.copy(); m2.name = nm
+        m = m2
+    if m.get('tk_2t'):
+        return m
+    geo = m.node_tree.nodes.new('ShaderNodeNewGeometry')
+    _mix_into_colors(m, geo.outputs['Backfacing'], under, 'MIX', amount)
+    m['tk_2t'] = 1
+    return m
+
+
+def _tk_leaf(name, color, translucency=0.3, rough=0.6, var_color=None):
+    """Cached auxiliary leaf material (dead fronds, plumes, flowers)."""
+    m = bpy.data.materials.get(name)
+    return m if m is not None else mat_leaf(name, color, translucency, rough, var_color=var_color)
+
+
+def _tk_mat(name, color, **kw):
+    m = bpy.data.materials.get(name)
+    return m if m is not None else mat(name, color, **kw)
+
+
+def _set_ao(ob, centre, radius, strength=0.55, zfac=0.4, flat=1.0):
+    """Write the 'leaf_ao' point attribute: darker toward the crown centre and its underside."""
+    if strength <= 0:
+        return
+    me = ob.data
+    n = len(me.vertices)
+    if n == 0:
+        return
+    co = np.empty(n * 3, dtype=np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    c = np.array(centre, dtype=np.float32)
+    d = (co - c) / np.array([1.0, 1.0, max(0.2, flat)], dtype=np.float32)
+    r = np.linalg.norm(d, axis=1) / max(radius, 1e-3)
+    v = strength * np.clip(1.0 - r, 0.0, 1.0) ** 0.8
+    v += strength * zfac * np.clip((c[2] - co[:, 2]) / max(radius, 1e-3), 0.0, 1.0)
+    at = me.attributes.get(LEAF_AO_ATTR)
+    if at is not None and at.domain == 'POINT' and at.data_type == 'FLOAT':
+        old = np.empty(n, dtype=np.float32); at.data.foreach_get('value', old)
+        v = v + old                     # additive: keeps the crown-core base darkening
+    else:
+        at = me.attributes.new(LEAF_AO_ATTR, 'FLOAT', 'POINT')
+    v = np.clip(v, 0.0, 0.85).astype(np.float32)
+    at.data.foreach_set('value', v)
+
+
+def _set_const_ao(ob, value):
+    me = ob.data
+    at = me.attributes.get(LEAF_AO_ATTR) or me.attributes.new(LEAF_AO_ATTR, 'FLOAT', 'POINT')
+    at.data.foreach_set('value', np.full(len(me.vertices), value, dtype=np.float32))
+
+
+class _MB:
+    """Tiny mesh builder: python lists of verts/faces with per-face material index."""
+
+    def __init__(self):
+        self.v = []; self.f = []; self.mi = []
+
+    def poly(self, pts, mi=0):
+        b = len(self.v)
+        self.v.extend(tuple(p) for p in pts)
+        self.f.append(tuple(range(b, b + len(pts)))); self.mi.append(mi)
+
+    def ribbon(self, left, right, mi=0):
+        """Quads between two polylines of equal length."""
+        b = len(self.v); n = len(left)
+        self.v.extend(tuple(p) for p in left); self.v.extend(tuple(p) for p in right)
+        for i in range(n - 1):
+            self.f.append((b + i, b + i + 1, b + n + i + 1, b + n + i)); self.mi.append(mi)
+
+    def obj(self, name, mats, collection=None, smooth=False):
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(self.v, [], self.f)
+        if self.mi:
+            me.polygons.foreach_set('material_index', self.mi)
+        me.validate(clean_customdata=False)
+        me.update()
+        if smooth:
+            me.shade_smooth()
+        for m in (mats if isinstance(mats, (list, tuple)) else [mats]):
+            if m is not None:
+                me.materials.append(m)
+        ob = bpy.data.objects.new(name, me)
+        return link(ob, collection)
+
 
 def _tube(bm, pts, radii, segs=8):
     """Tube along polyline pts with given radii; returns list of rings."""
@@ -1056,6 +1226,548 @@ def _tube(bm, pts, radii, segs=8):
             bm.faces.new((rings[i][k], rings[i][(k + 1) % segs], rings[i + 1][(k + 1) % segs], rings[i + 1][k]))
     return rings
 
+
+def _ptube(bm, pts, radii, segs=6, cap=False):
+    """Tube with parallel-transport frames (no twisting on curved branches); optional tip cap."""
+    pts = [Vector(p) for p in pts]
+    n = len(pts)
+    if n < 2:
+        return []
+    tans = []
+    for i in range(n):
+        t = (pts[min(n - 1, i + 1)] - pts[max(0, i - 1)])
+        tans.append(t.normalized() if t.length > 1e-9 else Vector((0, 0, 1)))
+    a = tans[0].orthogonal().normalized()
+    rings = []
+    for i in range(n):
+        t = tans[i]
+        a = a - t * a.dot(t)
+        if a.length < 1e-6:
+            a = t.orthogonal()
+        a.normalize(); b = t.cross(a)
+        rings.append([bm.verts.new(pts[i] + radii[i] * (math.cos(2 * math.pi * k / segs) * a +
+                                                          math.sin(2 * math.pi * k / segs) * b)) for k in range(segs)])
+    for i in range(n - 1):
+        for k in range(segs):
+            bm.faces.new((rings[i][k], rings[i][(k + 1) % segs], rings[i + 1][(k + 1) % segs], rings[i + 1][k]))
+    if cap:
+        tip = bm.verts.new(pts[-1] + tans[-1] * radii[-1] * 0.6)
+        for k in range(segs):
+            bm.faces.new((rings[-1][k], rings[-1][(k + 1) % segs], tip))
+    return rings
+
+
+def _grow(bm, p0, d, L, r, depth, rnd, tips, kids=(2, 3), spread=0.6, decay=0.7, wob=0.15, rise=0.0,
+          gravity=0.0, segs=6, nseg=4, taper=0.6, nodes=None, kid_r=0.85):
+    """Recursive branch: a wobbly tapered tube, then `kids` children spreading by `spread` rad.
+    Appends (end, direction, radius) of every terminal branch to tips; every branch point to nodes."""
+    pts = [Vector(p0)]; rs = [r]
+    cur = Vector(p0); dd = Vector(d).normalized()
+    for i in range(1, nseg + 1):
+        dd = (dd + Vector((rnd.uniform(-wob, wob), rnd.uniform(-wob, wob),
+                           rnd.uniform(-wob, wob) + rise - gravity))).normalized()
+        cur = cur + dd * (L / nseg)
+        pts.append(cur.copy()); rs.append(r * (1 - (1 - taper) * i / nseg))
+        if nodes is not None:
+            nodes.append((cur.copy(), dd.copy(), depth))
+    _ptube(bm, pts, rs, segs, cap=depth <= 0)
+    if depth <= 0:
+        tips.append((cur.copy(), dd.copy(), rs[-1]))
+        return
+    k = rnd.randint(*kids)
+    a0 = rnd.uniform(0, 2 * math.pi)
+    perp0 = dd.orthogonal().normalized()
+    for j in range(k):
+        perp = Matrix.Rotation(a0 + 2 * math.pi * j / k + rnd.uniform(-0.4, 0.4), 3, dd) @ perp0
+        sp = spread * rnd.uniform(0.7, 1.25)
+        cd = (dd * math.cos(sp) + perp * math.sin(sp)).normalized()
+        _grow(bm, cur, cd, L * decay * rnd.uniform(0.8, 1.15), rs[-1] * kid_r, depth - 1, rnd, tips, kids, spread,
+              decay, wob, rise, gravity, max(4, segs - 1), nseg, taper, nodes, kid_r)
+
+
+# --- leaf cards ---------------------------------------------------------------
+
+# card outlines as (u along leaf, v across) ; v is scaled by width (= L*elong), except 'lobed'
+_CARD = {
+    'leaf': [(0, 0), (0.4, 0.5), (1.0, 0.0), (0.4, -0.5)],                       # kite: 2 triangles
+    'leaf6': [(0, 0), (0.3, 0.5), (0.72, 0.38), (1.0, 0.0), (0.72, -0.38), (0.3, -0.5)],
+    'round': [(0, 0), (0.2, 0.5), (0.65, 0.5), (1.0, 0.0), (0.65, -0.5), (0.2, -0.5)],
+}
+# grape / plane / white-poplar style palmate leaf: (angle, radius) pairs, sinuses between lobes
+_LOBED = [(-1.25, 0.55), (-0.95, 0.38), (-0.7, 0.85), (-0.35, 0.55), (0.0, 1.0), (0.35, 0.55), (0.7, 0.85),
+          (0.95, 0.38), (1.25, 0.55)]
+
+
+def leafify(obj, leaf_mat=None, n=None, size=0.15, seed=0, elong=0.55, out=0.04, only=False, lobed=False,
+            shape=None, droop=0.35, density=1.0, max_cards=12000, card_mat=None, spread=0.5, name=None):
+    """Cover the leaf-material faces of obj with individual leaf cards (reads up close).
+
+    Compatible with the scene-02 helper: leafify(ob, leaf_mat, n, size, seed, elong, out, only, lobed).
+    leaf_mat: faces carrying this material are sampled (default: the object's last material).
+    n: number of cards; None -> density * leaf area / (0.45 size^2), capped at max_cards.
+    shape: 'leaf' (default, kite), 'leaf6' (hexagon), 'lobed' (palmate, = lobed=True), 'round', 'needle' (6 needles
+      per card, pines), 'spray' (long drooping feathery strip, tamarisk), 'blade' (narrow strap).
+    Memory: Cycles costs roughly 0.5 KB per card vertex (kite 4, needle tuft 12, lobed 10 verts),
+    i.e. ~2 MB per 1000 kite cards per template; budget hero templates accordingly.
+    droop: downward bias of the card direction (spray: strength of the hanging curve).
+    card_mat: material for the new cards (default leaf_mat), e.g. flowers or plumes.
+    only: drop the source surface and return the cards alone.
+    Returns the joined object (same name)."""
+    rnd = random.Random(seed)
+    rng = np.random.default_rng(seed)
+    shape = shape or ('lobed' if lobed else 'leaf')
+    me = obj.data
+    mats = list(me.materials)
+    if leaf_mat is None and mats:
+        leaf_mat = mats[-1]
+    idx = [i for i, m in enumerate(mats) if m == leaf_mat] if mats else [0]
+    np_ = len(me.polygons)
+    if np_ == 0 or not idx:
+        return obj
+    cen = np.empty(np_ * 3, dtype=np.float64); me.polygons.foreach_get('center', cen); cen = cen.reshape(-1, 3)
+    nor = np.empty(np_ * 3, dtype=np.float64); me.polygons.foreach_get('normal', nor); nor = nor.reshape(-1, 3)
+    are = np.empty(np_, dtype=np.float64); me.polygons.foreach_get('area', are)
+    mi = np.empty(np_, dtype=np.int32); me.polygons.foreach_get('material_index', mi)
+    sel = np.isin(mi, idx) & (are > 0)
+    if not sel.any():
+        return obj
+    cen, nor, are = cen[sel], nor[sel], are[sel]
+    if n is None:
+        n = int(density * are.sum() / (0.45 * size * size))
+    n = int(max(0, min(n, max_cards)))
+    if n == 0:
+        return obj
+    pick = rng.choice(len(are), size=n, p=are / are.sum())
+    C = cen[pick]; N = nor[pick]
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    up = np.where(np.abs(N[:, 2:3]) > 0.9, np.array([[1.0, 0, 0]]), np.array([[0, 0, 1.0]]))
+    T0 = np.cross(N, up); T0 /= np.maximum(np.linalg.norm(T0, axis=1, keepdims=True), 1e-9)
+    B0 = np.cross(N, T0)
+    th = rng.uniform(0, 2 * math.pi, n)[:, None]
+    T = np.cos(th) * T0 + np.sin(th) * B0
+    T = T + N * rng.uniform(-spread, 0.7, n)[:, None] + np.array([[0, 0, -droop]])
+    T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+    B = np.cross(N, T); B /= np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-9)
+    Lc = size * rng.uniform(0.7, 1.3, n)[:, None]
+    O = C + N * size * rng.uniform(-0.3, 1.0, n)[:, None] + rng.uniform(-1, 1, (n, 3)) * size * 0.5
+    polys = []      # list of (n, P, 3) arrays
+    if shape in ('leaf', 'leaf6', 'round', 'blade'):
+        outline = _CARD['leaf' if shape == 'blade' else shape]
+        el = elong if shape != 'blade' else min(elong, 0.12)
+        P = np.stack([O + T * Lc * u + B * Lc * el * v for u, v in outline], axis=1)
+        polys.append(P)
+    elif shape == 'lobed':
+        pts = [O]
+        for ang, rr in _LOBED:
+            pts.append(O + (T * math.cos(ang) + B * math.sin(ang)) * Lc * rr)
+        polys.append(np.stack(pts, axis=1))
+    elif shape == 'needle':
+        # tuft: 4 thin needles fanning around the card direction
+        w = np.maximum(Lc * max(elong, 0.02) * 0.5, 0.004)
+        for j in range(4):
+            a = 2 * math.pi * j / 4 + rng.uniform(-0.4, 0.4, n)[:, None]
+            Dj = T * 0.75 + (np.cos(a) * B + np.sin(a) * N) * 0.65
+            Dj /= np.maximum(np.linalg.norm(Dj, axis=1, keepdims=True), 1e-9)
+            Sj = np.cross(Dj, N); Sj /= np.maximum(np.linalg.norm(Sj, axis=1, keepdims=True), 1e-9)
+            Lj = Lc * rng.uniform(0.7, 1.1, n)[:, None]
+            polys.append(np.stack([O - Sj * w, O + Sj * w, O + Dj * Lj], axis=1))
+    elif shape == 'spray':
+        # feathery hanging strip: 4 sections curving down, narrow; reads as tamarisk whips
+        segs = 4
+        w = Lc * max(elong, 0.03)
+        left = []; right = []
+        for s in range(segs + 1):
+            t = s / segs
+            c = O + T * Lc * t + np.array([[0, 0, -1.0]]) * Lc * droop * t * t
+            ww = w * (1 - 0.8 * t) * (0.5 + 0.5 * min(1.0, t * 4 + 0.25))
+            left.append(c + B * ww); right.append(c - B * ww)
+        polys.append(np.stack(left + right[::-1], axis=1))
+    else:
+        raise ValueError('leafify: unknown shape %r' % shape)
+    V = []; F = []
+    for P in polys:
+        cnt, k, _ = P.shape
+        base = len(V)
+        V.extend(map(tuple, P.reshape(-1, 3).tolist()))
+        F.extend(tuple(range(base + i * k, base + i * k + k)) for i in range(cnt))
+    nm = name or obj.name
+    me2 = bpy.data.meshes.new(nm + '_lv')
+    me2.from_pydata(V, [], F)
+    me2.validate(clean_customdata=False)
+    me2.materials.append(card_mat or leaf_mat)
+    lo = link(bpy.data.objects.new(nm + '_lv', me2), None)
+    lo.matrix_world = obj.matrix_world.copy()
+    if only:
+        bpy.data.objects.remove(obj, do_unlink=True)
+        lo.name = nm
+        return lo
+    return join([obj, lo], nm)
+
+
+# --- trees ----------------------------------------------------------------------
+
+TREE_KINDS = ('broadleaf', 'olive', 'cypress', 'acacia', 'poplar', 'pine', 'stone_pine', 'tamarisk',
+              'multistem', 'sycomore_fig', 'white_poplar')
+
+
+def _crown(name, blobs, ml, disp=0.45, noise=0.6, sub=3):
+    """Smooth crown core: union of (centre, (rx, ry, rz)) ellipsoids, subdivided, cloud-displaced."""
+    bm = bmesh.new()
+    for c, r in blobs:
+        m = Matrix.Translation(c) @ Matrix.Diagonal((r[0], r[1], r[2], 1))
+        bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0, matrix=m)
+    cr = bm_to_obj(name + '_c', bm, ml, smooth=True)
+    if disp > 0:
+        d = cr.modifiers.new('d', 'DISPLACE')
+        tex = bpy.data.textures.new(name + '_tx', 'CLOUDS'); tex.noise_scale = noise
+        d.texture = tex; d.strength = disp
+        apply_modifiers(cr)
+    return cr
+
+
+def _blob_bounds(blobs):
+    lo = np.array([[c[0] - r[0], c[1] - r[1], c[2] - r[2]] for c, r in blobs]).min(axis=0)
+    hi = np.array([[c[0] + r[0], c[1] + r[1], c[2] + r[2]] for c, r in blobs]).max(axis=0)
+    centre = (lo + hi) / 2
+    rad = float(max(hi[0] - lo[0], hi[1] - lo[1])) / 2
+    flat = float(hi[2] - lo[2]) / 2 / max(rad, 1e-3)
+    return centre, rad, flat
+
+
+def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None, trunk_r=0.3,
+              clumps=14, crown_flat=0.7, cards=None, card_density=1.0, leaf_size=None, ao=0.55,
+              bloom=None, max_cards=None, disp=None, core_ao=None):
+    """Procedural tree template (base at origin). mats = (bark, leaf[, bloom]).
+
+    kind:
+      'broadleaf'    generic round crown (plane, oak, fig, willow)
+      'olive'        gnarled twisted trunk, open crown, narrow silver-grey two-tone leaves
+      'cypress'      tall narrow flame;  'poplar' columnar (Lombardy type: post-antique!)
+      'acacia'       umbrella crown (Acacia nilotica)
+      'pine'         Aleppo / brutia pine: leaning sinuous trunk, open irregular tiers of needle
+                     tufts on visible branches, flattish top
+      'stone_pine'   Pinus pinea: tall clear trunk, candelabra limbs, flat dense umbrella
+      'tamarisk'     several slender leaning stems, feathery drooping sprays; bloom=True (or a
+                     colour) adds pink plumes (spring)
+      'multistem'    shrub / small tree with 3-6 stems from the ground: pomegranate, oleander,
+                     maquis (kermes oak, lentisk); bloom='#D8432A' (pomegranate), '#E08AA8' (oleander)
+      'sycomore_fig' Ficus sycomorus: short massive trunk, low thick limbs, dense smooth dome
+      'white_poplar' Populus alba: broad irregular crown, silver-white leaf undersides
+    cards: leaf cards on the crown (default True). They are part of the template, so scatter
+      copies cost nothing extra; pass cards=False (or card_density<1) for far-only templates to
+      save build time and memory. leaf_size overrides the card size (m).
+    max_cards: card budget per template (default 8000).
+    ao: strength of the inner-crown darkening (0 disables); core_ao: extra constant darkening of
+      the smooth crown core seen between the cards (default 1.25*ao). The leaf material is patched
+      with leaf_ao() so the darkening shows.
+    disp: crown displacement strength (default per kind).
+    Crowns are smooth-shaded subdivision-3 cores; the old faceted low-poly crowns are gone."""
+    rnd = random.Random(seed)
+    mt, ml = mats[0], mats[1]
+    bloom_m = mats[2] if len(mats) > 2 else None
+    if cards is None:
+        cards = True
+    if ml is not None:
+        leaf_ao(ml)
+    H, R = float(height), float(crown_r)
+    if max_cards is None:
+        max_cards = 8000
+    core_ao = ao * 1.25 if core_ao is None else core_ao
+    bm = bmesh.new()
+    blobs = []
+    extra = []            # extra objects to join (bloom, cones...)
+    card = dict(shape='leaf', size=float(np.clip(0.085 * R, 0.15, 0.55)), elong=0.6, droop=0.35, spread=0.5,
+                density=1.5)
+    dsp = 0.45 if disp is None else disp
+    noise = 0.6
+    leaf_m = ml
+
+    if kind in ('cypress', 'poplar'):
+        th = H * 0.15
+        _tube(bm, [(0, 0, 0), (0, 0, th)], [trunk_r, trunk_r * 0.8], 7)
+        tr = bm_to_obj(name + '_t', bm, mt, smooth=True)
+        bm2 = bmesh.new()
+        bmesh.ops.create_icosphere(bm2, subdivisions=3, radius=1.0)
+        rw = R if kind == 'poplar' else R * 0.6
+        for v in bm2.verts:
+            z = v.co.z
+            taper = (1 - (z + 1) / 2 * 0.85) if kind == 'cypress' else (1 - abs(z) ** 3 * 0.6)
+            v.co.x *= rw * taper; v.co.y *= rw * taper
+            v.co.z = th + (z + 1) / 2 * (H - th)
+        cr = bm_to_obj(name + '_c', bm2, ml, smooth=True)
+        d = cr.modifiers.new('d', 'DISPLACE')
+        tex = bpy.data.textures.new(name + '_tx', 'CLOUDS'); tex.noise_scale = 0.35
+        d.texture = tex; d.strength = 0.35 if disp is None else disp
+        apply_modifiers(cr)
+        _set_const_ao(cr, core_ao)
+        if cards:
+            sz = leaf_size or float(np.clip(0.03 * H, 0.1, 0.3))
+            cr = leafify(cr, ml, None, sz, seed + 1, elong=0.7, shape='leaf', droop=0.1, density=card_density,
+                         max_cards=max_cards, spread=0.3)
+        ob = join([tr, cr], name)
+        _set_ao(ob, (0, 0, th + (H - th) * 0.45), rw, ao, zfac=0.2, flat=(H - th) / 2 / max(rw, 0.1))
+        return ob
+
+    if kind in ('broadleaf', 'acacia'):
+        # legacy layout (same trunk / limb / clump placement as before), new smooth crown
+        tilt = rnd.uniform(-0.15, 0.15)
+        base_h = H * (0.45 if kind != 'acacia' else 0.55)
+        trunk_pts = [(0, 0, 0)]
+        for i in range(1, 5):
+            t = i / 4
+            wob = 0.08
+            trunk_pts.append((tilt * t * base_h + rnd.uniform(-wob, wob), rnd.uniform(-wob, wob), t * base_h))
+        _tube(bm, trunk_pts, [trunk_r * (1.25 - 0.4 * i / 4) for i in range(5)], 8)
+        top = Vector(trunk_pts[-1])
+        for b in range(5):
+            a = 2 * math.pi * b / 5 + rnd.uniform(-0.4, 0.4)
+            spread = R * (0.75 if kind != 'acacia' else 1.0)
+            rise = (H - base_h) * (0.55 if kind != 'acacia' else 0.25)
+            end = top + Vector((math.cos(a) * spread * 0.7, math.sin(a) * spread * 0.7, rise))
+            mid = top.lerp(end, 0.5) + Vector((0, 0, rise * 0.15))
+            _ptube(bm, [top, mid, end], [trunk_r * 0.6, trunk_r * 0.4, trunk_r * 0.2], 6)
+        for i in range(clumps):
+            a = rnd.uniform(0, 2 * math.pi); rr = R * math.sqrt(rnd.uniform(0.05, 1)) * 0.8
+            zc = base_h + (H - base_h) * (0.55 + rnd.uniform(-0.25, 0.3)) * (0.75 if kind == 'acacia' else 1)
+            c = Vector((math.cos(a) * rr + tilt * base_h, math.sin(a) * rr, zc))
+            rad = R * rnd.uniform(0.35, 0.55)
+            blobs.append((c, (rad, rad, rad * crown_flat * (0.55 if kind == 'acacia' else 1))))
+        if kind == 'acacia':
+            card.update(size=float(np.clip(0.05 * R, 0.12, 0.35)), elong=0.45, droop=0.15)
+        dsp = 0.5 if disp is None else disp
+
+    elif kind == 'olive':
+        base_h = H * 0.32
+        # gnarled trunk: 3 twisted strands around a wandering axis, flared base
+        lean = Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))
+        ph = rnd.uniform(0, 2 * math.pi); twist = rnd.uniform(1.2, 2.2) * rnd.choice((-1, 1))
+        for j in range(3):
+            pts = []; rs = []
+            for i in range(9):
+                t = i / 8
+                ax = lean * t * base_h * 0.6 + Vector((0.08 * math.sin(t * 5 + j), 0.08 * math.cos(t * 4 + j), t * base_h))
+                a = ph + 2 * math.pi * j / 3 + twist * t
+                off = trunk_r * (0.62 - 0.2 * t) * (1.25 if i == 0 else 1.0)
+                pts.append(ax + Vector((math.cos(a) * off, math.sin(a) * off, 0)))
+                rs.append(trunk_r * (0.6 - 0.15 * t) * (1.3 if i == 0 else 1.0) * rnd.uniform(0.9, 1.1))
+            _ptube(bm, pts, rs, 7)
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0,
+                                   matrix=Matrix.Diagonal((trunk_r * 1.5, trunk_r * 1.4, trunk_r * 0.5, 1)))
+        top = Vector((lean.x * base_h * 0.6, lean.y * base_h * 0.6, base_h))
+        tips = []
+        nl = rnd.randint(3, 4)
+        for b in range(nl):
+            a = 2 * math.pi * b / nl + rnd.uniform(-0.5, 0.5)
+            d = Vector((math.cos(a), math.sin(a), rnd.uniform(0.7, 1.4)))
+            _grow(bm, top, d, (H - base_h) * 0.42, trunk_r * 0.5, 2, rnd, tips, kids=(2, 2), spread=0.55,
+                  decay=0.72, wob=0.35, rise=0.05, segs=6)
+        for (p, dd, r) in tips:
+            rad = R * rnd.uniform(0.26, 0.4)
+            blobs.append((p + Vector((0, 0, rad * 0.25)), (rad, rad * rnd.uniform(0.8, 1.1), rad * crown_flat * 0.75)))
+        card.update(size=float(np.clip(0.05 * R, 0.1, 0.28)), elong=0.24, droop=0.2)
+        leaf_m = leaf_two_tone(ml, '#A9AF9A', 0.3) if ml is not None else ml
+        dsp = 0.35 if disp is None else disp
+
+    elif kind == 'pine':
+        # Aleppo / brutia pine
+        lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * rnd.uniform(0.04, 0.14)
+        tpts = []; trs = []
+        nt_ = 8
+        for i in range(nt_ + 1):
+            t = i / nt_
+            tpts.append(Vector((lean.x * t * H + 0.15 * math.sin(t * 6 + seed), lean.y * t * H + 0.15 * math.cos(t * 5 + seed),
+                                t * H * 0.78)))
+            trs.append(trunk_r * (1.15 - 0.85 * t))
+        _ptube(bm, tpts, trs, 8)
+        tips = []; nodes = []
+        nb = rnd.randint(7, 10)
+        ga = rnd.uniform(0, 6.28)
+        for b in range(nb):
+            hf = 0.38 + 0.55 * (b + rnd.uniform(-0.3, 0.3)) / nb
+            i0 = min(nt_, int(hf / 0.78 * nt_ + 0.5)) if hf < 0.78 else nt_
+            p0 = tpts[min(nt_, max(1, int(hf / 0.78 * nt_)))]
+            a = ga + b * 2.4 + rnd.uniform(-0.3, 0.3)
+            elev = rnd.uniform(0.35, 0.85)
+            d = Vector((math.cos(a), math.sin(a), elev))
+            L = R * rnd.uniform(0.6, 0.95) * (1.1 - 0.4 * (hf - 0.4))
+            _grow(bm, p0, d, L, trunk_r * (0.42 - 0.2 * hf), 1, rnd, tips, kids=(2, 3), spread=0.5, decay=0.55,
+                  wob=0.22, rise=0.02, segs=5, nodes=nodes)
+        # leader fork at the top
+        for k in range(2):
+            a = rnd.uniform(0, 6.28)
+            _grow(bm, tpts[-1], Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 1.0)), H * 0.12, trunk_r * 0.3, 1, rnd,
+                  tips, kids=(1, 2), spread=0.5, decay=0.6, wob=0.2, segs=5, nodes=nodes)
+        # needle tufts: on the outer part of each twig, in loose tiers
+        pts = [(p, dd) for p, dd, _ in tips] + [(p, dd) for p, dd, dep in nodes if dep == 0 and rnd.random() < 0.9]
+        for (p, dd) in pts:
+            rad = R * rnd.uniform(0.1, 0.17)
+            off = Vector((dd.x, dd.y, 0)) * rad * 0.4
+            z = p.z + rad * 0.2
+            blobs.append((Vector((p.x, p.y, z)) + off, (rad, rad * rnd.uniform(0.8, 1.1), rad * 0.55 * crown_flat / 0.7)))
+        card.update(shape='needle', size=float(np.clip(0.12 * R, 0.28, 0.65)), elong=0.09, droop=0.05,
+                    spread=1.0, density=3.0)
+        dsp = 0.25 if disp is None else disp
+        noise = 0.4
+
+    elif kind == 'stone_pine':
+        lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * rnd.uniform(0.03, 0.12)
+        cb = H * 0.6
+        tpts = [Vector((lean.x * (i / 6) ** 1.5 * H, lean.y * (i / 6) ** 1.5 * H, cb * i / 6)) for i in range(7)]
+        _ptube(bm, tpts, [trunk_r * (1.2 - 0.45 * i / 6) for i in range(7)], 8)
+        top = tpts[-1]
+        tips = []
+        nl = rnd.randint(4, 6)
+        for b in range(nl):
+            a = 2 * math.pi * b / nl + rnd.uniform(-0.3, 0.3)
+            d = Vector((math.cos(a) * 0.65, math.sin(a) * 0.65, 1.0))
+            _grow(bm, top, d, (H - cb) * 0.5, trunk_r * 0.45, 1, rnd, tips, kids=(2, 3), spread=0.55,
+                  decay=0.6, wob=0.12, rise=-0.05, segs=5)
+        zc = top.z + (H - cb) * 0.7
+        cx, cy = top.x, top.y
+        rz = max(0.5, (H - cb) * 0.2) * crown_flat / 0.7
+        rings = [(0.0, 1, 0.45), (0.42, rnd.randint(6, 8), 0.36), (0.78, rnd.randint(10, 13), 0.3)]
+        for (rf, cnt, rs_) in rings:
+            for k in range(cnt):
+                a = 2 * math.pi * k / cnt + rnd.uniform(-0.2, 0.2)
+                rr = rf * R * rnd.uniform(0.9, 1.05)
+                rad = R * rs_ * rnd.uniform(0.85, 1.1)
+                blobs.append((Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, zc + rnd.uniform(-0.1, 0.15) * rz - 0.25 * rf * rz)),
+                              (rad, rad, rz * rnd.uniform(0.85, 1.1))))
+        card.update(shape='needle', size=float(np.clip(0.08 * R, 0.25, 0.55)), elong=0.08, droop=0.0,
+                    spread=0.9, density=2.2)
+        dsp = 0.25 if disp is None else disp
+        noise = 0.5
+
+    elif kind == 'tamarisk':
+        sr = min(trunk_r, 0.03 * H + 0.03)
+        tips = []
+        ns = rnd.randint(2, 4)
+        for s in range(ns):
+            a = 2 * math.pi * s / ns + rnd.uniform(-0.5, 0.5)
+            d = Vector((math.cos(a) * rnd.uniform(0.25, 0.55), math.sin(a) * rnd.uniform(0.25, 0.55), 1.0))
+            base = Vector((math.cos(a) * sr, math.sin(a) * sr, 0))
+            _grow(bm, base, d, H * 0.38, sr, 2, rnd, tips, kids=(2, 3), spread=0.5, decay=0.72, wob=0.25,
+                  rise=0.0, gravity=0.03, segs=6)
+        for (p, dd, r) in tips:
+            rad = R * rnd.uniform(0.26, 0.4)
+            blobs.append((p + Vector((dd.x, dd.y, 0)) * rad * 0.3 + Vector((0, 0, -rad * 0.1)),
+                          (rad, rad, rad * crown_flat * 1.05)))
+        card.update(shape='spray', size=float(np.clip(0.13 * R, 0.25, 0.7)), elong=0.06, droop=0.9, spread=0.2,
+                    density=1.5)
+        dsp = 0.3 if disp is None else disp
+        if bloom:
+            bloom_m = bloom_m or _tk_leaf('tk_TamariskBloom_' + (bloom if isinstance(bloom, str) else 'D9A2B5'),
+                                          bloom if isinstance(bloom, str) else '#D9A2B5', 0.3, 0.7,
+                                          var_color='#C7849C')
+
+    elif kind == 'multistem':
+        sr = min(trunk_r, 0.025 * H + 0.02)
+        tips = []; nodes = []
+        ns = rnd.randint(3, 6)
+        for s in range(ns):
+            a = 2 * math.pi * s / ns + rnd.uniform(-0.4, 0.4)
+            tilt = rnd.uniform(0.2, 0.55)
+            d = Vector((math.cos(a) * tilt, math.sin(a) * tilt, 1.0))
+            base = Vector((math.cos(a) * sr * 1.5, math.sin(a) * sr * 1.5, 0))
+            _grow(bm, base, d, H * rnd.uniform(0.45, 0.6), sr, 1, rnd, tips, kids=(2, 3), spread=0.45, decay=0.6,
+                  wob=0.18, segs=5, nodes=nodes)
+        pts = [p for p, _, _ in tips] + [p for p, _, dep in nodes if p.z > H * 0.18 and rnd.random() < 0.6]
+        for p in pts:
+            rad = R * rnd.uniform(0.24, 0.36)
+            blobs.append((p + Vector((0, 0, rad * 0.15)), (rad, rad, rad * crown_flat * 1.1)))
+        card.update(size=float(np.clip(0.06 * R, 0.08, 0.2)), elong=0.38, droop=0.25, density=2.0)
+        dsp = 0.25 if disp is None else disp
+        noise = 0.35
+        if bloom:
+            bc = bloom if isinstance(bloom, str) else '#E08AA8'
+            bloom_m = bloom_m or _tk_leaf('tk_Bloom_' + bc.lstrip('#'), bc, 0.25, 0.6)
+
+    elif kind == 'sycomore_fig':
+        tr_ = max(trunk_r, 0.055 * H)
+        base_h = H * 0.3
+        tpts = [Vector((0, 0, base_h * t / 5)) for t in range(6)]
+        _ptube(bm, tpts, [tr_ * f for f in (1.7, 1.15, 1.0, 0.95, 0.92, 0.85)], 10)
+        # buttress roots
+        for k in range(5):
+            a = 2 * math.pi * k / 5 + rnd.uniform(-0.3, 0.3)
+            _ptube(bm, [Vector((0, 0, base_h * 0.35)), Vector((math.cos(a) * tr_ * 1.3, math.sin(a) * tr_ * 1.3, 0.15)),
+                        Vector((math.cos(a) * tr_ * 2.2, math.sin(a) * tr_ * 2.2, -0.1))], [tr_ * 0.45, tr_ * 0.35, tr_ * 0.15], 6)
+        top = tpts[-1]
+        tips = []
+        nl = rnd.randint(5, 7)
+        for b in range(nl):
+            a = 2 * math.pi * b / nl + rnd.uniform(-0.3, 0.3)
+            elev = rnd.uniform(0.3, 0.75)
+            d = Vector((math.cos(a), math.sin(a), elev))
+            _grow(bm, top - Vector((0, 0, rnd.uniform(0, base_h * 0.25))), d, R * 0.42, tr_ * 0.5, 2, rnd, tips,
+                  kids=(2, 2), spread=0.45, decay=0.62, wob=0.12, rise=0.04, segs=7)
+        for (p, dd, r) in tips:
+            rad = R * rnd.uniform(0.3, 0.4)
+            blobs.append((p + Vector((0, 0, rad * 0.35)), (rad, rad, rad * crown_flat * 0.8)))
+        tz = max(p.z for p, _, _ in tips)
+        nc = max(clumps, 10)
+        for i in range(nc):
+            a = rnd.uniform(0, 2 * math.pi); rf = math.sqrt(rnd.uniform(0.0, 1.0))
+            rr = rf * R * 0.6
+            z = tz + (H - tz) * 0.25 * math.sqrt(max(0.0, 1 - rf * rf)) + rnd.uniform(-0.2, 0.2)
+            rad = R * rnd.uniform(0.34, 0.46)
+            blobs.append((Vector((math.cos(a) * rr, math.sin(a) * rr, z)), (rad, rad, rad * crown_flat * 0.8)))
+        card.update(size=float(np.clip(0.06 * R, 0.14, 0.4)), elong=0.75, droop=0.25, shape='round', density=1.1)
+        dsp = 0.3 if disp is None else disp
+        noise = 0.9
+
+    elif kind == 'white_poplar':
+        base_h = H * 0.3
+        lean = Vector((rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), 0))
+        tpts = [Vector((lean.x * base_h * i / 5, lean.y * base_h * i / 5, base_h * i / 5)) for i in range(6)]
+        _ptube(bm, tpts, [trunk_r * (1.25 - 0.3 * i / 5) for i in range(6)], 8)
+        top = tpts[-1]
+        tips = []; nodes = []
+        nl = rnd.randint(3, 4)
+        for b in range(nl):
+            a = 2 * math.pi * b / nl + rnd.uniform(-0.6, 0.6)
+            d = Vector((math.cos(a) * rnd.uniform(0.7, 1.1), math.sin(a) * rnd.uniform(0.7, 1.1), 1.0))
+            _grow(bm, top, d, (H - base_h) * rnd.uniform(0.3, 0.42), trunk_r * 0.55, 2, rnd, tips, kids=(2, 3),
+                  spread=0.55, decay=0.7, wob=0.22, rise=0.0, segs=6, nodes=nodes)
+        for (p, dd, r) in tips:
+            rad = R * rnd.uniform(0.3, 0.46)
+            blobs.append((p + Vector((0, 0, rad * 0.1)), (rad, rad * rnd.uniform(0.8, 1.15), rad * crown_flat * 1.1)))
+        for (p, dd, dep) in nodes:
+            if (dep == 1 and rnd.random() < 0.8) or (dep == 2 and p.z > base_h + 1.0 and rnd.random() < 0.6):
+                rad = R * rnd.uniform(0.3, 0.42)
+                blobs.append((p + Vector((dd.x, dd.y, 0)) * rad * 0.6, (rad, rad, rad * crown_flat * 1.05)))
+        card.update(shape='lobed', size=float(np.clip(0.075 * R, 0.15, 0.42)), elong=0.85, droop=0.3, density=1.7)
+        leaf_m = leaf_two_tone(ml, '#DDE2D8', 0.9) if ml is not None else ml
+        dsp = 0.4 if disp is None else disp
+        noise = 0.8
+
+    else:
+        raise ValueError('make_tree: unknown kind %r (choose from %s)' % (kind, ', '.join(TREE_KINDS)))
+
+    tr = bm_to_obj(name + '_t', bm, mt, smooth=True)
+    shrink = ({'multistem': 0.8, 'olive': 0.8, 'tamarisk': 0.8, 'pine': 0.55,
+               'stone_pine': 0.78}.get(kind, 0.88)) if cards else 1.0
+    cr = _crown(name, [(c, (r[0] * shrink, r[1] * shrink, r[2] * shrink)) for c, r in blobs], leaf_m, dsp * shrink, noise)
+    _set_const_ao(cr, core_ao)
+    if cards:
+        sz = leaf_size or card['size']
+        cr = leafify(cr, leaf_m, None, sz, seed + 1, elong=card['elong'], shape=card['shape'], droop=card['droop'],
+                     density=card_density * card['density'], max_cards=max_cards, spread=card['spread'])
+        if bloom_m is not None and bloom:
+            if kind == 'tamarisk':
+                cr = leafify(cr, leaf_m, int(max_cards * 0.22 * card_density), sz * 0.8, seed + 2, elong=0.12,
+                             shape='spray', droop=-0.3, card_mat=bloom_m, spread=0.1)
+            else:
+                cr = leafify(cr, leaf_m, int(max_cards * 0.08 * card_density), sz * 0.7, seed + 2, elong=0.9,
+                             shape='round', droop=0.0, card_mat=bloom_m, spread=0.8)
+    ob = join([tr, cr], name)
+    if ao and blobs:
+        c, rad, flat = _blob_bounds(blobs)
+        _set_ao(ob, c, rad * 1.05, ao, flat=flat)
+    return ob
+
+
+# --- palms ----------------------------------------------------------------------
 
 def _frond(bm, base, direction, length, width, droop, leaflets=18, lean_side=0.0):
     """Palm frond: a drooping rachis with paired narrow leaflets (as quads)."""
@@ -1080,168 +1792,569 @@ def _frond(bm, base, direction, length, width, droop, leaflets=18, lean_side=0.0
             bm.faces.new((v1, v2, v3, v4))
 
 
-def make_palm(name, height=12.0, kind='date', lean=0.08, fronds=22, seed=0, mats=None, forked=False):
-    """Date palm (single trunk, feather crown) or dom palm (forked branching trunk, fan leaves)."""
-    rnd = random.Random(seed)
-    bm_t = bmesh.new(); bm_l = bmesh.new()
-    crowns = []
-    def trunk(p0, direction, h, r0, r1):
-        pts = []; rs = []
-        n = 10
+def _palm_trunk(bm, p0, lean_xy, h, r0, r1, rnd, boots=True, course=0.24, segs=14):
+    """Palm trunk. boots=True: spiral lattice of leaf-base stubs (diamond pattern) by alternating
+    inner/outer rings, each outer ring rotated half a segment; ragged boots near the crown."""
+    p0 = Vector(p0)
+    def centre(t):
+        return p0 + Vector((lean_xy[0] * t * t * h, lean_xy[1] * t * t * h, t * h))
+    specs = []
+    if not boots:
+        for i in range(11):
+            t = i / 10
+            specs.append((centre(t), r0 + (r1 - r0) * t + 0.03 * math.sin(i * 2.7), 0.0))
+    else:
+        n = max(6, int(h / course))
         for i in range(n + 1):
             t = i / n
-            off = Vector((direction[0] * t * t * h, direction[1] * t * t * h, 0))
-            pts.append(Vector(p0) + Vector((0, 0, t * h)) + off)
-            rs.append(r0 + (r1 - r0) * t + 0.03 * math.sin(i * 2.7))
-        _tube(bm_t, pts, rs, 9)
-        return pts[-1]
+            r = r0 + (r1 - r0) * t
+            ragged = 1.0 + 0.12 * max(0.0, (t - 0.8) / 0.2)
+            specs.append((centre(t), r * (0.95 + 0.03 * math.sin(i * 2.7)), 0.0 if i % 2 == 0 else 0.5))
+            if i < n:
+                t2 = (i + 0.62) / n
+                specs.append((centre(t2), r * 1.16 * ragged, 0.5 if i % 2 == 0 else 0.0))
+    lay = bm.verts.layers.float.get(LEAF_AO_ATTR) or bm.verts.layers.float.new(LEAF_AO_ATTR)
+    rings = []
+    for j, (c, r, off) in enumerate(specs):
+        outer = boots and j % 2 == 1
+        ring = []
+        for k in range(segs):
+            # outer rings: alternate stub tips (pushed out, lit) and gaps -> diamond lattice of leaf bases
+            tipv = outer and (k + j // 2) % 2 == 0
+            rr = r * (1.07 if tipv else 0.97) if outer else r
+            v = bm.verts.new(c + Vector((math.cos(2 * math.pi * (k + off) / segs) * rr,
+                                         math.sin(2 * math.pi * (k + off) / segs) * rr, 0)))
+            if boots:
+                v[lay] = 0.0 if tipv else (0.35 if outer else 0.7)
+            ring.append(v)
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        a, b = rings[i], rings[i + 1]
+        for k in range(segs):
+            bm.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    return specs[-1][0]
+
+
+def _fan_leaf(mb, base, d, petiole, R, rnd, mi=0, spread=3.3, droop=0.25, segs=14):
+    """Costapalmate fan leaf (doum): thin petiole + pleated blade with split segment tips."""
+    d = Vector(d).normalized()
+    side = d.cross(Vector((0, 0, 1)))
+    if side.length < 1e-3:
+        side = Vector((1, 0, 0))
+    side.normalize()
+    nrm = side.cross(d).normalized()
+    sag = Vector((0, 0, -0.08 * petiole))
+    pe = Vector(base) + d * petiole + sag
+    w = 0.025
+    mb.poly([Vector(base) - side * w, Vector(base) + side * w, pe + side * w * 0.6, pe - side * w * 0.6], mi)
+    mb.poly([Vector(base) - nrm * w, Vector(base) + nrm * w, pe + nrm * w * 0.6, pe - nrm * w * 0.6], mi)
+    rays = []
+    for s in range(segs + 1):
+        ang = -spread / 2 + spread * s / segs
+        rd = (d * math.cos(ang) + side * math.sin(ang)).normalized()
+        rays.append(rd)
+    for s in range(segs):
+        r1, r2 = rays[s], rays[s + 1]
+        fold = 0.05 * R * (1 if s % 2 == 0 else -1)
+        L1 = R * rnd.uniform(0.85, 1.05)
+        mid1 = pe + r1 * R * 0.55 + nrm * fold * 0.55 + Vector((0, 0, -droop * R * 0.3))
+        mid2 = pe + r2 * R * 0.55 - nrm * fold * 0.55 + Vector((0, 0, -droop * R * 0.3))
+        mb.poly([pe, mid1, mid2], mi)
+        rc = (r1 + r2).normalized()
+        tip = pe + rc * L1 + Vector((0, 0, -droop * L1)) + nrm * fold * 0.3
+        mb.poly([mid1, mid1.lerp(tip, 0.6) + (r1 - rc) * R * 0.05, tip, mid2.lerp(tip, 0.6) + (r2 - rc) * R * 0.05, mid2], mi)
+
+
+def make_palm(name, height=12.0, kind='date', lean=0.08, fronds=22, seed=0, mats=None, forked=False,
+              boots=True, skirt=False, offshoots=0, season=None, fork_depth=None, fans=None, dead_fans=None):
+    """Date palm (single trunk, feather crown) or doum palm (dichotomously forking trunk, fan leaves).
+
+    mats = (trunk, leaf[, dead_leaf[, fruit_or_spathe]]); missing extras are created.
+    Date palm options:
+      boots      leaf-base (boot) diamond pattern on the trunk (default True)
+      skirt      True: hanging skirt of dead brown fronds below the crown
+      offshoots  number of basal offshoots (suckers) around the foot
+      season     None | 'flower' (cream spathes among the frond bases: spring, e.g. April films)
+                 | 'fruit' (hanging orange/red date bunches: late summer/autumn, e.g. October)
+    Doum palm (kind='dom'):
+      fork_depth recursive dichotomous forking depth (default random 2-3; forked date palms: 1)
+      fans       fan leaves per head (default 18-25), on ~0.9 m petioles at pitch -0.3..1.0
+      dead_fans  dead hanging fans per head (default 4-6)"""
+    rnd = random.Random(seed)
+    mt, ml = mats[0], mats[1]
+    dead = mats[2] if len(mats) > 2 else _tk_leaf('tk_DeadFrond', '#7D6846', 0.15, 0.85, var_color='#5C4A33')
+    bm_t = bmesh.new(); bm_l = bmesh.new(); bm_d = bmesh.new()
+    extra = []
     ang = rnd.uniform(0, 2 * math.pi)
     lean_v = (math.cos(ang) * lean, math.sin(ang) * lean)
     if kind == 'dom' or forked:
-        top = trunk((0, 0, 0), lean_v, height * 0.45, 0.28, 0.2)
-        for k in range(2):
-            a = ang + (k - 0.5) * 1.6 + rnd.uniform(-0.3, 0.3)
-            dv = (math.cos(a) * 0.35, math.sin(a) * 0.35)
-            t2 = trunk(top, dv, height * 0.5, 0.18, 0.15)
-            crowns.append(t2)
+        depth = fork_depth if fork_depth is not None else (rnd.choice((2, 3)) if kind == 'dom' else 1)
+        heads = []
+        def seg(p0, d, L, r0, r1):
+            pts = []; rs = []
+            for i in range(7):
+                t = i / 6
+                pts.append(Vector(p0) + d * L * t + Vector((0, 0, -0.04 * L * math.sin(math.pi * t))))
+                rs.append(r0 + (r1 - r0) * t + 0.015 * math.sin(i * 2.1))
+            _ptube(bm_t, pts, rs, 9)
+            return pts[-1]
+        def fork(p0, d, L, r, lvl, plane):
+            end = seg(p0, d, L, r, r * 0.9)
+            if lvl <= 0:
+                heads.append(end); return
+            axis = Matrix.Rotation(plane, 3, d) @ d.orthogonal().normalized()
+            for s in (-1, 1):
+                cd = Matrix.Rotation(s * rnd.uniform(0.3, 0.55), 3, axis) @ d
+                cd.z = max(cd.z, 0.55); cd.normalize()
+                sub = lvl - 1 if rnd.random() > 0.18 else max(0, lvl - 2)
+                fork(end, cd, L * rnd.uniform(0.85, 1.05), r * 0.82, sub, plane + math.pi / 2 + rnd.uniform(-0.3, 0.3))
+        d0 = Vector((lean_v[0], lean_v[1], 1.0)).normalized()
+        base_L = height * (0.38 if depth > 1 else 0.45)
+        segL = (height * 0.86 - base_L) / max(1, depth) / 0.9
+        end0 = seg(Vector((0, 0, 0)), d0, base_L, 0.3, 0.24)
+        if depth <= 0:
+            heads.append(end0)
+        else:
+            plane = rnd.uniform(0, math.pi)
+            axis = Matrix.Rotation(plane, 3, d0) @ d0.orthogonal().normalized()
+            for s in (-1, 1):
+                cd = Matrix.Rotation(s * rnd.uniform(0.3, 0.55), 3, axis) @ d0
+                cd.z = max(cd.z, 0.55); cd.normalize()
+                fork(end0, cd, segL * rnd.uniform(0.9, 1.1), 0.2, depth - 1, plane + math.pi / 2)
     else:
-        crowns.append(trunk((0, 0, 0), lean_v, height, 0.32, 0.22))
-    for c in crowns:
-        nf = fronds if kind != 'dom' else int(fronds * 0.6)
-        for i in range(nf):
-            a = 2 * math.pi * i / nf + rnd.uniform(-0.15, 0.15)
+        top = _palm_trunk(bm_t, (0, 0, 0), lean_v, height, 0.32, 0.22, rnd, boots=boots)
+        heads = [top]
+        if boots and mt is not None:
+            leaf_ao(mt)          # trunk crevices darken via the same attribute
+    if kind == 'dom':
+        mb = _MB()
+        for c in heads:
+            bmesh.ops.create_icosphere(bm_t, subdivisions=2, radius=0.24, matrix=Matrix.Translation(c))
+            nf = fans if fans is not None else rnd.randint(18, 25)
+            for i in range(nf):
+                a = 2 * math.pi * i / nf + rnd.uniform(-0.2, 0.2)
+                up = rnd.uniform(-0.3, 1.0)
+                d = Vector((math.cos(a), math.sin(a), up))
+                _fan_leaf(mb, c + Vector((0, 0, 0.05)), d, rnd.uniform(0.8, 1.0), rnd.uniform(0.9, 1.3), rnd, 0,
+                          spread=rnd.uniform(2.8, 3.5), droop=0.12 + 0.1 * (1 - up))
+            nd = dead_fans if dead_fans is not None else rnd.randint(4, 6)
+            for i in range(nd):
+                a = rnd.uniform(0, 2 * math.pi)
+                d = Vector((math.cos(a) * 0.35, math.sin(a) * 0.35, -1.0))
+                _fan_leaf(mb, c + Vector((0, 0, -0.15)), d, rnd.uniform(0.7, 0.9), rnd.uniform(0.8, 1.1), rnd, 1,
+                          spread=rnd.uniform(1.2, 1.8), droop=0.0, segs=9)
+        tr = bm_to_obj(name + '_trunk', bm_t, mt, smooth=True)
+        bm_l.free(); bm_d.free()
+        lf = mb.obj(name + '_leaves', [ml, dead])
+        return join([tr, lf], name)
+    # feather fronds (date palm, or forked date palm)
+    for c in heads:
+        for i in range(fronds):
+            a = 2 * math.pi * i / fronds + rnd.uniform(-0.15, 0.15)
             up = rnd.uniform(-0.25, 0.75)
             d = Vector((math.cos(a), math.sin(a), up))
-            if kind == 'dom':
-                # fan leaf: a disc-like flat fan of radiating segments
-                L = rnd.uniform(1.4, 2.0)
-                stem = c + d.normalized() * L * 0.6
-                axis = d.normalized()
-                side = axis.cross(Vector((0, 0, 1))).normalized()
-                for s in range(9):
-                    ta = (s / 8 - 0.5) * 2.2
-                    dirv = (axis * math.cos(ta) + side * math.sin(ta)).normalized()
-                    v1 = bm_l.verts.new(stem)
-                    v2 = bm_l.verts.new(stem + dirv * L + Vector((0, 0, -0.25)))
-                    v3 = bm_l.verts.new(stem + (axis * math.cos(ta + 0.13) + side * math.sin(ta + 0.13)).normalized() * L + Vector((0, 0, -0.25)))
-                    bm_l.faces.new((v1, v2, v3))
-                v1 = bm_l.verts.new(c); v2 = bm_l.verts.new(stem); v3 = bm_l.verts.new(stem + Vector((0, 0, 0.04)))
-                bm_l.faces.new((v1, v2, v3))
+            _frond(bm_l, c, d, rnd.uniform(3.2, 4.4), rnd.uniform(0.45, 0.6), droop=0.35 + 0.25 * (0.75 - up),
+                   leaflets=16)
+        if boots:
+            # cut frond bases (stubs) just below the living crown
+            for i in range(10):
+                a = rnd.uniform(0, 2 * math.pi)
+                p = c - Vector((0, 0, rnd.uniform(0.1, 0.6)))
+                d = Vector((math.cos(a), math.sin(a), rnd.uniform(0.3, 1.0))).normalized()
+                _ptube(bm_t, [p, p + d * rnd.uniform(0.25, 0.45)], [0.06, 0.035], 4)
+        if skirt:
+            nd = max(8, int(fronds * 0.6))
+            for i in range(nd):
+                a = 2 * math.pi * i / nd + rnd.uniform(-0.2, 0.2)
+                p = c - Vector((0, 0, rnd.uniform(0.2, 0.9)))
+                d = Vector((math.cos(a) * 0.35, math.sin(a) * 0.35, -1.0))
+                _frond(bm_d, p, d, rnd.uniform(2.4, 3.4), rnd.uniform(0.25, 0.35), droop=0.05, leaflets=12)
+        if season in ('flower', 'fruit'):
+            col = '#E2CF98' if season == 'flower' else '#7A3416'
+            fm = mats[3] if len(mats) > 3 else _tk_mat('tk_DateSpathe' if season == 'flower' else 'tk_DateFruit', col,
+                                                       rough=0.55 if season == 'fruit' else 0.7, var=0.2, var_scale=40)
+            stalk_m = _tk_mat('tk_DateStalk', '#C98A2E', rough=0.7)
+            bmf = bmesh.new(); bms = bmesh.new()
+            nb = rnd.randint(4, 7)
+            for i in range(nb):
+                a = 2 * math.pi * i / nb + rnd.uniform(-0.3, 0.3)
+                out = Vector((math.cos(a), math.sin(a), 0))
+                p = c - Vector((0, 0, 0.25))
+                if season == 'flower':
+                    d = (out + Vector((0, 0, rnd.uniform(-0.1, 0.4)))).normalized()
+                    L = rnd.uniform(0.8, 1.1)
+                    m = (Matrix.Translation(p + d * (L * 0.5 + 0.25)) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+                         @ Matrix.Diagonal((0.11, 0.08, L * 0.5, 1)))
+                    bmesh.ops.create_uvsphere(bmf, u_segments=8, v_segments=6, radius=1.0, matrix=m)
+                else:
+                    p1 = p + out * 0.7 + Vector((0, 0, 0.1))
+                    p2 = p + out * 1.0 + Vector((0, 0, -0.6))
+                    _ptube(bms, [p, p1, p2], [0.04, 0.03, 0.025], 5)
+                    for k in range(22):
+                        q = p2 + Vector((rnd.gauss(0, 0.11), rnd.gauss(0, 0.11), -rnd.uniform(0, 0.55)))
+                        bmesh.ops.create_icosphere(bmf, subdivisions=1, radius=rnd.uniform(0.035, 0.05),
+                                                   matrix=Matrix.Translation(q) @ Matrix.Diagonal((1, 1, 1.5, 1)))
+                    m = Matrix.Translation(p2 + Vector((0, 0, -0.28))) @ Matrix.Diagonal((0.15, 0.15, 0.3, 1))
+                    bmesh.ops.create_icosphere(bmf, subdivisions=2, radius=1.0, matrix=m)
+            extra.append(bm_to_obj(name + '_fr', bmf, fm, smooth=True))
+            if len(bms.verts):
+                extra.append(bm_to_obj(name + '_st', bms, stalk_m, smooth=True))
             else:
-                _frond(bm_l, c, d, rnd.uniform(3.2, 4.4), rnd.uniform(0.45, 0.6), droop=0.35 + 0.25 * (0.75 - up),
-                       leaflets=16)
-    mt, ml = mats
+                bms.free()
+    for k in range(offshoots):
+        a = 2 * math.pi * k / max(1, offshoots) + rnd.uniform(-0.5, 0.5)
+        b = Vector((math.cos(a) * 0.55, math.sin(a) * 0.55, 0.0))
+        _ptube(bm_t, [b, b + Vector((0, 0, 0.35))], [0.12, 0.09], 6)
+        nf = rnd.randint(7, 10)
+        for i in range(nf):
+            aa = 2 * math.pi * i / nf + rnd.uniform(-0.3, 0.3)
+            d = Vector((math.cos(aa) * 0.6 + math.cos(a) * 0.4, math.sin(aa) * 0.6 + math.sin(a) * 0.4, rnd.uniform(0.9, 2.2)))
+            _frond(bm_l, b + Vector((0, 0, 0.3)), d, rnd.uniform(1.2, 2.3), 0.28, droop=0.25, leaflets=10)
     tr = bm_to_obj(name + '_trunk', bm_t, mt, smooth=True)
-    lf = bm_to_obj(name + '_leaves', bm_l, ml)
-    return join([tr, lf], name)
+    objs = [tr, bm_to_obj(name + '_leaves', bm_l, ml)]
+    if len(bm_d.verts):
+        objs.append(bm_to_obj(name + '_dead', bm_d, dead))
+    else:
+        bm_d.free()
+    return join(objs + extra, name)
 
 
-def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None, trunk_r=0.3,
-              clumps=14, crown_flat=0.7):
-    """Generic tree: skin-modifier trunk/branches + displaced leaf clumps.
-    kind: 'broadleaf' (sycamore fig, plane, oak), 'olive' (gnarled, silvery, open),
-    'cypress' (tall narrow), 'acacia' (umbrella), 'poplar' (columnar)."""
+# --- reeds, papyrus, grass, herbs -------------------------------------------------
+
+def _strip_pts(path, side, widths):
+    return ([p + side * w for p, w in zip(path, widths)], [p - side * w for p, w in zip(path, widths)])
+
+
+def make_reeds(name, n=60, radius=1.5, height=2.2, mat=None, seed=0, kind='reed', plume_mat=None, leaves=None,
+               rays=None, plume=True, lean=None):
+    """Clump of reeds (Phragmites) or papyrus (Cyperus papyrus). Base at z=0.
+
+    reed: culms with 6-8 alternating strap leaves (leaves=) arching out and drooping, and a
+      drooping panicle plume (brownish-purple, plume_mat; created if None; plume=False omits it).
+    papyrus: triangular culms topped by an umbel of 60-100 (rays=) thin drooping rays with bracts.
+    lean: common wind lean (m at the top), default random small."""
     rnd = random.Random(seed)
-    mt, ml = mats
-    bm = bmesh.new()
-    if kind == 'cypress' or kind == 'poplar':
-        th = height * 0.15
-        _tube(bm, [(0, 0, 0), (0, 0, th)], [trunk_r, trunk_r * 0.8], 7)
-        tr = bm_to_obj(name + '_t', bm, mt, smooth=True)
-        bm2 = bmesh.new()
-        bmesh.ops.create_icosphere(bm2, subdivisions=3, radius=1.0)
-        rw = crown_r if kind == 'poplar' else crown_r * 0.6
-        for v in bm2.verts:
-            z = v.co.z
-            taper = (1 - (z + 1) / 2 * 0.85) if kind == 'cypress' else (1 - abs(z) ** 3 * 0.6)
-            v.co.x *= rw * taper; v.co.y *= rw * taper
-            v.co.z = th + (z + 1) / 2 * (height - th)
-        cr = bm_to_obj(name + '_c', bm2, ml, smooth=True)
-        d = cr.modifiers.new('d', 'DISPLACE')
-        tex = bpy.data.textures.new(name + '_tx', 'CLOUDS'); tex.noise_scale = 0.35
-        d.texture = tex; d.strength = 0.35
-        return join([tr, cr], name)
-    # branching structure
-    pts = []
-    tilt = rnd.uniform(-0.15, 0.15)
-    base_h = height * (0.45 if kind != 'acacia' else 0.55)
-    if kind == 'olive':
-        base_h = height * 0.35
-    trunk_pts = [(0, 0, 0)]
-    for i in range(1, 5):
-        t = i / 4
-        wob = 0.25 if kind == 'olive' else 0.08
-        trunk_pts.append((tilt * t * base_h + rnd.uniform(-wob, wob), rnd.uniform(-wob, wob), t * base_h))
-    _tube(bm, trunk_pts, [trunk_r * (1.25 - 0.4 * i / 4) for i in range(5)], 8)
-    top = Vector(trunk_pts[-1])
-    leaf_centres = []
-    nb = 5 if kind != 'olive' else 4
-    for b in range(nb):
-        a = 2 * math.pi * b / nb + rnd.uniform(-0.4, 0.4)
-        spread = crown_r * (0.75 if kind != 'acacia' else 1.0)
-        rise = (height - base_h) * (0.55 if kind != 'acacia' else 0.25)
-        end = top + Vector((math.cos(a) * spread * 0.7, math.sin(a) * spread * 0.7, rise))
-        mid = top.lerp(end, 0.5) + Vector((0, 0, rise * 0.15))
-        _tube(bm, [top, mid, end], [trunk_r * 0.6, trunk_r * 0.4, trunk_r * 0.2], 6)
-        leaf_centres.append(end)
-    tr = bm_to_obj(name + '_t', bm, mt, smooth=True)
-    bm2 = bmesh.new()
-    for i in range(clumps):
-        a = rnd.uniform(0, 2 * math.pi); rr = crown_r * math.sqrt(rnd.uniform(0.05, 1)) * 0.8
-        zc = base_h + (height - base_h) * (0.55 + rnd.uniform(-0.25, 0.3)) * (0.75 if kind == 'acacia' else 1)
-        c = Vector((math.cos(a) * rr + tilt * base_h, math.sin(a) * rr, zc))
-        rad = crown_r * rnd.uniform(0.35, 0.55) * (0.8 if kind == 'olive' else 1.0)
-        m = Matrix.Translation(c) @ Matrix.Diagonal((rad, rad, rad * crown_flat * (0.55 if kind == 'acacia' else 1), 1))
-        bmesh.ops.create_icosphere(bm2, subdivisions=2, radius=1.0, matrix=m)
-    cr = bm_to_obj(name + '_c', bm2, ml, smooth=False)
-    d = cr.modifiers.new('d', 'DISPLACE')
-    tex = bpy.data.textures.new(name + '_tx', 'CLOUDS'); tex.noise_scale = 0.6 if kind != 'olive' else 0.4
-    d.texture = tex; d.strength = 0.6 if kind != 'olive' else 0.8
-    return join([tr, cr], name)
-
-
-def make_reeds(name, n=60, radius=1.5, height=2.2, mat=None, seed=0, kind='reed'):
-    """Clump of reeds / papyrus (papyrus gets an umbel head)."""
-    rnd = random.Random(seed)
-    bm = bmesh.new()
+    mb = _MB()
+    hs = height / 2.4
+    la = rnd.uniform(0, 2 * math.pi)
+    lean = rnd.uniform(0.1, 0.3) * hs if lean is None else lean
+    common = Vector((math.cos(la), math.sin(la), 0)) * lean
+    Z = Vector((0, 0, 1))
+    if kind == 'papyrus':
+        for i in range(n):
+            a = rnd.uniform(0, 2 * math.pi); r = radius * math.sqrt(rnd.random())
+            base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+            h = height * rnd.uniform(0.6, 1.15)
+            out = Vector((base.x, base.y, 0)) * (0.12 / max(radius, 0.1)) + common * 0.5
+            lx = Vector((rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), 0)) + out * h / 2
+            path = [base + lx * (t / 5) ** 1.6 + Z * h * t / 5 for t in range(6)]
+            # triangular culm: 3 ribbons
+            for k in range(3):
+                th = 2 * math.pi * k / 3
+                o1 = Vector((math.cos(th), math.sin(th), 0)); o2 = Vector((math.cos(th + 2.094), math.sin(th + 2.094), 0))
+                ws = [0.014 * (1 - 0.55 * t / 5) * hs ** 0.5 for t in range(6)]
+                mb.ribbon([p + o1 * w for p, w in zip(path, ws)], [p + o2 * w for p, w in zip(path, ws)], 0)
+            top = path[-1]
+            nr = rays if rays is not None else rnd.randint(60, 100)
+            for k in range(nr):
+                az = rnd.uniform(0, 2 * math.pi)
+                el = math.asin(rnd.uniform(-0.1, 0.97))
+                d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+                L = rnd.uniform(0.28, 0.48) * hs ** 0.7
+                side = d.cross(Z)
+                side = side.normalized() if side.length > 1e-4 else Vector((1, 0, 0))
+                pts = [top + d * L * s / 3 + Vector((0, 0, -0.6 * L * (s / 3) ** 2)) for s in range(4)]
+                w = 0.009 * hs ** 0.5
+                L_, R_ = _strip_pts(pts, side, [w, w, w * 0.9, w * 0.8])
+                mb.ribbon(L_, R_, 0)
+                tip = pts[-1]; tdir = (pts[-1] - pts[-2]).normalized()
+                mb.poly([tip - side * 0.02, tip + side * 0.02, tip + tdir * 0.07], 0)
+            # bracts at the umbel base
+            for k in range(5):
+                az = 2 * math.pi * k / 5
+                d = Vector((math.cos(az), math.sin(az), -0.5)).normalized()
+                side = d.cross(Z).normalized()
+                mb.poly([top - side * 0.015, top + side * 0.015, top + d * 0.08], 0)
+        return mb.obj(name, [mat])
+    # Phragmites
+    pm = plume_mat or (_tk_leaf('tk_ReedPlume', '#6E4E50', 0.35, 0.8, var_color='#8A6A55') if plume else None)
     for i in range(n):
         a = rnd.uniform(0, 2 * math.pi); r = radius * math.sqrt(rnd.random())
-        x, y = math.cos(a) * r, math.sin(a) * r
+        base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
         h = height * rnd.uniform(0.6, 1.15)
-        lx, ly = rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.25)
-        tip = Vector((x + lx, y + ly, h))
-        w = 0.02
-        v1 = bm.verts.new((x - w, y, 0)); v2 = bm.verts.new((x + w, y, 0)); v3 = bm.verts.new(tip)
-        bm.faces.new((v1, v2, v3))
-        v1 = bm.verts.new((x, y - w, 0)); v2 = bm.verts.new((x, y + w, 0)); v3 = bm.verts.new(tip)
-        bm.faces.new((v1, v2, v3))
-        if kind == 'papyrus':
-            for k in range(12):
-                aa = 2 * math.pi * k / 12
-                v1 = bm.verts.new(tip)
-                v2 = bm.verts.new(tip + Vector((math.cos(aa) * 0.35, math.sin(aa) * 0.35, 0.12)))
-                v3 = bm.verts.new(tip + Vector((math.cos(aa + 0.2) * 0.35, math.sin(aa + 0.2) * 0.35, 0.1)))
-                bm.faces.new((v1, v2, v3))
-    return bm_to_obj(name, bm, mat)
+        lx = Vector((rnd.uniform(-0.2, 0.2), rnd.uniform(-0.2, 0.2), 0)) * hs + common
+        path = [base + lx * (t / 6) ** 1.8 + Z * h * t / 6 for t in range(7)]
+        w0 = 0.009 * hs ** 0.5
+        ws = [w0 * (1 - 0.5 * t / 6) for t in range(7)]
+        for side in (Vector((1, 0, 0)), Vector((0, 1, 0))):
+            L_, R_ = _strip_pts(path, side, ws)
+            mb.ribbon(L_, R_, 0)
+        nl = leaves if leaves is not None else rnd.randint(6, 8)
+        az0 = rnd.uniform(0, 2 * math.pi)
+        for j in range(nl):
+            t = 0.14 + 0.66 * j / max(1, nl - 1)
+            node = base + lx * t ** 1.8 + Z * h * t
+            az = az0 + j * math.pi + rnd.uniform(-0.5, 0.5)
+            el = rnd.uniform(0.5, 1.0)
+            d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+            L = rnd.uniform(0.35, 0.55) * hs * (1.15 - 0.4 * t)
+            side = d.cross(Z).normalized()
+            pts = [node + d * L * s / 4 + Vector((0, 0, -0.75 * L * (s / 4) ** 2)) for s in range(5)]
+            w = rnd.uniform(0.018, 0.028) * hs ** 0.5
+            wl = [w * 0.4, w, w * 0.9, w * 0.6, 0.0005]
+            L_, R_ = _strip_pts(pts, side, wl)
+            mb.ribbon(L_, R_, 0)
+        if pm is not None:
+            top = path[-1]
+            d = (Vector((math.cos(la), math.sin(la), 0)) * 0.5 + Z).normalized()
+            pl = rnd.uniform(0.28, 0.4) * hs
+            rach = [top + d * pl * s / 5 + Vector((math.cos(la), math.sin(la), 0)) * 0.35 * pl * (s / 5) ** 2
+                    - Z * 0.3 * pl * (s / 5) ** 2 for s in range(6)]
+            for s in range(1, 6):
+                p = rach[s]
+                for k in range(4):
+                    az = rnd.uniform(0, 2 * math.pi)
+                    dd = Vector((math.cos(az), math.sin(az), -0.8)).normalized()
+                    sd = dd.cross(Z).normalized()
+                    L = pl * rnd.uniform(0.3, 0.5) * (1.15 - 0.15 * s)
+                    mb.poly([p - sd * 0.02 * hs ** 0.5, p + dd * L * 0.5 - sd * 0.04 * hs ** 0.5, p + dd * L,
+                             p + dd * L * 0.5 + sd * 0.04 * hs ** 0.5, p + sd * 0.02 * hs ** 0.5], 1)
+    return mb.obj(name, [mat, pm] if pm is not None else [mat])
+
+
+def make_grass(name, n=40, radius=0.2, height=0.45, mat=None, seed=0, kind='tuft', dry=0.0, dry_mat=None,
+               heads=None, head_mat=None):
+    """Grass tuft template (base at z=0).
+    kind: 'tuft' (soft arching blades), 'halfa' (Desmostachya: tall stiff narrow leaves with seed spikes),
+    'sedge' (wider arching blades), 'dry' (all straw). dry: fraction of straw-coloured blades.
+    heads: seed heads (default True for halfa)."""
+    rnd = random.Random(seed)
+    mb = _MB()
+    Z = Vector((0, 0, 1))
+    dmat = dry_mat or _tk_leaf('tk_DryGrass', '#B9A473', 0.25, 0.85, var_color='#9C8558')
+    if kind == 'dry':
+        dry = 1.0
+    stiff = {'tuft': 0.55, 'halfa': 0.25, 'sedge': 0.7, 'dry': 0.5}.get(kind, 0.55)
+    wid = {'tuft': 0.006, 'halfa': 0.005, 'sedge': 0.011, 'dry': 0.006}.get(kind, 0.006)
+    for i in range(n):
+        a = rnd.uniform(0, 2 * math.pi); r = radius * math.sqrt(rnd.random())
+        base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+        el = rnd.uniform(0.95, 1.45) if kind == 'halfa' else rnd.uniform(0.7, 1.4)
+        az = a + rnd.uniform(-0.6, 0.6)
+        d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+        L = height * rnd.uniform(0.5, 1.1)
+        side = d.cross(Z)
+        side = side.normalized() if side.length > 1e-4 else Vector((1, 0, 0))
+        pts = [base + d * L * s / 4 + Vector((0, 0, -stiff * L * (s / 4) ** 2)) for s in range(5)]
+        w = wid * rnd.uniform(0.8, 1.3) * max(0.6, height / 0.45) ** 0.5
+        L_, R_ = _strip_pts(pts, side, [w, w, w * 0.8, w * 0.5, 0.0003])
+        mb.ribbon(L_, R_, 1 if rnd.random() < dry else 0)
+    if heads is None:
+        heads = kind == 'halfa'
+    if heads:
+        hm = head_mat or dmat
+        for k in range(max(2, n // 8)):
+            a = rnd.uniform(0, 2 * math.pi); r = radius * 0.5 * math.sqrt(rnd.random())
+            base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+            h = height * rnd.uniform(1.1, 1.6)
+            tip = base + Vector((rnd.uniform(-0.1, 0.1), rnd.uniform(-0.1, 0.1), h))
+            side = Vector((1, 0, 0))
+            mb.ribbon([base - side * 0.002, tip - side * 0.002], [base + side * 0.002, tip + side * 0.002], 2)
+            sp = tip - (tip - base).normalized() * h * 0.3
+            for s in (Vector((1, 0, 0)), Vector((0, 1, 0))):
+                mb.poly([sp - s * 0.012, sp + s * 0.012, tip + s * 0.004, tip - s * 0.004], 2)
+        return mb.obj(name, [mat, dmat, hm])
+    return mb.obj(name, [mat, dmat])
+
+
+def make_herb(name, mat=None, flower_mat=None, radius=0.35, height=0.3, seed=0, leaf_size=0.06, flowers=0.08,
+              density=1.0):
+    """Low herb / phrygana cushion (thyme, sage, spiny burnet, camel-thorn): smooth core plus leaf
+    cards, optional flower cards (flower_mat, fraction `flowers` of the card count)."""
+    rnd = random.Random(seed)
+    blobs = []
+    for k in range(rnd.randint(3, 6)):
+        a = rnd.uniform(0, 2 * math.pi); rr = radius * 0.55 * math.sqrt(rnd.random())
+        rad = radius * rnd.uniform(0.35, 0.6)
+        blobs.append((Vector((math.cos(a) * rr, math.sin(a) * rr, height * 0.45)), (rad, rad, height * 0.55)))
+    leaf_ao(mat)
+    cr = _crown(name, blobs, mat, disp=0.06 * radius / 0.35, noise=0.15, sub=2)
+    n = int(density * 1400 * (radius / 0.35) ** 2)
+    cr = leafify(cr, mat, n, leaf_size, seed + 1, elong=0.45, droop=0.1, spread=0.6)
+    if flower_mat is not None and flowers > 0:
+        cr = leafify(cr, mat, int(n * flowers), leaf_size * 0.7, seed + 2, elong=0.95, shape='round', droop=-0.2,
+                     card_mat=flower_mat, spread=0.9)
+    cr.name = name
+    _set_ao(cr, (0, 0, height * 0.4), radius, 0.5, flat=height / max(radius, 0.05))
+    return cr
+
+
+# --- scatter -------------------------------------------------------------------
+
+def _exclude_boxes(exclude, margin):
+    """XY boxes (x0, y0, x1, y1) from objects / collections / ((minx,miny[,z]), (maxx,maxy[,z])) pairs."""
+    if not exclude:
+        return None
+    try:
+        bpy.context.view_layer.update()
+    except Exception:
+        pass
+    out = []
+    def from_corners(cs):
+        xs = [c.x for c in cs]; ys = [c.y for c in cs]
+        out.append((min(xs) - margin, min(ys) - margin, max(xs) + margin, max(ys) + margin))
+    def add_obj(ob, mw=None):
+        mw = mw if mw is not None else ob.matrix_world
+        if ob.type == 'EMPTY':
+            ic = ob.instance_collection if ob.instance_type == 'COLLECTION' else None
+            if ic is not None:
+                off = Matrix.Translation(-Vector(ic.instance_offset))
+                for o2 in ic.all_objects:
+                    if o2.type != 'EMPTY':
+                        add_obj(o2, mw @ off @ o2.matrix_world)
+            return
+        if ob.type in ('CAMERA', 'LIGHT', 'SPEAKER', 'LIGHT_PROBE'):
+            return
+        from_corners([mw @ Vector(c) for c in ob.bound_box])
+    for e in exclude:
+        if isinstance(e, bpy.types.Collection):
+            for ob in e.all_objects:
+                if not ob.hide_render:
+                    add_obj(ob)
+        elif isinstance(e, bpy.types.Object):
+            add_obj(e)
+            for ch in e.children_recursive:
+                if ch.type != 'EMPTY' and not ch.hide_render:
+                    add_obj(ch)
+        else:
+            mn, mx = e
+            out.append((min(mn[0], mx[0]) - margin, min(mn[1], mx[1]) - margin,
+                        max(mn[0], mx[0]) + margin, max(mn[1], mx[1]) + margin))
+    return np.array(out, dtype=np.float64) if out else None
+
+
+def _in_boxes(B, x, y):
+    return B is not None and bool(np.any((x >= B[:, 0]) & (x <= B[:, 2]) & (y >= B[:, 1]) & (y <= B[:, 3])))
 
 
 def scatter(templates, n, region_fn, height_fn=None, seed=0, scale=(0.8, 1.2), collection=None,
-            avoid_fn=None, max_tries=20):
-    """Scatter linked duplicates of template objects. region_fn(rnd)->(x,y)."""
+            avoid_fn=None, max_tries=20, mode='uniform', cluster_n=None, cluster_sigma=6.0, inside_fn=None,
+            row_spacing=7.0, row_pitch=None, row_dir=0.0, row_origin=(0.0, 0.0), row_jitter=0.1, row_gap=0.0,
+            exclude_bboxes=None, exclude_margin=1.0):
+    """Scatter linked duplicates of template objects. region_fn(rnd)->(x,y) samples the region.
+
+    mode:
+      'uniform'  independent samples of region_fn (the original behaviour, same random sequence)
+      'cluster'  cluster_n parent points from region_fn (default n//6), offspring with a Gaussian
+                 offset of cluster_sigma m: thickets, groves, reed beds, maquis patches.
+                 Offspring may spill slightly out of the region; pass inside_fn(x, y)->bool to clip.
+      'rows'     region samples snapped to a jittered grid: rows row_spacing m apart along
+                 row_dir (degrees counter-clockwise from +X, or an (dx, dy) vector), trees row_pitch m
+                 apart in a row (default 0.8*row_spacing), through row_origin; row_jitter is the
+                 positional noise as a fraction of the spacing, row_gap the fraction of missing
+                 trees. Olive groves, orchards, date gardens, vineyards. n is the max tree count.
+    exclude_bboxes: objects, collections or ((x0, y0), (x1, y1)) boxes; nothing is placed inside
+      their XY bounding boxes grown by exclude_margin m (keeps trees off roofs and out of temples).
+    avoid_fn(x, y)->True rejects a point (as before). Returns the list of instances."""
     rnd = random.Random(seed)
+    B = _exclude_boxes(exclude_bboxes, exclude_margin)
+    def ok(x, y):
+        if avoid_fn is not None and avoid_fn(x, y):
+            return False
+        if B is not None and _in_boxes(B, x, y):
+            return False
+        if inside_fn is not None and not inside_fn(x, y):
+            return False
+        return True
     out = []
-    for i in range(n):
-        for _ in range(max_tries):
-            x, y = region_fn(rnd)
-            if avoid_fn is None or not avoid_fn(x, y):
-                break
-        else:
-            continue
+    def place(x, y):
         z = float(height_fn(np.array([x]), np.array([y]))[0]) if height_fn else 0.0
         t = rnd.choice(templates)
         s = rnd.uniform(*scale)
         out.append(instance(t, (x, y, z - 0.1), (0, 0, rnd.uniform(0, 2 * math.pi)), s, collection))
+    if mode == 'uniform':
+        for i in range(n):
+            for _ in range(max_tries):
+                x, y = region_fn(rnd)
+                if ok(x, y):
+                    break
+            else:
+                continue
+            place(x, y)
+    elif mode == 'cluster':
+        k = cluster_n or max(1, n // 6)
+        parents = []
+        for _ in range(k):
+            for _ in range(max_tries):
+                x, y = region_fn(rnd)
+                if ok(x, y):
+                    break
+            parents.append((x, y, rnd.uniform(0.6, 1.4)))
+        for i in range(n):
+            for _ in range(max_tries):
+                px, py, sg = rnd.choice(parents)
+                x = px + rnd.gauss(0, cluster_sigma * sg); y = py + rnd.gauss(0, cluster_sigma * sg)
+                if ok(x, y):
+                    break
+            else:
+                continue
+            place(x, y)
+    elif mode == 'rows':
+        if isinstance(row_dir, (tuple, list)):
+            dv = Vector((row_dir[0], row_dir[1], 0)).normalized()
+        else:
+            dv = Vector((math.cos(math.radians(row_dir)), math.sin(math.radians(row_dir)), 0))
+        pv = Vector((-dv.y, dv.x, 0))
+        pitch = row_pitch or row_spacing * 0.8
+        ox, oy = row_origin
+        used = set()
+        for i in range(n):
+            for _ in range(max_tries * 3):
+                x, y = region_fn(rnd)
+                u = (x - ox) * dv.x + (y - oy) * dv.y; v = (x - ox) * pv.x + (y - oy) * pv.y
+                key = (int(round(u / pitch)), int(round(v / row_spacing)))
+                if key in used:
+                    continue
+                used.add(key)
+                if row_gap > 0 and rnd.random() < row_gap:
+                    continue
+                u = key[0] * pitch + rnd.gauss(0, row_jitter * pitch)
+                v = key[1] * row_spacing + rnd.gauss(0, row_jitter * row_spacing)
+                x = ox + u * dv.x + v * pv.x; y = oy + u * dv.y + v * pv.y
+                if ok(x, y):
+                    break
+            else:
+                continue
+            place(x, y)
+    else:
+        raise ValueError('scatter: unknown mode %r' % mode)
     return out
+
+
+def scatter_herbs(n, region_fn, height_fn=None, mats=None, seed=0, collection=None, mode='cluster',
+                  cluster_sigma=4.0, exclude_bboxes=None, avoid_fn=None, scale=(0.7, 1.4), grass_height=0.45,
+                  kinds=('tuft', 'tuft', 'halfa', 'herb', 'dry'), name='Herb'):
+    """Ground cover: builds a few hidden grass / herb templates and scatters n of them
+    (clustered by default). mats: dict with optional 'grass', 'dry', 'herb', 'flower' materials.
+    kinds: list of 'tuft' | 'halfa' | 'sedge' | 'dry' | 'herb' (one template each).
+    Returns the instances."""
+    mats = mats or {}
+    gm = mats.get('grass') or _tk_leaf('tk_Grass', '#6E7F3A', 0.35, 0.7, var_color='#8C8F48')
+    dm = mats.get('dry') or _tk_leaf('tk_DryGrass', '#B9A473', 0.25, 0.85, var_color='#9C8558')
+    hm = mats.get('herb') or _tk_leaf('tk_HerbLeaf', '#56663A', 0.3, 0.7, var_color='#7A7F4C')
+    fm = mats.get('flower')
+    tpl = []
+    for i, k in enumerate(kinds):
+        nm = '%s_%s%d' % (name, k, i)
+        if k == 'herb':
+            t = make_herb(nm, hm, fm, radius=0.3, height=0.22, seed=seed + 31 * i, density=0.6)
+        else:
+            t = make_grass(nm, n=36 if k != 'halfa' else 50, radius=0.18 if k != 'halfa' else 0.25,
+                           height=grass_height * (1.6 if k == 'halfa' else 1.0), mat=gm, seed=seed + 31 * i, kind=k,
+                           dry=0.2, dry_mat=dm)
+        tpl.append(hide_template(t))
+    return scatter(tpl, n, region_fn, height_fn, seed=seed, scale=scale, collection=collection, avoid_fn=avoid_fn,
+                   mode=mode, cluster_sigma=cluster_sigma, exclude_bboxes=exclude_bboxes, exclude_margin=0.3)
 
 
 # ----------------------------------------------------------------------------
@@ -1970,62 +3083,994 @@ def bake_person(root, name=None):
 # ----------------------------------------------------------------------------
 # birds
 # ----------------------------------------------------------------------------
+# Local frame of a bird: +Y = forward (head), +X = right wing, +Z = up. fly_circle/fly_line
+# orient the root so +Y follows the flight path. Wings are separate objects pivoting at the
+# shoulder about local Y (the flap axis) and are returned as `wings`.
+#
+# Cruise speeds (use them for fly_line distances: distance = speed * frames / fps):
+#   ibis 11-14 m/s, egret 10-12, white stork 11-13 (soars/glides on thermals), black kite ~10
+#   (soaring, slow circles), gull 10-15, rock dove ~17, swallow ~10 (erratic, fast turns),
+#   duck (mallard) ~18, goose ~17.  Waders and gulls: 10-15 m/s.
 
-def make_bird(name, span=1.0, color='#2A2622', mat_=None, collection=None):
-    m_ = mat_ or mat('bird_' + color, color, rough=0.7)
+BIRD_SPECIES = {
+    # proportions are fractions of the wingspan
+    'ibis': dict(span=1.15, speed=12.0, flap_hz=3.0, amp=30, body=(0.15, 0.06, 0.065), neck=('ext', 0.22, 0.022),
+                 head=0.034, bill=(0.16, 0.011, 0.6), tail=('short', 0.08), legs=0.17,
+                 wing=dict(root=0.2, wrist=0.21, tip=0.11, wpos=0.45, sweep=0.04, fingers=4),
+                 colors=dict(body='#F1EEE6', head='#17130F', neck='#17130F', tip='#17130F', bill='#17130F',
+                             legs='#2A2420'), tip_frac=0.2, rear_dark=False),
+    'egret': dict(span=1.5, speed=11.0, flap_hz=2.4, amp=32, body=(0.12, 0.05, 0.055), neck=('ret', 0.16, 0.02),
+                  head=0.028, bill=(0.09, 0.009, 0.0), tail=('short', 0.07), legs=0.21,
+                  wing=dict(root=0.19, wrist=0.2, tip=0.11, wpos=0.45, sweep=0.03, fingers=0),
+                  colors=dict(body='#F6F5F0', bill='#D9B22C', legs='#1E1E1E'), tip_frac=0.0, rear_dark=False),
+    'stork': dict(span=2.0, speed=12.0, flap_hz=2.0, amp=25, body=(0.13, 0.055, 0.06), neck=('ext', 0.17, 0.024),
+                  head=0.03, bill=(0.1, 0.012, 0.0), tail=('fan', 0.09), legs=0.17,
+                  wing=dict(root=0.2, wrist=0.2, tip=0.13, wpos=0.42, sweep=0.02, fingers=6),
+                  colors=dict(body='#F3F1EA', tip='#151311', bill='#C8371E', legs='#C8371E'), tip_frac=0.33,
+                  rear_dark=True),
+    'kite': dict(span=1.5, speed=10.0, flap_hz=2.0, amp=20, body=(0.14, 0.06, 0.06), neck=('short', 0.04, 0.04),
+                 head=0.04, bill=(0.035, 0.012, 0.8), tail=('fork', 0.22), legs=0.0,
+                 wing=dict(root=0.22, wrist=0.22, tip=0.11, wpos=0.42, sweep=0.06, fingers=5),
+                 colors=dict(body='#5B4632', wing='#4C3B2A', tip='#211912', head='#7A6A58', bill='#D8B030',
+                             legs='#D8B030'), tip_frac=0.28, rear_dark=False),
+    'gull': dict(span=1.4, speed=12.0, flap_hz=2.8, amp=28, body=(0.15, 0.06, 0.065), neck=('short', 0.05, 0.05),
+                 head=0.045, bill=(0.055, 0.012, 0.2), tail=('short', 0.1), legs=0.0,
+                 wing=dict(root=0.17, wrist=0.15, tip=0.05, wpos=0.45, sweep=0.12, fingers=0),
+                 colors=dict(body='#F4F3EF', wing='#9EA4AA', tip='#151515', bill='#E3C33A', legs='#E3C33A'),
+                 tip_frac=0.2, rear_dark=False),
+    'dove': dict(span=0.66, speed=17.0, flap_hz=5.5, amp=45, body=(0.2, 0.08, 0.085), neck=('short', 0.05, 0.07),
+                 head=0.06, bill=(0.03, 0.01, 0.2), tail=('fan', 0.2), legs=0.0,
+                 wing=dict(root=0.2, wrist=0.19, tip=0.07, wpos=0.42, sweep=0.1, fingers=0),
+                 colors=dict(body='#8F939C', wing='#A3A7AE', tip='#3E4048', head='#6E6F7E', bill='#3A3436',
+                             legs='#C05050'), tip_frac=0.25, rear_dark=False),
+    'swallow': dict(span=0.33, speed=10.0, flap_hz=7.0, amp=40, body=(0.2, 0.07, 0.065), neck=('short', 0.03, 0.06),
+                    head=0.07, bill=(0.02, 0.012, 0.0), tail=('deepfork', 0.38), legs=0.0,
+                    wing=dict(root=0.18, wrist=0.14, tip=0.035, wpos=0.35, sweep=0.25, fingers=0),
+                    colors=dict(body='#1B2440', bill='#151515', legs='#151515'), tip_frac=0.0,
+                    rear_dark=False),
+    'duck': dict(span=0.9, speed=18.0, flap_hz=5.0, amp=30, body=(0.25, 0.11, 0.1), neck=('ext', 0.1, 0.04),
+                 head=0.055, bill=(0.065, 0.02, -0.1), tail=('short', 0.08), legs=0.04,
+                 wing=dict(root=0.2, wrist=0.18, tip=0.06, wpos=0.42, sweep=0.12, fingers=0),
+                 colors=dict(body='#8C7458', head='#1D5A3C', neck='#1D5A3C', tip='#5A4A3A', bill='#D7B53A',
+                             legs='#D98A2A'), tip_frac=0.25, rear_dark=False),
+    'goose': dict(span=1.45, speed=17.0, flap_hz=3.8, amp=30, body=(0.22, 0.1, 0.09), neck=('ext', 0.18, 0.03),
+                  head=0.045, bill=(0.06, 0.016, -0.1), tail=('short', 0.08), legs=0.05,
+                  wing=dict(root=0.22, wrist=0.2, tip=0.07, wpos=0.42, sweep=0.1, fingers=0),
+                  colors=dict(body='#A98B6C', head='#D9CDB4', neck='#C9B79A', tip='#2A2420', bill='#D8A0A0',
+                              legs='#D8A0A0'), tip_frac=0.3, rear_dark=False),
+}
+
+
+def _bird_mat(color):
+    return _tk_mat('bird_' + color.lstrip('#'), color, rough=0.75, var=0.08, var_scale=30)
+
+
+def _ellipsoid_bm(bm, c, r, segs=10, rot=None):
+    m = Matrix.Translation(c)
+    if rot is not None:
+        m = m @ rot
+    bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=max(5, segs // 2), radius=1.0,
+                              matrix=m @ Matrix.Diagonal((r[0], r[1], r[2], 1)))
+
+
+def make_bird(name, span=1.0, color='#2A2622', mat_=None, collection=None, species=None, pose='fly',
+              colors=None):
+    """Bird with flapping wings; returns (root, wings).
+
+    species=None keeps the original generic dart (one material `color`/`mat_`).
+    species in BIRD_SPECIES gives a species silhouette and materials for body / head / wing tips /
+    bill and legs (colors={part: hex} overrides: body, wing, tip, head, neck, bill, legs):
+      'ibis'    sacred ibis: neck extended, decurved bill, black head, neck and wing tips, legs trail
+      'egret'   great egret: neck retracted (S-curve) in flight, white, legs trail
+      'stork'   white stork: neck extended, red bill and trailing legs, black flight feathers
+      'kite'    black kite: brown, fingered wing tips, forked tail
+      'gull'    yellow-legged gull: grey mantle, black wing tips
+      'dove'    rock dove: grey, dark tips;   'swallow': steel blue, deep-forked tail
+      'duck'    mallard drake;   'goose': Egyptian goose
+    pose: 'fly' | 'sit' (wings folded, root at the waterline: ducks and geese on water, or a bird
+      on a roof) | 'stand' (wings folded, on legs; root at the feet). Wings are still returned.
+    span: wingspan in m (species default if span is None or species given and span == 1.0).
+    Cruise speeds: see BIRD_SPECIES[...]['speed'] and the note above this function."""
+    if species is None:
+        m_ = mat_ or mat('bird_' + color, color, rough=0.7)
+        root = bpy.data.objects.new(name, None); link(root, collection)
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.08 * span,
+                                  matrix=Matrix.Diagonal((0.7, 2.6, 0.7, 1)))
+        body = bm_to_obj(name + '_b', bm, m_, collection, smooth=True); body.parent = root
+        wings = []
+        for side in (-1, 1):
+            bmw = bmesh.new()
+            vs = [bmw.verts.new(p_) for p_ in [(0, 0.08 * span, 0), (side * 0.5 * span, -0.02 * span, 0),
+                                                (side * 0.45 * span, -0.12 * span, 0), (0, -0.1 * span, 0)]]
+            bmw.faces.new(vs if side > 0 else list(reversed(vs)))
+            w_ = bm_to_obj(name + '_w%d' % side, bmw, m_, collection)
+            w_.parent = root
+            wings.append(w_)
+        return root, wings
+    P = BIRD_SPECIES[species]
+    s = P['span'] if (span is None or span == 1.0) else span
+    col = dict(P['colors'])
+    if colors:
+        col.update(colors)
+    body_c = col['body']
+    C = dict(body=body_c, wing=col.get('wing', body_c), tip=col.get('tip', col.get('wing', body_c)),
+             head=col.get('head', body_c), neck=col.get('neck', body_c), bill=col.get('bill', '#2A2420'),
+             legs=col.get('legs', col.get('bill', '#2A2420')))
+    if mat_ is not None:
+        M = {k: mat_ for k in C}
+    else:
+        M = {k: _bird_mat(v) for k, v in C.items()}
+    order = ['body', 'head', 'neck', 'bill', 'legs', 'wing', 'tip']
+    mats_list = [M[k] for k in order]
+    MI = {k: i for i, k in enumerate(order)}
     root = bpy.data.objects.new(name, None); link(root, collection)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.08 * span,
-                              matrix=Matrix.Diagonal((0.7, 2.6, 0.7, 1)))
-    body = bm_to_obj(name + '_b', bm, m_, collection, smooth=True); body.parent = root
+    bl, bw, bh = (v * s for v in P['body'])
+    nk_mode, nk_len, nk_r = P['neck'][0], P['neck'][1] * s, P['neck'][2] * s
+    hr = P['head'] * s
+    bill_l, bill_r, bill_c = P['bill'][0] * s, P['bill'][1] * s, P['bill'][2]
+    legs = P['legs'] * s
+    fly = pose == 'fly'
+    lift = 0.0
+    if pose == 'sit':
+        lift = bh * 0.35
+    elif pose == 'stand':
+        lift = bh + max(legs, 0.04 * s) * (0.9 if legs > 0.1 * s else 1.0)
+    O = Vector((0, 0, lift))
+    parts = {}
+    def bmp(key):
+        if key not in parts:
+            parts[key] = bmesh.new()
+        return parts[key]
+    # torso (slightly pear-shaped: two overlapping ellipsoids)
+    _ellipsoid_bm(bmp('body'), O, (bw, bl, bh), 12)
+    _ellipsoid_bm(bmp('body'), O + Vector((0, bl * 0.35, bh * 0.1)), (bw * 0.95, bl * 0.6, bh * 0.9), 10)
+    # neck + head
+    front = O + Vector((0, bl * 0.75, bh * 0.15))
+    if not fly:
+        if species in ('egret',):
+            npts = [front, front + Vector((0, 0.03 * s, 0.08 * s)), front + Vector((0, -0.01 * s, 0.16 * s)),
+                    front + Vector((0, 0.04 * s, 0.24 * s))]
+        else:
+            up = nk_len * (0.85 if nk_mode != 'short' else 1.0)
+            npts = [front, front + Vector((0, nk_len * 0.15, up * 0.55)), front + Vector((0, nk_len * 0.2, up))]
+    elif nk_mode == 'ext':
+        npts = [front, front + Vector((0, nk_len * 0.5, 0.01 * s)), front + Vector((0, nk_len, 0.02 * s))]
+    elif nk_mode == 'ret':
+        npts = [front, front + Vector((0, 0.04 * s, -0.05 * s)), front + Vector((0, 0.07 * s, -0.02 * s)),
+                front + Vector((0, 0.06 * s, 0.03 * s))]
+    else:
+        npts = [front, front + Vector((0, nk_len, 0.01 * s))]
+    nrs = [nk_r * (1.0 - 0.3 * i / max(1, len(npts) - 1)) for i in range(len(npts))]
+    _ptube(bmp('neck'), npts, nrs, 8)
+    hc = npts[-1] + (npts[-1] - npts[-2]).normalized() * hr * 0.5
+    _ellipsoid_bm(bmp('head'), hc, (hr * 0.85, hr * 1.15, hr * 0.9), 10)
+    hd = Vector((0, 1, 0)) if fly or species != 'egret' else Vector((0, 1, -0.1)).normalized()
+    if bill_l > 0:
+        b0 = hc + hd * hr * 0.9
+        bpts = [b0 + hd * bill_l * t / 4 + Vector((0, 0, -bill_c * bill_l * (t / 4) ** 2)) for t in range(5)]
+        rx = bill_r
+        _ptube(bmp('bill'), bpts, [rx, rx * 0.8, rx * 0.6, rx * 0.4, rx * 0.15], 6)
+    # eyes (dark) as part of the bill material set would be overkill: skip
+    # tail
+    tk, tl = P['tail'][0], P['tail'][1] * s
+    t0 = O + Vector((0, -bl * 0.8, bh * 0.1))
+    tw = {'short': 0.45, 'fan': 0.7, 'fork': 0.55, 'deepfork': 0.3}[tk] * tl
+    if tk in ('short', 'fan'):
+        outline = [(-bw * 0.5, 0), (-tw, -tl * 0.85), (-tw * 0.5, -tl), (tw * 0.5, -tl), (tw, -tl * 0.85), (bw * 0.5, 0)]
+    elif tk == 'fork':
+        outline = [(-bw * 0.5, 0), (-tw, -tl), (0, -tl * 0.8), (tw, -tl), (bw * 0.5, 0)]
+    else:
+        outline = [(-bw * 0.5, 0), (-tw * 0.7, -tl * 0.4), (-tw * 1.0, -tl), (-tw * 0.3, -tl * 0.45), (0, -tl * 0.35),
+                   (tw * 0.3, -tl * 0.45), (tw * 1.0, -tl), (tw * 0.7, -tl * 0.4), (bw * 0.5, 0)]
+    tb = bmp('body')
+    tilt = 0.0 if fly else 0.15
+    vs = [tb.verts.new(t0 + Vector((x, y, -y * tilt))) for x, y in outline]
+    tb.faces.new(vs)
+    # legs
+    if legs > 0:
+        for sx in (-1, 1):
+            hip = O + Vector((sx * bw * 0.4, -bl * 0.3, -bh * 0.55))
+            if fly:
+                foot = hip + Vector((sx * 0.004 * s, -bl * 0.5 - legs, -0.01 * s))
+                _ptube(bmp('legs'), [hip, hip.lerp(foot, 0.5), foot], [0.006 * s, 0.005 * s, 0.004 * s], 5)
+            else:
+                hip = O + Vector((sx * bw * 0.4, 0.0, -bh * 0.6))
+                foot = Vector((sx * bw * 0.45, 0.0, 0.0))
+                _ptube(bmp('legs'), [hip, hip.lerp(foot, 0.5) + Vector((0, -0.01 * s, 0)), foot],
+                       [0.007 * s, 0.005 * s, 0.005 * s], 5)
+                for a in (-0.5, 0.0, 0.5):
+                    toe = foot + Vector((math.sin(a) * 0.05 * s, math.cos(a) * 0.05 * s, 0))
+                    _ptube(bmp('legs'), [foot, toe], [0.003 * s, 0.002 * s], 4)
+    objs = []
+    for key, bmx in parts.items():
+        objs.append(bm_to_obj(name + '_' + key, bmx, M[key], collection, smooth=True))
+    # merge into one body mesh with several materials
+    body = join(objs, name + '_b')
+    if collection is not None and body.name not in collection.objects:
+        for c in list(body.users_collection):
+            c.objects.unlink(body)
+        collection.objects.link(body)
+    body.parent = root
+    # wings
+    W_ = P['wing']
+    half = 0.5 * s
+    x0 = bw * 0.55
     wings = []
     for side in (-1, 1):
-        bmw = bmesh.new()
-        vs = [bmw.verts.new(p_) for p_ in [(0, 0.08 * span, 0), (side * 0.5 * span, -0.02 * span, 0),
-                                            (side * 0.45 * span, -0.12 * span, 0), (0, -0.1 * span, 0)]]
-        bmw.faces.new(vs if side > 0 else list(reversed(vs)))
-        w_ = bm_to_obj(name + '_w%d' % side, bmw, m_, collection)
+        mb = _MB()
+        if fly:
+            fs = sorted(set([0.0, 0.2, W_['wpos'], 0.6, 0.75, 0.88, 1.0]))
+            def chord(f):
+                if f <= W_['wpos']:
+                    return (W_['root'] + (W_['wrist'] - W_['root']) * f / W_['wpos']) * s
+                u = (f - W_['wpos']) / (1 - W_['wpos'])
+                return (W_['wrist'] + (W_['tip'] - W_['wrist']) * u ** 1.3) * s
+            def le(f):
+                u = max(0.0, (f - W_['wpos']) / (1 - W_['wpos']))
+                return W_['root'] * s * 0.4 + 0.015 * s * math.sin(math.pi * min(1.0, f / W_['wpos'])) - W_['sweep'] * s * u ** 1.5
+            def z(f):
+                return 0.03 * s * math.sin(math.pi * f * 0.8) - (0.02 * s * f * f if species == 'gull' else 0.0)
+            pts_le = [Vector((side * (x0 + f * (half - x0)), le(f), z(f))) for f in fs]
+            pts_te = [Vector((side * (x0 + f * (half - x0)), le(f) - chord(f), z(f) - 0.005 * s)) for f in fs]
+            pts_md = [a.lerp(b, 0.5) for a, b in zip(pts_le, pts_te)]
+            for i in range(len(fs) - 1):
+                fm = 0.5 * (fs[i] + fs[i + 1])
+                is_tip = fm > 1 - P['tip_frac']
+                front_m = MI['tip'] if is_tip else MI['wing']
+                back_m = MI['tip'] if (is_tip or (P['rear_dark'] and fm > 0.12)) else MI['wing']
+                q1 = [pts_le[i], pts_le[i + 1], pts_md[i + 1], pts_md[i]]
+                q2 = [pts_md[i], pts_md[i + 1], pts_te[i + 1], pts_te[i]]
+                if side < 0:
+                    q1 = q1[::-1]; q2 = q2[::-1]
+                mb.poly(q1, front_m); mb.poly(q2, back_m)
+            nf = W_.get('fingers', 0)
+            if nf:
+                a_, b_ = pts_le[-1], pts_te[-1]
+                for k in range(nf):
+                    t = (k + 0.5) / nf
+                    rootp = a_.lerp(b_, t)
+                    ang = -0.15 - 0.9 * t
+                    dirv = Vector((side * math.cos(ang), math.sin(ang), 0))
+                    L = 0.1 * s * (1.0 - 0.3 * abs(t - 0.4))
+                    perp = Vector((-dirv.y, dirv.x, 0)) * 0.012 * s
+                    q = [rootp - perp, rootp + perp, rootp + dirv * L + perp * 0.4, rootp + dirv * L - perp * 0.4]
+                    mb.poly(q if side > 0 else q[::-1], MI['tip'])
+        else:
+            # folded wing: a flat leaf-shaped panel along the flank, tips at the rear
+            L = bl * 2.1
+            c0 = O + Vector((side * bw * 0.85, bl * 0.45, bh * 0.35))
+            pts = [c0, c0 + Vector((side * 0.012 * s, -L * 0.35, bh * 0.15)), c0 + Vector((side * 0.008 * s, -L, bh * 0.1)),
+                   c0 + Vector((0, -L * 0.6, -bh * 0.35)), c0 + Vector((0, -L * 0.1, -bh * 0.4))]
+            mb.poly(pts if side > 0 else pts[::-1], MI['wing'])
+            tp = [pts[1], pts[2], pts[3]]
+            mb.poly([p + Vector((side * 0.002 * s, 0, 0)) for p in (tp if side > 0 else tp[::-1])], MI['tip'])
+        w_ = mb.obj(name + '_w%d' % side, mats_list, collection)
         w_.parent = root
         wings.append(w_)
+    root['tk_species'] = species
     return root, wings
 
 
-def fly_circle(root, wings, center, radius, height, period_s=20.0, fps=24, phase=0.0, flap_hz=2.5,
-               glide=False, total_frames=1500):
-    """Bird circling (kites/gulls). Uses keyframed angle via an empty pivot."""
-    piv = bpy.data.objects.new(root.name + '_piv', None); link(piv)
-    piv.location = (center[0], center[1], height)
-    root.parent = piv
-    root.location = (radius, 0, 0)
-    root.rotation_euler = (0, 0.25, 0)
-    piv.rotation_euler = (0, 0, phase)
-    piv.keyframe_insert('rotation_euler', index=2, frame=0)
-    piv.rotation_euler = (0, 0, phase + 2 * math.pi * total_frames / (period_s * fps))
-    piv.keyframe_insert('rotation_euler', index=2, frame=total_frames)
-    _linear_fcurves(piv)
+def _flap(wings, flap_hz, fps, amp_deg, phase=0.0):
     for i, w_ in enumerate(wings):
         w_.rotation_euler = (0, 0, 0)
         w_.keyframe_insert('rotation_euler', index=1, frame=1)
         for fc in fcurves_of(w_):
             md = fc.modifiers.new('FNGENERATOR'); md.function_type = 'SIN'
-            md.amplitude = math.radians(10 if glide else 35) * (1 if i else -1)
+            md.amplitude = math.radians(amp_deg) * (1 if i else -1)
             md.phase_multiplier = 2 * math.pi * flap_hz / fps
+            md.phase_offset = phase
             md.use_additive = True
 
 
-def fly_line(root, wings, p0, p1, frames, flap_hz=3.0, fps=24, start=1):
+def fly_circle(root, wings, center, radius, height, period_s=20.0, fps=24, phase=0.0, flap_hz=2.5,
+               glide=False, total_frames=1500, amp_deg=None, flap_phase=0.0):
+    """Bird circling (kites/gulls/storks on thermals). Uses keyframed angle via an empty pivot.
+    Ground speed = 2*pi*radius/period_s; keep it near the species cruise speed."""
+    piv = bpy.data.objects.new(root.name + '_piv', None); link(piv)
+    piv.location = (center[0], center[1], height)
+    root.parent = piv
+    root.location = (radius, 0, 0)
+    root.rotation_euler = (0, -0.25, 0)     # bank into the (counter-clockwise) turn
+    piv.rotation_euler = (0, 0, phase)
+    piv.keyframe_insert('rotation_euler', index=2, frame=0)
+    piv.rotation_euler = (0, 0, phase + 2 * math.pi * total_frames / (period_s * fps))
+    piv.keyframe_insert('rotation_euler', index=2, frame=total_frames)
+    _linear_fcurves(piv)
+    _flap(wings, flap_hz, fps, amp_deg if amp_deg is not None else (10 if glide else 35), flap_phase)
+    return piv
+
+
+def fly_line(root, wings, p0, p1, frames, flap_hz=3.0, fps=24, start=1, amp_deg=35, flap_phase=0.0):
+    """Straight flight p0 -> p1 in `frames` frames, head (+Y) along the path.
+    Speed = |p1 - p0| * fps / frames: keep it near the cruise speed (10-15 m/s waders and gulls)."""
     root.location = p0; root.keyframe_insert('location', frame=start)
     root.location = p1; root.keyframe_insert('location', frame=start + frames)
     d = Vector(p1) - Vector(p0)
-    root.rotation_euler = (0, 0, math.atan2(-d.x, d.y) + math.pi)
+    pitch = math.atan2(d.z, max(1e-6, math.hypot(d.x, d.y)))
+    root.rotation_euler = (pitch * 0.5, 0, math.atan2(-d.x, d.y))
     _linear_fcurves(root)
-    for i, w_ in enumerate(wings):
-        w_.keyframe_insert('rotation_euler', index=1, frame=1)
-        for fc in fcurves_of(w_):
-            md = fc.modifiers.new('FNGENERATOR'); md.function_type = 'SIN'
-            md.amplitude = math.radians(35) * (1 if i else -1)
-            md.phase_multiplier = 2 * math.pi * flap_hz / fps
-            md.use_additive = True
+    _flap(wings, flap_hz, fps, amp_deg, flap_phase)
+
+
+def flock(species, n, center, heading=0.0, mode='v', frames=240, fps=24, start=1, speed=None, spacing=None,
+          span=None, seed=0, collection=None, radius=None, period_s=None, spread=None, total_frames=1500,
+          name=None):
+    """Small group of birds of one species; returns [(root, wings), ...].
+
+    center: (x, y, z). For flying modes the leader passes `center` at the middle of the shot.
+    heading: flight direction, degrees counter-clockwise from +X (or an (dx, dy) vector).
+    mode: 'v' (skein / V: geese, ibis, storks), 'line' (echelon file), 'loose' (doves, gulls),
+          'circle' (soaring on a thermal around center, radius default 25-40 m),
+          'raft' (pose='sit' on the water at center z: ducks, geese), 'stand' (on the ground: egrets).
+    speed: m/s (default the species cruise speed); spacing: m between birds (default ~1.2 spans)."""
+    rnd = random.Random(seed)
+    P = BIRD_SPECIES[species]
+    sp = span or P['span']
+    v = speed or P['speed']
+    nm = name or species.capitalize()
+    spacing = spacing or sp * 1.3
+    if isinstance(heading, (tuple, list)):
+        dv = Vector((heading[0], heading[1], 0)).normalized()
+    else:
+        dv = Vector((math.cos(math.radians(heading)), math.sin(math.radians(heading)), 0))
+    pv = Vector((-dv.y, dv.x, 0))
+    c = Vector(center)
+    out = []
+    for i in range(n):
+        if mode in ('raft', 'stand'):
+            r_ = spread or max(2.0, math.sqrt(n) * sp * 1.2)
+            a = rnd.uniform(0, 2 * math.pi); rr = r_ * math.sqrt(rnd.random())
+            root, wings = make_bird('%s%d' % (nm, i), sp * rnd.uniform(0.92, 1.08), collection=collection,
+                                    species=species, pose='sit' if mode == 'raft' else 'stand')
+            p = c + Vector((math.cos(a) * rr, math.sin(a) * rr, 0))
+            yaw = rnd.uniform(0, 2 * math.pi)
+            if mode == 'raft':
+                # slow drift and bobbing
+                drift = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)) * 0.12 * total_frames / fps
+                root.location = p; root.rotation_euler = (0, 0, yaw)
+                root.keyframe_insert('location', frame=start); root.keyframe_insert('rotation_euler', index=2, frame=start)
+                root.location = p + drift; root.rotation_euler = (0, 0, yaw + rnd.uniform(-1.5, 1.5))
+                root.keyframe_insert('location', frame=start + total_frames)
+                root.keyframe_insert('rotation_euler', index=2, frame=start + total_frames)
+                for fc in fcurves_of(root):
+                    if fc.data_path == 'location' and fc.array_index == 2:
+                        md = fc.modifiers.new('FNGENERATOR'); md.function_type = 'SIN'
+                        md.amplitude = 0.02 * sp; md.phase_multiplier = 2 * math.pi * 0.4 / fps
+                        md.phase_offset = rnd.uniform(0, 6.28); md.use_additive = True
+            else:
+                root.location = p; root.rotation_euler = (0, 0, yaw)
+            out.append((root, wings))
+            continue
+        root, wings = make_bird('%s%d' % (nm, i), sp * rnd.uniform(0.94, 1.06), collection=collection, species=species)
+        if mode == 'circle':
+            rad = radius or rnd.uniform(25, 40)
+            per = period_s or 2 * math.pi * rad / v
+            fly_circle(root, wings, (c.x + rnd.gauss(0, rad * 0.15), c.y + rnd.gauss(0, rad * 0.15)),
+                       rad * rnd.uniform(0.85, 1.15), c.z + rnd.uniform(-0.15, 0.15) * rad, per, fps,
+                       phase=2 * math.pi * i / n + rnd.uniform(-0.3, 0.3), flap_hz=P['flap_hz'] * 0.6,
+                       glide=species in ('kite', 'stork', 'gull'), total_frames=total_frames,
+                       flap_phase=rnd.uniform(0, 6.28))
+            out.append((root, wings))
+            continue
+        if mode == 'v':
+            k = (i + 1) // 2; sd = 1 if i % 2 else -1
+            off = -dv * k * spacing * 0.8 + pv * sd * k * spacing * 0.75
+        elif mode == 'line':
+            off = -dv * i * spacing * 0.75 + pv * i * spacing * 0.6
+        else:
+            off = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), 0)) * spacing * math.sqrt(n) * 0.7
+        off += Vector((rnd.gauss(0, 0.08), rnd.gauss(0, 0.08), rnd.gauss(0, 0.1))) * spacing
+        L = v * frames / fps
+        vi = v * rnd.uniform(0.97, 1.03) if mode == 'loose' else v
+        Li = vi * frames / fps
+        p0 = c + off - dv * L / 2
+        p1 = p0 + dv * Li
+        fly_line(root, wings, tuple(p0), tuple(p1), frames, flap_hz=P['flap_hz'] * rnd.uniform(0.92, 1.08), fps=fps,
+                 start=start, amp_deg=P['amp'], flap_phase=rnd.uniform(0, 6.28))
+        out.append((root, wings))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# quadrupeds (donkey, Egyptian long-horned cattle, fallow deer)
+# ----------------------------------------------------------------------------
+# Local frame: front = -Y (as the human figures), up = +Z, the animal's left = +X.
+# Each make_* returns a Quadruped rig: rig.root (empty to place / animate), rig.body, rig.neck,
+# rig.head, rig.tail and rig.legs = {'LH','LF','RH','RF': (upper, lower)} pivot meshes.
+# Animate with walk_quadruped(rig, path, ...) and graze(rig, f0, f1, ...); calls over different
+# frame ranges merge, so walk 1-120 / graze 120-400 / walk 400-500 works.
+
+class Quadruped:
+    def __init__(self, root, body, neck, head, tail, legs, u, kind, walk_speed):
+        self.root = root; self.body = body; self.neck = neck; self.head = head; self.tail = tail
+        self.legs = legs; self.u = u; self.kind = kind; self.walk_speed = walk_speed
+        self.parts = []
+
+
+# lateral-sequence walk: footfalls LH, LF, RH, RF evenly spaced
+WALK_PHASE = {'LH': 0.0, 'LF': math.pi / 2, 'RH': math.pi, 'RF': 3 * math.pi / 2}
+
+
+def _skin_part(name, verts, edges, radii, mat_, collection=None, subdiv=1):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], edges, [])
+    ob = bpy.data.objects.new(name, me)
+    link(ob, collection)
+    sk = ob.modifiers.new('skin', 'SKIN')
+    sk.use_smooth_shade = True
+    for i, r in enumerate(radii):
+        me.skin_vertices[0].data[i].radius = (r[0], r[1]) if isinstance(r, (tuple, list)) else (r, r)
+    me.skin_vertices[0].data[0].use_root = True
+    if subdiv:
+        ss = ob.modifiers.new('sub', 'SUBSURF'); ss.levels = subdiv; ss.render_levels = subdiv
+    me.materials.append(mat_)
+    return ob
+
+
+def _chain(name, pts, radii, mat_, collection=None, subdiv=1):
+    return _skin_part(name, pts, [(i, i + 1) for i in range(len(pts) - 1)], radii, mat_, collection, subdiv)
+
+
+def _coat_mat(name, base, layers=(), rough=0.82, var=0.12, var_scale=6.0, sheen=0.0):
+    """Coat material: base colour with layered object-space masks.
+    layer: dict(color=hex, conds=[(axis, lo, hi, soft)], spots=None|(scale, radius), patches=None|(scale, thr),
+                invert=False). axis: 'x','y','z','ax' (|x|),'r' (distance from origin); every cond is a
+    smooth band lo..hi; all conds multiply. spots: Voronoi spots; patches: noise blotches (piebald)."""
+    m = bpy.data.materials.get(name)
+    if m is not None:
+        return m
+    m = _new_mat(name)
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+    p = n.new('ShaderNodeBsdfPrincipled')
+    p.inputs['Roughness'].default_value = rough
+    p.inputs['Specular IOR Level'].default_value = 0.3
+    if sheen > 0:
+        try:
+            p.inputs['Sheen Weight'].default_value = sheen
+        except Exception:
+            pass
+    tc = n.new('ShaderNodeTexCoord')
+    sep = n.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sep.inputs[0])
+    ln = n.new('ShaderNodeVectorMath'); ln.operation = 'LENGTH'; L.new(tc.outputs['Object'], ln.inputs[0])
+    ax = n.new('ShaderNodeMath'); ax.operation = 'ABSOLUTE'; L.new(sep.outputs['X'], ax.inputs[0])
+    sock = {'x': sep.outputs['X'], 'y': sep.outputs['Y'], 'z': sep.outputs['Z'], 'ax': ax.outputs[0],
+            'r': ln.outputs['Value']}
+    # base with variation
+    nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = var_scale
+    nz.inputs['Detail'].default_value = 4
+    L.new(tc.outputs['Object'], nz.inputs['Vector'])
+    bc = hexc(base)
+    mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'
+    mr = n.new('ShaderNodeMapRange'); L.new(nz.outputs['Fac'], mr.inputs['Value'])
+    mr.inputs['To Min'].default_value = 0; mr.inputs['To Max'].default_value = var
+    L.new(mr.outputs['Result'], mx.inputs['Factor'])
+    mx.inputs['A'].default_value = bc
+    mx.inputs['B'].default_value = (bc[0] * 0.7, bc[1] * 0.68, bc[2] * 0.66, 1)
+    col = mx.outputs['Result']
+    def band(s, lo, hi, soft):
+        a = n.new('ShaderNodeMapRange'); a.interpolation_type = 'SMOOTHSTEP'
+        a.inputs['From Min'].default_value = lo - soft; a.inputs['From Max'].default_value = lo + soft
+        L.new(s, a.inputs['Value'])
+        b = n.new('ShaderNodeMapRange'); b.interpolation_type = 'SMOOTHSTEP'
+        b.inputs['From Min'].default_value = hi - soft; b.inputs['From Max'].default_value = hi + soft
+        b.inputs['To Min'].default_value = 1.0; b.inputs['To Max'].default_value = 0.0
+        L.new(s, b.inputs['Value'])
+        mm = n.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'
+        L.new(a.outputs['Result'], mm.inputs[0]); L.new(b.outputs['Result'], mm.inputs[1])
+        return mm.outputs[0]
+    for ly in layers:
+        fac = None
+        for (axn, lo, hi, soft) in ly.get('conds', []):
+            f = band(sock[axn], lo, hi, soft)
+            if fac is None:
+                fac = f
+            else:
+                mm = n.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'
+                L.new(fac, mm.inputs[0]); L.new(f, mm.inputs[1]); fac = mm.outputs[0]
+        extra = None
+        if ly.get('spots'):
+            sc, rad = ly['spots']
+            vo = n.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = sc
+            vo.inputs['Randomness'].default_value = 0.8
+            L.new(tc.outputs['Object'], vo.inputs['Vector'])
+            a = n.new('ShaderNodeMapRange')
+            a.inputs['From Min'].default_value = rad * 0.7; a.inputs['From Max'].default_value = rad
+            a.inputs['To Min'].default_value = 1.0; a.inputs['To Max'].default_value = 0.0
+            L.new(vo.outputs['Distance'], a.inputs['Value'])
+            extra = a.outputs['Result']
+        if ly.get('patches'):
+            sc, thr = ly['patches']
+            pn = n.new('ShaderNodeTexNoise'); pn.inputs['Scale'].default_value = sc
+            pn.inputs['Detail'].default_value = 3; pn.inputs['Roughness'].default_value = 0.45
+            try:
+                pn.inputs['W'].default_value = ly.get('seed', 0.0)
+                pn.noise_dimensions = '4D'
+            except Exception:
+                pass
+            L.new(tc.outputs['Object'], pn.inputs['Vector'])
+            a = n.new('ShaderNodeMapRange')
+            a.inputs['From Min'].default_value = thr - 0.02; a.inputs['From Max'].default_value = thr + 0.02
+            L.new(pn.outputs['Fac'], a.inputs['Value'])
+            extra = a.outputs['Result']
+        if extra is not None:
+            if fac is None:
+                fac = extra
+            else:
+                mm = n.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'
+                L.new(fac, mm.inputs[0]); L.new(extra, mm.inputs[1]); fac = mm.outputs[0]
+        if fac is None:
+            continue
+        if ly.get('invert'):
+            iv = n.new('ShaderNodeMath'); iv.operation = 'SUBTRACT'; iv.inputs[0].default_value = 1.0
+            L.new(fac, iv.inputs[1]); fac = iv.outputs[0]
+        m2 = n.new('ShaderNodeMix'); m2.data_type = 'RGBA'
+        L.new(fac, m2.inputs['Factor']); L.new(col, m2.inputs['A'])
+        m2.inputs['B'].default_value = hexc(ly['color'])
+        col = m2.outputs['Result']
+    L.new(col, p.inputs['Base Color'])
+    _finish_material(m, p.outputs[0], True)
+    return m
+
+
+def _hoof(name, r, h, mat_, parent, loc, collection=None):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, segments=10, radius1=r * 1.1, radius2=r * 0.85, depth=h, cap_ends=True,
+                          matrix=Matrix.Translation((0, -r * 0.15, h / 2)))
+    ob = bm_to_obj(name, bm, mat_, collection, smooth=True)
+    ob.parent = parent; ob.location = loc
+    return ob
+
+
+def _quad_legs(name, u, body, spec, m_up, m_low, m_hoof, collection=None):
+    """spec: dict(front_y, hind_y, half_w, hip_z, knee_z, fet_z, hoof_h, r_up, r_knee, r_low, r_fet, hock_back)."""
+    legs = {}
+    for key in ('LH', 'LF', 'RH', 'RF'):
+        sx = 1 if key[0] == 'L' else -1
+        hind = key[1] == 'H'
+        y0 = spec['hind_y' if hind else 'front_y'] * u
+        hip = Vector((sx * spec['half_w'] * u, y0, spec['hip_z'] * u))
+        kz = spec['knee_z'] * u
+        rk = spec['r_knee'] * u; ru = spec['r_up'] * u
+        # chains overlap at the joints (skin + subsurf rounds and shrinks chain ends)
+        if hind:
+            knee = Vector((0, spec['hock_back'] * u, kz - hip.z))
+            upts = [(0, 0.01 * u, ru * 0.8), (0, 0, 0), (0, -0.05 * u, (kz - hip.z) * 0.45), tuple(knee),
+                    tuple(knee + Vector((0, 0.005 * u, -rk * 1.1)))]
+            urad = [(ru * 1.2, ru * 1.3), (ru * 1.35, ru * 1.55), (ru * 0.95, ru * 1.05), (rk, rk * 1.1), (rk * 0.9,) * 2]
+        else:
+            knee = Vector((0, -0.01 * u, kz - hip.z))
+            upts = [(0, 0, ru * 0.8), (0, 0, 0), (0, -0.01 * u, (kz - hip.z) * 0.5), tuple(knee),
+                    tuple(knee + Vector((0, 0, -rk * 1.1)))]
+            urad = [(ru, ru * 1.2), (ru * 1.1, ru * 1.35), (ru * 0.8, ru * 0.9), (rk, rk), (rk * 0.9,) * 2]
+        up = _chain(name + '_' + key + 'u', upts, urad, m_up, collection)
+        up.parent = body; up.location = hip
+        fz = spec['fet_z'] * u
+        hh = spec['hoof_h'] * u
+        lpts = [(0, 0, rk * 1.1), (0, 0, 0), (0, 0.0, (fz - kz) * 0.5), (0, 0.0, fz - kz),
+                (0, -0.025 * u, hh - kz + 0.01 * u), (0, -0.03 * u, hh * 0.5 - kz)]
+        lrad = [rk * 0.9, rk * 0.95, spec['r_low'] * u, spec['r_fet'] * u, spec['r_low'] * u * 0.9, spec['r_low'] * u * 0.85]
+        lo = _chain(name + '_' + key + 'l', lpts, lrad, m_low, collection)
+        lo.parent = up; lo.location = knee
+        _hoof(name + '_' + key + 'h', spec['r_low'] * u * 0.95, hh, m_hoof, lo, (0, -0.025 * u, -kz), collection)
+        legs[key] = (up, lo)
+    return legs
+
+
+def _ear(name, base, d, length, width, mat_, parent, collection=None, inner=None):
+    d = Vector(d).normalized()
+    side = d.cross(Vector((0, 1, 0)))
+    if side.length < 1e-3:
+        side = Vector((1, 0, 0))
+    side.normalize()
+    mb = _MB()
+    pts = [Vector(base) + d * length * t + side * width * math.sin(math.pi * min(1.0, t * 1.05)) * (1 - 0.3 * t)
+           for t in (0, 0.25, 0.5, 0.75, 1.0)]
+    pts2 = [Vector(base) + d * length * t - side * width * math.sin(math.pi * min(1.0, t * 1.05)) * (1 - 0.3 * t)
+            for t in (0, 0.25, 0.5, 0.75, 1.0)]
+    cup = d.cross(side).normalized() * width * 0.35
+    mid = [Vector(base) + d * length * t + cup * math.sin(math.pi * t) for t in (0, 0.25, 0.5, 0.75, 1.0)]
+    mb.ribbon(pts, mid, 0); mb.ribbon(mid, pts2, 0)
+    ob = mb.obj(name, [mat_], collection, smooth=True)
+    ob.parent = parent
+    return ob
+
+
+def _finish_rig(name, root, body, neck, head, tail, legs, u, kind, speed, extra):
+    rig = Quadruped(root, body, neck, head, tail, legs, u, kind, speed)
+    rig.parts = extra
+    root['tk_quadruped'] = kind
+    return rig
+
+
+def make_donkey(name, height=1.1, coat='#7A7066', pale='#CFC6B6', stripe='#2E2620', load=None, load_mat=None,
+                collection=None, seed=0):
+    """Egyptian (Nubian-type) donkey, height = withers height (m). Grey-dun coat with a dark dorsal
+    stripe and shoulder cross, pale muzzle, eye ring and belly, long dark-tipped ears, upright mane,
+    tufted tail, fetlocks and small upright hooves. load: None | 'panniers' | 'sacks'.
+    Walk at ~1.1 m/s (loaded) with walk_quadruped(); lateral four-beat (LH, LF, RH, RF)."""
+    u = height
+    rnd = random.Random(seed)
+    tag = '%s_%s' % (coat.lstrip('#'), int(u * 100))
+    m_body = _coat_mat('tk_DonkeyCoat_' + tag, coat, [
+        dict(color=pale, conds=[('z', -9, 0.66 * u, 0.04 * u)]),
+        dict(color=stripe, conds=[('ax', -1, 0.022 * u, 0.008 * u), ('z', 0.95 * u, 9, 0.02 * u)]),
+        dict(color=stripe, conds=[('y', -0.33 * u, -0.27 * u, 0.008 * u), ('z', 0.86 * u, 9, 0.02 * u)]),
+    ])
+    m_leg = _coat_mat('tk_DonkeyLeg_' + tag, coat, [dict(color=pale, conds=[('z', -9, -0.22 * u, 0.08 * u)])])
+    m_low = _coat_mat('tk_DonkeyLow_' + tag, pale, [dict(color='#5A4E44', conds=[('z', -9, -0.24 * u, 0.03 * u)])])
+    m_head = _coat_mat('tk_DonkeyHead_' + tag, coat, [dict(color=pale, conds=[('r', 0.3 * u, 9, 0.03 * u)]),
+                                                       dict(color='#2E2824', conds=[('r', 0.41 * u, 9, 0.01 * u),
+                                                                                    ('z', -9, -0.27 * u, 0.01 * u)])])
+    m_neck = _coat_mat('tk_DonkeyNeck_' + tag, coat, [dict(color=pale, conds=[('z', -9, 0.1 * u, 0.05 * u),
+                                                                             ('y', -9, -0.08 * u, 0.04 * u)])])
+    m_ear = _coat_mat('tk_DonkeyEar_' + tag, coat, [dict(color='#2A221C', conds=[('r', 0.2 * u, 9, 0.02 * u)])])
+    m_dark = _tk_mat('tk_DonkeyMane', '#3A3029', rough=0.9, bump=0.3, bump_scale=200)
+    m_hoof = _tk_mat('tk_Hoof', '#2B2520', rough=0.6)
+    root = bpy.data.objects.new(name, None); link(root, collection)
+    body = _skin_part(name + '_body',
+                      [(0, 0.52 * u, 0.90 * u), (0, 0.40 * u, 0.83 * u), (0, 0.15 * u, 0.80 * u), (0, -0.08 * u, 0.79 * u),
+                       (0, -0.29 * u, 0.82 * u), (0, -0.42 * u, 0.80 * u)],
+                      [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
+                      [(0.09 * u, 0.09 * u), (0.18 * u, 0.18 * u), (0.2 * u, 0.2 * u), (0.21 * u, 0.22 * u),
+                       (0.17 * u, 0.2 * u), (0.12 * u, 0.15 * u)], m_body, collection)
+    body.parent = root
+    neck = _chain(name + '_neck', [(0, 0.06 * u, -0.02 * u), (0, 0, 0), (0, -0.1 * u, 0.2 * u), (0, -0.22 * u, 0.42 * u),
+                                   (0, -0.27 * u, 0.5 * u)],
+                  [(0.13 * u, 0.16 * u), (0.13 * u, 0.17 * u), (0.09 * u, 0.13 * u), (0.065 * u, 0.075 * u),
+                   (0.058 * u, 0.062 * u)], m_neck, collection)
+    neck.parent = body; neck.location = (0, -0.40 * u, 0.76 * u)
+    # mane: short upright dark crest
+    mb = _MB()
+    crest = [Vector((0, 0.04 * u, 0.2 * u)), Vector((0, -0.08 * u, 0.36 * u)), Vector((0, -0.22 * u, 0.55 * u))]
+    mb.ribbon(crest, [c + Vector((0, 0.02 * u, 0.035 * u)) for c in crest], 0)
+    mane = mb.obj(name + '_mane', [m_dark], collection); mane.parent = neck
+    head = _chain(name + '_head', [(0, 0, 0), (0, -0.1 * u, -0.06 * u), (0, -0.25 * u, -0.2 * u), (0, -0.33 * u, -0.28 * u)],
+                  [(0.065 * u, 0.07 * u), (0.075 * u, 0.08 * u), (0.06 * u, 0.065 * u), (0.055 * u, 0.06 * u)],
+                  m_head, collection)
+    head.parent = neck; head.location = (0, -0.27 * u, 0.5 * u)
+    ears = []
+    for sx in (-1, 1):
+        ears.append(_ear(name + '_ear%d' % sx, (sx * 0.035 * u, 0.02 * u, 0.04 * u),
+                         (sx * 0.35, 0.45, 1.0), 0.27 * u, 0.045 * u, m_ear, head, collection))
+    eyes = bmesh.new()
+    for sx in (-1, 1):
+        bmesh.ops.create_uvsphere(eyes, u_segments=8, v_segments=5, radius=0.014 * u,
+                                  matrix=Matrix.Translation((sx * 0.06 * u, -0.1 * u, -0.03 * u)))
+    eo = bm_to_obj(name + '_eyes', eyes, _tk_mat('tk_Eye', '#0E0B09', rough=0.2), collection, smooth=True)
+    eo.parent = head
+    tail = _chain(name + '_tail', [(0, 0, 0), (0, 0.06 * u, -0.15 * u), (0, 0.08 * u, -0.4 * u), (0, 0.08 * u, -0.5 * u)],
+                  [0.022 * u, 0.016 * u, 0.012 * u, 0.03 * u], m_dark, collection)
+    tail.parent = body; tail.location = (0, 0.53 * u, 0.9 * u)
+    legs = _quad_legs(name, u, body, dict(front_y=-0.3, hind_y=0.38, half_w=0.085, hip_z=0.78, knee_z=0.40, fet_z=0.11,
+                                          hoof_h=0.055, r_up=0.07, r_knee=0.042, r_low=0.033, r_fet=0.045,
+                                          hock_back=0.1), m_leg, m_low, m_hoof, collection)
+    extra = [mane, eo] + ears
+    if load:
+        lm = load_mat or _tk_mat('tk_Pannier', '#9A7A48', rough=0.9, bump=0.4, bump_scale=60)
+        cm = _tk_mat('tk_SaddleCloth', '#7A3A28', rough=0.95)
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 0.05 * u, 1.0 * u)) @
+                              Matrix.Diagonal((0.36 * u, 0.42 * u, 0.04 * u, 1)))
+        cl = bm_to_obj(name + '_cloth', bm, cm, collection); cl.parent = body
+        bm = bmesh.new()
+        for sx in (-1, 1):
+            if load == 'panniers':
+                bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((sx * 0.27 * u, 0.05 * u, 0.82 * u)) @
+                                      Matrix.Diagonal((0.16 * u, 0.4 * u, 0.32 * u, 1)))
+            else:
+                _ellipsoid_bm(bm, Vector((sx * 0.26 * u, 0.05 * u, 0.86 * u)), (0.1 * u, 0.22 * u, 0.17 * u), 10)
+        if load != 'panniers':
+            _ellipsoid_bm(bm, Vector((0, 0.05 * u, 1.08 * u)), (0.12 * u, 0.2 * u, 0.08 * u), 10)
+        lo_ = bm_to_obj(name + '_load', bm, lm, collection, smooth=load != 'panniers'); lo_.parent = body
+        extra += [cl, lo_]
+    return _finish_rig(name, root, body, neck, head, tail, legs, u, 'donkey', 1.1, extra)
+
+
+CATTLE_COATS = {
+    'pied': ('#F0EBE0', [dict(color='#1C1916', patches=(1.4, 0.5))]),
+    'redpied': ('#EEE6D8', [dict(color='#6E3320', patches=(1.4, 0.5))]),
+    'red': ('#6A3520', []),
+    'black': ('#221E1B', []),
+    'white': ('#E8E2D4', []),
+    'dun': ('#B89A70', []),
+}
+
+
+def make_cattle(name, height=1.3, coat='pied', horn_len=1.0, collection=None, seed=0):
+    """Egyptian long-horned cattle (Old Kingdom type), height = withers height (m).
+    Deep barrel, low dewlap, slight hump, long tufted tail, wide lyre-shaped horns (horn_len scales
+    them; 1.0 ~ 0.8 m each). coat: 'pied' (black on white), 'redpied', 'red', 'black', 'white', 'dun'.
+    Walks ~1.0 m/s (walk_quadruped), grazes (graze)."""
+    u = height
+    base, layers = CATTLE_COATS.get(coat, CATTLE_COATS['red'])
+    layers = [dict(l, seed=float(seed % 17)) for l in layers]
+    tag = '%s_%d_%d' % (coat, int(u * 100), seed % 17)
+    m_body = _coat_mat('tk_CattleCoat_' + tag, base, layers, var=0.1)
+    m_head = _coat_mat('tk_CattleHead_' + tag, base, layers + [dict(color='#3A2C26', conds=[('r', 0.36 * u, 9, 0.02 * u)])])
+    m_hoof = _tk_mat('tk_Hoof', '#2B2520', rough=0.6)
+    m_horn = _coat_mat('tk_Horn', '#D9CCB0', [dict(color='#5A4A3A', conds=[('ax', 0.4 * 1.3, 9, 0.04)])], rough=0.45)
+    m_tuft = _tk_mat('tk_CattleTuft', '#2A221C', rough=0.9)
+    root = bpy.data.objects.new(name, None); link(root, collection)
+    body = _skin_part(name + '_body',
+                      [(0, 0.55 * u, 0.85 * u), (0, 0.45 * u, 0.78 * u), (0, 0.2 * u, 0.74 * u), (0, -0.05 * u, 0.72 * u),
+                       (0, -0.3 * u, 0.74 * u), (0, -0.44 * u, 0.68 * u), (0, -0.3 * u, 0.98 * u)],
+                      [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (4, 6)],
+                      [(0.1 * u, 0.1 * u), (0.21 * u, 0.2 * u), (0.24 * u, 0.25 * u), (0.26 * u, 0.28 * u),
+                       (0.22 * u, 0.27 * u), (0.14 * u, 0.2 * u), (0.08 * u, 0.06 * u)], m_body, collection)
+    body.parent = root
+    neck = _chain(name + '_neck', [(0, 0.1 * u, 0.02 * u), (0, 0, 0), (0, -0.18 * u, 0.1 * u), (0, -0.33 * u, 0.18 * u),
+                                   (0, -0.37 * u, 0.2 * u)],
+                  [(0.18 * u, 0.21 * u), (0.17 * u, 0.2 * u), (0.13 * u, 0.15 * u), (0.1 * u, 0.11 * u), (0.09 * u, 0.1 * u)],
+                  m_body, collection)
+    neck.parent = body; neck.location = (0, -0.42 * u, 0.7 * u)
+    dew = _chain(name + '_dewlap', [(0, 0.04 * u, -0.1 * u), (0, -0.1 * u, -0.1 * u), (0, -0.22 * u, -0.04 * u)],
+                 [(0.035 * u, 0.06 * u), (0.03 * u, 0.06 * u), (0.025 * u, 0.03 * u)], m_body, collection)
+    dew.parent = neck
+    head = _chain(name + '_head', [(0, 0, 0), (0, -0.08 * u, -0.06 * u), (0, -0.24 * u, -0.22 * u), (0, -0.32 * u, -0.3 * u)],
+                  [(0.1 * u, 0.09 * u), (0.095 * u, 0.09 * u), (0.075 * u, 0.07 * u), (0.075 * u, 0.065 * u)],
+                  m_head, collection)
+    head.parent = neck; head.location = (0, -0.36 * u, 0.2 * u)
+    hl = horn_len * u / 1.3
+    bmh = bmesh.new()
+    for sx in (-1, 1):
+        pts = [Vector((sx * 0.06 * u, 0.02 * u, 0.04 * u)), Vector((sx * 0.22 * hl, 0.05 * hl, 0.12 * hl)),
+               Vector((sx * 0.36 * hl, 0.08 * hl, 0.32 * hl)), Vector((sx * 0.40 * hl, 0.06 * hl, 0.52 * hl)),
+               Vector((sx * 0.47 * hl, 0.03 * hl, 0.66 * hl))]
+        _ptube(bmh, pts, [0.045 * u, 0.035 * u, 0.027 * u, 0.017 * u, 0.006 * u], 8, cap=True)
+    horns = bm_to_obj(name + '_horns', bmh, m_horn, collection, smooth=True); horns.parent = head
+    ears = [_ear(name + '_ear%d' % sx, (sx * 0.08 * u, 0.0, -0.02 * u), (sx * 1.0, 0.2, -0.15), 0.13 * u, 0.04 * u,
+                 m_body, head, collection) for sx in (-1, 1)]
+    eyes = bmesh.new()
+    for sx in (-1, 1):
+        bmesh.ops.create_uvsphere(eyes, u_segments=8, v_segments=5, radius=0.016 * u,
+                                  matrix=Matrix.Translation((sx * 0.085 * u, -0.08 * u, -0.04 * u)))
+    eo = bm_to_obj(name + '_eyes', eyes, _tk_mat('tk_Eye', '#0E0B09', rough=0.2), collection, smooth=True)
+    eo.parent = head
+    tail = _chain(name + '_tail', [(0, 0, 0), (0, 0.04 * u, -0.2 * u), (0, 0.05 * u, -0.5 * u), (0, 0.05 * u, -0.62 * u)],
+                  [0.025 * u, 0.016 * u, 0.012 * u, 0.035 * u], m_body, collection)
+    tail.parent = body; tail.location = (0, 0.6 * u, 0.86 * u)
+    tuft = bmesh.new()
+    _ellipsoid_bm(tuft, Vector((0, 0.05 * u, -0.62 * u)), (0.035 * u, 0.035 * u, 0.08 * u), 8)
+    to = bm_to_obj(name + '_tuft', tuft, m_tuft, collection, smooth=True); to.parent = tail
+    legs = _quad_legs(name, u, body, dict(front_y=-0.32, hind_y=0.43, half_w=0.12, hip_z=0.7, knee_z=0.34, fet_z=0.1,
+                                          hoof_h=0.06, r_up=0.09, r_knee=0.05, r_low=0.04, r_fet=0.05, hock_back=0.08),
+                      m_body, m_body, m_hoof, collection)
+    return _finish_rig(name, root, body, neck, head, tail, legs, u, 'cattle', 1.0, [dew, horns, eo, to] + ears)
+
+
+def make_deer(name, height=0.9, sex='buck', coat='#84492A', collection=None, seed=0):
+    """Fallow deer (Dama dama), height = shoulder height (buck ~0.9 m, doe ~0.8 m).
+    Deep body and short neck; summer coat chestnut with white spots on the upper flanks, dark dorsal
+    line, white belly, white rump patch edged in black, black-topped white tail; broad leaf-shaped
+    ears. sex='buck' adds palmate antlers (clean, Aug-Mar) with brow and trez tines and a palm with
+    spellers along its rear edge. Walks ~1.3 m/s; graze() for feeding."""
+    u = height
+    tag = '%s_%d' % (coat.lstrip('#'), int(u * 100))
+    m_body = _coat_mat('tk_FallowCoat_' + tag, coat, [
+        dict(color='#F2EADA', spots=(9.0 / u, 0.16), conds=[('z', 0.72 * u, 0.94 * u, 0.02 * u), ('ax', 0.03 * u, 9, 0.01 * u),
+                                                            ('y', -0.36 * u, 0.42 * u, 0.02 * u)]),
+        dict(color='#4A2814', conds=[('ax', -1, 0.025 * u, 0.008 * u), ('z', 0.95 * u, 9, 0.02 * u)]),
+        dict(color='#EDE4D2', conds=[('z', -9, 0.66 * u, 0.03 * u)]),
+        dict(color='#1A1410', conds=[('y', 0.4 * u, 9, 0.012 * u), ('ax', -1, 0.13 * u, 0.012 * u), ('z', 0.6 * u, 1.0 * u, 0.015 * u)]),
+        dict(color='#F4EFE6', conds=[('y', 0.44 * u, 9, 0.012 * u), ('ax', -1, 0.1 * u, 0.012 * u), ('z', 0.62 * u, 0.94 * u, 0.015 * u)]),
+    ], var=0.08)
+    m_leg = _coat_mat('tk_FallowLeg_' + tag, coat, [dict(color='#5E3A20', conds=[('z', -9, -0.3 * u, 0.04 * u)])])
+    m_neck = _coat_mat('tk_FallowNeck_' + tag, coat, [dict(color='#E4D8C2', conds=[('y', -9, -0.12 * u, 0.02 * u),
+                                                                                  ('z', -9, 0.2 * u, 0.04 * u)])])
+    m_head = _coat_mat('tk_FallowHead_' + tag, coat, [dict(color='#1C1410', conds=[('r', 0.27 * u, 9, 0.01 * u)]),
+                                                       dict(color='#E8DFCC', conds=[('z', -9, -0.12 * u, 0.02 * u)])])
+    m_hoof = _tk_mat('tk_DeerHoof', '#1E1A17', rough=0.5)
+    m_ant = _tk_mat('tk_Antler', '#6A563E', rough=0.7, var=0.3, var_scale=14, var_color='#93805F', bump=0.2, bump_scale=40)
+    m_tailw = _tk_mat('tk_DeerTailWhite', '#F4EFE6', rough=0.9)
+    m_tailb = _tk_mat('tk_DeerTailBlack', '#16110E', rough=0.9)
+    root = bpy.data.objects.new(name, None); link(root, collection)
+    body = _skin_part(name + '_body',
+                      [(0, 0.47 * u, 0.86 * u), (0, 0.40 * u, 0.82 * u), (0, 0.18 * u, 0.80 * u), (0, -0.05 * u, 0.79 * u),
+                       (0, -0.27 * u, 0.81 * u), (0, -0.38 * u, 0.78 * u)],
+                      [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
+                      [(0.07 * u, 0.07 * u), (0.13 * u, 0.15 * u), (0.15 * u, 0.18 * u), (0.16 * u, 0.21 * u),
+                       (0.14 * u, 0.2 * u), (0.1 * u, 0.14 * u)], m_body, collection)
+    body.parent = root
+    neck = _chain(name + '_neck', [(0, 0.05 * u, -0.02 * u), (0, 0, 0), (0, -0.1 * u, 0.15 * u), (0, -0.19 * u, 0.3 * u),
+                                   (0, -0.21 * u, 0.36 * u)],
+                  [(0.11 * u, 0.14 * u), (0.1 * u, 0.13 * u), (0.07 * u, 0.09 * u), (0.055 * u, 0.06 * u),
+                   (0.05 * u, 0.05 * u)], m_neck, collection)
+    neck.parent = body; neck.location = (0, -0.34 * u, 0.8 * u)
+    head = _chain(name + '_head', [(0, 0, 0), (0, -0.07 * u, -0.04 * u), (0, -0.2 * u, -0.11 * u), (0, -0.27 * u, -0.14 * u)],
+                  [(0.06 * u, 0.065 * u), (0.062 * u, 0.06 * u), (0.04 * u, 0.042 * u), (0.032 * u, 0.034 * u)],
+                  m_head, collection)
+    head.parent = neck; head.location = (0, -0.2 * u, 0.33 * u)
+    ears = [_ear(name + '_ear%d' % sx, (sx * 0.04 * u, 0.02 * u, 0.03 * u), (sx * 0.9, 0.35, 0.45), 0.16 * u, 0.045 * u,
+                 m_neck, head, collection) for sx in (-1, 1)]
+    eyes = bmesh.new()
+    for sx in (-1, 1):
+        bmesh.ops.create_uvsphere(eyes, u_segments=8, v_segments=5, radius=0.016 * u,
+                                  matrix=Matrix.Translation((sx * 0.05 * u, -0.07 * u, -0.01 * u)))
+    eo = bm_to_obj(name + '_eyes', eyes, _tk_mat('tk_Eye', '#0E0B09', rough=0.2), collection, smooth=True)
+    eo.parent = head
+    extra = ears + [eo]
+    if sex == 'buck':
+        a = u / 0.9
+        bma = bmesh.new()
+        mb = _MB()
+        for sx in (-1, 1):
+            p0 = Vector((sx * 0.04 * a, 0.02 * a, 0.05 * a))
+            beam = [p0, p0 + Vector((sx * 0.04, 0.03, 0.1)) * a, p0 + Vector((sx * 0.09, 0.07, 0.19)) * a,
+                    p0 + Vector((sx * 0.12, 0.1, 0.24)) * a]
+            _ptube(bma, beam, [0.024 * a, 0.02 * a, 0.018 * a, 0.016 * a], 7)
+            bt = beam[0] + Vector((sx * 0.012, 0.0, 0.04)) * a                       # brow tine
+            _ptube(bma, [bt, bt + Vector((sx * 0.02, -0.08, 0.04)) * a, bt + Vector((sx * 0.025, -0.13, 0.09)) * a],
+                   [0.011 * a, 0.008 * a, 0.003 * a], 5, cap=True)
+            tt = beam[1].lerp(beam[2], 0.6)                                           # trez tine
+            _ptube(bma, [tt, tt + Vector((sx * 0.02, -0.07, 0.05)) * a], [0.009 * a, 0.003 * a], 5, cap=True)
+            # palm: flat plate rising up/back/out from the beam top, spellers along the rear edge
+            top = beam[-1]
+            ad = (beam[-1] - beam[-2]).normalized()
+            ad = (ad + Vector((sx * 0.25, 0.1, 0.6))).normalized()
+            bd = Vector((sx * 0.45, 1.0, -0.15))
+            bd = (bd - ad * bd.dot(ad)).normalized()
+            outline = [(-0.03, -0.01), (0.06, -0.04), (0.2, -0.05), (0.32, -0.01), (0.3, 0.05), (0.35, 0.09),
+                       (0.28, 0.11), (0.3, 0.17), (0.22, 0.17), (0.22, 0.24), (0.14, 0.2), (0.11, 0.26), (0.07, 0.17),
+                       (0.0, 0.08)]
+            pts = [top + (ad * u_ + bd * v_) * a for u_, v_ in outline]
+            mb.poly(pts if sx > 0 else pts[::-1], 0)
+        ant = bm_to_obj(name + '_antler', bma, m_ant, collection, smooth=True); ant.parent = head
+        palm = mb.obj(name + '_palm', [m_ant], collection, smooth=True); palm.parent = head
+        so = palm.modifiers.new('sol', 'SOLIDIFY'); so.thickness = 0.018 * a; so.offset = 0.0
+        extra += [ant, palm]
+    # tail: black on top (the face looking back), white underneath
+    tb = bmesh.new()
+    _ellipsoid_bm(tb, Vector((0, 0.0, -0.09 * u)), (0.03 * u, 0.022 * u, 0.1 * u), 10)
+    for f in tb.faces:
+        f.material_index = 1 if f.normal.y > 0.35 else 0
+    tail = bm_to_obj(name + '_tail', tb, [m_tailw, m_tailb], collection, smooth=True)
+    tail.parent = body; tail.location = (0, 0.49 * u, 0.9 * u); tail.rotation_euler = (-0.15, 0, 0)
+    legs = _quad_legs(name, u, body, dict(front_y=-0.27, hind_y=0.36, half_w=0.075, hip_z=0.8, knee_z=0.44, fet_z=0.12,
+                                          hoof_h=0.05, r_up=0.067, r_knee=0.036, r_low=0.028, r_fet=0.034, hock_back=0.1),
+                      m_leg, m_leg, m_hoof, collection)
+    return _finish_rig(name, root, body, neck, head, tail, legs, u, 'deer', 1.3, extra)
+
+
+def _bake(ob, path, index, frames, values):
+    """Write sampled keys on one channel, keeping keys outside [frames[0], frames[-1]]."""
+    if not len(frames):
+        return
+    ob.keyframe_insert(path, index=index, frame=frames[0])
+    fc = None
+    for f_ in fcurves_of(ob):
+        if f_.data_path == path and f_.array_index == index:
+            fc = f_; break
+    if fc is None:
+        return
+    f0, f1 = frames[0], frames[-1]
+    keep = [(k.co[0], k.co[1]) for k in fc.keyframe_points if k.co[0] < f0 - 0.5 or k.co[0] > f1 + 0.5]
+    data = sorted(keep + list(zip(frames, values)))
+    fc.keyframe_points.clear()
+    fc.keyframe_points.add(len(data))
+    flat = [c for kv in data for c in kv]
+    fc.keyframe_points.foreach_set('co', flat)
+    for kp in fc.keyframe_points:
+        kp.interpolation = 'LINEAR'
+    fc.update()
+
+
+def walk_quadruped(rig, path_pts, speed=None, fps=24, start_frame=1, end_frame=None, height_fn=None, step=2,
+                   stride=None, swing_deg=None):
+    """Walk the rig along a polyline at `speed` m/s (default per species: donkey 1.1, cattle 1.0,
+    deer 1.3) with a lateral four-beat walk: leg phases LH 0, LF pi/2, RH pi, RF 3pi/2 (WALK_PHASE),
+    knee/hock flexion in swing, head nod (twice per stride) and tail sway. Stops at the end of the
+    path (legs settle) and holds until end_frame. Points may be (x, y) or (x, y, z); height_fn(X, Y)
+    (numpy) gives z if supplied. Returns the arrival frame."""
+    u = rig.u
+    v = speed or rig.walk_speed
+    stride = stride or 1.45 * u * (1.0 if rig.kind != 'deer' else 1.15)
+    A = math.radians(swing_deg or 22)
+    pts = [Vector((p[0], p[1], p[2] if len(p) > 2 else 0.0)) for p in path_pts]
+    if height_fn is not None:
+        for p in pts:
+            p.z = float(height_fn(np.array([p.x]), np.array([p.y]))[0])
+    seg = [(pts[i + 1] - pts[i]).length for i in range(len(pts) - 1)]
+    total = sum(seg)
+    arrive = start_frame + total / max(v, 1e-6) * fps
+    f_end = int(math.ceil(end_frame if end_frame is not None else arrive))
+    frames = list(range(int(start_frame), f_end + 1, step))
+    if frames[-1] != f_end:
+        frames.append(f_end)
+    def at(sd):
+        sd = max(0.0, min(total, sd))
+        acc = 0.0
+        for i, L in enumerate(seg):
+            if acc + L >= sd or i == len(seg) - 1:
+                t = (sd - acc) / max(L, 1e-9)
+                return pts[i].lerp(pts[i + 1], max(0.0, min(1.0, t)))
+            acc += L
+        return pts[-1]
+    X = []; Y = []; Zs = []; R = []
+    yaw_prev = None
+    leg_vals = {k: ([], []) for k in rig.legs}
+    neck_v = []; tail_v = []; bob = []
+    for f in frames:
+        sd = v * (f - start_frame) / fps
+        moving = sd < total
+        p = at(sd)
+        a_ = at(sd - 0.4); b_ = at(sd + 0.4)
+        d = b_ - a_
+        if d.length < 1e-6 and len(pts) > 1:
+            d = pts[-1] - pts[-2]
+        yaw = math.atan2(d.x, -d.y)
+        if yaw_prev is not None:
+            while yaw - yaw_prev > math.pi:
+                yaw -= 2 * math.pi
+            while yaw - yaw_prev < -math.pi:
+                yaw += 2 * math.pi
+        yaw_prev = yaw
+        X.append(p.x); Y.append(p.y); Zs.append(p.z); R.append(yaw)
+        ph = 2 * math.pi * min(sd, total) / stride
+        amp = 1.0 if moving else 0.0
+        for k, (up, lo) in rig.legs.items():
+            psi = ph - WALK_PHASE[k]
+            th = A * math.sin(psi) * amp
+            flex = max(0.0, -math.cos(psi)) ** 1.5 * amp
+            hind = k[1] == 'H'
+            leg_vals[k][0].append(th)
+            leg_vals[k][1].append((-0.7 if hind else 1.0) * math.radians(38) * flex)
+        neck_v.append(0.05 * math.sin(2 * ph) * amp)
+        tail_v.append(0.12 * math.sin(ph + 0.7) * amp)
+        bob.append(0.008 * u * math.sin(2 * ph) * amp)
+    root = rig.root
+    _bake(root, 'location', 0, frames, X); _bake(root, 'location', 1, frames, Y); _bake(root, 'location', 2, frames, Zs)
+    _bake(root, 'rotation_euler', 2, frames, R)
+    for k, (up, lo) in rig.legs.items():
+        _bake(up, 'rotation_euler', 0, frames, leg_vals[k][0])
+        _bake(lo, 'rotation_euler', 0, frames, leg_vals[k][1])
+    _bake(rig.neck, 'rotation_euler', 0, frames, neck_v)
+    _bake(rig.tail, 'rotation_euler', 1, frames, tail_v)
+    base_z = rig.body.location.z
+    _bake(rig.body, 'location', 2, frames, [base_z + b for b in bob])
+    return arrive
+
+
+GRAZE_POSE = {'donkey': (1.75, -0.95), 'cattle': (1.3, -0.6), 'deer': (2.0, -1.05)}   # (neck, head) pitch, rad
+
+
+def graze(rig, start_frame, end_frame, fps=24, seed=0, step=2, head_down=None, look_up_every=8.0):
+    """Feeding loop over [start_frame, end_frame]: head lowered to the ground (neck pitched by
+    head_down rad, default per species), lifted to look around every ~look_up_every s, nibbling
+    nods, tail swish; legs stand square. The root is not moved (combine with walk_quadruped)."""
+    rnd = random.Random(seed)
+    hd, hp = GRAZE_POSE.get(rig.kind, (1.3, 0.3))
+    if head_down is not None:
+        hd = head_down
+    frames = list(range(int(start_frame), int(end_frame) + 1, step))
+    if frames[-1] != int(end_frame):
+        frames.append(int(end_frame))
+    # schedule of look-up windows
+    ups = []
+    t = rnd.uniform(1.0, look_up_every)
+    dur_total = (end_frame - start_frame) / fps
+    while t < dur_total:
+        ups.append((t, t + rnd.uniform(1.5, 3.0)))
+        t += rnd.uniform(0.6, 1.4) * look_up_every
+    neck_v = []; head_v = []; tail_v = []
+    for f in frames:
+        ts = (f - start_frame) / fps
+        up = 0.0
+        for a, b in ups:
+            if a - 0.6 <= ts <= b + 0.6:
+                e = min(1.0, (ts - (a - 0.6)) / 0.6, ((b + 0.6) - ts) / 0.6)
+                up = max(up, e * e * (3 - 2 * e))
+        down = 1.0 - up
+        neck_v.append(hd * down)
+        head_v.append(hp * down + 0.06 * math.sin(ts * 2 * math.pi * 1.3) * down)
+        tail_v.append(0.25 * math.sin(ts * 2 * math.pi * 0.35 + 1.0) * (0.5 + 0.5 * math.sin(ts * 0.7)))
+    _bake(rig.neck, 'rotation_euler', 0, frames, neck_v)
+    _bake(rig.head, 'rotation_euler', 0, frames, head_v)
+    _bake(rig.tail, 'rotation_euler', 1, frames, tail_v)
+    for k, (up_, lo) in rig.legs.items():
+        _bake(up_, 'rotation_euler', 0, frames, [0.0] * len(frames))
+        _bake(lo, 'rotation_euler', 0, frames, [0.0] * len(frames))
 
 
 # ----------------------------------------------------------------------------
