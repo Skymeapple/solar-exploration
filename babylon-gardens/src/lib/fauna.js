@@ -198,7 +198,7 @@ export function makeBirds() {
   }
   /* --- a hoopoe probing the soil beside the walk --- */
   {
-    const hp = new THREE.Group(); const buff = std(0x725446, 1.0), blk = std(0x1c1a18, 0.8), wht = std(0xe8e0d0, 0.8), blk2 = std(0x2a2420, 0.9);
+    const hp = new THREE.Group(); const buff = std(0x6a5446, 1.0), blk = std(0x1c1a18, 0.8), wht = std(0xe8e0d0, 0.8), blk2 = std(0x2a2420, 0.9);
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), buff); body.scale.set(0.85, 0.85, 1.5); body.position.y = 0.12; hp.add(body);
     // bold zebra barring across the folded wings and lower back: five alternating bands wrapping over the back
     for (let k = 0; k < 5; k++) for (const sx of [-1, 0, 1]) {
@@ -207,14 +207,14 @@ export function makeBirds() {
     }
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.12), blk); tail.position.set(0, 0.13, -0.17); hp.add(tail);
     const tband = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.014, 0.022), wht); tband.position.set(0, 0.13, -0.17); hp.add(tband); // white tail band
-    // short dark legs (with a toe each) under the belly: the body (lifted 0.025) now stands on them instead of hovering
-    // legless over the paving
-    for (const o of hp.children) o.position.y += 0.025;
+    // short dark legs (with a toe each) under the belly: a hoopoe squats low, showing only ~2-3 cm of tarsus,
+    // so the body is lowered 0.03 onto 3.5 cm legs (pass 5 had 9 cm stilts that read as a wader)
+    for (const o of hp.children) o.position.y -= 0.03;
     for (const sx of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.09, 4), blk2); leg.position.set(sx * 0.02, 0.045, 0.01); leg.rotation.x = 0.12; hp.add(leg);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.035, 4), blk2); leg.position.set(sx * 0.02, 0.0175, 0.01); leg.rotation.x = 0.25; hp.add(leg);
       const toe = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.004, 0.03), blk2); toe.position.set(sx * 0.02, 0.002, 0.018); hp.add(toe);
     }
-    const head = new THREE.Group(); head.position.set(0, 0.18 + 0.025, 0.08); hp.add(head);
+    const head = new THREE.Group(); head.position.set(0, 0.18 - 0.03, 0.08); hp.add(head);
     head.add(new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), buff));
     // long decurved bill: two cone segments, the outer one bent further down
     const bill = new THREE.Group(); bill.position.set(0, -0.01, 0.035); head.add(bill);
