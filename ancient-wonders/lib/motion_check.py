@@ -10,7 +10,7 @@ For every shot it reports, between the first and last frame:
   tgt    on-screen travel of the shot's look-at target, % of frame width
   crop   for scenes that define SUBJECTS = {shot_name: [object names]}: the fraction of each
          subject's bounding box outside the frame at the first / middle / last frame
-A shot is flagged STATIC when move < 5 % (it will read as a still image at 24 fps over the shot),
+A shot is flagged STATIC when move < 5 % with pan < 3 deg and zoom within 10 % (it will read as a still image at 24 fps over the shot),
 and CROP when a declared subject is more than 10 % outside the frame at any checked frame.
 """
 import argparse, importlib.util, os, sys
@@ -123,7 +123,7 @@ for i, (sh, cam, f0, f1) in enumerate(rigs, 1):
     zoom = res[f1][2] / res[f0][2]
     tgt = 100 * float(np.hypot(*(res[f1][3][:2] - res[f0][3][:2]))) if res[f0][3] is not None else 0.0
     flags = []
-    if move < 5.0:
+    if move < 5.0 and pan < 3.0 and abs(zoom - 1) < 0.1:
         flags.append('STATIC')
     names = subjects.get(sh.name)
     crops = ''
