@@ -469,7 +469,7 @@ export function makePerson(opts = {}) {
     flower.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.25, 4).translate(0, 0.08, 0), std(0x5a6a2a, 0.8)));
     const cal = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), std(0x5a6a2a, 0.8)); cal.scale.y = 0.7; cal.position.y = 0.2; flower.add(cal);
     const pg = petalGeo(0.016, 0.07);
-    for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; const pet = new THREE.Mesh(pg, lot); pet.position.set(0, 0.2, 0); pet.rotation.set(0.62, a, 0, 'YXZ'); flower.add(pet); // splayed outward }
+    for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; const pet = new THREE.Mesh(pg, lot); pet.position.set(0, 0.2, 0); pet.rotation.set(0.62, a, 0, 'YXZ'); flower.add(pet); } // petals splayed outward
     const bud = new THREE.Mesh(petalGeo(0.013, 0.055), lot); bud.position.y = 0.2; flower.add(bud);
     flower.scale.setScalar(1.6); flower.position.set(0, -ARM_B, 0); aR.el.add(flower);
     hold.R = new V3(-0.06, 1.3, 0.3);
