@@ -4,7 +4,7 @@ Everything is generated from code: no external meshes or textures.
 Conventions: metres, +Y = true north, +X = east, +Z = up. Compass azimuths are
 measured clockwise from north.
 """
-import bpy, bmesh, math, random
+import bpy, bmesh, math, random, os, tempfile
 import numpy as np
 from mathutils import Vector, Matrix, Euler
 
@@ -219,6 +219,15 @@ def join(objs, name):
 # ----------------------------------------------------------------------------
 
 def fog_group():
+    """Aerial perspective applied inside every material.
+
+    fog amount = maxf * (1 - exp(-max(d - start, 0) / dist)), d = view distance for camera rays,
+    ray length for glossy rays (so reflections are fogged too).
+    In-scatter colour = mix(fog_color * strength, sky_horizon(view azimuth) * sky_bg_strength * sky_gain,
+    sky_mix). The sky term samples a copy of the world sky (kept in sync by fog_sync()) in the
+    view direction with elevation clamped just above the horizon, so distant terrain fades into
+    exactly the sky colour behind it at every time of day.
+    """
     if 'Fog' in S:
         return S['Fog']
     g = bpy.data.node_groups.new('AerialFog', 'ShaderNodeTree')
@@ -226,47 +235,196 @@ def fog_group():
     g.interface.new_socket('Shader', in_out='OUTPUT', socket_type='NodeSocketShader')
     n = g.nodes
     L = g.links
+
+    def val(name, v):
+        x = n.new('ShaderNodeValue'); x.name = name; x.outputs[0].default_value = v
+        return x.outputs[0]
+
+    def op(o, a, b=None, c=None):
+        m = n.new('ShaderNodeMath'); m.operation = o
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                m.inputs[i].default_value = v
+            else:
+                L.new(v, m.inputs[i])
+        return m.outputs[0]
+
     gi = n.new('NodeGroupInput')
     go = n.new('NodeGroupOutput')
     cam = n.new('ShaderNodeCameraData')
     lp = n.new('ShaderNodeLightPath')
-    dist = n.new('ShaderNodeValue'); dist.name = 'fog_dist'; dist.outputs[0].default_value = 6000.0
-    maxf = n.new('ShaderNodeValue'); maxf.name = 'fog_max'; maxf.outputs[0].default_value = 0.85
-    start = n.new('ShaderNodeValue'); start.name = 'fog_start'; start.outputs[0].default_value = 0.0
+    dist = val('fog_dist', 6000.0)
+    maxf = val('fog_max', 0.85)
+    start = val('fog_start', 0.0)
+    stren = val('fog_strength', 1.0)
+    skymix = val('fog_sky_mix', 0.0)
+    skygain = val('fog_sky_gain', 1.0)
+    bgstr = val('fog_bgstr', 0.12)
     col = n.new('ShaderNodeRGB'); col.name = 'fog_color'; col.outputs[0].default_value = (0.8, 0.75, 0.65, 1)
-    stren = n.new('ShaderNodeValue'); stren.name = 'fog_strength'; stren.outputs[0].default_value = 1.0
-    sub = n.new('ShaderNodeMath'); sub.operation = 'SUBTRACT'
-    L.new(cam.outputs['View Distance'], sub.inputs[0]); L.new(start.outputs[0], sub.inputs[1])
-    mx = n.new('ShaderNodeMath'); mx.operation = 'MAXIMUM'; mx.inputs[1].default_value = 0
-    L.new(sub.outputs[0], mx.inputs[0])
-    div = n.new('ShaderNodeMath'); div.operation = 'DIVIDE'
-    L.new(mx.outputs[0], div.inputs[0]); L.new(dist.outputs[0], div.inputs[1])
-    neg = n.new('ShaderNodeMath'); neg.operation = 'MULTIPLY'; neg.inputs[1].default_value = -1
-    L.new(div.outputs[0], neg.inputs[0])
-    ex = n.new('ShaderNodeMath'); ex.operation = 'EXPONENT'
-    L.new(neg.outputs[0], ex.inputs[0])
-    one = n.new('ShaderNodeMath'); one.operation = 'SUBTRACT'; one.inputs[0].default_value = 1
-    L.new(ex.outputs[0], one.inputs[1])
-    m1 = n.new('ShaderNodeMath'); m1.operation = 'MULTIPLY'
-    L.new(one.outputs[0], m1.inputs[0]); L.new(maxf.outputs[0], m1.inputs[1])
-    m2 = n.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'
-    L.new(m1.outputs[0], m2.inputs[0]); L.new(lp.outputs['Is Camera Ray'], m2.inputs[1])
-    em = n.new('ShaderNodeEmission')
-    L.new(col.outputs[0], em.inputs['Color']); L.new(stren.outputs[0], em.inputs['Strength'])
+    tint = n.new('ShaderNodeRGB'); tint.name = 'fog_skytint'; tint.outputs[0].default_value = (1, 1, 1, 1)
+    iscam = lp.outputs['Is Camera Ray']
+    # distance: camera rays use view distance, other (glossy) rays their own length
+    d = op('ADD', op('MULTIPLY', cam.outputs['View Distance'], iscam),
+           op('MULTIPLY', lp.outputs['Ray Length'], op('SUBTRACT', 1.0, iscam)))
+    amt = op('MULTIPLY', op('SUBTRACT', 1.0, op('EXPONENT', op('MULTIPLY', op('DIVIDE', op('MAXIMUM', op('SUBTRACT', d, start), 0.0), dist), -1.0))), maxf)
+    # far ramp: beyond fog_far0 everything converges fully to the sky horizon colour by fog_far1
+    far0 = val('fog_far0', 5000.0); far1 = val('fog_far1', 14000.0)
+    ramp = op('MINIMUM', op('MAXIMUM', op('DIVIDE', op('SUBTRACT', d, far0), op('SUBTRACT', far1, far0)), 0.0), 1.0)
+    amt = op('MAXIMUM', amt, op('MULTIPLY', ramp, ramp))
+    gate = op('MINIMUM', op('ADD', iscam, lp.outputs['Is Glossy Ray']), 1.0)
+    amt = op('MULTIPLY', amt, gate)
+    # horizon sky colour by compass azimuth of the view ray (ramp filled by fog_sync from a probe render)
+    geo = n.new('ShaderNodeNewGeometry')
+    sep = n.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Incoming'], sep.inputs[0])
+    # incoming points back toward the viewer: view dir = -incoming  -> azimuth = atan2(-x, -y)
+    nx = op('MULTIPLY', sep.outputs['X'], -1.0); ny = op('MULTIPLY', sep.outputs['Y'], -1.0)
+    az = op('DIVIDE', op('ARCTAN2', nx, ny), 2 * math.pi)
+    az = op('FRACT', op('ADD', az, 1.0))
+    rmp = n.new('ShaderNodeValToRGB'); rmp.name = 'fog_ramp'
+    L.new(az, rmp.inputs[0])
+    m1 = n.new('ShaderNodeMix'); m1.data_type = 'RGBA'; m1.blend_type = 'MULTIPLY'
+    m1.inputs['Factor'].default_value = 1.0
+    L.new(rmp.outputs['Color'], m1.inputs['A']); L.new(tint.outputs[0], m1.inputs['B'])
+    skys = n.new('ShaderNodeVectorMath'); skys.operation = 'SCALE'
+    L.new(m1.outputs['Result'], skys.inputs[0]); L.new(skygain, skys.inputs['Scale'])
+    cols = n.new('ShaderNodeVectorMath'); cols.operation = 'SCALE'
+    L.new(col.outputs[0], cols.inputs[0]); L.new(stren, cols.inputs['Scale'])
+    mixc = n.new('ShaderNodeMix'); mixc.data_type = 'RGBA'
+    L.new(skymix, mixc.inputs['Factor']); L.new(cols.outputs[0], mixc.inputs['A']); L.new(skys.outputs[0], mixc.inputs['B'])
+    em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 1.0
+    L.new(mixc.outputs['Result'], em.inputs['Color'])
     mix = n.new('ShaderNodeMixShader')
-    L.new(m2.outputs[0], mix.inputs[0]); L.new(gi.outputs[0], mix.inputs[1]); L.new(em.outputs[0], mix.inputs[2])
+    L.new(amt, mix.inputs[0]); L.new(gi.outputs[0], mix.inputs[1]); L.new(em.outputs[0], mix.inputs[2])
     L.new(mix.outputs[0], go.inputs[0])
     S['Fog'] = g
+    if S.get('horizon_cols'):
+        _fill_ramp(rmp, S['horizon_cols'])
+    else:
+        _fill_ramp(rmp, [(0.5, 0.5, 0.5)] * 4)
     return g
 
 
-def set_fog(dist=6000.0, color='#D9CFB8', strength=1.0, maxf=0.85, start=0.0):
+def set_fog(dist=6000.0, color='#D9CFB8', strength=1.0, maxf=0.85, start=0.0, sky_mix=None, sky_gain=None,
+            far=(5000.0, 14000.0)):
+    """sky_mix: 0 = flat fog colour (legacy), 1 = in-scatter from the sky horizon colour.
+    Defaults to FOG_SKY_MIX (module level, 0.85) so all scenes get sky-matched fog."""
     g = fog_group()
     g.nodes['fog_dist'].outputs[0].default_value = dist
     g.nodes['fog_max'].outputs[0].default_value = maxf
     g.nodes['fog_start'].outputs[0].default_value = start
     g.nodes['fog_color'].outputs[0].default_value = hexc(color) if isinstance(color, str) else color
     g.nodes['fog_strength'].outputs[0].default_value = strength
+    g.nodes['fog_sky_mix'].outputs[0].default_value = FOG_SKY_MIX if sky_mix is None else sky_mix
+    g.nodes['fog_sky_gain'].outputs[0].default_value = 1.0 if sky_gain is None else sky_gain
+    g.nodes['fog_far0'].outputs[0].default_value = far[0]
+    g.nodes['fog_far1'].outputs[0].default_value = far[1]
+    fog_sync()
+
+
+FOG_SKY_MIX = 0.85
+
+
+def _horizon_probe(n_az=24, elev_deg=1.0):
+    """Render the current world (no objects) on a thin equirectangular band and return the
+    linear horizon radiance for n_az compass azimuths (list of RGB)."""
+    import numpy as np
+    sc = bpy.context.scene
+    pr = bpy.data.scenes.get('FogProbe') or bpy.data.scenes.new('FogProbe')
+    pr.world = sc.world
+    pr.render.engine = 'CYCLES'
+    pr.cycles.device = 'CPU'
+    pr.cycles.samples = 16
+    pr.cycles.use_denoising = False
+    pr.render.resolution_x = 144; pr.render.resolution_y = 4; pr.render.resolution_percentage = 100
+    pr.view_settings.view_transform = 'Standard'; pr.view_settings.look = 'None'
+    pr.view_settings.exposure = 0.0; pr.view_settings.gamma = 1.0
+    pr.render.image_settings.file_format = 'OPEN_EXR'
+    pr.render.image_settings.color_depth = '32'
+    cam = bpy.data.objects.get('FogProbeCam')
+    if cam is None:
+        cd = bpy.data.cameras.new('FogProbeCam'); cd.type = 'PANO'
+        try:
+            cd.panorama_type = 'EQUIRECTANGULAR'
+        except Exception:
+            cd.cycles.panorama_type = 'EQUIRECTANGULAR'
+        cam = bpy.data.objects.new('FogProbeCam', cd)
+        pr.collection.objects.link(cam)
+    cd = cam.data
+    for o, v in (('latitude_min', math.radians(elev_deg - 0.5)), ('latitude_max', math.radians(elev_deg + 0.5)),
+                 ('longitude_min', -math.pi), ('longitude_max', math.pi)):
+        try:
+            setattr(cd, o, v)
+        except Exception:
+            setattr(cd.cycles, o, v)
+    cam.location = (0, 0, 0)
+    cam.rotation_euler = (math.pi / 2, 0, 0)  # looks north (+Y)
+    pr.camera = cam
+    path = os.path.join(tempfile.gettempdir(), 'fogprobe_%d.exr' % os.getpid())
+    pr.render.filepath = path
+    skn = S.get('sky_node'); disc = skn.sun_disc if skn is not None else None
+    if skn is not None:
+        skn.sun_disc = False  # measure the sky glow, not the solar disc
+    try:
+        bpy.ops.render.render(write_still=True, scene=pr.name)
+    finally:
+        if skn is not None:
+            skn.sun_disc = disc
+    img = bpy.data.images.load(path, check_existing=False)
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[:, :, :3].mean(axis=0)
+    bpy.data.images.remove(img)
+    # column x -> longitude lon = -pi + 2pi*(x+0.5)/w ; compass azimuth = -lon (calibrated, see FOG_PROBE_SIGN)
+    out = []
+    for k in range(n_az):
+        azr = 2 * math.pi * k / n_az
+        lon = FOG_PROBE_SIGN * azr
+        lon = (lon + math.pi) % (2 * math.pi) - math.pi
+        x = (lon + math.pi) / (2 * math.pi) * w - 0.5
+        x0 = int(math.floor(x)) % w; x1 = (x0 + 1) % w; f = x - math.floor(x)
+        out.append(tuple(float(v) for v in (px[x0] * (1 - f) + px[x1] * f)))
+    return out
+
+
+FOG_PROBE_SIGN = 1.0
+
+
+def _fill_ramp(rmp, cols):
+    els = rmp.color_ramp.elements
+    while len(els) > 1:
+        els.remove(els[-1])
+    n = len(cols)
+    els[0].position = 0.0; els[0].color = (*cols[0], 1)
+    for k in range(1, n):
+        e = els.new(k / n); e.color = (*cols[k], 1)
+    e = els.new(1.0); e.color = (*cols[0], 1)
+    rmp.color_ramp.interpolation = 'LINEAR'
+
+
+def fog_sync():
+    """Measure the world's horizon colour around the compass and load it into the fog's azimuth ramp
+    and the world's below-horizon fill. Call after any sky/sun change (render.py calls it per shot)."""
+    if 'sky_node' not in S:
+        return
+    key = tuple(round(getattr(S['sky_node'], a), 4) for a in ('sun_elevation', 'sun_rotation')) + \
+        (round(S['sky_bg'].inputs['Strength'].default_value, 4), id(bpy.context.scene.world))
+    if S.get('fog_key') == key:
+        return
+    cols = _horizon_probe()
+    # tame the circumsolar lobe so haze toward a low sun glows but does not blow out
+    lum = sorted(0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in cols)
+    cap = 4.0 * lum[len(lum) // 2]
+    cols = [tuple(v * min(1.0, cap / max(1e-6, 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])) for v in c)
+            for c in cols]
+    S['fog_key'] = key
+    S['horizon_cols'] = cols
+    if 'Fog' in S:
+        _fill_ramp(S['Fog'].nodes['fog_ramp'], cols)
+        S['Fog'].nodes['fog_skytint'].outputs[0].default_value = (1, 1, 1, 1)
+    r = S.get('world_ramp')
+    if r is not None:
+        _fill_ramp(r, [tuple(c / max(S['sky_bg'].inputs['Strength'].default_value, 1e-6) for c in col) for col in cols])
 
 
 def _finish_material(m, shader_out, fog=True):
@@ -533,7 +691,7 @@ def sun_vector(elev_deg, azim_deg):
 
 def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aerosol=1.5,
         ozone=1.0, sun_kelvin=None, sun_angle=0.6, altitude=50.0, sky_tint=None, sky_kelvin_shift=None,
-        ground_color='#7A6A55'):
+        ground_color='#7A6A55', sun_intensity=0.25):
     """Physical (multiple scattering) sky + matching sun lamp.
 
     The lamp gives crisp shadows; the sky supplies ambient light and the visible
@@ -552,7 +710,7 @@ def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aer
         s.sky_type = 'NISHITA'
     s.sun_disc = True
     s.sun_size = math.radians(0.6)
-    s.sun_intensity = 0.25
+    s.sun_intensity = sun_intensity
     s.sun_elevation = math.radians(elev)
     s.sun_rotation = math.radians(azim)  # calibrated: Blender sky rotation == compass azimuth
     s.altitude = altitude
@@ -565,23 +723,39 @@ def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aer
         mx.inputs['Factor'].default_value = 1.0
         nt.links.new(out, mx.inputs['A'])
         mx.inputs['B'].default_value = hexc(sky_tint)
+        S['sky_tint_rgb'] = hexc(sky_tint)
         out = mx.outputs['Result']
-    # below-horizon ground colour (sky texture is black below horizon)
+    # below the horizon the physical sky is black; fill with the measured horizon colour by azimuth
+    # (ramp filled by fog_sync), so gaps past the terrain edge match the fogged horizon.
     geo = nt.nodes.new('ShaderNodeTexCoord')
     sep = nt.nodes.new('ShaderNodeSeparateXYZ')
     nt.links.new(geo.outputs['Generated'], sep.inputs[0])
+    at = nt.nodes.new('ShaderNodeMath'); at.operation = 'ARCTAN2'
+    nt.links.new(sep.outputs['X'], at.inputs[0]); nt.links.new(sep.outputs['Y'], at.inputs[1])
+    dv = nt.nodes.new('ShaderNodeMath'); dv.operation = 'DIVIDE'; dv.inputs[1].default_value = 2 * math.pi
+    nt.links.new(at.outputs[0], dv.inputs[0])
+    ad = nt.nodes.new('ShaderNodeMath'); ad.operation = 'ADD'; ad.inputs[1].default_value = 1.0
+    nt.links.new(dv.outputs[0], ad.inputs[0])
+    fr = nt.nodes.new('ShaderNodeMath'); fr.operation = 'FRACT'
+    nt.links.new(ad.outputs[0], fr.inputs[0])
+    wr = nt.nodes.new('ShaderNodeValToRGB'); wr.name = 'world_ramp'
+    nt.links.new(fr.outputs[0], wr.inputs[0])
+    S['world_ramp'] = wr
+    S.pop('fog_key', None)
     mr = nt.nodes.new('ShaderNodeMapRange')
-    mr.inputs['From Min'].default_value = -0.02; mr.inputs['From Max'].default_value = 0.0
+    mr.inputs['From Min'].default_value = 0.0; mr.inputs['From Max'].default_value = 0.012
     nt.links.new(sep.outputs['Z'], mr.inputs['Value'])
     mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
     nt.links.new(mr.outputs['Result'], mix.inputs['Factor'])
-    gc = hexc(ground_color)
-    mix.inputs['A'].default_value = (gc[0] * 0.15, gc[1] * 0.15, gc[2] * 0.15, 1)
+    nt.links.new(wr.outputs['Color'], mix.inputs['A'])
     nt.links.new(out, mix.inputs['B'])
     nt.links.new(mix.outputs['Result'], bg.inputs['Color'])
     bg.inputs['Strength'].default_value = sky_strength
     S['sky_node'] = s
     S['sky_bg'] = bg
+    if sky_tint is None:
+        S['sky_tint_rgb'] = (1, 1, 1, 1)
+    fog_sync()
 
     ld = bpy.data.lights.new('Sun', 'SUN')
     ld.energy = sun_strength

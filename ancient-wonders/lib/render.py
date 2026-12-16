@@ -50,6 +50,7 @@ for i, (sh, cam, f0, f1) in enumerate(rigs, 1):
     bpy.context.scene.view_settings.exposure = getattr(mod, 'RENDER', {}).get('exposure', 0.0)
     if sh.setup:
         sh.setup()
+    W.fog_sync()
     od = os.path.join(args.out, 'shot%02d' % i)
     t1 = time.time()
     if args.stills:
