@@ -77,11 +77,11 @@ CFG = {
                     'plain': dict(wind=0.1, doves=0.0, birds=0.04),
                     'quay': dict(water=0.16, creak=0.1, frogs=0.04, crowd=0.03),
                     'reveal': dict(water=0.12, cascade=0.1, doves=0.12),
-                    'gallery': dict(creak=0.16, steps=0.05, cascade=0.06),
+                    'gallery': dict(creak=[(0, 0.06), (7.2, 0.06), (9.0, 0.14)], steps=0.05, cascade=0.06, lamps=0.02),
                     'terrace': dict(cascade=0.08, doves=0.14, bees=0.05),
                     'rack': dict(bees=0.06, doves=0.08),
                     'dusk': dict(frogs=0.06, cascade=0.05, wind=0.08, doves=0.0)}),
-    '03': dict(title='Statue of Zeus', root=164.8, mode='dorian', bpm=58, seed=303, hero=36, meter=5,
+    '03': dict(title='Statue of Zeus', root=164.8, mode='dorian', bpm=58, seed=303, hero=34, meter=5, settle=0.6,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['krotala'],
                cue='krotala', voice='male', reverb=(1.6, 0.18), reverb_in=(3.0, 0.22),
                interior={'threshold', 'pool', 'reveal', 'detail', 'closing'},
@@ -117,7 +117,7 @@ CFG = {
                     'sunset': dict(water=0.05, wind=0.1, cicadas=0.04)}),
     '06': dict(title='Colossus of Rhodes', root=164.8, mode='dorian', bpm=72, seed=606, hero=44, meter=5,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon', 'cymbal'],
-               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda', coda_rumble=(0.17, 2.0),
+               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda', coda_rumble=(0.0, 0.0),
                amb={'*': dict(wind=0.1, gulls=0.1),
                     'predawn': dict(water=0.1, oars=0.08, keleustes=0.05, gulls=0.04),
                     'sunrise': dict(water=0.06, gulls=0.06),
@@ -125,23 +125,24 @@ CFG = {
                     'scale': dict(crowd=0.08),
                     'crown': dict(wind=0.2, gulls=0.06),
                     'reveal': dict(wind=0.14, crowd=0.03),
-                    'coda': dict(wind=0.12, gulls=0.02)}),
+                    'coda': dict(wind=0.12, gulls=0.02, crowd=0.03)}),
     '07': dict(title='Lighthouse of Alexandria', root=146.8, mode='phrygian', bpm=60, seed=707, hero=40, meter=4,
                drone=('reed', 0.13), drone_late=('organ', 0.12, 'ignite'), melody=['reed', 'hydraulis'],
                strings='harp', perc=['sistrum', 'tympanon'], cue='soft', voice=None, reverb=(2.2, 0.22),
-               hydraulis_from='ignite',
+               hydraulis_from='ignite', whoomp=('ignite', 0.6, 0.35),
                amb={'*': dict(wind=0.14, surf=0.18, gulls=0.12),
                     'shore': dict(surf=0.3, gulls=0.14, wind=0.12),
                     'aerial': dict(surf=0.14),
                     'tiers': dict(wind=0.2, gulls=0.1),
                     'ramp': dict(hooves=0.12, crowd=0.04, wind=0.12, steps=0.04),
-                    'ignite': dict(fire=0.25, wind=0.14, gulls=0.0),
+                    'ignite': dict(fire=[(0, 0.0), (0.6, 0.02), (1.7, 0.1), (4.0, 0.25)], wind=0.14, gulls=0.0),
                     'beacon': dict(fire=0.08, surf=0.2, gulls=0.0),
                     'night_arc': dict(fire=0.05, crowd=0.03, gulls=0.0, surf=0.14)}),
-    '08': dict(title='Walls of Babylon', root=146.8, mode='babylonian', bpm=72, seed=808, hero=27, meter=4,
+    '08': dict(title='Walls of Babylon', root=146.8, mode='babylonian', bpm=72, seed=808, hero=29, meter=4,
                drone=('reed', 0.14), melody=['reed', 'lyre'], strings='lyre', perc=['kettle', 'frame', 'cymbal'],
-               cue='kettle', voice='male', reverb=(1.8, 0.2), settle=0.55, swell_into='gate_reveal',
-               processional={'lions', 'gate_reveal', 'through_arch', 'closing_crane'},
+               cue='kettle', voice='male', reverb=(1.8, 0.2), settle=0.55, settle_at=(3.0, 4.0), swell_into='gate_reveal',
+               perc_off={'glaze_macro'},
+               processional={'lions', 'gate_reveal', 'through_arch'},
                amb={'*': dict(wind=0.08),
                     'aerial': dict(wind=0.1, birds=0.04),
                     'military_road': dict(crowd=0.06, hooves=0.05, steps=0.06),
@@ -156,13 +157,13 @@ CFG = {
 INTERIOR_BEDS = {'steps', 'lamps', 'creak', 'torches'}
 
 
-def intensity_curve(hero, dur=60.0, settle=None):
+def intensity_curve(hero, dur=60.0, settle=None, settle_delay=6.0, settle_len=6.0):
     """0..1 dynamic envelope: gentle start, swell to the hero moment, resolve.
     settle: if set, the base level falls to this value over the 6-12 s after the hero."""
     t = np.linspace(0, dur, 601)
     base = 0.25 + 0.5 * np.clip((t - 4) / max(8.0, hero - 4), 0, 1) ** 1.3
     if settle is not None:
-        k = np.clip((t - hero - 6.0) / 6.0, 0, 1)
+        k = np.clip((t - hero - settle_delay) / settle_len, 0, 1)
         base = base * (1 - k) + settle * k
     peak = 0.3 * np.exp(-((t - hero) / 7.0) ** 2)
     tail = np.clip((dur - t) / 9.0, 0, 1)
@@ -212,16 +213,21 @@ def make_bed(kind, dur):
     if kind == 'oars':
         return S.oars(dur, 1.0)
     if kind == 'keleustes':
-        return S.keleustes(dur, 1.0, period=2.4 * 2)
+        k = S.keleustes(dur, 1.0, period=2.4 * 2)          # the ship is ~300 m off: distance-filtered
+        return S.lp(k.T, 1500).T if k.ndim == 2 else S.lp(k, 1500)
     if kind == 'creak':
         return S.creak(dur, 1.0, period=2.5)
     if kind == 'fire':
         return S.fire(dur, 1.0)
     if kind == 'torches':
         return S.fire(dur, 1.0) * 0.8
-    if kind == 'lamps':
-        f = S.fire(dur, 1.0)
-        return S.hp(f.T, 900).T * 0.6
+    if kind == 'lamps':      # oil lamps: a soft breathy flutter with rare small sputters, no crackle
+        fl = S.noise_bed(dur, 250, 1400, 0.35, 0.6, 0.7)
+
+        def sput():
+            m = int(0.06 * S.SR); tt = np.arange(m) / S.SR
+            return S.lp(np.random.default_rng().normal(0, 1, m), 2200) * np.exp(-tt / 0.012)
+        return np.stack([fl, fl * 0.97], 1) + S.scatter_events(dur, 0.5, sput, 0.25)
     if kind == 'hooves':
         return S.hooves(dur, 1.0)
     if kind == 'steps':
@@ -238,19 +244,45 @@ class TempoMap:
     (within a few % of the nominal) so that it holds a whole number of bars; the bar restarts on
     every cut, so cuts always land on beat 1 and no beat is truncated."""
 
-    def __init__(self, cues, start, end, beat, meter):
+    def __init__(self, cues, start, end, beat, meter, search=0.15, ramp_tol=0.04):
         bounds = [start] + [c for c in cues if start + 1e-6 < c < end - 1e-6] + [end]
+        segs = [b - a for a, b in zip(bounds[:-1], bounds[1:])]
+        # allowed beats per shot: whole bars, or whole bars plus one half bar (2 of 4, 3 of 6, a '3' group of 5)
+        half = {4: 2, 6: 3, 5: 3, 3: None, 2: 1}.get(meter, None)
+        allowed = sorted({k * meter for k in range(1, 64)} |
+                         ({k * meter + half for k in range(0, 64)} if half else set()))
+
+        def fit(bt):
+            nbs, dev = [], 0.0
+            for j, L in enumerate(segs):
+                last = j == len(segs) - 1          # the music's tail is not a cut: whole beats are fine
+                pool = range(1, 400) if last else allowed
+                nb = min(pool, key=lambda q: abs(L / q / bt - 1))
+                nbs.append(nb)
+                if not last:
+                    dev = max(dev, abs(L / nb / bt - 1))
+            return dev, nbs
+        best = None
+        for f in np.linspace(1 - search, 1 + search, 121):
+            dev, nbs = fit(beat * f)
+            key = (round(dev, 3), abs(f - 1))
+            if best is None or key < best[0]:
+                best = (key, beat * f, nbs)
+        self.beat = best[1]
+        self.max_dev = best[0][0]
         self.times = []          # beat onset times (seconds)
         self.pos = []            # position in bar (0 = downbeat)
-        for a, b in zip(bounds[:-1], bounds[1:]):
-            L = b - a
-            nb = max(1, round(L / beat))
-            bars = max(1, round(L / (beat * meter)))
-            if abs(L / (bars * meter) / beat - 1) <= 0.08:
-                nb = bars * meter                     # whole bars, small tempo stretch
-            lb = L / nb
+        lbs = [L / nb for L, nb in zip(segs, best[2])]
+        for j, (a, L, nb) in enumerate(zip(bounds[:-1], segs, best[2])):
+            d = np.full(nb, lbs[j])
+            # tempo ramp over the last bar into a neighbour more than ramp_tol away
+            if j + 1 < len(lbs) and abs(lbs[j + 1] / lbs[j] - 1) > ramp_tol and nb > meter:
+                m = min(meter, nb)
+                d[-m:] = np.linspace(lbs[j], lbs[j + 1], m + 1)[1:]
+                d *= L / d.sum()
+            tt = a + np.concatenate([[0.0], np.cumsum(d)[:-1]])
             for k in range(nb):
-                self.times.append(a + k * lb)
+                self.times.append(float(tt[k]))
                 self.pos.append(k % meter)
         self.times.append(end)
         self.tarr = np.array(self.times)
@@ -285,7 +317,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
     names = [s['name'] for s in shots]
     start_of = {s['name']: s['start'] for s in shots}
     hero = c.get('hero', dur * 0.72)
-    tI, I = intensity_curve(hero, dur, c.get('settle'))
+    tI, I = intensity_curve(hero, dur, c.get('settle'), *c.get('settle_at', (6.0, 6.0)))
     inten = lambda tt: float(np.interp(tt, tI, I))
     beat = 60.0 / c['bpm']
     root, mode = c['root'], c['mode']
@@ -333,6 +365,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
         t += rng.choice([0.45, 0.6, 0.9, 1.3]) * (1.6 - inten(t))
     meter = c.get('meter', 4)
     TM = TempoMap(cues, entry, music_end, beat, meter)
+    beat = TM.beat
     pattern = [0, f5, nd, f5, 2, f5, nd, f5]
     for i, t in enumerate(TM.t(h / 2) for h in range(2 * TM.nbeats)):
         g = 0.22 * (0.5 + inten(t))
@@ -429,7 +462,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
         beat_l = TM.t(b + 1) - t
         it = inten(t)
         pos = TM.pos[b]
-        if it <= 0.4:
+        if it <= 0.4 or seg_name(t) in c.get('perc_off', ()):
             continue
         kind = 'frame' if 'frame' in perc else ('tympanon' if 'tympanon' in perc else None)
         if kind:
@@ -440,7 +473,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
             if pos % 2 == 1 and it > 0.6:
                 S.place(mus, S.drum(160, 0.2, kind=kind, damp=0.3), t + beat_l * 0.5, 0.09 * it, 0.6)
         if 'kettle' in perc and pos == 0 and seg_name(t) in proc:
-            S.place(mus, S.drum(55, 2.2, kind='kettle'), t, 0.3 * it, 0.5)
+            S.place(mus, S.hp(S.drum(75, 1.4, kind='kettle', damp=0.55), 45), t, 0.18 * it, 0.5)
         if 'clap' in perc:
             if pos % 2 == 1:
                 S.place(mus, S.clap(1.0, 'hand'), t, 0.16 * it, 0.62)
@@ -462,7 +495,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
             continue
         if cue == 'kettle':
             if names[k] in proc:
-                S.place(mus, S.drum(50, 2.5, kind='kettle'), cu, 0.15, 0.5)
+                S.place(mus, S.hp(S.drum(70, 1.6, kind='kettle', damp=0.55), 45), cu, 0.12, 0.5)
         elif cue == 'sistrum':
             S.place(mus, S.metal(1.2, 1.0, 'sistrum'), cu - 0.25, 0.09, 0.5)
         elif cue == 'cymbal' and k % 2 == 0:
@@ -495,11 +528,31 @@ def compose(wid, out_path, shots=None, dur=60.0):
     room_beds = INTERIOR_BEDS | set(c.get('room_beds', ()))
     ext = np.zeros((n, 2)); inn = np.zeros((n, 2))
     for kind in kinds:
-        vals = [A_.get(nm, {}).get(kind, default.get(kind, 0.0)) for nm in names]
-        if max(vals) <= 0:
+        raw = [A_.get(nm, {}).get(kind, default.get(kind, 0.0)) for nm in names]
+        # a value may be a list of (seconds into the shot, level) keys: the level then moves within
+        # the shot (e.g. a fire that catches); the cut crossfade uses the first / last key
+        vals = [v[0][1] if isinstance(v, (list, tuple)) else v for v in raw]
+        peak = max(max(k[1] for k in v) if isinstance(v, (list, tuple)) else v for v in raw)
+        if peak <= 0:
             continue
-        bed = np.nan_to_num(make_bed(kind, dur)) * shot_env(shots, vals, n)[:, None]
+        env = shot_env(shots, vals, n)
+        tt_ = np.arange(n) / S.SR
+        for sh, v in zip(shots, raw):
+            if isinstance(v, (list, tuple)):
+                m = (tt_ >= sh['start']) & (tt_ < sh['start'] + sh['dur'])
+                env[m] = np.interp(tt_[m] - sh['start'], [k[0] for k in v], [k[1] for k in v])
+        bed = np.nan_to_num(make_bed(kind, dur)) * env[:, None]
         (inn if kind in room_beds else ext).__iadd__(bed)
+    if c.get('whoomp') and c['whoomp'][0] in start_of:      # a fire catching: low soft 'whoomp'
+        t0 = start_of[c['whoomp'][0]] + c['whoomp'][1]
+        m = int(1.4 * S.SR); tt = np.arange(m) / S.SR
+        env = np.minimum(tt / 0.07, 1) * np.exp(-tt / 0.45)
+        body = S.lp(np.random.default_rng(7).normal(0, 1, m), 260) * 3.0
+        sweep = np.sin(2 * np.pi * np.cumsum(95 * np.exp(-tt / 0.5) + 42) / S.SR)
+        w = S.hp((body + 0.8 * sweep) * env, 30)
+        w = c['whoomp'][2] * w / (np.max(np.abs(w)) + 1e-9)
+        i0 = int(t0 * S.SR); i1 = min(n, i0 + m)
+        ext[i0:i1] += w[:i1 - i0, None]
     if coda_t < dur:
         ra, rl = c.get('coda_rumble', (0.35, 3.5))
         if ra > 0:
