@@ -20,12 +20,12 @@ MUSIC (pass 2)
 - Arc: s1 open dyads | s2 phrase a, lyre + harp dyads | s3 work song (lyre call / pipe answer, frame drum,
   music ducked under the shadufs) | s4 phrase b on the pipe over rising harp fifths, suspended E-A |
   s5 tutti peak on the summit cut, then the drum drops and the retuned phrase plays for the royal couple |
-  s6 harp low statement, return of B natural, cadence on a D-A dyad at 55.5 s, then drone + reverb only.
+  s6 harp A3-D3 descent, return of B natural, cadence on a D-A dyad at 55.5 s, then drone + reverb only.
 AMBIENCE: river (moving level + lapping), cascade trickles with bubbles, palm rustle, birds (house sparrow,
 laughing dove, grey heron, little egret, hoopoe, barn swallow), and shadufs synced and panned from the real
 camera basis (src/camera.js via tools/camera_dump.mjs), with creaks, scoop, drips and pour into the basin;
 two workers' calls in s3 (distance gain, 2.4 kHz low-pass, wetter reflections; the effects dip under them) and a
-distant donkey bray in s4 (~31 s, left).
+distant donkey bray in s4 (~31 s, right, where it leaves frame).
 MASTER: -16 LUFS integrated (BS.1770-4), 4x-oversampled look-ahead limiter at -2.1 dBTP, cos^2 fade
 57.8-60 s, TPDF dither to 16 bit. Build gates (exit 1, nothing written): |LUFS + 16| > 0.2, true peak > -1.5 dBTP,
 s3 (19-27 s) effects less than 2 dB under the music.
@@ -464,13 +464,13 @@ phrase('pipe', 43.0, [(0, 4, 1.5, 'g'), (1.5, 5, .5), (2, 0, 2, 'g'), (4, 2, .5)
 lyre_notes[-1]['ring'] = 0.45                                   # lyre B-flat3 at 47.5, damped before the join
 for t, ds, a, rg in [(42, [-2, 2], .31, 1.9), (44, [-3, 0], .26, 1.9), (46, [-2, 2], .31, 1.9)]:   # B-flat2-F3 fifths (pair 3-7 of the F2-B-flat2 fourth)
     strum('harp', ds, t, a, spread=0.055, ring=rg)
-# ---- s6 (48-60): B natural returns; harp low statement, final phrase lands on D-A at 55.5
+# ---- s6 (48-60): B natural returns; harp A3-D3 descent, final phrase lands on D-A at 55.5
 phrase('harp', 48.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1)], 0.45)   # A3-D3 descent on the harp's own octave
 pipe_notes.append((48.0, 4, 1.0, 't'))
 phrase('lyre', 51.0, [(0, 2, .5), (.5, 3, .5), (1, 4, .5), (1.5, 5, .5), (2, 4, .5), (2.5, 1, 1.5), (4, 2, .5)], 0.48)
 phrase('pipe', 52.0, [(0, 4, 1, 'g'), (1, 4, .5), (1.5, 1, 1.5), (3, 2, .5, 't'), (3.5, 0, 1.0)], 0)
 for d, i, hp_ in [(0, 0, True), (4, 1, True), (4, 2, False), (7, 3, False)]:  # final D-A (harp D3-A3 + lyre A3-D4): D3 is the lowest note, rolled 40 ms
-    (harp if hp_ else lyre)(55.5, d, amp=0.42, ring=4.5)
+    (harp if hp_ else lyre)(55.5, d, amp=0.42 if hp_ else 0.35, ring=4.5)   # lyre lighter: keeps the limiter off the chord
     (harp_notes if hp_ else lyre_notes)[-1]['t'] = 55.5 + 0.04 * i
 cym_hits.append((55.5, 0.25, 0.0, 0.0))
 assert max(n['t'] for n in lyre_notes + harp_notes) <= 55.7 and max(p[0] for p in pipe_notes) <= 56.0
@@ -693,7 +693,7 @@ mus['drum'] *= uniform_filter1d(minimum_filter1d(_g, int(0.03 * SR)), int(0.003 
 for i, (t, a, pn, dt) in enumerate(cym_hits):
     place(mus['cym'], cymbal(a, 4000 + i), q(t) + dt, pn)
 
-# arc: per-shot music level (the peak lands on the summit cut) and the shaduf duck (-4.5 dB in s3)
+# arc: per-shot music level (the peak lands on the summit cut) and the shaduf duck (-1 dB in s3)
 arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 0.85), (18.1, 1.15), (18.9, 1.0), (27.1, 1.0), (27.9, 0.775),
                (37.0, 0.87), (37.5, 1.38), (41.5, 1.3), (42.1, 1.3), (47.5, 1.2), (48, 1.05), (50.5, 0.95), (53.5, 0.86),
                (55.3, 0.86), (55.5, 1.0), (60, 1.0)])
@@ -1056,7 +1056,7 @@ for ev in PLAN:
                events=EVENTS, tag=ev['tag'])
     EVENTS[-1]['gain_db'] = round(20 * np.log10(g), 1)
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 2.75, 2.13        # pass-4 NF-1 (was 3.6, 2.6): the s3 effects sit ~3.4 dB under the work song again;
+G_CREAK, G_WATER = 2.6, 2.13         # pass-4 NF-1 (was 3.6, 2.6): the s3 effects sit ~3.4 dB under the work song again;
                                      # creaks trimmed more than the water (the creaks fill the frames between the phrases)
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
@@ -1302,7 +1302,7 @@ def donkey_bray(rng, cycles=4):
     return y / np.sqrt(e[e > e.max() / 100].mean())                        # unit RMS over the 100 ms frames that sound
 
 
-# s4 flora/fauna note: a donkey brays far off (left of frame) at ~31 s; RMS ~-30 dBFS in the master while it sounds
+# s4 flora/fauna note: a donkey brays far off (right, where it leaves frame) at ~31 s; RMS ~-30 dBFS in the master while it sounds
 DONKEY_T, DONKEY_PAN, DONKEY_DB = 31.25, 0.75, -26.0           # DONKEY_DB pre-pan, pre-reverb, pre-master
 amb['donkey'] = np.zeros((2, N))
 _bray = donkey_bray(R('donkey')) * 10 ** (DONKEY_DB / 20)
