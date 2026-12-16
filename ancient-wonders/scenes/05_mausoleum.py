@@ -178,7 +178,7 @@ def hip_roof(bm, cx, cy, sx, sy, z, h, ov=0.35):
 # relief friezes (figures in low relief on a flat ground, facing -Y, along X)
 # ----------------------------------------------------------------------------
 
-RG_MARBLE, RG_GROUND, RG_RED, RG_HAIR, RG_BRONZE = 0, 1, 2, 3, 4
+RG_MARBLE, RG_GROUND, RG_RED, RG_HAIR, RG_BRONZE, RG_SKIN = 0, 1, 2, 3, 4, 5
 
 
 def _ell(X, Z, cx, cz, ax, az, d, p=0.5):
@@ -220,124 +220,191 @@ def _blur1(a, sig, axis):
 
 class _Fig:
     """Accumulates one figure's height field (max-combine) with region codes. Units: figure metres
-    for a 1.7 m figure (scaled by s); x positive = the figure's facing direction (d)."""
-    def __init__(self, X, Z, x0, z0, s, d):
+    for a 1.7 m figure (scaled by s); x positive = the figure's facing direction (d).
+    off lifts the whole figure (front figures of an overlapping group stand prouder);
+    thick scales capsule radii; dreg is the default paint region (skin for people, marble for horses)."""
+    def __init__(self, X, Z, x0, z0, s, d, off=0.0):
         self.X = (X - x0) / s * d; self.Z = (Z - z0) / s
         self.H = np.zeros(X.shape); self.R = np.full(X.shape, -1, np.int8)
-        self.s, self.d = s, d
+        self.s, self.d, self.off = s, d, off
+        self.thick = 1.3; self.dreg = RG_SKIN
 
-    def put(self, h, reg):
+    def put(self, h, reg=None):
+        h = np.where(h > 0, h + self.off, 0.0)
         m = h > self.H
-        self.H[m] = h[m]; self.R[m] = reg
+        self.H[m] = h[m]; self.R[m] = self.dreg if reg is None else reg
         return m
 
-    def cap(self, p0, p1, r, dep, reg=RG_MARBLE):
-        return self.put(_cap(self.X, self.Z, p0, p1, r * 1.22, dep), reg)
+    def cap(self, p0, p1, r, dep, reg=None):
+        return self.put(_cap(self.X, self.Z, p0, p1, r * self.thick, dep), reg)
 
-    def ell(self, cx, cz, ax, az, dep, reg=RG_MARBLE, ang=0.0):
+    def ell(self, cx, cz, ax, az, dep, reg=None, ang=0.0):
         if ang:
             return self.put(_rell(self.X, self.Z, cx, cz, ax, az, ang, dep), reg)
         return self.put(_ell(self.X, self.Z, cx, cz, ax, az, dep), reg)
 
+    def mask(self, h):
+        return h > 0
 
-def _f_head(F, hx, hz, helmet=False, cap=False, hair=True):
-    F.cap((hx - 0.02, hz - 0.17), (hx - 0.01, hz - 0.06), 0.05, 0.1)                          # neck
-    hd = F.ell(hx, hz, 0.095, 0.118, 0.13)
+
+def _f_head(F, hx, hz, helmet=False, cap=False, hair=True, tilt=0.0, dep=0.17):
+    """Profile head facing +x (tilt rotates the face up/down), neck below it."""
+    c, s_ = math.cos(tilt), math.sin(tilt)
+    P = lambda dx, dz: (hx + dx * c - dz * s_, hz + dx * s_ + dz * c)
+    F.cap(P(-0.03, -0.2), P(-0.01, -0.05), 0.06, dep * 0.9)                             # neck
+    hd = F.ell(hx, hz, 0.1, 0.122, dep, ang=tilt)
     X, Z = F.X, F.Z
-    # profile: brow, nose, lips, chin on the facing side
-    F.put(_ell(X, Z, hx + 0.098, hz + 0.0, 0.026, 0.03, 0.118), RG_MARBLE)
-    F.put(_ell(X, Z, hx + 0.075, hz - 0.075, 0.03, 0.025, 0.11), RG_MARBLE)
-    F.H -= _ell(X, Z, hx + 0.058, hz + 0.02, 0.016, 0.009, 0.012)                              # eye
-    if helmet:   # Attic helmet with a crest
-        F.ell(hx - 0.01, hz + 0.045, 0.108, 0.1, 0.135, RG_MARBLE)
-        F.ell(hx + 0.1, hz + 0.05, 0.03, 0.02, 0.14, RG_MARBLE)                                 # brow ridge
-        F.cap((hx + 0.05, hz + 0.16), (hx - 0.2, hz + 0.12), 0.035, 0.14, RG_RED)
-        F.cap((hx - 0.2, hz + 0.12), (hx - 0.32, hz - 0.05), 0.03, 0.12, RG_RED)
-    elif cap:    # Amazon's soft Phrygian cap
-        F.ell(hx - 0.01, hz + 0.05, 0.105, 0.1, 0.135, RG_RED)
-        F.cap((hx - 0.0, hz + 0.12), (hx + 0.08, hz + 0.18), 0.04, 0.13, RG_RED)
-        F.cap((hx - 0.08, hz - 0.02), (hx - 0.1, hz - 0.16), 0.035, 0.12, RG_RED)
+    for (dx, dz, ax, az, dd) in ((0.098, 0.0, 0.028, 0.032, 0.01), (0.075, -0.078, 0.034, 0.028, 0.0),
+                                 (0.103, 0.045, 0.02, 0.012, 0.012)):              # nose, chin, brow
+        F.put(_ell(X, Z, *P(dx, dz), ax, az, dep - 0.008 + dd))
+    F.H -= _ell(X, Z, *P(0.058, 0.022), 0.018, 0.01, 0.014)                           # eye socket
+    if helmet:   # Attic helmet: bowl, brow ridge, cheek-piece, high crest
+        F.ell(*P(-0.01, 0.045), 0.112, 0.105, dep + 0.006, RG_MARBLE, ang=tilt)
+        F.cap(P(0.1, 0.06), P(0.0, 0.07), 0.025, dep + 0.012, RG_MARBLE)
+        F.cap(P(0.04, 0.0), P(0.06, -0.08), 0.03, dep + 0.006, RG_MARBLE)
+        F.cap(P(0.06, 0.17), P(-0.12, 0.2), 0.04, dep + 0.004, RG_RED)
+        F.cap(P(-0.12, 0.2), P(-0.3, 0.02), 0.035, dep - 0.01, RG_RED)
+    elif cap:    # Amazon's soft Phrygian cap with lappets
+        F.ell(*P(-0.01, 0.05), 0.11, 0.105, dep + 0.006, RG_RED, ang=tilt)
+        F.cap(P(0.0, 0.13), P(0.09, 0.19), 0.045, dep, RG_RED)
+        F.cap(P(-0.08, -0.02), P(-0.1, -0.17), 0.04, dep - 0.01, RG_RED)
     elif hair:
-        hm = hd & ((Z > hz + 0.04) | (X < hx - 0.03))
+        hm = hd & ((Z - hz) * c - (X - hx) * s_ > 0.035) | (hd & ((X - hx) * c + (Z - hz) * s_ < -0.03))
         F.R[hm] = RG_HAIR
-        F.H += np.where(hm, 0.006 * np.sin(X * 300) * np.sin(Z * 260), 0)
+        F.H += np.where(hm, 0.008 * np.sin(X * 260 + Z * 90) * np.sin(Z * 230), 0)
+
+
+def _ang(p0, p1):
+    return math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+
+
+# poses (facing +x, figure units: a standing man is 1.7 tall, pelvis ~0.9)
+POSES = {
+    'lunge':   dict(pel=(0, 0.86), chest=(0.16, 1.33), head=(0.26, 1.6), shF=(0.22, 1.4), elF=(0.44, 1.3), haF=(0.62, 1.4),
+                    shB=(0.08, 1.42), elB=(-0.14, 1.63), haB=(0.04, 1.88), knF=(0.4, 0.53), anF=(0.58, 0.07),
+                    knB=(-0.3, 0.48), anB=(-0.62, 0.06)),
+    'stride':  dict(pel=(0, 0.9), chest=(0.08, 1.38), head=(0.14, 1.64), shF=(0.14, 1.44), elF=(0.4, 1.38), haF=(0.62, 1.3),
+                    shB=(0.02, 1.45), elB=(-0.2, 1.62), haB=(-0.08, 1.86), knF=(0.3, 0.52), anF=(0.42, 0.06),
+                    knB=(-0.18, 0.5), anB=(-0.4, 0.06)),
+    'recoil':  dict(pel=(0, 0.84), chest=(-0.12, 1.3), head=(-0.2, 1.55), shF=(-0.04, 1.37), elF=(0.18, 1.32), haF=(0.33, 1.45),
+                    shB=(-0.16, 1.36), elB=(-0.38, 1.24), haB=(-0.45, 1.45), knF=(0.3, 0.5), anF=(0.47, 0.06),
+                    knB=(-0.22, 0.46), anB=(-0.44, 0.05)),
+    'falling': dict(pel=(0, 0.56), chest=(-0.26, 0.96), head=(-0.4, 1.17), shF=(-0.2, 1.04), elF=(0.02, 1.2), haF=(0.2, 1.34),
+                    shB=(-0.3, 1.0), elB=(-0.5, 0.76), haB=(-0.56, 0.5), knF=(0.34, 0.62), anF=(0.52, 0.06),
+                    knB=(0.24, 0.12), anB=(-0.2, 0.08)),
+    'kneel':   dict(pel=(0, 0.5), chest=(0.06, 0.98), head=(0.12, 1.24), shF=(0.1, 1.05), elF=(0.24, 1.26), haF=(0.32, 1.48),
+                    shB=(0.0, 1.06), elB=(-0.18, 0.86), haB=(0.02, 0.7), knF=(0.32, 0.52), anF=(0.36, 0.06),
+                    knB=(-0.08, 0.08), anB=(-0.48, 0.1)),
+    'fallen':  dict(pel=(-0.5, 0.2), chest=(0.0, 0.26), head=(0.28, 0.32), shF=(0.04, 0.32), elF=(0.2, 0.56), haF=(0.16, 0.8),
+                    shB=(-0.04, 0.24), elB=(0.0, 0.08), haB=(0.3, 0.07), knF=(-0.9, 0.42), anF=(-1.2, 0.08),
+                    knB=(-0.95, 0.16), anB=(-1.35, 0.08)),
+}
+
+
+def _body(F, P, kind, rnd, weapon=True, shield=True):
+    """Full-bodied relief figure: broad trunk, thick limbs (far limbs carved lower), head, dress and
+    arms by kind: 'greek' (nude, helmet, fluttering chlamys, round shield, sword/spear) or 'amazon'
+    (short girt chiton with cut folds, Phrygian cap or loose hair, crescent pelta, axe)."""
+    X, Z = F.X, F.Z
+    t0 = F.thick; F.thick = 1.0; F.dreg = RG_SKIN
+    hipF = (P['pel'][0] + 0.03, P['pel'][1] - 0.02); hipB = (P['pel'][0] - 0.03, P['pel'][1] - 0.02)
+    # far limbs (lower relief)
+    F.cap(hipB, P['knB'], 0.12, 0.12); F.cap(P['knB'], P['anB'], 0.085, 0.11)
+    F.ell(P['anB'][0] + 0.07, P['anB'][1] - 0.02, 0.11, 0.045, 0.1)
+    F.cap(P['shB'], P['elB'], 0.085, 0.115); F.cap(P['elB'], P['haB'], 0.07, 0.115)
+    F.ell(P['haB'][0], P['haB'][1], 0.06, 0.06, 0.12)
+    # trunk: broad chest, waist, buttocks; twisted toward the viewer (wide)
+    a = _ang(P['pel'], P['chest'])
+    mid = ((P['pel'][0] + P['chest'][0]) / 2, (P['pel'][1] + P['chest'][1]) / 2)
+    F.cap(P['pel'], P['chest'], 0.165, 0.165)
+    F.ell(P['chest'][0], P['chest'][1] - 0.02, 0.2, 0.16, 0.172, ang=a - math.pi / 2)
+    F.ell(P['pel'][0], P['pel'][1], 0.17, 0.14, 0.162, ang=a - math.pi / 2)
+    # near limbs (highest)
+    F.cap(hipF, P['knF'], 0.13, 0.175); F.cap(P['knF'], P['anF'], 0.09, 0.165)
+    F.ell(P['knF'][0], P['knF'][1], 0.08, 0.08, 0.182)                                         # knee cap
+    F.ell(P['anF'][0] + 0.07, P['anF'][1] - 0.02, 0.115, 0.045, 0.15)
+    # head
+    _f_head(F, P['head'][0], P['head'][1], helmet=(kind == 'greek'),
+            cap=(kind == 'amazon' and rnd.random() < 0.5), tilt=0.15 * (P['head'][0] - P['chest'][0]) / 0.1 * 0.3)
+    if kind == 'greek':   # anatomy: pectorals, linea alba, iliac crest
+        c_ = P['chest']
+        F.H += _ell(X, Z, c_[0] + 0.05, c_[1] - 0.04, 0.09, 0.06, 0.012)
+        F.H -= _cap(X, Z, P['pel'], c_, 0.012, 0.008)
+        F.H -= _ell(X, Z, P['pel'][0] + 0.04, P['pel'][1] + 0.06, 0.13, 0.012, 0.008)
+        # chlamys pinned at the shoulder, fluttering back in two folded tongues
+        sh = P['shB']
+        pts = [(sh[0] - 0.02, sh[1] + 0.02), (sh[0] - 0.3, sh[1] - 0.02), (sh[0] - 0.52, sh[1] - 0.18),
+               (sh[0] - 0.68, sh[1] - 0.12)]
+        mk = np.zeros(X.shape, bool)
+        for i in range(3):
+            mk |= F.cap(pts[i], pts[i + 1], 0.1 - 0.02 * i, 0.135 - 0.02 * i, RG_RED)
+        mk |= F.cap(pts[1], (sh[0] - 0.42, sh[1] - 0.36), 0.06, 0.11, RG_RED)
+        F.H += np.where(mk, _folds((X * 0.6 - Z) / 0.05, 0.014), 0)
+    else:                 # Amazon: short chiton girt at the waist, folds cut in; hair streaming back
+        sk_c = (P['pel'][0] * 0.6 + (P['knF'][0] + P['knB'][0]) * 0.2, P['pel'][1] - 0.12)
+        sk = F.ell(sk_c[0], sk_c[1], 0.27, 0.2, 0.19, RG_MARBLE, ang=a - math.pi / 2)
+        tor = F.cap(P['pel'], P['chest'], 0.175, 0.18, RG_MARBLE)
+        F.ell(P['chest'][0] + 0.06, P['chest'][1] - 0.05, 0.07, 0.065, 0.19, RG_MARBLE)        # breast under cloth
+        cs, sn = math.cos(a), math.sin(a)
+        ph = ((X - sk_c[0]) * sn - (Z - sk_c[1]) * cs) / 0.045
+        F.H += np.where(sk | tor, _folds(ph + 0.15 * np.sin(Z * 20), 0.016), 0)
+        F.H -= _cap(X, Z, (P['pel'][0] - 0.12 * sn - 0.0, P['pel'][1] + 0.12), (P['pel'][0] + 0.18, P['pel'][1] + 0.13),
+                    0.014, 0.01)                                                              # girdle line
+        hd = P['head']
+        F.cap((hd[0] - 0.06, hd[1] - 0.02), (hd[0] - 0.24, hd[1] - 0.16), 0.055, 0.15, RG_HAIR)
+    # near arm (over the body), hand
+    F.cap(P['shF'], P['elF'], 0.09, 0.18); F.cap(P['elF'], P['haF'], 0.072, 0.18)
+    F.ell(P['haF'][0], P['haF'][1], 0.06, 0.06, 0.185)
+    # shield on the near arm
+    hx, hz = P['haF']
+    if shield and kind == 'greek':        # hoplon, seen three-quarter: big dish with rim and boss
+        ang = _ang(P['elF'], P['haF']) + math.pi / 2
+        m = F.ell(hx - 0.02, hz - 0.02, 0.17, 0.42, 0.205, RG_MARBLE, ang=ang * 0.3)
+        rim = m & (_rell(X, Z, hx - 0.02, hz - 0.02, 0.13, 0.36, ang * 0.3, 1.0) <= 0)
+        F.R[rim] = RG_RED
+        F.H += np.where(m & ~rim, 0.008, 0)
+    elif shield:                          # pelta: crescent
+        m = F.ell(hx + 0.03, hz, 0.15, 0.27, 0.2, RG_MARBLE)
+        cut = (_ell(X, Z, hx + 0.12, hz + 0.0, 0.1, 0.12, 1.0) > 0) & m
+        F.H[cut] = np.minimum(F.H[cut], 0.1)
+        F.R[cut] = F.R[cut]
+    if weapon:
+        bx, bz = P['haB']
+        if kind == 'greek':
+            if rnd.random() < 0.5:   # sword raised
+                F.cap((bx, bz), (bx - 0.32, bz + 0.12), 0.024, 0.13, RG_BRONZE)
+            else:                    # spear thrust
+                F.cap((bx - 0.35, bz + 0.12), (bx + 0.95, bz - 0.5), 0.018, 0.13, RG_BRONZE)
+        else:                        # sagaris
+            F.cap((bx, bz), (bx + 0.12, bz + 0.3), 0.02, 0.12, RG_BRONZE)
+            F.ell(bx + 0.14, bz + 0.31, 0.07, 0.035, 0.12, RG_BRONZE, ang=0.7)
+    F.thick = t0
+
+
+def _pose(name, rnd, **over):
+    P = {k: (v[0] + rnd.uniform(-0.03, 0.03), v[1] + rnd.uniform(-0.03, 0.03)) for k, v in POSES[name].items()}
+    P.update(over)
+    return P
 
 
 def _f_fighter(F, kind, rnd):
-    """Lunging fighter: kind 'greek' (helmet, round shield, cloak) | 'amazon' (cap, pelta, short
-    chiton, axe) | 'lapith'."""
-    X, Z = F.X, F.Z
-    lunge = rnd.uniform(0.85, 1.15)
-    lean = rnd.uniform(0.05, 0.25)
-    hip = (0.0, 0.92)
-    # legs: front leg bent, back leg straight and braced
-    kn = (0.3 * lunge, 0.52); an = (0.46 * lunge, 0.08)
-    F.cap(hip, kn, 0.085, 0.11); F.cap(kn, an, 0.06, 0.1); F.ell(an[0] + 0.07, 0.04, 0.1, 0.04, 0.09)
-    kb = (-0.25 * lunge, 0.5); ab = (-0.52 * lunge, 0.06)
-    F.cap(hip, kb, 0.08, 0.095); F.cap(kb, ab, 0.055, 0.085); F.ell(ab[0] + 0.06, 0.035, 0.09, 0.035, 0.08)
-    # torso leaning into the attack
-    ch = (0.06 + lean * 0.4, 1.3)
-    F.ell(0.03 + lean * 0.2, 1.12, 0.15, 0.25, 0.13, ang=-lean)
-    F.ell(ch[0], ch[1], 0.17, 0.13, 0.135)
-    nude = kind == 'greek' and rnd.random() < 0.5
-    if not nude:   # short chiton with folds, girt at the waist
-        sk = F.ell(0.03, 0.88, 0.2, 0.17, 0.14, RG_MARBLE)
-        ph = (X - 0.03) / 0.045 + 0.2 * np.sin(Z * 9)
-        F.H += np.where(sk & (Z < 1.0), _folds(ph, 0.018), 0)
-        if kind == 'amazon':
-            F.ell(0.06, 1.24, 0.16, 0.16, 0.14, RG_MARBLE)
-    else:          # muscle planes
-        F.H += _ell(X, Z, ch[0] + 0.04, 1.3, 0.08, 0.05, 0.01) - _ell(X, Z, 0.04, 1.06, 0.012, 0.1, 0.006)
-    hx, hz = ch[0] + 0.08, 1.6
-    _f_head(F, hx, hz, helmet=(kind == 'greek'), cap=(kind == 'amazon' and rnd.random() < 0.6))
-    if kind == 'amazon':   # long hair down the back
-        F.cap((hx - 0.06, hz - 0.02), (hx - 0.14, hz - 0.28), 0.05, 0.12, RG_HAIR)
-    sh = (ch[0] + 0.02, 1.4)
-    # shield arm forward
-    el = (sh[0] + 0.22, 1.27); hd = (sh[0] + 0.38, 1.36)
-    F.cap(sh, el, 0.055, 0.12); F.cap(el, hd, 0.048, 0.125)
-    if kind == 'amazon':   # crescent pelta
-        m = F.ell(hd[0] + 0.05, hd[1], 0.2, 0.18, 0.165, RG_MARBLE)
-        cut = (_ell(X, Z, hd[0] + 0.05, hd[1] + 0.17, 0.12, 0.08, 1.0) > 0) & m
-        F.H[cut] = np.minimum(F.H[cut], 0.04)
-    else:                  # round hoplon seen at an angle: dish with a rim
-        sh_m = F.ell(hd[0] + 0.06, hd[1] - 0.02, 0.17, 0.3, 0.17, RG_MARBLE)
-        rim = sh_m & (_ell(X, Z, hd[0] + 0.06, hd[1] - 0.02, 0.14, 0.26, 1.0) <= 0)
-        F.R[rim] = RG_RED
-        F.H += np.where(sh_m, 0.012, 0)
-    # weapon arm raised behind the head
-    e2 = (sh[0] - 0.22, 1.62); h2 = (sh[0] - 0.1, 1.86)
-    F.cap((sh[0] - 0.04, 1.42), e2, 0.05, 0.105); F.cap(e2, h2, 0.045, 0.11)
-    F.ell(h2[0], h2[1], 0.045, 0.045, 0.115)
-    if kind == 'amazon':   # double axe (sagaris)
-        F.cap(h2, (h2[0] + 0.12, h2[1] + 0.12), 0.018, 0.11, RG_BRONZE)
-        F.ell(h2[0] + 0.14, h2[1] + 0.13, 0.06, 0.035, 0.11, RG_BRONZE, ang=0.8)
-    else:                  # spear driven down over the shield
-        F.cap((h2[0] - 0.25, h2[1] + 0.05), (h2[0] + 0.75, h2[1] - 0.45), 0.017, 0.105, RG_BRONZE)
-    if kind == 'greek':    # chlamys flying behind
-        c1 = F.cap((sh[0] - 0.08, 1.44), (-0.32, 1.12), 0.075, 0.075, RG_RED)
-        c2 = F.cap((-0.32, 1.12), (-0.5, 0.98), 0.05, 0.06, RG_RED)
-        F.H += np.where(c1 | c2, _folds((X - Z) / 0.05, 0.008), 0)
+    """Compatibility wrapper (centaur frieze Lapiths): a lunging Greek."""
+    _body(F, _pose('lunge', rnd), 'greek', rnd)
 
 
-def _f_fallen(F, rnd):
-    X, Z = F.X, F.Z
-    F.cap((-0.6, 0.14), (0.25, 0.22), 0.13, 0.12)                          # torso
-    F.cap((-0.6, 0.14), (-1.0, 0.36), 0.08, 0.1); F.cap((-1.0, 0.36), (-1.25, 0.08), 0.06, 0.09)
-    F.cap((-0.6, 0.1), (-1.2, 0.06), 0.07, 0.085)
-    sk = F.ell(-0.55, 0.16, 0.2, 0.14, 0.13)
-    F.H += np.where(sk, _folds((X + 0.55) / 0.04, 0.012), 0)
-    _f_head(F, 0.38, 0.32, hair=True)
-    F.cap((0.2, 0.3), (0.35, 0.62), 0.045, 0.12); F.cap((0.35, 0.62), (0.3, 0.86), 0.04, 0.12)   # arm raised in defence
-    F.ell(0.05, 0.5, 0.16, 0.22, 0.15, RG_MARBLE, ang=0.3)                                        # pelta on the ground
+def _f_fallen(F, rnd, kind='greek'):
+    _body(F, _pose('fallen', rnd), kind, rnd, weapon=False, shield=False)
+    if kind == 'greek':   # dropped shield beside him
+        F.ell(-0.25, 0.36, 0.3, 0.12, 0.13, RG_MARBLE, ang=0.2)
 
 
 def _f_horse(F, rnd, rear=0.0, rider=None, centaur=False, gallop=0.0):
     """Horse in profile (1.7-unit figure scale: withers ~1.35). rear lifts the forequarters."""
     X, Z = F.X, F.Z
+    F.dreg = RG_MARBLE; t0 = F.thick; F.thick = 1.45
     lift = rear * 0.3
     b0 = (-0.55, 0.92); b1 = (0.45, 0.95 + lift)
-    F.put(_cap(X, Z, b0, b1, 0.27, 0.13), RG_MARBLE)                                    # barrel
+    F.put(_cap(X, Z, b0, b1, 0.3, 0.14), RG_MARBLE)                                     # barrel
     F.ell(-0.55, 0.98, 0.25, 0.25, 0.135)                                                # rump
     F.ell(0.42, 1.0 + lift, 0.22, 0.26, 0.135)                                           # chest
     if not centaur:
@@ -347,12 +414,14 @@ def _f_horse(F, rnd, rear=0.0, rider=None, centaur=False, gallop=0.0):
         F.cap((0.48, 1.28 + lift), (0.72, 1.64 + lift), 0.05, 0.14, RG_HAIR)             # mane
         F.cap((0.8, 1.55 + lift), (0.98, 1.36 + lift), 0.02, 0.14, RG_BRONZE)            # bridle
     else:          # human torso from the withers
+        F.dreg = RG_SKIN
         F.ell(0.52, 1.45, 0.15, 0.25, 0.14, ang=-0.2)
         F.ell(0.56, 1.62, 0.17, 0.12, 0.135)
         _f_head(F, 0.64, 1.88, hair=True)
         F.cap((0.6, 1.7), (0.4, 1.9), 0.05, 0.12); F.cap((0.4, 1.9), (0.22, 1.98), 0.045, 0.12)
         F.ell(0.17, 1.98, 0.1, 0.09, 0.13, RG_MARBLE)                                     # rock overhead
         F.cap((0.62, 1.68), (0.9, 1.5), 0.045, 0.12)
+        F.dreg = RG_MARBLE
     # legs
     if rear > 0.3:
         F.cap((0.42, 0.9 + lift), (0.72, 0.78 + lift), 0.06, 0.11); F.cap((0.72, 0.78 + lift), (0.78, 0.5 + lift), 0.045, 0.1)
@@ -366,14 +435,17 @@ def _f_horse(F, rnd, rear=0.0, rider=None, centaur=False, gallop=0.0):
     F.cap((-0.78, 1.05), (-0.98, 0.7), 0.05, 0.11, RG_HAIR)                                 # tail
     if rider:
         rl = lift * 0.6
+        F.dreg = RG_SKIN
         F.cap((-0.05, 1.15 + rl), (0.25, 0.72 + rl), 0.07, 0.15)                             # thigh / leg
         F.cap((0.25, 0.72 + rl), (0.18, 0.4 + rl), 0.05, 0.145)
-        sk = F.ell(-0.02, 1.25 + rl, 0.18, 0.13, 0.17)
-        F.H += np.where(sk, _folds((X + 0.02) / 0.04, 0.012), 0)
-        F.ell(0.0, 1.45 + rl, 0.14, 0.22, 0.165, ang=-0.15)
+        sk = F.ell(-0.02, 1.25 + rl, 0.2, 0.15, 0.18, RG_MARBLE)
+        F.ell(0.0, 1.45 + rl, 0.16, 0.24, 0.175, RG_MARBLE, ang=-0.15)
+        F.H += np.where(sk, _folds((X + 0.02) / 0.04, 0.014), 0)
         _f_head(F, 0.1, 1.78 + rl, cap=True)
         F.cap((0.02, 1.6 + rl), (-0.2, 1.72 + rl), 0.045, 0.17); F.cap((-0.2, 1.72 + rl), (-0.08, 1.86 + rl), 0.04, 0.17)
         F.cap((-0.3, 1.95 + rl), (0.75, 1.45 + rl), 0.016, 0.17, RG_BRONZE)                # spear thrust down
+        F.cap((-0.08, 1.4 + rl), (-0.35, 1.2 + rl), 0.06, 0.12, RG_HAIR)                   # hair streaming
+    F.thick = t0; F.dreg = RG_SKIN
 
 
 def _f_chariot(F, rnd):
@@ -381,9 +453,11 @@ def _f_chariot(F, rnd):
     for off in (0.0, 0.42):     # two-horse team, overlapping
         G = _Fig.__new__(_Fig)
         G.X = F.X - off; G.Z = F.Z; G.H = F.H; G.R = F.R; G.s = F.s; G.d = F.d
+        G.off = F.off; G.thick = F.thick; G.dreg = RG_MARBLE
         _f_horse(G, rnd, gallop=1.0)
     wc = (-1.25, 0.34)
     w = _ell(X, Z, wc[0], wc[1], 0.34, 0.34, 0.12)
+    F.dreg = RG_MARBLE
     F.put(np.where(_ell(X, Z, wc[0], wc[1], 0.27, 0.27, 1.0) > 0, w * 0.4, w), RG_MARBLE)  # wheel rim
     F.cap((wc[0] - 0.3, wc[1]), (wc[0] + 0.3, wc[1]), 0.02, 0.1); F.cap((wc[0], wc[1] - 0.3), (wc[0], wc[1] + 0.3), 0.02, 0.1)
     F.cap((-1.5, 0.66), (-0.95, 0.66), 0.06, 0.12)                                         # car floor
@@ -393,7 +467,8 @@ def _f_chariot(F, rnd):
     sk = F.ell(-1.3, 1.15, 0.13, 0.45, 0.15)
     F.H += np.where(sk, _folds((X + 1.3) / 0.035, 0.012), 0)
     F.ell(-1.22, 1.55, 0.13, 0.17, 0.15, ang=-0.3)
-    _f_head(F, -1.1, 1.8)
+    F.dreg = RG_SKIN
+    _f_head(F, -1.1, 1.8, dep=0.15)
     F.cap((-1.18, 1.58), (-0.85, 1.4), 0.04, 0.15); F.cap((-0.85, 1.4), (0.3, 1.45), 0.012, 0.15, RG_BRONZE)   # reins
 
 
@@ -406,51 +481,78 @@ def frieze_panel(name, L, H, kind, seed, mats, cell=0.012, fig_h=0.72, depth=1.0
     UU, ZZ = np.meshgrid(U, Zs, indexing='ij')
     Ht = np.zeros(UU.shape); RG = np.full(UU.shape, -1, np.int8)
     s = fig_h / 1.7
-    z0 = 0.05
+    z0 = 0.03 if kind == 'amazon' else 0.05
     # composition: list of (x, d, type, extra)
     comp = []
-    u = -L / 2 + 0.55
+    order = []
+    u = -L / 2 + (0.05 if kind == 'amazon' else 0.55)
     gi = rnd.randrange(4)
-    while u < L / 2 - 0.6:
+    while u < L / 2 - (0.9 if kind == 'amazon' else 0.6):
         if kind == 'amazon':
-            g = gi % 4
-            if g == 0:     # duel: Greek attacks, Amazon parries (overlapping shields)
-                comp += [(u, 1, 'greek', 0), (u + 0.6, -1, 'amazon', 0)]; u += 1.2
-            elif g == 1:   # mounted Amazon rears over a fallen Greek
-                comp += [(u + 0.15, -1, 'fallen', 0), (u + 0.5, 1, 'horse_rider', rnd.uniform(0.6, 1.0))]; u += 1.3
-            elif g == 2:   # Greek drags an Amazon / Amazon kneels
-                comp += [(u + 0.05, 1, 'amazon', 0), (u + 0.6, -1, 'greek', 0), (u + 0.95, 1, 'fallen', 0)]; u += 1.45
-            else:
-                comp += [(u, -1, 'amazon', 0), (u + 0.58, 1, 'greek', 0)]; u += 1.15
+            # Amazonomachy groups after the BM slabs: strong diagonals, overlapping shields and limbs.
+            # entries: (x, facing, type, extra, layer)
+            if not order:
+                order[:] = rnd.sample(['duel', 'grab', 'rider', 'kneel', 'fallenA', 'duel2'], 6)
+            g = order.pop()
+            gap = rnd.uniform(0.04, 0.16)
+            if g == 'duel':      # Greek lunges, Amazon recoils behind her pelta; shields clash
+                comp += [(u + 0.3, 1, 'body', ('lunge', 'greek', None), 0.0),
+                         (u + 0.95, -1, 'body', ('recoil', 'amazon', None), 0.025)]; u += 1.3 + gap
+            elif g == 'duel2':   # Amazon attacks, Greek falls back
+                comp += [(u + 0.3, 1, 'body', ('lunge', 'amazon', None), 0.025),
+                         (u + 0.95, -1, 'body', ('recoil', 'greek', None), 0.0)]; u += 1.3 + gap
+            elif g == 'grab':    # Greek seizes a falling Amazon by the hair, sword raised
+                xg = u + 0.3; xa = xg + 0.62
+                hw = xa - 0.4 * s                                    # her head (pose 'falling'), world u
+                tx = (hw - xg) / s
+                comp += [(xa, 1, 'body', ('falling', 'amazon', None), 0.0),
+                         (xg, 1, 'body', ('stride', 'greek', dict(elF=(0.42, 1.3), haF=(tx - 0.06, 1.22))), 0.03)]
+                u += 1.45 + gap
+            elif g == 'rider':   # mounted Amazon rears over a fallen Greek
+                comp += [(u + 0.55, -1, 'fallen', 'greek', 0.03),
+                         (u + 0.6, 1, 'horse_rider', rnd.uniform(0.6, 1.0), 0.0)]; u += 1.25 + gap
+            elif g == 'kneel':   # kneeling Amazon shields herself from an overhead blow
+                comp += [(u + 0.3, 1, 'body', ('lunge', 'greek', None), 0.0),
+                         (u + 0.92, -1, 'body', ('kneel', 'amazon', None), 0.03)]; u += 1.25 + gap
+            else:                # Greek strides over a fallen Amazon
+                comp += [(u + 0.55, 1, 'fallen', 'amazon', 0.0),
+                         (u + 0.85, -1, 'body', ('stride', 'greek', None), 0.03)]; u += 1.3 + gap
         elif kind == 'centaur':
             g = gi % 3
             if g == 0:
-                comp += [(u + 0.2, 1, 'centaur', rnd.uniform(0.5, 0.9)), (u + 0.85, -1, 'lapith', 0)]; u += 1.45
+                comp += [(u + 0.2, 1, 'centaur', rnd.uniform(0.5, 0.9), 0), (u + 0.85, -1, 'lapith', 0, 0.02)]; u += 1.45
             elif g == 1:
-                comp += [(u, 1, 'lapith', 0), (u + 0.7, -1, 'centaur', rnd.uniform(0.3, 0.8))]; u += 1.5
+                comp += [(u, 1, 'lapith', 0, 0.02), (u + 0.7, -1, 'centaur', rnd.uniform(0.3, 0.8), 0)]; u += 1.5
             else:
-                comp += [(u + 0.2, -1, 'fallen', 0), (u + 0.6, 1, 'centaur', 0.9)]; u += 1.25
+                comp += [(u + 0.2, -1, 'fallen', 'greek', 0), (u + 0.6, 1, 'centaur', 0.9, 0.02)]; u += 1.25
         else:
-            comp += [(u + 0.7, 1, 'chariot', 0)]; u += 1.75
+            comp += [(u + 0.7, 1, 'chariot', 0, 0)]; u += 1.75
         gi += 1
-    for (x, d, t, ex) in comp:
-        x = min(x, L / 2 - 0.55)
-        rows = np.where(np.abs(U - x) < (1.0 if t == 'chariot' else 0.65))[0]
+    if kind == 'amazon' and comp:   # stretch the groups to fill the panel (no blank at the joins)
+        f = (L - 0.1) / max(u - (-L / 2 + 0.05), 1e-3)
+        comp = [(-L / 2 + 0.05 + (c[0] - (-L / 2 + 0.05)) * f,) + c[1:] for c in comp]
+    for (x, d, t, ex, lay) in comp:
+        if kind != 'amazon':
+            x = min(x, L / 2 - 0.55)
+        rows = np.where(np.abs(U - x) < (1.0 if t in ('chariot', 'horse_rider', 'fallen') else 0.8))[0]
         if len(rows) == 0:
             continue
-        F = _Fig(UU[rows], ZZ[rows], x, z0, s, d)
+        F = _Fig(UU[rows], ZZ[rows], x, z0, s, d, off=lay)
         r2 = random.Random(hash((seed, round(x, 3))) & 0xffffff)
-        if t in ('greek', 'amazon', 'lapith'):
-            _f_fighter(F, 'greek' if t == 'lapith' else t, r2)
+        if t == 'body':
+            pname, fk, over = ex
+            _body(F, _pose(pname, r2, **(over or {})), fk, r2)
+        elif t == 'lapith':
+            _f_fighter(F, 'greek', r2)
         elif t == 'fallen':
-            _f_fallen(F, r2)
+            _f_fallen(F, r2, ex)
         elif t == 'horse_rider':
             _f_horse(F, r2, rear=ex, rider=True)
         elif t == 'centaur':
             _f_horse(F, r2, rear=ex, centaur=True)
         else:
             _f_chariot(F, r2)
-        h = F.H * s * 1.6 * depth
+        h = F.H * s * 1.8 * depth
         sub = Ht[rows]; rs = RG[rows]
         m = h > sub
         sub[m] = h[m]; rs[m] = F.R[m]
@@ -466,7 +568,8 @@ def frieze_panel(name, L, H, kind, seed, mats, cell=0.012, fig_h=0.72, depth=1.0
     # chisel texture on the ground (tiny) so the blue does not read as a flat card
     # per-vertex paint (rgb + weight): smooth boundaries instead of stair-stepped face materials
     pal = np.array([[0, 0, 0, 0], list(W.hexc('#1F4682')[:3]) + [1.0], list(W.hexc('#9E3328')[:3]) + [0.95],
-                    list(W.hexc('#7E5E40')[:3]) + [0.8], list(W.hexc('#9A7540')[:3]) + [0.9]], np.float32)
+                    list(W.hexc('#7A3A22')[:3]) + [0.85], list(W.hexc('#9A7540')[:3]) + [0.9],
+                    list(W.hexc('#D49E78')[:3]) + [0.55]], np.float32)
     col = pal[RG.astype(np.int64)]
     col[..., :3] *= (1.0 + 0.12 * np.sin(UU * 7.1 + ZZ * 3.3)[..., None] * np.sin(UU * 2.3)[..., None])
     col[..., :3] *= col[..., 3:4]
@@ -494,10 +597,11 @@ def frieze_panel(name, L, H, kind, seed, mats, cell=0.012, fig_h=0.72, depth=1.0
     return ob
 
 
-def frieze_on_rect(name, lx, ly, z0, H, kind, seed, mats, ground, panel=5.4, cell=0.012, variants=3, depth=1.0):
+def frieze_on_rect(name, lx, ly, z0, H, kind, seed, mats, ground, panel=5.4, cell=0.012, variants=3, depth=1.0, fig_h=0.72):
     """Carved frieze on the four faces of a rectangle: a few panel variants instanced around."""
     W.box(name + '_core', (lx - 0.04, ly - 0.04, H), (0, 0, z0 + H / 2), ground)
-    tpl = [frieze_panel('%s_P%d' % (name, k), panel, H, kind, seed + k, mats, cell=cell, depth=depth) for k in range(variants)]
+    tpl = [frieze_panel('%s_P%d' % (name, k), panel, H, kind, seed + 7 * k, mats, cell=cell, depth=depth, fig_h=fig_h)
+           for k in range(variants)]
     for t in tpl:
         W.hide_template(t)
     k = 0
@@ -510,7 +614,9 @@ def frieze_on_rect(name, lx, ly, z0, H, kind, seed, mats, ground, panel=5.4, cel
             # u runs along the panel's +X, which after rotation rz is (cos rz, sin rz)
             x = math.cos(rz) * u + nrm[0] * half_depth
             y = math.sin(rz) * u + nrm[1] * half_depth
-            W.instance(tpl[k % len(tpl)], (x, y, z0), (0, 0, rz), (sc, 1.0, 1.0))
+            # break the repeat: shuffled variants, every other one mirrored
+            v = (k * 7 + (k // 3)) % len(tpl); mir = -1.0 if (k * 5 + 2) % 3 == 0 else 1.0
+            W.instance(tpl[v], (x, y, z0), (0, 0, rz), (sc * mir, 1.0, 1.0))
             k += 1
 
 
@@ -619,6 +725,20 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
     else:  # hunter
         p = W.make_person(name, height, garment='tunic', cloth=drape, beard=rnd.random() < 0.5, **kw)
     s = height / 1.7
+    # carved face planes + polychromy (painted irises, brows, lips) so portraits are not blank at 85 mm
+    if 'eye_paint' not in mats:
+        mats['eye_paint'] = W.mat('EyePaint', '#5A4636', 0.5)
+        mats['lip_paint'] = W.mat('LipPaint', '#9A4A3C', 0.55)
+    bm = bmesh.new()
+    add_ball(bm, (0, -0.09 * s, 1.535 * s), 0.035 * s, (1.1, 0.6, 0.7), 1)                 # chin
+    fo = W.bm_to_obj(name + '_face', bm, marble, smooth=True); fo.parent = p
+    bm = bmesh.new()
+    for sx in (-1, 1):
+        add_ball(bm, (sx * 0.032 * s, -0.1 * s, 1.612 * s), 0.0085 * s, (1.3, 0.5, 0.75), 1)
+    ey = W.bm_to_obj(name + '_eyes', bm, mats['eye_paint'], smooth=True); ey.parent = p
+    bm = bmesh.new()
+    add_ball(bm, (0, -0.099 * s, 1.556 * s), 0.016 * s, (1.5, 0.5, 0.55), 1)
+    li = W.bm_to_obj(name + '_lips', bm, mats['lip_paint'], smooth=True); li.parent = p
     legL, legR, armL, armR = [bpy.data.objects[n] for n in p['limbs']]
     pose = pose or kind
     AP = W._arm_pose     # (root, side, shoulder euler, elbow euler); 'L' = anatomical right (free of the mantle)
@@ -809,7 +929,8 @@ def build_mausoleum(M):
     tier('PodiumD', dx, dy, 14.8, 19.15, mblock, inset=0.03)
     moulding('D_foot', dx, dy, 14.8, 0.22, mblock, 0.06)
     # Amazonomachy at the crown of the podium, directly below the pteron
-    frieze_on_rect('Amazonomachy', dx - 0.02, dy - 0.02, 18.2, 0.9, 'amazon', 200, M['relief_mats'], M['blue'], cell=0.011, variants=3)
+    frieze_on_rect('Amazonomachy', dx - 0.02, dy - 0.02, 18.2, 0.9, 'amazon', 200, M['relief_mats'], M['blue'], cell=0.01, variants=4,
+                   fig_h=0.8)
     moulding('Amaz_bot', dx, dy, 18.08, 0.12, red, 0.07)
     moulding('Crown_egg', dx, dy, 19.1, 0.14, blue, 0.1)
     moulding('Crown_cornice', dx, dy, 19.24, 0.36, marble, 0.3)
@@ -954,7 +1075,7 @@ def build_mausoleum(M):
     # ledge 3 (top of C, z 14.8): colossal standing dynasts (~3 m), varied heights and stances
     for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(cx / 2 - 0.45, cy / 2 - 0.45, 2.6, margin=1.0)):
         W.instance(dyn[(k * 7 + side) % len(dyn)], (x, y, 14.8), (0, 0, ro + rnd.uniform(-0.35, 0.35)),
-                   rnd.uniform(2.75, 3.2) / 1.8, mon)
+                   rnd.uniform(2.6, 2.95) / 1.8, mon)
     # ledge 2 (top of B, z 9.0): heroic battle, Greeks v. Persians (2.4 m)
     gr = [statue_person('Greek%d' % i, 'greek', 600 + i, M, drape=['#A2513F', '#EAE3D6', '#B8935C'][i]) for i in range(3)]
     pe = [statue_person('Persian%d' % i, 'persian', 620 + i, M, drape=['#71805A', '#55719A', '#B8935C'][i]) for i in range(3)]
@@ -1505,7 +1626,10 @@ def build_people(M):
 # build
 # ----------------------------------------------------------------------------
 
-def light(kind='day', exposure=0.0, fog=None, sky_bg=None, sun_intensity=0.25):
+_RBASE = {}
+
+
+def light(kind='day', exposure=0.0, fog=None, sky_bg=None, sun_intensity=0.25, frieze=False):
     """Per-shot light: kind day|dusk, view exposure, fog=(dist, maxf) override, sky background strength,
     and the sky node's sun-disc intensity (raised only for the quadriga silhouette)."""
     def f():
@@ -1516,6 +1640,15 @@ def light(kind='day', exposure=0.0, fog=None, sky_bg=None, sun_intensity=0.25):
         if hasattr(sn, 'sun_intensity'):
             sn.sun_intensity = sun_intensity
         bpy.context.scene.view_settings.exposure = exposure
+        cy = bpy.context.scene.cycles
+        if 'base' not in _RBASE:     # quality defaults, captured once (before any shot changes them)
+            _RBASE['base'] = (cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold)
+        base = _RBASE['base']
+        # shot 4 looks up into the dark pteron: one diffuse bounce and a looser noise threshold
+        if frieze:
+            cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold = 1, 1, base[2] * 1.35
+        else:
+            cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold = base
     return f
 
 
@@ -1663,10 +1796,10 @@ def build(quality):
         W.Shot('propylon', 17, 8, [(0, (PRE_X1 + 6.5, PROP_Y, 2.0), (60, 20, 9), 24),
                                    (4, (PRE_X1 - 6, PROP_Y, 1.7), (20, 30, 13), 26),
                                    (8, (38, -44, 1.7), (-5, 0, 22), 28)], setup=light('day', -1.0, fog=(7000, 0.6)), shake=0.01),
-        W.Shot('frieze', 25, 11, [(0, (-22, -40, 15.5), (-10, -13.1, 18.5), 85),
-                                  (6.5, (-6, -41, 16.5), (4, -13.1, 18.7), 85),
-                                  (11, (4, -45, 17.5), (12, -12.0, 21.8), 85)], fstop=4.0,
-               setup=light('day', 0.0, fog=(8000, 0.5))),
+        W.Shot('frieze', 25, 11, [(0, (-20, -40, 17.6), (-9, -13.1, 19.8), 85),
+                                  (5.0, (-8, -41, 18.4), (1, -13.1, 20.4), 85),
+                                  (11, (2, -43, 21.6), (9, -12.0, 22.1), 80)], fstop=5.6,
+               setup=light('day', 0.0, fog=(8000, 0.5), frieze=True)),
         W.Shot('orbit', 36, 7, [(0, (20, -56, 27), (0, 0, 33), 35),
                                 (3.5, (52, -28, 28), (0, 0, 33), 35),
                                 (7, (56, 18, 29), (0, 0, 33.5), 35)], setup=light('day', 0.0, fog=(6000, 0.7))),

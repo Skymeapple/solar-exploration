@@ -43,7 +43,7 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
 | 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city. The tomb is mid-slope, with the city wall on the ridge. A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. |
 | 2 | crane | 8–17 s | 50 mm | Crane up from among the roofs south of the avenue. The Mausoleum rises above the town. |
 | 3 | propylon | 17–25 s | 24→28 mm | From the propylon floor into the court past visitors and mourners, tilting up to the podium (end target z 22). Exposure −1.0. |
-| 4 | frieze | 25–36 s | 85 mm, f/4 | Lateral dolly about 27 m off the south face along the carved Amazonomachy (blue ground), ending on the colonnade portraits. |
+| 4 | frieze | 25–36 s | 85→80 mm, f/5.6 | Starts with the carved Amazonomachy in the lower half of the frame, dollies east along it, then cranes up (camera z 17.6 → 21.6) to reveal whole portrait statues, with faces, between the columns. Ledge-3 colossi kept below the band. One diffuse/glossy bounce and a 1.35× adaptive threshold in this shot only. |
 | 5 | orbit | 36–43 s | 35 mm | Orbit S→E at pteron height, radius about 60 m, targets at z 33 so the pyramid and quadriga stay in frame. Swallows circle the tomb. |
 | 6 | quadriga | 43–52 s | 50→70 mm | Rise on the line of the sun, swinging about 18° in azimuth. The standing quadriga is silhouetted (exposure −2.3, sky 0.06, sun disc intensity 1.0). The camera ends at z 35.5, so the legs clear the plinth edge. |
 | 7 | sunset | 52–60 s | 35 mm | Epilogue crane-down from the WSW at sunset (sun 5°, az 263°, 3000 K). The tomb sits on the lower-left third with its sunlit west faces, and the warm city spreads beyond. |
@@ -89,6 +89,35 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - Build takes about 35 s, with peak RSS 4.0 GB at final quality.
   - Shot 4, final quality, at 4 cores shared with 2–3 other renders (load 8–11): about 128 s wall per frame, which I estimate at about 55–65 s with the CPU to itself.
   - Shot 6, final quality: 26 s lightly loaded, 40–50 s loaded.
+
+## r2b changes (shot 4 pass)
+- **Amazonomachy rebuilt as full-bodied relief.**
+  - The relief stands up to about 0.15–0.18 m proud on the 0.9 m band.
+  - Figures are 0.8 m tall, so heads, crests and raised weapons reach the top border.
+  - Each figure is driven by a joint pose (`POSES`: lunge, stride, recoil, falling, kneel, fallen).
+  - Construction:
+    - The trunk is broad and twisted toward the viewer, and the limbs are about 1.6× thicker than before.
+    - Far limbs are carved lower than near limbs. The front figure of each group stands proud of the back one, so limbs and shields overlap.
+    - Greek: nude with pectoral and iliac modelling, Attic helmet with crest, fluttering red chlamys, a big hoplon seen three-quarter, sword or spear.
+    - Amazon: girt short chiton with cut V-groove folds, Phrygian cap or red-brown hair streaming back, crescent pelta, sagaris axe.
+  - Groups (after BM 1014–1015):
+    - Greek lunging at a recoiling Amazon, with shields clashing.
+    - Amazon attacking a Greek who falls back.
+    - Greek seizing a falling Amazon by the hair.
+    - Mounted Amazon on a rearing horse over a fallen Greek.
+    - Kneeling Amazon shielding herself from an overhead blow.
+    - Greek striding over a fallen Amazon.
+  - Group order is shuffled per panel and stretched to fill the panel.
+  - There are 4 different 5.4 m panels. Instances are shuffled and every third one is mirrored.
+  - Paint: a warm flesh tint at 55%, red-brown hair, red cloaks and crests, bronze weapons. Blue is only on the ground.
+- **Portrait statues:** added a carved chin plus painted irises and lips (a brow ridge, cheekbones and painted brows were tried and dropped because they read as a mask). The ledge-3 colossi were reduced to 2.6–2.95 m so their heads stay below the frieze.
+
+- **Shot 4 render cost.** The machine was never quiet: load average stayed at 8–11 on 4 cores the whole time. Final-quality wall time per frame, including the per-shot scene sync on the first frame:
+  - start: about 170 s
+  - middle: about 160 s
+  - end: about 170–177 s
+
+  The bounce limits were already 4 total and 2 diffuse, so the setting the coordinator suggested would not reduce them. Shot 4 now uses 1 diffuse and 1 glossy bounce and a 1.35× adaptive threshold instead. An unloaded per-frame time could not be measured.
 
 ## Known weaknesses
 - The statues are articulated toolkit figures, not sculpted. Faces are minimal (a nose wedge), hair is a painted cap, and a mantle reads as a slab from some angles. They hold up at mid distance and read as stiff in the 85 mm close-up.
