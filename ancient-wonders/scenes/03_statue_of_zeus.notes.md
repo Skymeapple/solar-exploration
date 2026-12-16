@@ -65,6 +65,14 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
   - Interior shots also clamp indirect light (1.5) and blur glossy (2.0). This removed the denoiser blotches caused by lamp-on-gold fireflies.
   - Shot 3 keys exposure from 0.3 up to the interior value, so the eye adapts as it crosses the threshold.
   - Exterior exposure is −0.25.
+  - Round-2 grade: lamps use a desaturated 2100 K tint (60 % blackbody plus 40 % white). The door fill is neutral 5600 K daylight. A faint blue `CeilingSkyBounce` area light (22 × 6 m) sits under the beams. A hidden 5200 K `HeadKey` disk light lights the face from high on the door side. All of these fills are invisible to the camera.
+  - Shot 6 runs 0.55 EV below the other interior shots because the ivory is close to the lens there.
+- **Face and arms (round 2):**
+  - The head is a single sculpted ivory mesh: a UV sphere displaced by a function for brow ridges, eye sockets, glabella, a straight Greek nose with nostril wings, cheekbones, and upper and lower lips. It replaces the separate ellipsoids.
+  - The eyes are inlaid: glass sclera with dark stone irises, set into the sockets.
+  - The beard is lighter, more reflective gold and starts below the lower lip, so the lips show under the moustache. A hairline of curls and a crown cap sit under the olive wreath. The head carriage is upright.
+  - Arms have biceps, triceps, an olecranon at the elbow, extensor and flexor forearm masses, and a wrist.
+  - The right hand is palm up with four curled fingers and a thumb (the Nike stands on it). The left hand is a fist wrapped round the sceptre.
 
 ## Shot list (60 s)
 | # | Name | Start–end | Lens | Content |
@@ -73,13 +81,13 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 | 2 | east_front | 9–18 s | 35 mm | Dolly up the axis behind pilgrims on the ramp, tilting up to the east pediment, the Nike acroterion and the gold shield |
 | 3 | threshold | 18–26 s | 28 mm | Push from the pronaos through the bronze doors as exposure adapts; the god appears at the end of the nave, with entrants and the sun shaft |
 | 4 | pool | 26–36 s | 35 mm | Low over the kerb: the oil mirrors the gilded base relief and the lamps (phaidryntes beside it); then crane and tilt to the lap and torso |
-| 5 | reveal | 36–46 s | 18 mm | Eye height at the pool corner: tilt from the footstool, gold sandals and toes (priest for scale) up the drapery and sceptre to the face |
-| 6 | detail | 46–54 s | 85 mm, f/2.8 | Gallery-height orbit: Nike on the palm, then racking across to the eagle-topped sceptre |
+| 5 | reveal | 36–46 s | 18 mm | Eye height at the pool corner: tilt from the footstool, gold sandals and toes (priest for scale) up the drapery, ending on a centred heroic low angle on the axis with the face visible |
+| 6 | detail | 46–54 s | 50 mm, f/5.6 | Slow lateral dolly from the south gallery: head and upper torso in three-quarter view, Nike on the right palm in the foreground, eagle sceptre at right |
 | 7 | pullback | 54–60 s | 30 mm | Reverse dolly to the door; the statue fills the cella between the two-storey colonnades |
 
 ## Known weaknesses
-- **Face:** still schematic. It is an ellipsoid nose, brow and lips on a skin-modifier head. It reads well at the distances in shots 3, 5 and 7. In shot 6's 85 mm orbit it is partly visible and looks mask-like, and the Nike and eagle are crude up close.
-- **Pectorals and arms:** reasonable at mid distance, but simplified. The skin-modifier joins at the shoulders are soft, and the hands are simple ellipsoids.
+- **Face:** ivory, and the features are readable, but it is stylised rather than Pheidian. The face is long, the nose is strong, and the beard is a cluster of ellipsoids rather than carved locks. In shot 6 the Nike (2 m) and the eagle are still crude.
+- **Torso and arms:** the torso is a smooth skin-modifier form. The pectorals were sunk almost flush to stop them reading as breasts, so the chest has little definition. The arm muscles are added ellipsoids. The fingers are tubes, readable at mid distance but not at close range.
 - **Missing decoration:**
   - The Pelops/Oinomaos and Lapith/Centaur pediment figures are generic skin figures with muted painted drapery.
   - The 12 Herakles metopes inside the porches are not modelled.
