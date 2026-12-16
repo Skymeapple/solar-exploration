@@ -186,10 +186,12 @@ export function buildPavilion(M) {
   glz.push(box(wx0 - 0.12, y, -2.6, wx0 + 0.01, y + 4.1, -1.9), box(wx0 - 0.12, y, 1.9, wx0 + 0.01, y + 4.1, 2.6), box(wx0 - 0.12, y + 3.4, -2.6, wx0 + 0.01, y + 4.1, 2.6));
   wall.push(box(wx0 - 0.22, y, -1.9, wx0, y + 3.4, -1.55), box(wx0 - 0.22, y, 1.55, wx0, y + 3.4, 1.9));
   // open doorway into a shadowed inner chamber: dark reveals, ceiling and back wall, cedar leaves swung inwards
-  dark.push(box(wx1, y, -3, wx1 + 1.8, y + 3.4, -1.9), box(wx1, y, 1.9, wx1 + 1.8, y + 3.4, 3), box(wx1, y + 3.4, -3, wx1 + 1.8, y + 3.7, 3), box(wx1 + 1.8, y, -3, wx1 + 2.4, y + 3.7, 3));
+  dark.push(box(wx1, y - 0.05, -3, wx1 + 1.8, y + 3.4, -1.9), box(wx1, y - 0.05, 1.9, wx1 + 1.8, y + 3.4, 3), box(wx1, y + 3.4, -3, wx1 + 1.8, y + 3.7, 3), box(wx1 + 1.8, y - 0.05, -3, wx1 + 2.4, y + 3.7, 3), box(wx0 - 0.3, y - 0.05, -1.9, wx1 + 1.8, y + 0.005, 1.9));
+  // limestone plinth along the garden face of the back wall (either side of the glazed surround)
+  bases.push(box(wx0 - 0.16, y, pz0 - 1.3, wx0, y + 0.45, -2.62), box(wx0 - 0.16, y, 2.62, wx0, y + 0.45, pz1 + 1.3));
   bases.push(box(wx0 - 0.3, y, -1.9, wx1 + 0.2, y + 0.1, 1.9)); // limestone threshold
   const leaves = [];
-  for (const sg of [-1, 1]) leaves.push(new THREE.BoxGeometry(0.08, 3.3, 1.75).translate(0, 1.65, -sg * 0.875).rotateY(sg * 70 * Math.PI / 180).translate(wx0 + 0.35, y + 0.02, sg * 1.86));
+  for (const sg of [-1, 1]) leaves.push(new THREE.BoxGeometry(0.08, 3.3, 1.75).translate(0, 1.65, -sg * 0.875).rotateY(-sg * 70 * Math.PI / 180).translate(wx1 + 0.06, y + 0.02, sg * 1.86)); // pivot on the inner face, swung into the chamber
   grp.add(mesh(cols, M.palmPost || M.timber, { name: 'pav-cols' }));
   grp.add(mesh(bases, M.limestone, { name: 'pav-bases' }));
   grp.add(mesh(beams, M.timber, { name: 'pav-beams' }));
@@ -201,7 +203,7 @@ export function buildPavilion(M) {
   grp.add(crenellations([[wx0 + 0.5, pz0 - 1.3, wx0 + 0.5, pz1 + 1.3, wTop]], M.brick, 0.6));
   // pergolas (vine walks) on tier 1 and summit
   // vine arbours: two on tier 1 (in the beds) and the royal walk on the summit axis (Garden Party relief)
-  const posts = [], rails = []; const vineSpots = [];
+  const posts = [], rails = [], postBases = []; const vineSpots = [];
   for (const z0 of [-48, 30]) {
     const tt = L.TIERS[1], yy = tt.y1 + L.SOIL_TOP, xs = [tt.xw + 6, tt.xw + 10], z1 = z0 + 18;
     for (let z = z0; z <= z1; z += 3) for (const x of xs) posts.push(box(x - 0.12, yy, z - 0.12, x + 0.12, yy + 2.8, z + 0.12));
@@ -211,12 +213,13 @@ export function buildPavilion(M) {
   }
   { // summit arbour over the royal walk, x 17..31, posts at z = +-2.9 on the paving
     const yy = t.y1 + L.WALK, x0 = 20, x1 = 31, zs = [-2.9, 2.9];
-    for (let x = x0; x <= x1 + 0.01; x += 3.5) for (const z of zs) posts.push(box(x - 0.11, yy, z - 0.11, x + 0.11, yy + 3.3, z + 0.11));
+    for (let x = x0; x <= x1 + 0.01; x += 3.5) for (const z of zs) { posts.push(box(x - 0.11, yy + 0.25, z - 0.11, x + 0.11, yy + 3.3, z + 0.11)); postBases.push(box(x - 0.25, yy, z - 0.25, x + 0.25, yy + 0.25, z + 0.25)); }
     for (const z of zs) rails.push(box(x0, yy + 3.3, z - 0.1, x1, yy + 3.5, z + 0.1));
     for (let x = x0; x <= x1 + 0.01; x += 0.9) rails.push(box(x - 0.05, yy + 3.5, zs[0] - 0.4, x + 0.05, yy + 3.6, zs[1] + 0.4));
     vineSpots.push({ x0, x1, z0: zs[0], z1: zs[1], y: yy + 3.6, axis: 'x' });
   }
   grp.add(mesh(posts.concat(rails), M.timber, { name: 'pergola' }));
+  grp.add(mesh(postBases, M.limestone, { name: 'arbour-bases' }));
   return { grp, vineSpots };
 }
 
