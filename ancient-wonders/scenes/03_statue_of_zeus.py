@@ -412,14 +412,14 @@ def figure(name, h, mat, pose='stand', robe=None, wings=None, subdiv=1, mat2=Non
             root_ = Vector((-0.07 * s, sd * 0.07 * s, 1.36 * s))
             # wing: shoulder -> wrist arc, then a fan of long feathers sweeping down/back
             arm = [root_, root_ + Vector((-0.15 * s, sd * 0.2 * s, 0.22 * s)), root_ + Vector((-0.3 * s, sd * 0.3 * s, 0.5 * s))]
-            for f in range(9):
-                t = f / 8
+            for f in range(13):
+                t = f / 12
                 base = arm[1].lerp(arm[2], t) if t > 0.3 else arm[0].lerp(arm[1], t / 0.3)
                 L_ = (0.35 + 0.45 * (1 - abs(t - 0.6))) * s
                 dirv = Vector((-0.55, sd * 0.25, -1.0 + 1.3 * t)).normalized()
-                side = Vector((0.6, sd * 0.2, 0.3)).normalized() * 0.07 * s
+                side = Vector((0.6, sd * 0.2, 0.3)).normalized() * 0.11 * s
                 tip = base + dirv * L_
-                a.quad(base - side, base + side, tip + side * 0.4, tip - side * 0.4)
+                a.quad(base - side, base + side, tip + side * 0.55, tip - side * 0.25)
             a.tube(arm, [0.035 * s, 0.03 * s, 0.02 * s], 6)
         wo = a.obj(name + '_w', mat2 or mat, smooth=True)
         sol = wo.modifiers.new('s', 'SOLIDIFY'); sol.thickness = 0.02 * s
@@ -958,10 +958,10 @@ def build_zeus(M, col):
     J = [
         ('pelvis', (0.0, 0, 0.13), (0.13, 0.165)), ('waist', (0.015, 0, 0.30), (0.12, 0.14)),
         ('chest', (0.0, 0, 0.47), (0.125, 0.165)), ('neckb', (-0.005, 0, 0.635), (0.07, 0.085)),
-        ('neck', (0.008, 0, 0.70), 0.056), ('head', (0.025, 0, 0.795), (0.088, 0.074)), ('crown', (0.01, 0, 0.862), 0.068),
+        ('neck', (0.008, 0, 0.70), 0.056), ('head', (0.025, 0, 0.795), (0.088, 0.074)), ('crown', (0.0, 0, 0.85), 0.064),
         ('chin', (0.08, 0, 0.735), 0.04),
-        ('shL', (-0.01, 0.185, 0.615), 0.075), ('elL', (0.02, 0.37, 0.47), 0.052), ('haL', (0.10, 0.42, 0.58), 0.042),
-        ('shR', (-0.01, -0.185, 0.615), 0.075), ('elR', (0.05, -0.265, 0.355), 0.052), ('haR', (0.32, -0.285, 0.385), 0.04),
+        ('shL', (-0.01, 0.185, 0.615), 0.062), ('elL', (0.02, 0.37, 0.47), 0.044), ('haL', (0.10, 0.42, 0.58), 0.036),
+        ('shR', (-0.01, -0.185, 0.615), 0.062), ('elR', (0.05, -0.265, 0.355), 0.044), ('haR', (0.32, -0.285, 0.385), 0.034),
         ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.41), 0.042), ('toL', (0.60, 0.14, -0.475), 0.034),
         ('hipR', (0.03, -0.10, 0.10), 0.1), ('knR', (0.47, -0.125, 0.07), 0.068), ('anR', (0.53, -0.13, -0.41), 0.042), ('toR', (0.66, -0.14, -0.475), 0.034),
     ]
@@ -977,14 +977,15 @@ def build_zeus(M, col):
     # musculature masses (ivory): pectorals, deltoids, abdomen, forearm/hands
     mu = Acc()
     for sd in (-1, 1):
-        mu.ell(U(0.1, sd * 0.078, 0.53), (0.03 * K, 0.075 * K, 0.05 * K), Matrix.Rotation(-sd * 0.2, 4, 'Z') @ Matrix.Rotation(0.25, 4, 'Y'), sub=3)
-        mu.ell(U(-0.005, sd * 0.2, 0.6), (0.07 * K, 0.065 * K, 0.08 * K), sub=3)
+        mu.ell(U(0.1, sd * 0.078, 0.54), (0.022 * K, 0.072 * K, 0.045 * K), Matrix.Rotation(-sd * 0.2, 4, 'Z') @ Matrix.Rotation(0.4, 4, 'Y'), sub=3)
+        mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)
+        mu.ell(U(0.0, sd * (0.215 if sd < 0 else 0.25), 0.51 if sd < 0 else 0.55), (0.04 * K, 0.035 * K, 0.06 * K), sub=2)  # biceps
         for z in (0.44, 0.39, 0.34):
             mu.ell(U(0.118, sd * 0.03, z), (0.02 * K, 0.028 * K, 0.022 * K), sub=2)
         mu.ell(U(0.08, sd * 0.1, 0.38), (0.035 * K, 0.04 * K, 0.07 * K), sub=2)        # obliques
         mu.tube([U(0.06, sd * 0.02, 0.628), U(0.045, sd * 0.1, 0.632), U(0.015, sd * 0.175, 0.64)], [0.012 * K] * 3, 8)  # clavicles
     mu.ell(U(0.095, 0, 0.3), (0.035 * K, 0.08 * K, 0.045 * K), sub=3)
-    mu.ell(U(0.035, -0.275, 0.38), (0.05 * K, 0.045 * K, 0.04 * K), sub=2)       # right forearm mass
+    mu.ell(U(0.17, -0.275, 0.37), (0.08 * K, 0.035 * K, 0.033 * K), sub=2)       # right forearm mass
     mu.ell(U(0.35, -0.29, 0.405), (0.085 * K, 0.055 * K, 0.022 * K), sub=3)      # right hand, palm up
     for f in range(4):
         mu.ell(U(0.425, -0.31 + f * 0.017, 0.408), (0.035 * K, 0.008 * K, 0.009 * K), sub=1)
@@ -996,7 +997,10 @@ def build_zeus(M, col):
     v = [nb.verts.new(p) for p in (U(0.105, -0.015, 0.775), U(0.105, 0.015, 0.775), U(0.108, 0, 0.826), nose_tip,
                                    U(0.118, 0, 0.775))]
     nb.faces.new((v[0], v[1], v[2])); nb.faces.new((v[0], v[3], v[1])); nb.faces.new((v[1], v[3], v[2])); nb.faces.new((v[2], v[3], v[0]))
-    nose = W.bm_to_obj('Zeus_nose', nb, ivory, collection=col, smooth=False)
+    nb.free()
+    mu.ell(U(0.108, 0, 0.792), (0.016 * K, 0.0125 * K, 0.034 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=3)
+    for sd in (-1, 1):
+        mu.ell(U(0.112, sd * 0.009, 0.768), (0.008 * K, 0.008 * K, 0.006 * K), sub=2)
     mu.ell(U(0.104, 0, 0.756), (0.01 * K, 0.022 * K, 0.007 * K), sub=2)
     mu.obj('Zeus_muscle', ivory, smooth=True, coll=col)
     ey = Acc()
@@ -1005,7 +1009,7 @@ def build_zeus(M, col):
     ey.obj('Zeus_eyes', M['eye'], smooth=True, coll=col)
     # ---- hair, beard, moustache (gold) ----
     hb = Acc()
-    hb.ell(U(-0.025, 0, 0.848), (0.1 * K, 0.086 * K, 0.068 * K), Matrix.Rotation(0.25, 4, 'Y'), sub=3)   # hair cap
+    hb.ell(U(-0.018, 0, 0.836), (0.1 * K, 0.086 * K, 0.07 * K), Matrix.Rotation(0.32, 4, 'Y'), sub=3)   # hair cap
     hb.ell(U(-0.012, 0, 0.885), (0.07 * K, 0.068 * K, 0.03 * K), sub=3)
     hb.ell(U(0.08, 0, 0.712), (0.048 * K, 0.062 * K, 0.078 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
     hb.ell(U(0.1, 0, 0.668), (0.033 * K, 0.045 * K, 0.055 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
@@ -1118,6 +1122,8 @@ def build_zeus(M, col):
         rings.append(ring)
     sf = loft('Zeus_himation_fall', rings, drape, solid=0.06, coll=col)
     sf.modifiers.new('sub', 'SUBSURF').levels = 1
+    gc = Acc(); gc.ell(U(0.07, 0, 0.2), (0.085 * K, 0.17 * K, 0.1 * K), sub=3)
+    gc.obj('Zeus_himation_groin', drape, smooth=True, coll=col)
     # rolled upper edge of the himation around the waist
     roll = []
     for k in range(25):
@@ -1126,7 +1132,7 @@ def build_zeus(M, col):
     a = Acc(); a.tube(roll, [0.035 * K] * len(roll), 10); a.obj('Zeus_himation_roll', drape, smooth=True, coll=col)
     # mantle over the left shoulder and down the back: a thick rounded band hugging the body
     path = [U(0.12, 0.2, 0.28), U(0.11, 0.15, 0.36), U(0.105, 0.125, 0.44), U(0.125, 0.125, 0.52), U(0.1, 0.15, 0.6),
-            U(0.04, 0.185, 0.675), U(-0.04, 0.195, 0.68), U(-0.11, 0.18, 0.6), U(-0.14, 0.13, 0.48), U(-0.14, 0.07, 0.36),
+            U(0.04, 0.185, 0.655), U(-0.04, 0.195, 0.66), U(-0.11, 0.18, 0.6), U(-0.14, 0.13, 0.48), U(-0.14, 0.07, 0.36),
             U(-0.13, 0.02, 0.27)]
     widths = [0.2, 0.17, 0.16, 0.16, 0.16, 0.17, 0.19, 0.22, 0.26, 0.28, 0.3]
     rings = []
@@ -1135,7 +1141,7 @@ def build_zeus(M, col):
         T = (b_ - a_).normalized()
         out = (p - Vector((P0.x, P0.y, p.z)))
         if 4 <= i <= 6:
-            out = out.normalized() + Vector((0, 0, 1.2))
+            out = out.normalized() + Vector((0, 0, 0.6))
         out.normalize()
         Lt = T.cross(out).normalized()
         out = Lt.cross(T).normalized()
@@ -1550,18 +1556,18 @@ def build(quality):
                                     (8, (11.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
                setup=set_exposure(EXT_EXPOSURE, [(1, 0.3), (70, 0.6), (192, INT_EXPOSURE)], spp_mult=INT_SPP)),
         # 4: cella and pool - low crane over the oil; the gold is seen reflected before the god himself
-        W.Shot('pool', 26, 10, [(0, (5.0, -0.9, Z + 1.6), (-1.4, -0.3, Z + 0.1), 50),
-                                (5, (5.4, -0.8, Z + 2.0), (-1.8, -0.2, Z + 0.3), 50),
-                                (10, (7.4, -0.5, Z + 3.6), (-8.0, 0, Z + 6.5), 50)],
+        W.Shot('pool', 26, 10, [(0, (2.4, -0.9, Z + 5.0), (-1.0, -0.2, Z + 0.1), 50),
+                                (5, (2.8, -0.8, Z + 5.3), (-1.4, -0.1, Z + 0.2), 50),
+                                (10, (4.6, -0.6, Z + 6.0), (-8.0, 0, Z + 8.2), 50)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - 18 mm at eye height on the pool kerb, tilt from the footstool lions to the face
         W.Shot('reveal', 36, 10, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
                                   (10, (-1.3, -2.85, Z + 1.75), (head.x, 0, head.z - 0.3), 18)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 6: detail - 85 mm crane at gallery height: Nike on the palm, rack across to the eagle sceptre
-        W.Shot('detail', 46, 8, [(0, (7.5, -3.0, Z + 8.4), tuple(nike), 65),
-                                 (3, (7.0, -2.2, Z + 8.6), tuple(nike), 65),
-                                 (8, (6.2, -0.8, Z + 9.2), tuple(eagle_p), 65)], fstop=5.6,
+        W.Shot('detail', 46, 8, [(0, (1.6, -3.0, Z + 8.4), tuple(nike - Vector((0, 0, 0.3))), 60),
+                                 (3, (1.6, -2.2, Z + 8.5), tuple(nike - Vector((0, 0, 0.2))), 60),
+                                 (8, (0.6, 3.2, Z + 9.2), tuple(eagle_p - Vector((0, 0, 0.3))), 60)], fstop=4.0,
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 7: pull back to the door - the god fills the cella
         W.Shot('pullback', 54, 6, [(0, (3.0, 0, Z + 2.2), (-8.5, 0, Z + 8.6), 30),

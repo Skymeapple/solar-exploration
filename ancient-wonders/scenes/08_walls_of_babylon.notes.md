@@ -1,7 +1,7 @@
 # 08 — Walls of Babylon & Ishtar Gate (c. 575 BCE): scene notes
 
 Scene: `scenes/08_walls_of_babylon.py`. Brief: `research/08_walls_of_babylon.md`.
-Final thumb contact sheet: `/tmp/claude-0/s/435046331946/scratchpad/r08final/sheet.png`
+Final thumb contact sheet: `/tmp/claude-0/s/435046331946/scratchpad/r08final2/sheet.png`
 (stills at 15 % and 85 % of each shot).
 
 ## Key decisions
@@ -26,6 +26,20 @@ Final thumb contact sheet: `/tmp/claude-0/s/435046331946/scratchpad/r08final/she
 
   The crowds lining the streets are bearded men in ankle-length robes with shawls and women with headbands, in the brief's dyes. Guards man the battlements. A two-wheeled 6-spoke chariot with two horses (no saddles or stirrups) stands on the military road with patrolling guards. Nothing Greek, Persian or Roman appears.
 
+## Revision round 1 (coordinator feedback)
+- **Mušḫuššu rebuilt.** It has:
+  - a slender body, a long three-segment neck and a snake head
+  - a horn crest, a crest spike, an eye and a forked tongue
+  - lion forelegs with paws, and eagle legs with three talons each
+  - an upright segmented scorpion tail curling forward to the sting
+
+  It is glazed yellow-white (`#EBDDB0`) with a fine moulded scale pattern (Voronoi bump with slightly darker hollows). Like all reliefs, it has a dark glazed contour line: an inflated, very thin copy sits behind it. Brick courses run across the relief.
+- **Aurochs:** yellow-brown (`#C8913C`), with blue-green (`#2C8A86`) horns, hooves, tail tuft and dewlap. Registers alternate with the dragons. **Lions appear only on the Processional Way walls**; I removed the 12 forecourt lions next to the gate.
+- **New glaze material (`mat_glaze`):** per-brick colour jitter, a per-brick facet tilt (bump) and dark joints. The tilt breaks the mirror-like smeared reflections. The long street walls use a satin variant (roughness 0.32, coat 0.12), because at grazing angles the glossy coat reflected the opposite wall as a smear. That smear was the "blur" seen in shots 3/4; the fog starts at 150 m and there is no DOF in those shots. The gates keep roughness 0.17 and coat 0.35.
+- **Military road (shot 2):** stronger mud-brick course and tone variation with a bump. A bitumen-laid baked-brick plinth (1.8 m) and reed-mat layers every 2.6 m. A packed-earth road surface. A marching patrol, townsfolk with a pack donkey, and resting guards, all casting shadows. Wall heights stay as in the brief: Imgur-Enlil 14 m (towers 18 m) and Nemetti-Enlil 11 m (towers 15 m), so the 7.2 m road is a deep canyon.
+- **Shot 6:** removed the camera shake. Per-shot sampling via `Shot.setup` (×3 spp, +0.35 EV). Hidden warm area lights stand in for the bounce from the sunlit paving inside both passages. The cedar leaves are lighter, with seven bronze bands and bronze studs on the passage face.
+- **Per-shot `setup`:** raises samples for shots 3/4/5/6 (still thumb resolution) and resets exposure/samples for the other shots.
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
@@ -39,8 +53,9 @@ Final thumb contact sheet: `/tmp/claude-0/s/435046331946/scratchpad/r08final/she
 
 ## Known weaknesses
 - **Gate orientation:** the 20° skew (see above) is a lighting compromise. A strict reviewer may flag that the gate is not exactly north-facing.
-- **Glaze reads lighter than `#1F4FA0`:** the glazed walls read lighter and more cyan in sunlit areas because of the clearcoat sky reflection. At 8 spp, the denoiser smears the big glossy walls in shots 3 and 6.
-- **Relief animals are crude at macro distance:** they are smooth skin-modifier forms with no carved scales, mane locks or black outline lines, and the scale bump on the dragon is invisible at thumb resolution. The dragon is cut at the legs in the macro.
+- **Glaze reads lighter at grazing angles:** the glazed walls still read lighter and more cyan there because of the sky reflection. The street walls use a satin glaze (roughness 0.32), which is rougher than the brief's 0.12–0.2, to avoid smeared reflections.
+- **Passage fill is cheated:** the fill inside the gate passages comes from hidden area lights standing in for bounce light.
+- **Relief animals are still simplified:** they are skin-modifier forms. Lion manes have no modelled locks, the outline is uniform in width, and the dragon's scales are a shader bump rather than modelled scales.
 - **Gate plan is simplified:** the passages are straight barrel-vaulted cuts, without the real gate chambers, and the forward gate's flanking towers are plain blocks. The forecourt layout and the street walls' outer towers are conjectural.
 - **Figures are generic:** they are toolkit figures with no fringes or jewellery. Musicians' instruments are rough props, and spears are held at the side rather than gripped. Onlookers are static baked instances, and crowds are fairly uniform lines.
 - **Some animation is static:** the chariot horses do not move (they are parked). The Marduk statue is a generic gilded figure.

@@ -109,11 +109,86 @@ def mat_paving(name='Paving'):
     return m
 
 
+def mat_glaze(name, color, color2=None, rough=0.16, coat=0.35, tilt=0.5, scales=0.0, joint='#0E1626',
+              ch=0.088, cw=0.34, jw=0.011, jitter=0.12):
+    """Glazed baked brick: per-brick colour jitter and per-brick facet tilt (breaks up mirror-like
+    reflections the way hand-laid glazed bricks do), dark joints, optional moulded scale pattern."""
+    m = W._new_mat(name)
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+
+    def math_(op, a, b=None):
+        nd = n.new('ShaderNodeMath'); nd.operation = op
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                nd.inputs[i].default_value = v
+            else:
+                L.new(v, nd.inputs[i])
+        return nd.outputs[0]
+    p = n.new('ShaderNodeBsdfPrincipled')
+    p.inputs['Roughness'].default_value = rough
+    p.inputs['Specular IOR Level'].default_value = 0.5
+    p.inputs['Coat Weight'].default_value = coat
+    p.inputs['Coat Roughness'].default_value = 0.1
+    tc = n.new('ShaderNodeTexCoord')
+    sep = n.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sep.inputs[0])
+    v = math_('DIVIDE', sep.outputs['Z'], ch)
+    row = math_('FLOOR', v); fv = math_('FRACT', v)
+    hor = math_('ADD', sep.outputs['X'], sep.outputs['Y'])
+    u = math_('ADD', math_('DIVIDE', hor, cw), math_('MULTIPLY', row, 0.5))
+    col = math_('FLOOR', u); fu = math_('FRACT', u)
+    cmb = n.new('ShaderNodeCombineXYZ'); L.new(col, cmb.inputs[0]); L.new(row, cmb.inputs[1])
+    wn = n.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '3D'; L.new(cmb.outputs[0], wn.inputs['Vector'])
+    rgb = n.new('ShaderNodeSeparateColor'); L.new(wn.outputs['Color'], rgb.inputs[0])
+    # colour: mix toward color2 per brick, slight brightness jitter
+    mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'
+    L.new(math_('MULTIPLY', wn.outputs['Value'], 0.9 if color2 else 0.0), mx.inputs['Factor'])
+    mx.inputs['A'].default_value = W.hexc(color); mx.inputs['B'].default_value = W.hexc(color2 or color)
+    br = n.new('ShaderNodeMix'); br.data_type = 'RGBA'; br.blend_type = 'MULTIPLY'; br.inputs['Factor'].default_value = 1.0
+    L.new(mx.outputs['Result'], br.inputs['A'])
+    bv = math_('ADD', math_('MULTIPLY', rgb.outputs['Blue'], 2 * jitter), 1 - jitter)
+    cc = n.new('ShaderNodeCombineColor')
+    for i in range(3):
+        L.new(bv, cc.inputs[i])
+    L.new(cc.outputs[0], br.inputs['B'])
+    # joints
+    jh = math_('LESS_THAN', fv, jw / ch); jv = math_('LESS_THAN', fu, jw / cw)
+    jm = math_('MAXIMUM', jh, jv)
+    jc = n.new('ShaderNodeMix'); jc.data_type = 'RGBA'
+    L.new(jm, jc.inputs['Factor']); L.new(br.outputs['Result'], jc.inputs['A']); jc.inputs['B'].default_value = W.hexc(joint)
+    colout = jc.outputs['Result']
+    # facet tilt + joint groove
+    tu = math_('MULTIPLY', math_('SUBTRACT', fu, 0.5), math_('SUBTRACT', rgb.outputs['Red'], 0.5))
+    tv = math_('MULTIPLY', math_('SUBTRACT', fv, 0.5), math_('MULTIPLY', math_('SUBTRACT', rgb.outputs['Green'], 0.5), 0.3))
+    hgt = math_('SUBTRACT', math_('MULTIPLY', math_('ADD', tu, tv), tilt), math_('MULTIPLY', jm, 0.25))
+    if scales > 0:
+        vo = n.new('ShaderNodeTexVoronoi'); vo.feature = 'F1'
+        vo.inputs['Scale'].default_value = 52.0
+        mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1.0, 1.0, 1.6)
+        L.new(tc.outputs['Object'], mp.inputs['Vector']); L.new(mp.outputs[0], vo.inputs['Vector'])
+        sc_ = math_('MULTIPLY', math_('POWER', vo.outputs['Distance'], 0.6), scales)
+        hgt = math_('ADD', hgt, sc_)
+        # scale rims slightly darker (glaze pools in the hollows)
+        dk = n.new('ShaderNodeMix'); dk.data_type = 'RGBA'; dk.blend_type = 'MULTIPLY'
+        L.new(math_('MULTIPLY', math_('SUBTRACT', 1.0, math_('POWER', vo.outputs['Distance'], 0.5)), 0.12), dk.inputs['Factor'])
+        L.new(colout, dk.inputs['A']); dk.inputs['B'].default_value = (0.55, 0.45, 0.3, 1)
+        colout = dk.outputs['Result']
+    L.new(colout, p.inputs['Base Color'])
+    bp = n.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 1.0; bp.inputs['Distance'].default_value = 0.05
+    L.new(hgt, bp.inputs['Height']); L.new(bp.outputs['Normal'], p.inputs['Normal'])
+    W._finish_material(m, p.outputs[0])
+    return m
+
+
 def build_mats():
     M = {}
-    M['glaze'] = W.mat('GlazeBlue', '#1F4FA0', rough=0.15, spec=0.5, coat=0.4, var=0.35, var_scale=0.35,
+    M['glaze_old'] = W.mat('GlazeBlue', '#1F4FA0', rough=0.15, spec=0.5, coat=0.4, var=0.35, var_scale=0.35,
                        var_color='#2F6FB0', courses=dict(h=0.088, w=0.011, depth=0.55, vjoint=0.34, block_var=0.16),
                        bump=0.04, bump_scale=30)
+    M['glaze'] = mat_glaze('GlazeBrickBlue', '#1F4FA0', '#2A63AE', rough=0.17, coat=0.35, tilt=0.55)
+    # long street walls are seen at grazing angles: weathered satin glaze, stronger per-brick facets
+    M['glaze_wall'] = mat_glaze('GlazeBrickBlueWall', '#1F4FA0', '#2A63AE', rough=0.32, coat=0.12, tilt=1.4)
     RC = dict(h=0.088, w=0.01, depth=0.3, vjoint=0.34, block_var=0.06)
     M['yellow'] = W.mat('GlazeYellow', '#D8A43E', rough=0.18, spec=0.5, coat=0.3, var=0.15, var_scale=3, courses=RC)
     M['white'] = W.mat('GlazeWhite', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3, courses=RC)
@@ -124,18 +199,29 @@ def build_mats():
     M['black'] = W.mat('GlazeBlack', '#1C1A1E', rough=0.2, coat=0.3)
     M['baked'] = W.mat('BakedBrick', '#B68A5C', rough=0.85, var=0.12, var_scale=0.4,
                        courses=dict(h=0.088, w=0.012, depth=0.35, vjoint=0.34, block_var=0.1), dirt=0.2, dirt_color='#8A6A4A')
-    M['mud'] = W.mat('MudBrick', '#B79D78', rough=0.95, var=0.12, var_scale=0.15,
-                     courses=dict(h=0.10, w=0.012, depth=0.18, vjoint=0.34, block_var=0.06), dirt=0.25, dirt_color='#8F7A5C')
+    M['mud'] = W.mat('MudBrick', '#B79D78', rough=0.95, var=0.3, var_scale=0.12, var_color='#9C8260',
+                     courses=dict(h=0.10, w=0.014, depth=0.35, vjoint=0.34, block_var=0.18), dirt=0.3, dirt_color='#7E6A4E',
+                     bump=0.35, bump_scale=6)
     M['mud_far'] = W.mat('MudBrickFar', '#B39874', rough=0.95, var=0.1, var_scale=0.05)
     M['house'] = W.mat('HousePlaster', '#C2A983', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#94805F')
     M['house2'] = W.mat('HousePlaster2', '#CFB894', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#94805F')
     M['house3'] = W.mat('HousePlaster3', '#A98F6C', rough=0.95, var=0.18, var_scale=0.08, dirt=0.2, dirt_color='#86704F')
+    M['dragon'] = mat_glaze('GlazeDragon', '#EBDDB0', '#E2CB8A', rough=0.17, coat=0.3, tilt=0.3, scales=0.3,
+                            joint='#6A5A3A', jitter=0.06)
+    M['bullglaze'] = mat_glaze('GlazeBull', '#C8913C', '#BC8432', rough=0.18, coat=0.3, tilt=0.3, joint='#5A4020', jitter=0.06)
+    M['bluegreen'] = mat_glaze('GlazeBlueGreen', '#2C8A86', '#3A9C90', rough=0.17, coat=0.3, tilt=0.3, joint='#163A3A', jitter=0.05)
+    M['lionwhite'] = mat_glaze('GlazeLionWhite', '#EDE6D2', '#E6DCC2', rough=0.16, coat=0.3, tilt=0.3, joint='#6A6050', jitter=0.05)
+    M['lionyellow'] = mat_glaze('GlazeLionYellow', '#D8A43E', '#CF9A36', rough=0.18, coat=0.3, tilt=0.3, joint='#5A4020', jitter=0.05)
+    M['outline'] = W.mat('GlazeOutline', '#1C1A1E', rough=0.25, coat=0.3)
+    M['bitbrick'] = W.mat('BitumenBrick', '#5C4636', rough=0.7, var=0.25, var_scale=0.6, var_color='#2E241C',
+                          courses=dict(h=0.088, w=0.012, depth=0.5, vjoint=0.34, block_var=0.2))
+    M['reedmat'] = W.mat('ReedMatLayer', '#6E5A3C', rough=0.9, bump=0.4, bump_scale=60)
     M['earth'] = W.mat('PackedEarth', '#9C8664', rough=0.95, var=0.2, var_scale=0.3)
-    M['dragon'] = W.mat('GlazeWhiteScaled', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3, bump=0.15, bump_scale=45,
+    M['dragon_old'] = W.mat('GlazeWhiteScaled', '#EDE6D2', rough=0.15, spec=0.5, coat=0.3, var=0.08, var_scale=3, bump=0.15, bump_scale=45,
                         courses=dict(h=0.088, w=0.01, depth=0.3, vjoint=0.34, block_var=0.06))
     M['bitumen'] = W.mat('Bitumen', '#1A1612', rough=0.4)
-    M['cedar'] = W.mat('Cedar', '#7A4A2A', rough=0.6, var=0.25, var_scale=8, var_color='#5E3820', bump=0.2, bump_scale=30)
-    M['bronze'] = W.mat('Bronze', '#8C6A3A', rough=0.35, metal=1.0)
+    M['cedar'] = W.mat('Cedar', '#8A5532', rough=0.6, var=0.25, var_scale=8, var_color='#5E3820', bump=0.2, bump_scale=30)
+    M['bronze'] = W.mat('Bronze', '#A07A42', rough=0.3, metal=1.0)
     M['gold'] = W.mat('Gold', '#D9AE52', rough=0.22, metal=1.0)
     M['paving'] = mat_paving()
     M['breccia'] = W.mat('Breccia', '#9A5A48', rough=0.45, var=0.5, var_scale=6, var_color='#D8C2B0')
@@ -179,7 +265,7 @@ def _legs(J, E, R, root, spec):
             E.append((prev, k)); prev = k
 
 
-def animal_body(kind, name, mats, flatten=0.42, relief=True):
+def animal_body(kind, name, mats, flatten=0.42, relief=True, outline=None):
     """Returns a mesh object, body along +X, standing on z=0, thin along Y (relief)."""
     J, E, R = {}, [], {}
     parts = []
@@ -216,24 +302,43 @@ def animal_body(kind, name, mats, flatten=0.42, relief=True):
         _legs(J, E, R, 'sh', [('fa', [(0.55, -0.08, 0.45), (0.66, -0.08, 0.22), (0.72, -0.08, 0.03)], [0.09, 0.06, 0.06]),
                               ('fb', [(0.36, 0.08, 0.45), (0.3, 0.08, 0.22), (0.3, 0.08, 0.03)], [0.09, 0.06, 0.06])])
         parts = [_skel(name + '_b', J, E, R, mats[0])]
-    elif kind == 'dragon':   # mushhushshu: snake head + horn, lion forelegs, raptor hind legs, scorpion tail
-        J.update({'hip': (-0.5, 0, 0.62), 'back': (-0.05, 0, 0.6), 'sh': (0.35, 0, 0.64), 'n1': (0.52, 0, 0.82),
-                  'n2': (0.62, 0, 1.0), 'head': (0.74, 0, 1.12), 'h2': (0.86, 0, 1.13), 'snout': (0.98, 0, 1.1),
-                  'nose': (1.05, 0, 1.08), 'tg0': (1.12, 0, 1.075), 'tg1': (1.19, 0, 1.1), 'tg2': (1.19, 0, 1.05),
-                  'hn0': (0.72, 0, 1.2), 'hn1': (0.69, 0, 1.3), 'hn2': (0.73, 0, 1.36),
-                  'eye': (0.84, 0.05, 1.16)})
-        R.update({'hip': 0.2, 'back': 0.18, 'sh': 0.19, 'n1': 0.13, 'n2': 0.11, 'head': 0.095, 'h2': 0.08, 'snout': 0.06,
-                  'nose': 0.04, 'tg0': 0.01, 'tg1': 0.008, 'tg2': 0.008,
-                  'hn0': 0.03, 'hn1': 0.022, 'hn2': 0.018, 'eye': 0.035})
-        E += [('hip', 'back'), ('back', 'sh'), ('sh', 'n1'), ('n1', 'n2'), ('n2', 'head'), ('head', 'h2'), ('h2', 'snout'),
-              ('snout', 'nose'), ('nose', 'tg0'), ('tg0', 'tg1'), ('tg0', 'tg2'),
-              ('head', 'hn0'), ('hn0', 'hn1'), ('hn1', 'hn2'), ('h2', 'eye')]
-        _legs(J, E, R, 'hip', [('t', [(-0.72, 0, 0.7), (-0.94, 0, 0.84), (-1.06, 0, 1.04), (-1.0, 0, 1.2), (-0.9, 0, 1.24)],
-                                [0.09, 0.07, 0.05, 0.04, 0.03]),
-                               ('ra', [(-0.62, -0.08, 0.42), (-0.48, -0.08, 0.24), (-0.6, -0.08, 0.05), (-0.72, -0.08, 0.02)], [0.09, 0.05, 0.035, 0.02]),
-                               ('rb', [(-0.36, 0.08, 0.42), (-0.24, 0.08, 0.24), (-0.32, 0.08, 0.05), (-0.18, 0.08, 0.02)], [0.09, 0.05, 0.035, 0.02])])
-        _legs(J, E, R, 'sh', [('fa', [(0.46, -0.08, 0.42), (0.56, -0.08, 0.22), (0.66, -0.08, 0.05), (0.76, -0.08, 0.03)], [0.08, 0.055, 0.045, 0.04]),
-                              ('fb', [(0.28, 0.08, 0.42), (0.24, 0.08, 0.22), (0.22, 0.08, 0.05), (0.32, 0.08, 0.03)], [0.08, 0.055, 0.045, 0.04])])
+        # blue-green details: horns, hooves, tail tuft, dewlap line
+        dm = mats[1] if len(mats) > 1 else mats[0]
+        parts.append(_skel(name + '_hn', {'a': (0.97, 0.02, 0.9), 'b': (1.1, 0.02, 1.06), 'c': (1.26, 0.02, 1.09)}, [('a', 'b'), ('b', 'c')],
+                           {'a': 0.055, 'b': 0.042, 'c': 0.016}, dm))
+        for (fx, fy) in ((-0.95, -0.08), (-0.45, 0.08), (0.72, -0.08), (0.3, 0.08)):
+            parts.append(_skel(name + '_hf', {'a': (fx, fy, 0.13), 'b': (fx + 0.03, fy, 0.025)}, [('a', 'b')], {'a': 0.062, 'b': 0.07}, dm))
+        parts.append(_skel(name + '_tt', {'a': (-0.95, 0.02, 0.34), 'b': (-0.95, 0.02, 0.18)}, [('a', 'b')], {'a': 0.05, 'b': 0.07}, dm))
+        parts.append(_skel(name + '_dw', {'a': (0.62, 0.06, 0.6), 'b': (0.85, 0.06, 0.68)}, [('a', 'b')], {'a': 0.05, 'b': 0.04}, dm))
+    elif kind == 'dragon':   # mushhushshu: slender scaly body, long neck, horned snake head, forked tongue,
+        #                          lion forelegs, eagle-talon hind legs, upright scorpion-sting tail
+        J.update({'hip': (-0.48, 0, 0.66), 'back': (-0.08, 0, 0.62), 'sh': (0.3, 0, 0.66), 'n1': (0.45, 0, 0.84),
+                  'n2': (0.53, 0, 1.03), 'n3': (0.6, 0, 1.18), 'head': (0.69, 0, 1.27), 'h2': (0.8, 0, 1.27),
+                  'snout': (0.92, 0, 1.24), 'nose': (0.99, 0, 1.22), 'tg0': (1.07, 0, 1.215), 'tg1': (1.14, 0, 1.25),
+                  'tg2': (1.14, 0, 1.18), 'jaw': (0.86, 0, 1.2),
+                  'hn0': (0.68, 0, 1.36), 'hn1': (0.64, 0, 1.47), 'hn2': (0.6, 0, 1.55), 'hn3': (0.66, 0, 1.58),
+                  'cr0': (0.6, 0, 1.31), 'cr1': (0.53, 0, 1.36), 'eye': (0.77, 0.05, 1.29)})
+        R.update({'hip': 0.15, 'back': 0.125, 'sh': 0.14, 'n1': 0.1, 'n2': 0.085, 'n3': 0.075, 'head': 0.07, 'h2': 0.06,
+                  'snout': 0.045, 'nose': 0.032, 'tg0': 0.008, 'tg1': 0.006, 'tg2': 0.006, 'jaw': 0.03,
+                  'hn0': 0.026, 'hn1': 0.02, 'hn2': 0.016, 'hn3': 0.012, 'cr0': 0.03, 'cr1': 0.016, 'eye': 0.022})
+        E += [('hip', 'back'), ('back', 'sh'), ('sh', 'n1'), ('n1', 'n2'), ('n2', 'n3'), ('n3', 'head'), ('head', 'h2'),
+              ('h2', 'snout'), ('snout', 'nose'), ('nose', 'tg0'), ('tg0', 'tg1'), ('tg0', 'tg2'), ('h2', 'jaw'),
+              ('head', 'hn0'), ('hn0', 'hn1'), ('hn1', 'hn2'), ('hn2', 'hn3'), ('head', 'cr0'), ('cr0', 'cr1'), ('h2', 'eye')]
+        # upright scorpion tail: rises vertically, segmented, curling forward to the sting
+        _legs(J, E, R, 'hip', [('t', [(-0.66, 0, 0.72), (-0.8, 0, 0.84), (-0.86, 0, 1.0), (-0.86, 0, 1.15), (-0.82, 0, 1.28),
+                                      (-0.74, 0, 1.34), (-0.67, 0, 1.3), (-0.64, 0, 1.24)],
+                                [0.09, 0.075, 0.062, 0.055, 0.05, 0.045, 0.03, 0.008]),
+                               # eagle hind legs: feathered thigh, scaly shank, talons
+                               ('ra', [(-0.56, -0.08, 0.46), (-0.46, -0.08, 0.3), (-0.56, -0.08, 0.08)], [0.11, 0.05, 0.035]),
+                               ('rb', [(-0.34, 0.08, 0.46), (-0.22, 0.08, 0.3), (-0.3, 0.08, 0.08)], [0.11, 0.05, 0.035])])
+        for pre, fx, fy in (('ta', -0.56, -0.08), ('tb', -0.3, 0.08)):
+            for k, (dx, dz) in enumerate(((0.13, -0.07), (0.07, -0.075), (-0.1, -0.06))):
+                kk = '%s%d' % (pre, k)
+                J[kk] = (fx + dx, fy, 0.08 + dz); R[kk] = 0.016
+                E.append(('r%s2' % pre[1], kk))
+        # lion forelegs with paws
+        _legs(J, E, R, 'sh', [('fa', [(0.42, -0.08, 0.44), (0.5, -0.08, 0.22), (0.58, -0.08, 0.05), (0.68, -0.08, 0.035)], [0.075, 0.05, 0.042, 0.04]),
+                              ('fb', [(0.24, 0.08, 0.44), (0.2, 0.08, 0.22), (0.18, 0.08, 0.05), (0.28, 0.08, 0.035)], [0.075, 0.05, 0.042, 0.04])])
         parts = [_skel(name + '_b', J, E, R, mats[0])]
     elif kind == 'horse':
         J.update({'hip': (-0.75, 0, 1.15), 'back': (-0.15, 0, 1.12), 'sh': (0.45, 0, 1.18), 'chest': (0.6, 0, 0.98),
@@ -251,6 +356,18 @@ def animal_body(kind, name, mats, flatten=0.42, relief=True):
         parts = [_skel(name + '_b', J, E, R, mats[0])]
     ob = W.join(parts, name) if len(parts) > 1 else parts[0]
     ob.name = name
+    ol = None
+    if relief and outline is not None:
+        # dark contour: an inflated, very thin copy behind the relief shows as an outline on the wall
+        ol = ob.copy(); ol.data = ob.data.copy(); W.link(ol)
+        for v in ol.data.vertices:
+            n_ = Vector((v.normal.x, 0.0, v.normal.z))
+            if n_.length > 1e-6:
+                v.co += n_.normalized() * 0.028
+        ol.data.materials.clear(); ol.data.materials.append(outline)
+        for pl in ol.data.polygons:
+            pl.material_index = 0
+        ol.data.transform(Matrix.Diagonal((1, 0.11, 1, 1)))
     if relief:
         ob.data.transform(Matrix.Diagonal((1, flatten, 1, 1)))
         # moulded-brick relief: flatten the crown of the relief into a near-flat face
@@ -258,6 +375,8 @@ def animal_body(kind, name, mats, flatten=0.42, relief=True):
         for v in ob.data.vertices:
             if v.co.y > cap:
                 v.co.y = cap + (v.co.y - cap) * 0.25
+        if ol is not None:
+            ob = W.join([ob, ol], name)
     ob.data.shade_smooth()
     return ob
 
@@ -316,9 +435,19 @@ def arched_block(name, x0, x1, y0, y1, h, arch_w, crown, mat, coll=None):
     return ob
 
 
-def make_bay(name, thick, h, tower_h, tower_w, proj, mat, length=20.0, merlon_h=1.2, inner_merlons=False):
-    """One 20 m wall bay along X with a central tower projecting toward +Y (outside). Origin at wall centre, z=0."""
+def make_bay(name, thick, h, tower_h, tower_w, proj, mat, length=20.0, merlon_h=1.2, inner_merlons=False,
+             plinth=None, reed=None):
+    """One 20 m wall bay along X with a central tower projecting toward +Y (outside). Origin at wall centre, z=0.
+    plinth: baked brick laid in bitumen for the lowest ~1.8 m; reed: reed-mat layers every few courses."""
     parts = []
+    if plinth is not None:
+        parts.append(bbox(name + 'pl', -length / 2, length / 2, -thick / 2 - 0.12, thick / 2 + 0.12, 0, 1.8, plinth))
+        parts.append(bbox(name + 'plt', -tower_w / 2 - 0.12, tower_w / 2 + 0.12, -thick / 2 - 0.12, thick / 2 + proj + 0.12, 0, 1.8, plinth))
+    if reed is not None:
+        for zz in np.arange(3.4, h - 1.0, 2.6):
+            parts.append(bbox(name + 'rd', -length / 2, length / 2, -thick / 2 - 0.03, thick / 2 + 0.03, zz, zz + 0.07, reed))
+        for zz in np.arange(3.4, tower_h - 1.0, 2.6):
+            parts.append(bbox(name + 'rdt', -tower_w / 2 - 0.03, tower_w / 2 + 0.03, -thick / 2 - 0.03, thick / 2 + proj + 0.03, zz, zz + 0.07, reed))
     parts.append(bbox(name + 'c', -length / 2, length / 2, -thick / 2, thick / 2, 0, h, mat))
     parts.append(bbox(name + 't', -tower_w / 2, tower_w / 2, -thick / 2, thick / 2 + proj, 0, tower_h, mat))
     seg = (length - tower_w) / 2
@@ -442,10 +571,10 @@ def build(quality):
     W.water_plane('Water', 30000, WATER_Z, M['water'], loc=(400, -600))
 
     # ---------------- relief templates ----------------
-    lionA = W.hide_template(animal_body('lion', 'LionA', (M['white'], M['mane_y'])))
-    lionB = W.hide_template(animal_body('lion', 'LionB', (M['yellow'], M['mane_r'])))
-    bull = W.hide_template(animal_body('bull', 'Aurochs', (M['yellow'],)))
-    dragon = W.hide_template(animal_body('dragon', 'Mushhushshu', (M['dragon'],)))
+    lionA = W.hide_template(animal_body('lion', 'LionA', (M['lionwhite'], M['mane_y']), outline=M['outline']))
+    lionB = W.hide_template(animal_body('lion', 'LionB', (M['lionyellow'], M['mane_r']), outline=M['outline']))
+    bull = W.hide_template(animal_body('bull', 'Aurochs', (M['bullglaze'], M['bluegreen']), outline=M['outline']))
+    dragon = W.hide_template(animal_body('dragon', 'Mushhushshu', (M['dragon'],), outline=M['outline'], flatten=0.36))
     ros10 = W.hide_template(rosette_strip('Rosettes10', 10.0, M))
     ros4 = W.hide_template(rosette_strip('Rosettes4', 4.5, M))
 
@@ -529,13 +658,16 @@ def build(quality):
         for s in (-1, 1):
             dx = s * (w + 0.05 - 0.15)
             bbox('Door', dx - 0.12, dx + 0.12, yc - depth / 2, yc + depth / 2, 0.12, hgt, M['cedar'], arch)
-            for zz in np.linspace(0.8, hgt - 0.6, 6):
-                bbox('DoorBand', dx - 0.15 * s - 0.03, dx - 0.15 * s + 0.03, yc - depth / 2, yc + depth / 2, zz - 0.08, zz + 0.08, M['bronze'], arch)
+            fx = dx - 0.12 * s          # face of the leaf toward the passage
+            for zz in np.linspace(0.7, hgt - 0.5, 7):
+                bbox('DoorBand', fx - 0.035, fx + 0.035, yc - depth / 2, yc + depth / 2, zz - 0.14, zz + 0.14, M['bronze'], arch)
+                for yy in np.linspace(yc - depth / 2 + 0.15, yc + depth / 2 - 0.15, 6):
+                    W.box('DoorStud', (0.1, 0.07, 0.07), (fx - 0.06 * s, yy, zz), M['bronze'], arch, bevel=0.02)
             cyl('Pivot', 0.15, hgt + 0.2, (dx, yc + depth / 2 + 0.05 if s else 0, 0.0), M['bronze'], 10, coll=arch)
 
     # ---------------- double wall circuit ----------------
-    nem = make_bay('NemettiBay', 3.7, 11.0, 15.0, 8.0, 1.5, M['mud'])
-    img = make_bay('ImgurBay', 6.5, 14.0, 18.0, 9.0, 1.2, M['mud'])
+    nem = make_bay('NemettiBay', 3.7, 11.0, 15.0, 8.0, 1.5, M['mud'], plinth=M['bitbrick'], reed=M['reedmat'])
+    img = make_bay('ImgurBay', 6.5, 14.0, 18.0, 9.0, 1.2, M['mud'], plinth=M['bitbrick'], reed=M['reedmat'])
     quay = make_bay('RiverBay', 6.5, 12.0, 15.0, 8.0, 1.2, M['baked'], length=25.0)
     IMG_Y = -12.3
     # north side (skip the gate)
@@ -562,7 +694,7 @@ def build(quality):
     for s in (-1, 1):
         # forecourt in front of the forward gate, so its full 30 m facade stands free
         bbox('FC_Wall', min(s * 15.3, s * 21.0), max(s * 15.3, s * 21.0), 1.85, PW_Y0 + 2.0, 0, 13.0, M['baked'], arch)
-        bbox('FC_Glaze', min(s * 15.0, s * 15.3), max(s * 15.0, s * 15.3), 1.85, PW_Y0, 0, 13.0, M['glaze'], arch)
+        bbox('FC_Glaze', min(s * 15.0, s * 15.3), max(s * 15.0, s * 15.3), 1.85, PW_Y0, 0, 13.0, M['glaze_wall'], arch)
         bbox('FC_End', min(s * 10.0, s * 15.3), max(s * 10.0, s * 15.3), PW_Y0, PW_Y0 + 0.3, 0, 13.0, M['glaze'], arch)
         W.merlons('FC_M', PW_Y0 - 1.85, 'Y', 13.0, (s * 15.6, (PW_Y0 + 1.85) / 2, 0), M['baked'], h=1.2, w=0.6, gap=0.32, depth=0.6, collection=arch)
         W.merlons('FC_Me', 5.0, 'X', 13.0, (s * 12.5, PW_Y0 + 0.3, 0), M['baked'], h=1.2, w=0.6, gap=0.32, depth=0.6, collection=arch)
@@ -571,11 +703,9 @@ def build(quality):
             W.instance(ros10, (s * 14.98, 7.0 + 5.0, zz), (0, 0, fa), (1.0, 1, 1), rel)
             W.instance(ros10, (s * 14.98, 7.0 + 12.0, zz), (0, 0, fa), (0.8, 1, 1), rel)
             W.instance(ros4, (s * 12.65, PW_Y0 - 0.02, zz), (0, 0, math.pi), (1.0, 1, 1), rel)
-        for i in range(6):
-            relief(lionA if i % 2 == 0 else lionB, s * 14.98, 8.0 + i * 2.8, 1.25, '+X' if s < 0 else '-X', 1 if s < 0 else -1, 1.0)
 
         bbox('PW_Wall', min(s * 10.3, s * 17.0), max(s * 10.3, s * 17.0), PW_Y0, PW_Y1, 0, 13.0, M['baked'], arch)
-        bbox('PW_Glaze', min(s * 10.0, s * 10.3), max(s * 10.0, s * 10.3), PW_Y0, PW_Y1, 0, 13.0, M['glaze'], arch)
+        bbox('PW_Glaze', min(s * 10.0, s * 10.3), max(s * 10.0, s * 10.3), PW_Y0, PW_Y1, 0, 13.0, M['glaze_wall'], arch)
         W.merlons('PW_M', PW_Y1 - PW_Y0, 'Y', 13.0, (s * 10.6, (PW_Y0 + PW_Y1) / 2, 0), M['baked'], h=1.2, w=0.6, gap=0.32, depth=0.6, collection=arch)
         for k in range(9):   # outer towers
             yc = PW_Y0 + 15 + k * 20
@@ -911,6 +1041,24 @@ def build(quality):
     for i in range(2):
         p = figure('Charioteer%d' % i, 'soldier', M, mc, ppl, seed=880 + i)
         p.location = (cx + 0.75, cy + (i - 0.5) * 0.6, 0.8); p.rotation_euler = (0, 0, -math.pi / 2)
+    bbox('MilRoad', 15.0, CITY_E - 12, -9.0, -1.9, -0.2, 0.06, M['earth'], arch)
+    bbox('MilRoadW', CITY_W, -15.0, -9.0, -1.9, -0.2, 0.06, M['earth'], arch)
+    for i in range(5):   # a patrol marching west, ahead of the dolly
+        p = figure('Patrol%d' % i, 'soldier', M, mc, ppl, seed=840 + i)
+        x0 = 132 - (i // 2) * 1.6; yy = -5.45 + (0.8 if i % 2 else -0.8)
+        W.walk(p, [(x0, yy, 0.06), (x0 - 30, yy, 0.06)], speed=1.25, stride_deg=24, arm_deg=10)
+    donkey = W.hide_template(animal_body('horse', 'DonkeyT', (W.mat('Donkey', '#8A8078', 0.8, var=0.15, var_scale=4),), relief=False))
+    for i in range(3):   # townsfolk with a pack donkey coming the other way, close to the camera
+        p = figure('RoadWalker%d' % i, 'citizen' if i != 1 else 'woman', M, mc, ppl, seed=850 + i)
+        x0 = 104 - i * 1.4; yy = -3.4 - (i % 2) * 0.7
+        W.walk(p, [(x0, yy, 0.06), (x0 + 30, yy, 0.06)], speed=1.0)
+    dk = W.instance(donkey, (101.5, -3.9, 0.06), (0, 0, 0), 0.68, ppl)
+    dk.keyframe_insert('location', frame=1); dk.location = (131.5, -3.9, 0.06); dk.keyframe_insert('location', frame=721)
+    W._linear_fcurves(dk)
+    bbox('DonkeyLoad', -0.45, 0.45, -0.35, 0.35, 0, 0.4, W.mat('Sacks', '#C9B48E', 0.9), ppl).parent = dk
+    dk.children[0].location = (0, 0, 1.18 / 0.68 * 0.68)
+    for i in range(4):   # resting guards in the tower shade
+        st = W.instance(rnd.choice(sold_t), (112 - i * 9.0, -8.2 + (i % 2) * 0.3, 0.06), (0, 0, math.pi + rnd.uniform(-1, 1)), 1.0, ppl)
     for i in range(6):
         p = figure('RoadGuard%d' % i, 'soldier', M, mc, ppl, seed=860 + i)
         x0 = 40 + i * 6.0
@@ -926,20 +1074,43 @@ def build(quality):
         x0 = RIVER_X + 20 + i * 4; y0 = 300 + i * 3
         W.fly_line(root, wings, (x0, y0, 12 + i * 0.4), (x0 + 40, y0 - 300, 18), 360, flap_hz=2.0)
 
+    # bounce fill inside the two gate passages (sunlit paving and court reflect into the vaults)
+    for (yc, ln, zz) in ((0.5, 7.5, 7.0), (-6.0, 6.0, 9.0), (-20.5, 23.0, 9.5)):
+        ld = bpy.data.lights.new('PassageBounce', 'AREA'); ld.shape = 'RECTANGLE'
+        ld.size = 3.6; ld.size_y = ln; ld.energy = 120.0 * ln; ld.color = W.blackbody_rgb(4300)
+        lo = bpy.data.objects.new('PassageBounce', ld); W.link(lo, arch)
+        lo.location = (0, yc, zz)
+        try:
+            lo.visible_camera = False; lo.visible_glossy = False
+        except Exception:
+            pass
+
     # ---------------- rotate the layout so the gate faces NNE ----------------
     root = bpy.data.objects.new('SiteRoot', None); W.link(root)
     root.rotation_euler = (0, 0, -_r)
     for ob in list(bpy.data.objects):
-        if ob is root or ob.parent is not None or ob.type in ('LIGHT', 'CAMERA'):
+        if ob is root or ob.parent is not None or ob.type == 'CAMERA' or ob.name == 'Sun':
             continue
         ob.parent = root
 
     # ---------------- shots (local coordinates -> world) ----------------
+    def setup_for(spp_mul=1.0, expo=0.0):
+        def f():
+            sc = bpy.context.scene
+            base = W.S.setdefault('base_spp', sc.cycles.samples)
+            sc.cycles.samples = int(round(base * spp_mul))
+            sc.cycles.adaptive_min_samples = max(4, sc.cycles.samples // 4)
+            sc.view_settings.exposure = RENDER.get('exposure', 0.0) + expo
+        return f
+    SETUP = {'lions': setup_for(2.5), 'gate_reveal': setup_for(2.5), 'through_arch': setup_for(3.0, 0.35),
+             'glaze_macro': setup_for(2.0)}
+
     def SH(name, start, dur, keys, **kw):
-        return W.Shot(name, start, dur, [(t, T(c), T(g), l) for (t, c, g, l) in keys], **kw)
+        return W.Shot(name, start, dur, [(t, T(c), T(g), l) for (t, c, g, l) in keys],
+                      setup=SETUP.get(name, setup_for()), **kw)
 
     dg = gate_dragons[0]   # a dragon on the west tower, 3rd register
-    hx = dg[0] + dg[3] * 0.8 * dg[4]; hz = round(dg[2] / 0.088) * 0.088 + 1.12 * dg[4]
+    hx = dg[0] + dg[3] * 0.8 * dg[4]; hz = round(dg[2] / 0.088) * 0.088 + 1.27 * dg[4]
     head = (hx, dg[1] + 0.08, hz)
     shots = [
         SH('aerial', 0, 8, [(0, (230, 640, 330), (-20, -260, 0), 24),
@@ -947,13 +1118,13 @@ def build(quality):
         SH('military_road', 8, 10, [(0, (150, -5.3, 3.0), (10, -6.0, 8.0), 35),
                                     (10, (128, -5.6, 17.5), (0, -8.0, 14.0), 35)]),
         SH('lions', 18, 10, [(0, (-2.6, 122, 1.9), (0, 0, 6.5), 50),
-                             (10, (-2.2, 108, 2.0), (0, 0, 6.8), 50)], shake=0.01),
+                             (10, (-2.2, 108, 2.0), (0, 0, 6.8), 50)], shake=0.004),
         SH('gate_reveal', 28, 10, [(0, (-6.0, 44, 1.5), (-1.0, 22, 0.6), 28),
                                    (10, (-5.2, 38, 1.9), (0, 0, 15.5), 28)]),
-        SH('glaze_macro', 38, 8, [(0, (head[0] + 2.7, head[1] + 4.9, head[2] - 0.55), (head[0] - 0.35, head[1], head[2] - 0.32), 70),
-                                  (8, (head[0] + 1.9, head[1] + 4.4, head[2] - 0.35), (head[0] - 0.05, head[1], head[2] - 0.02), 85)], fstop=2.8),
+        SH('glaze_macro', 38, 8, [(0, (head[0] + 2.4, head[1] + 5.6, head[2] - 0.6), (head[0] - 0.45, head[1], head[2] - 0.5), 55),
+                                  (8, (head[0] + 1.7, head[1] + 4.2, head[2] - 0.3), (head[0] - 0.12, head[1], head[2] + 0.02), 85)], fstop=2.8),
         SH('through_arch', 46, 8, [(0, (0, 16, 1.7), (0, -960, 48), 35),
-                                   (8, (0, -27, 1.9), (0, -960, 52), 35)], shake=0.008),
+                                   (8, (0, -27, 1.9), (0, -960, 52), 35)]),
         SH('pullback', 54, 6, [(0, (-50, 75, 30), (0, -30, 10), 24),
                                (6, (-230, 360, 250), (40, -560, 0), 24)]),
     ]
