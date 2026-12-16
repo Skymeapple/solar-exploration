@@ -97,12 +97,19 @@ def height_fn(X, Y):
 # mesh accumulators (one object per material keeps the object count low)
 # ---------------------------------------------------------------------------
 BMS = {}
+BMS_N = {}
+BM_CHUNK = 400       # bmesh ops slow down as a bmesh grows: start a new chunk every 400 calls
 
 
 def bm_of(key):
-    if key not in BMS:
-        BMS[key] = bmesh.new()
-    return BMS[key]
+    n, cur = BMS_N.get(key, (0, key))
+    if n >= BM_CHUNK:
+        cur = '%s#%d' % (key, len([k for k in BMS if k.split('#')[0] == key]))
+        n = 0
+    BMS_N[key] = (n + 1, cur)
+    if cur not in BMS:
+        BMS[cur] = bmesh.new()
+    return BMS[cur]
 
 
 def add_box(key, x0, x1, y0, y1, z0, z1):
@@ -141,8 +148,8 @@ def add_poly_prism(key, poly_uz, ax, v0, v1):
 def flush(mats):
     objs = {}
     for key, bm in BMS.items():
-        objs[key] = W.bm_to_obj('M_' + key, bm, mats[key])
-    BMS.clear()
+        objs[key] = W.bm_to_obj('M_' + key, bm, mats[key.split('#')[0]])
+    BMS.clear(); BMS_N.clear()
     return objs
 
 
@@ -343,9 +350,57 @@ def make_drape(name, width, length, mats, seed, shape='leaf'):
     return ob
 
 
+def _cordate_outline(nv=26):
+    """Vitis-like leaf outline in (along, across) units of the blade length: rounded, 5 shallow lobes,
+    small teeth, a deep petiolar sinus at the base (origin = petiole junction)."""
+    pts = []
+    for j in range(nv):
+        ph = -math.pi + 2 * math.pi * (j + 0.5) / nv          # 0 = tip direction
+        r = 0.5 * (1.0 + 0.16 * math.cos(5 * ph) * (1 - 0.6 * abs(ph) / math.pi)) + 0.018 * math.cos(17 * ph)
+        r *= 1.0 - 0.62 * math.exp(-((abs(ph) - math.pi) / 0.32) ** 2)   # petiolar sinus
+        pts.append((0.42 + r * math.cos(ph), 0.95 * r * math.sin(ph)))
+    return pts
+
+
+CORDATE = _cordate_outline()
+
+
 def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False, lobed=False, **kw):
-    """Leaf cards on the leaf-material faces (toolkit version: rounded cordate lobes, droop, shapes)."""
-    return W.leafify(ob, leaf_mat, n, size, seed, elong=elong, out=out, only=only, lobed=lobed, **kw)
+    """Leaf cards on the leaf-material faces. lobed / shape='lobed': rounded cordate grape leaves
+    (scene-local outline, as nature review asked); other shapes use the toolkit leafify."""
+    if not (lobed or kw.get('shape') == 'lobed'):
+        return W.leafify(ob, leaf_mat, n, size, seed, elong=elong, out=out, only=only, **kw)
+    droop = kw.get('droop', 0.35)
+    rnd = random.Random(seed)
+    me = ob.data
+    idx = [i for i, m in enumerate(me.materials) if m == leaf_mat]
+    polys = [(Vector(p.center), Vector(p.normal), p.area) for p in me.polygons if p.material_index in idx]
+    if not polys:
+        return ob
+    cum = np.cumsum([a for _, _, a in polys])
+    bm = bmesh.new()
+    for k in range(int(n)):
+        c, nrm, _ = polys[int(np.searchsorted(cum, rnd.random() * cum[-1]))]
+        if nrm.length < 1e-6:
+            continue
+        t = nrm.orthogonal().normalized()
+        t = Matrix.Rotation(rnd.uniform(0, 6.283), 3, nrm) @ t
+        t = (t + nrm * rnd.uniform(-0.3, 0.5) + Vector((0, 0, -droop))).normalized()
+        b = nrm.cross(t).normalized()
+        L = size * rnd.uniform(0.75, 1.3)
+        o = c + nrm * size * rnd.uniform(-0.2, 0.9) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * size * 0.4
+        cup = rnd.uniform(0.0, 0.12)
+        vs = []
+        for (u, v) in CORDATE:
+            vs.append(bm.verts.new(o + t * (u * L) + b * (v * L) + nrm * (cup * L * (v * v) * 2.0)))
+        bm.faces.new(vs)
+    nm = ob.name
+    lo = W.bm_to_obj(nm + '_lv', bm, leaf_mat)
+    if only:
+        bpy.data.objects.remove(ob, do_unlink=True)
+        lo.name = nm
+        return lo
+    return W.join([ob, lo], nm)
 
 
 def add_flowers(tree, name, mat, n, centre_z, rad, rz, seed, size=0.12):
@@ -468,10 +523,14 @@ MATS = {}
 
 
 def build(quality):
+    import time as _time
+    _t0 = [_time.time()]
+    def _t(label):
+        print('BUILDSTEP %-14s %.1fs' % (label, _time.time() - _t0[0]), flush=True); _t0[0] = _time.time()
     W.reset(seed=2)
     W.sky(elev=SUN_ELEV, azim=SUN_AZ, sky_strength=0.12, sun_strength=4.6, aerosol=3.2, air=1.2,
           ground_color='#A88A62', sun_kelvin=3700)
-    W.set_fog(dist=2600, color='#D6BE98', strength=1.0, maxf=0.85, start=80)
+    W.set_fog(dist=4800, color='#D6BE98', strength=1.0, maxf=0.68, start=150)
 
     # ---------------- materials ----------------
     brick = W.mat('BakedBrick', '#C4A06A', rough=0.85, var=0.1, var_scale=0.12, var_color='#A8844F',
@@ -506,9 +565,9 @@ def build(quality):
     palm_trunk = W.mat('PalmTrunk', '#6E5A44', 0.9, bump=0.4, bump_scale=20)
     palm_leaf = W.mat_leaf('DatePalmLeaf', '#56693A', 0.4, var_color='#7A8045')
     bark = W.mat('Bark', '#57473A', 0.9)
-    pom_leaf = W.mat_leaf('PomegranateLeaf', '#3F5E26', 0.35, var_color='#58772F')
+    pom_leaf = W.mat_leaf('PomegranateLeaf', '#456A26', 0.5, var_color='#5E7F2F')
     pom_flower = W.mat('PomFlower', '#D2431E', 0.5, translucent=0.3)
-    fig_leaf = W.mat_leaf('FigLeaf', '#4A6A2A', 0.35, var_color='#6B8634')
+    fig_leaf = W.mat_leaf('FigLeaf', '#4E702C', 0.5, var_color='#6E8A36')
     tam_leaf = W.mat_leaf('TamariskLeaf', '#7D8B63', 0.35, var_color='#A99396')
     tam_flower = W.mat('TamFlower', '#C9959A', 0.7, translucent=0.3)
     cyp_leaf = W.mat_leaf('CypressLeaf', '#2D4326', 0.3, var_color='#3B5530')
@@ -516,12 +575,20 @@ def build(quality):
     pine_leaf = W.mat_leaf('PineLeaf', '#2F4A2C', 0.3, var_color='#46603A')
     pop_leaf = W.mat_leaf('PoplarLeaf', '#677A45', 0.4, var_color='#8A9A62')
     wil_leaf = W.mat_leaf('WillowLeaf', '#71913F', 0.45, var_color='#93A85A')
-    vine_leaf = W.mat_leaf('VineLeaf', '#4E7A2C', 0.45, var_color='#7A9A3A')
-    herb_leaf = W.mat_leaf('Herbs', '#4F6E2E', 0.35, var_color='#738A3C')
+    vine_leaf = W.mat_leaf('VineLeaf', '#6A9A36', 0.55, var_color='#9AB64A')   # young April shoots: pale
+    herb_leaf = W.mat_leaf('Herbs', '#4F6E2E', 0.5, var_color='#738A3C')
     herb2_leaf = W.mat_leaf('HerbsLight', '#7A9440', 0.4, var_color='#98A85A')
     herb3_leaf = W.mat_leaf('HerbsBlue', '#55715A', 0.35, var_color='#6F8A6A')
     shrub_leaf = W.mat_leaf('Shrubs', '#3B5726', 0.35, var_color='#5D7630')
     caper_flower = W.mat('CaperFlower', '#EDE4E8', 0.6, translucent=0.3)
+    caper_leaf = W.mat_leaf('CaperLeaf', '#5E7A3E', 0.45, var_color='#7E9050')
+    myrtle_leaf = W.mat_leaf('MyrtleLeaf', '#33512A', 0.4, var_color='#4C6A32')
+    fl_white = W.mat('FlWhite', '#EEE9DC', 0.6, translucent=0.3)
+    fl_purple = W.mat('FlPurple', '#8A5FA8', 0.6, translucent=0.3)
+    fl_yellow = W.mat('FlYellow', '#DDB83A', 0.6, translucent=0.3)
+    fl_red = W.mat('FlRed', '#C8302A', 0.55, translucent=0.3)
+    tendril_m = W.mat('Tendril', '#8FAA4A', 0.6)
+    vine_bud = W.mat('VineBud', '#A9B95E', 0.6)
     reed_m = W.mat_leaf('Reeds', '#7C8A45', 0.4, var_color='#A39A5A')
     MATS.update(brick=brick, vault=vault, beam=beam, stair=stair, soil=soil, pave=pave, bitumen=bitumen,
                 dark=dark, mud=mud, walls=walls_m, glaze_b=glaze_b, glaze_y=glaze_y, glaze_w=glaze_w,
@@ -533,6 +600,7 @@ def build(quality):
     W.terrain('Terrain', height_fn, half_extent=16000, n=700, center=(0, 0), mat=ground, core=0.06, power=2.8)
     W.water_plane('Euphrates', 50000, WATER_Z, water)
 
+    _t('terrain')
     # ---------------- the gardens ----------------
     strips, faces, tank = build_terraces()
     # water cascades between tiers (W faces, on piers), with basins
@@ -554,87 +622,97 @@ def build(quality):
     zt4 = ztop(NT - 1)
     add_box('bitumen', xw(NT - 1) + 1.0, xw(NT - 1) + 1.5, -ys(NT - 1) + 7, ys(NT - 1) - 2, zt4 + 0.0, zt4 + 0.12)
     MATS['water'] = water
-    # ---------------- shaft interior: chain of pots, well ----------------
-    sx = (SHAFT[0] + SHAFT[1]) / 2
-    # well curb and water
-    curb = W.lathe('WellCurb', [(1.25, 0.0), (1.25, 0.7), (1.05, 0.7), (1.05, 0.05)], segs=28, mat=brick)
-    curb.location = (sx, sx, 0.05)
-    wd = W.lathe('WellWater', [(1.06, 0.0), (0.0, 0.0)], segs=24, mat=water); wd.location = (sx, sx, 0.4)
     pot_t = W.lathe('PotT', [(0.0, -0.2), (0.1, -0.19), (0.17, -0.08), (0.17, 0.06), (0.11, 0.16), (0.1, 0.2), (0.12, 0.22)], segs=12, mat=terracotta)
     W.hide_template(pot_t)
-    chain_coll = W.coll('Chain')
-    for leg, sgn in ((-0.35, 1), (0.35, -1)):
-        root = bpy.data.objects.new('ChainLeg%d' % sgn, None); W.link(root, chain_coll)
-        root.location = (sx + leg, sx, 0)
-        bmr = bmesh.new()
-        for dy in (-0.12, 0.12):
-            W._tube(bmr, [(sx + leg, sx + dy, -1.0), (sx + leg, sx + dy, 9.0)], [0.025, 0.025], 5)
-        W.bm_to_obj('ChainRope%d' % sgn, bmr, rope, chain_coll)
-        for k in range(17):
-            z = -0.6 + k * 0.6
-            p = W.instance(pot_t, (0, 0, z), (0 if sgn > 0 else math.pi, 0, 0), 1.0, chain_coll)
-            p.parent = root
-        root.keyframe_insert('location', index=2, frame=1)
-        root.location.z = 0.6 * sgn
-        root.keyframe_insert('location', index=2, frame=1 + 36)
-        for fc in W.fcurves_of(root):
-            for kp in fc.keyframe_points:
-                kp.interpolation = 'LINEAR'
-            fc.modifiers.new('CYCLES')
-    # spill of water from the tipping pots into the well
-    add_box('water', sx - 0.05, sx + 0.05, sx - 0.5, sx - 0.42, 0.5, 4.2)
-    ld = bpy.data.lights.new('ShaftLamp', 'POINT'); ld.energy = 0.0; ld.shadow_soft_size = 0.15
-    ld.color = W.blackbody_rgb(2100)
-    shaft_lamp = bpy.data.objects.new('ShaftLamp', ld); W.link(shaft_lamp)
-    shaft_lamp.location = (-55.6, -55.6, 2.1)
-    lampm = W.mat_emission('OilFlame', '#FFB050', 30.0)
-    add_box('brick', -55.9, -55.3, -55.9, -55.3, 1.5, 1.9)
-    fl = W.lathe('Flame', [(0.0, 0.0), (0.03, 0.03), (0.0, 0.1)], 8, lampm); fl.location = (-55.6, -55.6, 1.92)
+    _t('terraces')
+    # ---------------- shaduf relay up the W faces ----------------
+    shad = W.coll('Shadufs')
+    smats = (wood, rope, mud, bitumen)
+    relay = []          # (tier, y, rects to keep free of plants)
+    def basin(x0, x1, y0, y1, z, h=0.5):
+        add_box('brick', x0, x1, y0, y1, z, z + 0.12)
+        for (a_, b_, c_, d_) in ((x0, x1, y0, y0 + 0.14), (x0, x1, y1 - 0.14, y1), (x0, x0 + 0.14, y0, y1), (x1 - 0.14, x1, y0, y1)):
+            add_box('brick', a_, b_, c_, d_, z, z + h)
+        add_box('water', x0 + 0.14, x1 - 0.14, y0 + 0.14, y1 - 0.14, z + 0.1, z + h - 0.08)
+    def channel(x0, x1, y0, y1, z):
+        add_box('bitumen', x0, x1, y0, y1, z - 0.05, z + 0.14)
+        add_box('water', x0 + 0.06, x1 - 0.06, y0 + 0.06, y1 - 0.06, z + 0.02, z + 0.12)
+    face_w = {f_[1]: f_[2] for f_ in faces if f_[0] == 'W'}
+    def pier_y(i, want):
+        cs = face_w[i]
+        ps = [(cs[k] + cs[k + 1]) / 2 for k in range(len(cs) - 1)]
+        return min(ps, key=lambda p_: abs(p_ - want))
+    relay_y = [pier_y(i, -16.0) for i in range(NT)]
+    for i in range(NT):
+        xf, z0, yr = xw(i), TH * i, relay_y[i]
+        zl = z0 + 2.6                                   # landing top
+        # landing against the pier, steps up its S side
+        add_box('brick', xf - 4.6, xf, yr - 1.5, yr + 1.5, z0 - 0.05, zl)
+        add_box('coping', xf - 4.7, xf, yr - 1.6, yr + 1.6, zl - 0.12, zl)
+        for k in range(8):
+            zz = z0 + (k + 1) * 2.6 / 8
+            add_box('stair', xf - 1.2 - (7 - k) * 0.42, xf - 1.2 - (7 - k) * 0.42 + 0.42, yr - 2.4, yr - 1.5, z0 - 0.05, zz)
+        basin(xf - 4.95, xf - 3.9, yr - 0.7, yr + 0.7, zl)                  # receives stage A
+        channel(xf - 3.9, xf - 1.6, yr - 0.2, yr + 0.2, zl)
+        basin(xf - 1.6, xf - 0.3, yr - 0.8, yr + 0.8, zl)                   # stage B dips here
+        # lower basin on the strip below (ground for tier 0)
+        basin(xf - 5.95, xf - 4.7, yr - 0.8, yr + 0.8, z0 + (0.04 if i else 0.06))
+        # chute over the parapet and the basin on the terrace above
+        add_box('bitumen', xf - 0.75, xf + 1.0, yr - 0.32, yr + 0.32, ztop(i) + PARA_H + 0.12, ztop(i) + PARA_H + 0.2)
+        add_box('bitumen', xf - 0.75, xf + 1.0, yr - 0.32, yr - 0.26, ztop(i) + PARA_H + 0.2, ztop(i) + PARA_H + 0.3)
+        add_box('bitumen', xf - 0.75, xf + 1.0, yr + 0.26, yr + 0.32, ztop(i) + PARA_H + 0.2, ztop(i) + PARA_H + 0.3)
+        add_box('water', xf + 0.75, xf + 0.85, yr - 0.12, yr + 0.12, ztop(i) + 0.4, ztop(i) + PARA_H + 0.18)
+        basin(xf + 0.85, xf + 2.1, yr - 0.8, yr + 0.8, ztop(i) + 0.04)
+        if i < NT - 1:   # channel along the strip to the next relay's lower basin
+            yn = relay_y[i + 1]
+            xe = xw(i + 1) - 5.4
+            channel(xf + 2.1, xe + 0.2, yr - 0.2, yr + 0.2, ztop(i) + 0.04)
+            if abs(yn - yr) > 0.1:
+                channel(xe - 0.2, xe + 0.2, min(yr, yn) - 0.2, max(yr, yn) + 0.2, ztop(i) + 0.04)
+        else:            # into the W parapet channel and the header tank
+            channel(xf + 2.1, xf + 2.6, -ys(NT - 1) + 7, yr + 0.2, ztop(i) + 0.04)
+        # stage A: posts on the strip, long arm E; stage B: posts on the landing
+        shaduf('RelayA%d' % i, xf - 8.0, yr, z0, 3.6, 3.4, 1.7, 0.9, 1, -11.0, 27.0, 5.2 + 0.3 * i, i * 1.7, shad, smats)
+        shaduf('RelayB%d' % i, xf - 3.65, yr, zl, 3.6, 3.4, 1.7, 0.9, 1, -9.0, 29.0, 5.0 + 0.25 * i, i * 1.7 + 2.4, shad, smats)
+        relay.append((i, yr, (xf - 10.0, xf + 0.2, yr - 3.0, yr + 2.0), (xf - 0.2, xf + 6.2, yr - 1.6, yr + 1.6)))
+    # river cistern -> culvert -> channel across the riverside strip -> foot of the relay
+    yc = -100.0
+    channel(RIVER_WALL_X + 7, -80.0, yc - 0.3, yc + 0.3, 0.06)
+    channel(-80.4, -79.6, yc - 0.3, relay_y[0] + 0.3, 0.06)
+    channel(-79.6, xw(0) - 5.95, relay_y[0] - 0.3, relay_y[0] + 0.3, 0.06)
+    # gallery: cool skylight through the W arches of tier 0 (off except in the gallery shot)
+    gal_lights = []
+    for c in face_w[0]:
+        ld = bpy.data.lights.new('ArchSky%d' % len(gal_lights), 'AREA')
+        ld.shape = 'RECTANGLE'; ld.size = 2.6; ld.size_y = 2.8; ld.energy = 0.0
+        ld.color = W.blackbody_rgb(6500)
+        lo = bpy.data.objects.new(ld.name, ld); W.link(lo)
+        lo.location = (xw(0) + 0.9, c, 1.9); lo.rotation_euler = (0, -math.pi / 2, 0)
+        lo.visible_camera = False
+        gal_lights.append(ld)
+    # soft sky-coloured fill above the top-terrace walk (garden shot only)
+    fd = bpy.data.lights.new('WalkFill', 'AREA'); fd.shape = 'RECTANGLE'; fd.size = 8.0; fd.size_y = 40.0
+    fd.energy = 0.0; fd.color = tuple(W.hexc('#BFD0E8')[:3])
+    walk_fill = bpy.data.objects.new('WalkFill', fd); W.link(walk_fill)
+    walk_fill.location = (WALK_X, 0.0, ztop(NT - 1) + 14.0); walk_fill.visible_camera = False
 
-    # ---------------- plants: templates ----------------
-    T_ = {}
-    T_['date'] = [W.make_palm('DateP%d' % k, height=random.uniform(9, 13), kind='date', seed=k, mats=(palm_trunk, palm_leaf), fronds=24) for k in range(3)]
-    T_['date_tall'] = [W.make_palm('DatePT%d' % k, height=random.uniform(15, 19), kind='date', seed=50 + k, mats=(palm_trunk, palm_leaf)) for k in range(2)]
-    T_['pom'] = [add_flowers(W.make_tree('Pom%d' % k, height=3.8, crown_r=2.0, kind='broadleaf', seed=10 + k, mats=(bark, pom_leaf), trunk_r=0.12, clumps=12),
-                             'Pom%d' % k, pom_flower, 40, 2.9, 1.7, 0.9, seed=k, size=0.1) for k in range(3)]
-    T_['fig'] = [W.make_tree('Fig%d' % k, height=5.5, crown_r=3.0, kind='broadleaf', seed=20 + k, mats=(bark, fig_leaf), trunk_r=0.2) for k in range(2)]
-    T_['tam'] = [add_flowers(W.make_tree('Tam%d' % k, height=5.0, crown_r=2.8, kind='olive', seed=30 + k, mats=(bark, tam_leaf), trunk_r=0.18),
-                             'Tam%d' % k, tam_flower, 30, 3.3, 2.2, 1.0, seed=30 + k, size=0.14) for k in range(2)]
-    T_['cyp'] = [W.make_tree('Cyp%d' % k, height=random.uniform(9, 13), crown_r=1.5, kind='cypress', seed=40 + k, mats=(bark, cyp_leaf), trunk_r=0.2) for k in range(3)]
-    T_['jun'] = [W.make_tree('Jun%d' % k, height=5.0, crown_r=2.2, kind='cypress', seed=45 + k, mats=(bark, jun_leaf), trunk_r=0.2) for k in range(2)]
-    T_['pine'] = [W.make_tree('Pine%d' % k, height=10, crown_r=3.8, kind='acacia', seed=60 + k, mats=(bark, pine_leaf), trunk_r=0.28, crown_flat=0.8) for k in range(2)]
-    T_['poplar'] = [W.make_tree('EuPoplar%d' % k, height=9, crown_r=3.2, kind='broadleaf', seed=70 + k, mats=(bark, pop_leaf), trunk_r=0.25, crown_flat=0.9) for k in range(2)]
-    T_['willow'] = [W.make_tree('Willow%d' % k, height=7, crown_r=4.0, kind='broadleaf', seed=80 + k, mats=(bark, wil_leaf), trunk_r=0.3, crown_flat=0.6) for k in range(2)]
-    T_['herb'] = [make_blob_cluster('Herb%d' % k, 16, 1.5, 0.15, (0.25, 0.45), [herb_leaf, herb2_leaf, herb3_leaf][k], 90 + k, disp=0.15,
-                                    leaves=1400, leaf_size=0.1, core=False) for k in range(3)]
-    T_['shrub'] = [make_blob_cluster('Shrub%d' % k, 8, 0.9, 0.6, (0.45, 0.75), shrub_leaf, 95 + k, flat=0.8, disp=0.2, leaves=900, leaf_size=0.13) for k in range(3)]
-    # leaf cards on the broadleaf crowns (pomegranate, fig, poplar, willow) and smooth shading
-    for key, lm, n, sz, el in (('pom', pom_leaf, 1800, 0.11, 0.4), ('fig', fig_leaf, 1500, 0.24, 0.8),
-                               ('pine', pine_leaf, 1800, 0.22, 0.12), ('cyp', cyp_leaf, 1200, 0.14, 0.3),
-                               ('jun', jun_leaf, 900, 0.14, 0.3),
-                               ('poplar', pop_leaf, 1500, 0.16, 0.7), ('willow', wil_leaf, 1500, 0.16, 0.25)):
-        T_[key] = [leafify(o, lm, n, sz, 900 + j, elong=el) for j, o in enumerate(T_[key])]
-    for lst in T_.values():
-        for o in lst:
-            if o.type == 'MESH':
-                o.data.shade_smooth()
-    T_['reed'] = [W.make_reeds('Reed%d' % k, n=110, radius=2.6, height=3.0, mat=reed_m, seed=100 + k) for k in range(3)]
-    T_['drape'] = [make_drape('Drape%d' % k, random.uniform(2.0, 3.6), random.uniform(2.2, 3.8),
-                              (vine_leaf if k % 2 else shrub_leaf, [caper_flower, pom_flower, None][k % 3]), 110 + k) for k in range(6)]
-    for lst in T_.values():
-        for o in lst:
-            W.hide_template(o)
+    _t('relay')
+    zt = ztop(NT - 1)
     veg = W.coll('GardenVeg')
     rnd = random.Random(7)
 
     def plant(t, x, y, z, s=1.0, coll=veg):
-        return W.instance(t, (x, y, z), (0, 0, rnd.uniform(0, 6.283)), s * rnd.uniform(0.85, 1.15), coll)
+        s = s * rnd.uniform(0.85, 1.15)
+        return W.instance(t, (x, y, z), (0, 0, rnd.uniform(0, 6.283)),
+                          (s * rnd.uniform(0.88, 1.12), s * rnd.uniform(0.88, 1.12), s * rnd.uniform(0.85, 1.2)), coll)
 
     def blocked(x, y):
         if STAIR_X[0] - 1.5 < x < STAIR_X[1] + 1.5 and y < -20:
             return True
-        if x < -51 and y < -51:
-            return True
+        for (_, _, ra, rb) in relay:
+            for (a_, b_, c_, d_) in (ra, rb):
+                if a_ < x < b_ and c_ < y < d_:
+                    return True
         for (cx, cu, zb) in casc:
             if abs(x - cx) < 4 and abs(y - cu) < 2.5:
                 return True
@@ -643,206 +721,201 @@ def build(quality):
             return True
         return False
 
-    for st in strips:
-        x0, x1, y0, y1, z = st['rect']
-        area = (x1 - x0) * (y1 - y0)
-        z = z + 0.02
-        top = st['side'] == 'T'
-        # groundcover: herbs, leeks, low shrubs - keeps the soil lush
-        for k in range(int(area / 7)):
-            x, y = rnd.uniform(x0 + 0.6, x1 - 0.6), rnd.uniform(y0 + 0.6, y1 - 0.6)
-            if blocked(x, y) or (top and abs(x - WALK_X) < 2.0):
-                continue
-            plant(rnd.choice(T_['herb'] + T_['shrub'][:1]), x, y, z, 1.0)
-        # shrubs along the parapet (overhanging)
-        if not top:
-            n_ed = int(max(x1 - x0, y1 - y0) / 3.0)
-            for k in range(n_ed):
-                if st['side'] == 'W':
-                    x, y = x0 + 0.4, rnd.uniform(y0, y1)
-                elif st['side'] == 'N':
-                    x, y = rnd.uniform(x0, x1), y1 - 0.4
-                else:
-                    x, y = rnd.uniform(x0, x1), y0 + 0.4
-                if blocked(x, y):
-                    continue
-                plant(rnd.choice(T_['shrub']), x, y, z, 1.1)
-        # trees
-        dens = 26.0 if not top else 30.0
-        for k in range(int(area / dens)):
-            x, y = rnd.uniform(x0 + 1.0, x1 - 1.0), rnd.uniform(y0 + 1.0, y1 - 1.0)
-            if blocked(x, y) or (top and abs(x - WALK_X) < 3.6):
-                continue
-            # distance to the next tier face behind
-            dback = 99
-            if st['back']:
-                ax, val = st['back']
-                dback = abs((x if ax == 'x' else y) - val)
-            r = rnd.random()
-            if top:
-                pool = (T_['cyp'] * 3 + T_['pine'] * 2 + T_['pom'] * 4 + T_['date'] + T_['jun'] * 2 +
-                        T_['fig'] * 2 + T_['tam'] * 2 + T_['date_tall'][:1])
-            else:
-                pool = T_['pom'] * 5 + T_['tam'] * 2 + T_['fig'] * 3 + T_['jun'] * 2 + T_['date'] * 2 + T_['cyp'] * 2
-            t = rnd.choice(pool)
-            nm = t.name
-            if dback < 3.2 and not (nm.startswith('Date') or nm.startswith('Cyp') or nm.startswith('Jun')):
-                t = rnd.choice(T_['date'] + T_['cyp'])
-            if top and WALK_X - 11 < x < WALK_X - 3.6 and abs(y) < 22:   # palms W of the walk: sun filters under the fronds
-                t = rnd.choice(T_['date'] + T_['date_tall'][:1])
-            if abs(x + 7.8) < 7.0 and y < -18 and not t.name.startswith('Pom'):   # keep the rack-focus sightline clear
-                t = rnd.choice(T_['pom'] + T_['herb'])
-            plant(t, x, y, z)
-    # drapes over every terrace face
-    for (side, i, cs, v, a, b) in faces:
-        ztp = ztop(i) + PARA_H + 0.1
-        u = a + 1.0 + rnd.uniform(0, 1.5)
-        while u < b - 1.5:
-            w = rnd.choice(T_['drape'])
-            if side == 'S' and STAIR_X[0] - 2 < u < STAIR_X[1] + 2:
-                u += 3; continue
-            if side == 'W' and i == 0 and u < -51:
-                u += 3; continue
-            sc = rnd.uniform(0.8, 1.2)
-            if side == 'W':
-                W.instance(w, (v - 0.05, u, ztp), (0, 0, -math.pi / 2), sc, veg)
-            elif side == 'N':
-                W.instance(w, (u, v + 0.05, ztp), (0, 0, math.pi), sc, veg)
-            else:
-                W.instance(w, (u, v - 0.05, ztp), (0, 0, 0), sc, veg)
-            u += rnd.uniform(3.5, 7.5)
-
-    # top terrace pergola with vines (S edge, used for the rack-focus foreground) and along the path
-    zt = ztop(NT - 1)
-    for k in range(7):
-        x = -12 + k * 3.0
-        for y in (-22.0, -19.0):
-            add_box('wood', x - 0.1, x + 0.1, y - 0.1, y + 0.1, zt, zt + 2.6)
-    add_box('wood', -12.2, 6.2, -22.15, -21.85, zt + 2.6, zt + 2.8)
-    add_box('wood', -12.2, 6.2, -19.15, -18.85, zt + 2.6, zt + 2.8)
-    for k in range(13):
-        add_box('wood', -12 + k * 1.5 - 0.06, -12 + k * 1.5 + 0.06, -22.3, -18.7, zt + 2.8, zt + 2.9)
-    vine_top = make_blob_cluster('VineCanopy', 40, 1.0, 0.1, (0.35, 0.6), vine_leaf, 300, flat=0.5, sub=1, disp=0.15, leaves=500, leaf_size=0.16, lobed=True)
-    W.hide_template(vine_top)
-    for k in range(16):
-        W.instance(vine_top, (-11.5 + k * 1.15, -20.5 + rnd.uniform(-0.8, 0.8), zt + 2.95), (0, 0, rnd.uniform(0, 6)),
-                   (1.3, 1.6, 0.7), veg)
-    for k in range(7):
-        W.instance(T_['drape'][1], (-12 + k * 3.0, -22.2, zt + 2.9), (0, 0, 0), (0.6, 1, 0.7), veg)
-    # N-S garden walk on the top terrace, from the palace side to the head of the S stair:
-    # baked-brick paving in bitumen, brick kerbs, a running rill and an avenue of pomegranate, fig and cypress
-    y0w, y1w = -ys(NT - 1) + PARA_T, ys(NT - 1) - PARA_T
-    paving = W.mat('BrickPaving', '#B99563', rough=0.85, var=0.15, var_scale=0.6, var_color='#A07E50',
-                   courses=dict(h=0.34, w=0.025, depth=0.6, vjoint=0.34, block_var=0.12), bump=0.15, bump_scale=8)
-    W.box('GardenWalk', (2.4, 0.2, y1w - y0w), (WALK_X, (y0w + y1w) / 2, zt - 0.02), paving, rot=(math.pi / 2, 0, 0))
-    for sgn in (-1, 1):
-        add_box('coping', WALK_X + sgn * 1.2, WALK_X + sgn * 1.45, y0w, y1w, zt - 0.1, zt + 0.2)
-    add_box('bitumen', WALK_X + 1.5, WALK_X + 2.0, y0w, y1w, zt - 0.1, zt + 0.12)
-    rill = W.mat_water('Rill', color='#4E6050', rough=0.03, wave_scale=4.0, wave_strength=0.5, anim_speed=0.08)
-    W.box('RillWater', (0.36, y1w - y0w, 0.1), (WALK_X + 1.75, (y0w + y1w) / 2, zt + 0.06), rill)
-    k = 0
-    y = y1w - 2.0
-    while y > y0w + 3.0:
-        for sgn in (-1, 1):
-            r_ = (k * 7 + (sgn > 0) * 3) % 10
-            if sgn < 0 and k % 2 == 1:
-                t = T_['date'][k % 3]; sc = 0.95
-            elif r_ in (0, 5):
-                t = T_['cyp'][k % 3]; sc = 0.8
-            elif r_ in (2, 7):
-                t = T_['fig'][k % 2]; sc = 0.75
-            elif r_ == 9:
-                t = T_['date'][k % 3]; sc = 0.9
-            else:
-                t = T_['pom'][(k + sgn) % 3]; sc = 1.05
-            xx = WALK_X + sgn * (3.0 if sgn < 0 else 3.4) + rnd.uniform(-0.3, 0.3)
-            W.instance(t, (xx, y + rnd.uniform(-0.4, 0.4), zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), sc * rnd.uniform(0.9, 1.1), veg)
-            # flowering herbs at the foot of the avenue
-            W.instance(rnd.choice(T_['herb']), (WALK_X + sgn * 2.3, y + 1.5, zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), 0.7, veg)
-        k += 1
-        y -= 3.3
-
     # ---------------- river wall, quay ledge, shadufs ----------------
-    add_box('walls', RIVER_WALL_X, RIVER_WALL_X + 7, -1240, INNER_WALL_Y + 10, -9.0, RIVER_WALL_TOP)
+    def merlon_ring(name, wx, wy, mat_, h=1.3, w=0.8, gap=0.7, d=0.6):
+        parts = [W.merlons(name + 'a', wx, 'X', 0, (0, wy / 2 - d / 2, 0), mat_, h=h, w=w, gap=gap, depth=d),
+                 W.merlons(name + 'b', wx, 'X', 0, (0, -wy / 2 + d / 2, 0), mat_, h=h, w=w, gap=gap, depth=d),
+                 W.merlons(name + 'c', wy - 2 * d, 'Y', 0, (wx / 2 - d / 2, 0, 0), mat_, h=h, w=w, gap=gap, depth=d),
+                 W.merlons(name + 'd', wy - 2 * d, 'Y', 0, (-wx / 2 + d / 2, 0, 0), mat_, h=h, w=w, gap=gap, depth=d)]
+        bpy.context.view_layer.update()
+        o = W.join(parts, name)
+        return W.hide_template(o)
     tw = W.coll('Towers')
+    add_box('walls', RIVER_WALL_X, RIVER_WALL_X + 7, -1240, INNER_WALL_Y + 10, -9.0, RIVER_WALL_TOP)
+    ring_r = merlon_ring('RiverTowerMerlons', 9.2, 4.4, walls_m, h=1.4, w=0.8, gap=0.75)
     for k in range(int((INNER_WALL_Y + 1240) / 20.0)):
         y = -1240 + 10 + k * 20.0
-        add_box('walls', RIVER_WALL_X - 2.2, RIVER_WALL_X + 7, y - 2.2, y + 2.2, -9.0, RIVER_WALL_TOP + 2.4)
+        add_box('walls', RIVER_WALL_X - 2.2, RIVER_WALL_X + 7.4, y - 2.2, y + 2.2, -9.0, RIVER_WALL_TOP + 2.4)   # proud of both faces (no coplanar AO)
+        W.instance(ring_r, (RIVER_WALL_X + 2.4, y, RIVER_WALL_TOP + 2.4), (0, 0, 0), 1.0, tw)
     W.merlons('RiverMerlons', INNER_WALL_Y + 1240, 'Y', RIVER_WALL_TOP, (RIVER_WALL_X + 0.4, (INNER_WALL_Y - 1240) / 2 + 5, 0), walls_m,
               h=1.5, w=0.9, gap=0.9, depth=0.7)
-    # quay ledge at river level (below the wall), stairs down to it, bitumen-sealed
+    # quay ledge at river level (below the wall), bitumen-sealed
     add_box('walls', RIVER_WALL_X - 5, RIVER_WALL_X, -420, 120, -9.0, LEDGE_TOP)
     add_box('bitumen', RIVER_WALL_X - 5.05, RIVER_WALL_X - 4.6, -420, 120, WATER_Z - 0.4, WATER_Z + 0.5)
-    # cistern on the ledge fed by shadufs, culvert into the wall
-    add_box('brick', RIVER_WALL_X - 1.9, RIVER_WALL_X - 0.0, -104, -80, LEDGE_TOP, LEDGE_TOP + 0.9)
-    add_box('water', RIVER_WALL_X - 1.6, RIVER_WALL_X - 0.3, -103.7, -80.3, LEDGE_TOP, LEDGE_TOP + 0.78)
-    add_box('dark', RIVER_WALL_X - 0.05, RIVER_WALL_X + 0.2, -83.0, -81.4, LEDGE_TOP + 0.9, LEDGE_TOP + 2.1)
+    # cistern on the ledge (clear of the towers at y=-110/-90), fed by three shadufs; culvert into the wall
+    add_box('brick', RIVER_WALL_X - 1.9, RIVER_WALL_X - 0.0, -107, -93, LEDGE_TOP, LEDGE_TOP + 0.9)
+    add_box('water', RIVER_WALL_X - 1.6, RIVER_WALL_X - 0.3, -106.7, -93.3, LEDGE_TOP, LEDGE_TOP + 0.78)
+    add_box('dark', RIVER_WALL_X - 0.05, RIVER_WALL_X + 0.2, -100.8, -99.2, LEDGE_TOP + 0.1, LEDGE_TOP + 1.3)
     mc = {}
     people = W.coll('People')
-    shad = W.coll('Shadufs')
-    shadufs = []
-    for k, y in enumerate((-100.0, -93.0, -86.0)):
-        px, pz = RIVER_WALL_X - 3.4, LEDGE_TOP
-        # two uprights and crossbar
-        for dy in (-0.7, 0.7):
-            add_box('wood', px - 0.12, px + 0.12, y + dy - 0.12, y + dy + 0.12, pz, pz + 3.0)
-        add_box('wood', px - 0.1, px + 0.1, y - 0.85, y + 0.85, pz + 2.85, pz + 3.05)
-        piv = bpy.data.objects.new('ShadufPiv%d' % k, None); W.link(piv, shad)
-        piv.location = (px, y, pz + 2.95)
-        bmp = bmesh.new()
-        W._tube(bmp, [(1.8, 0, 0), (-3.9, 0, 0)], [0.07, 0.05], 6)   # pole: short end toward wall, long to river
-        pole = W.bm_to_obj('ShadufPole%d' % k, bmp, wood, shad); pole.parent = piv
-        cw = W.lathe('Counterweight%d' % k, [(0.0, -0.35), (0.3, -0.25), (0.35, 0.0), (0.25, 0.25), (0.0, 0.3)], 10, mud, shad)
-        cw.parent = piv; cw.location = (1.8, 0, -0.1)
-        bmr = bmesh.new(); W._tube(bmr, [(-3.9, 0, 0), (-3.9, 0, -2.4)], [0.015, 0.015], 4)
-        rp = W.bm_to_obj('ShadufRope%d' % k, bmr, rope, shad); rp.parent = piv
-        bk = W.lathe('ShadufBucket%d' % k, [(0.0, -0.25), (0.18, -0.2), (0.22, 0.05), (0.2, 0.08)], 10, bitumen, shad)
-        bk.parent = piv; bk.location = (-3.9, 0, -2.6)
-        piv.rotation_euler = (0, 0, 0)
-        sine_rot(piv, 1, math.radians(16), 4.5, phase=k * 2.1)
-        shadufs.append(piv)
-        # the lifter at the long end, a second man at the cistern
-        p = person('ShadufMan%d' % k, mc, people, 'lifter', seed=400 + k)
-        p.location = (RIVER_WALL_X - 4.5, y + 0.6, pz); p.rotation_euler = (0, 0, math.radians(-90))
+
+    def operator(name, x, y, z, rot_z, period, phase, kind='lifter', seed=0):
+        """Shaduf man: both arms up on the rope, pulling down in time with the pole."""
+        p_ = person(name, mc, people, kind, seed=seed)
+        p_.location = (x, y, z); p_.rotation_euler = (0, 0, rot_z)
+        for sd in ('L', 'R'):
+            W.set_pose(p_, 'raised', sd)
+        for k_, nm in enumerate(p_['limbs'][2:4]):
+            sh = bpy.data.objects[nm]
+            sh.rotation_euler.x = -2.35
+            sine_rot(sh, 0, 0.42, period, phase=phase + 0.15 * k_)
+        return p_
+    for k, y in enumerate((-105.5, -100.0, -94.5)):
+        per, ph = 4.6 + 0.4 * k, k * 2.1
+        shaduf('RiverShaduf%d' % k, RIVER_WALL_X - 3.6, y, LEDGE_TOP, 2.7, 3.2, 1.6, 1.59, -1, -17.5, 22.5, per, ph, shad, smats)
+        # spout from the ledge edge (under the raised bucket) back into the cistern
+        add_box('wood', RIVER_WALL_X - 5.7, RIVER_WALL_X - 1.9, y - 0.22, y + 0.22, LEDGE_TOP + 0.5, LEDGE_TOP + 0.58)
+        add_box('wood', RIVER_WALL_X - 5.7, RIVER_WALL_X - 1.9, y - 0.22, y - 0.17, LEDGE_TOP + 0.58, LEDGE_TOP + 0.72)
+        add_box('wood', RIVER_WALL_X - 5.7, RIVER_WALL_X - 1.9, y + 0.17, y + 0.22, LEDGE_TOP + 0.58, LEDGE_TOP + 0.72)
+        add_box('water', RIVER_WALL_X - 5.6, RIVER_WALL_X - 1.9, y - 0.15, y + 0.15, LEDGE_TOP + 0.58, LEDGE_TOP + 0.61)
+        for xx in (RIVER_WALL_X - 4.9, RIVER_WALL_X - 2.6):
+            add_box('wood', xx - 0.06, xx + 0.06, y - 0.06, y + 0.06, LEDGE_TOP, LEDGE_TOP + 0.5)
+        operator('ShadufMan%d' % k, RIVER_WALL_X - 4.55, y + 0.8, LEDGE_TOP, -math.pi / 2, per, ph, seed=400 + k)
+    # jar carriers at the cistern
+    for k in range(2):
         p2 = person('CisternMan%d' % k, mc, people, 'gardener', seed=410 + k)
-        p2.location = (RIVER_WALL_X - 2.4, y - 2.0, pz); p2.rotation_euler = (0, 0, math.radians(90 + k * 30))
-    # porters walking on the ledge toward the camera of shot 2
+        p2.location = (RIVER_WALL_X - 2.6, -108.6 + k * 17.2, LEDGE_TOP); p2.rotation_euler = (0, 0, math.radians(90 + k * 160))
+        jar = W.instance(pot_t, (0, 0, 0), (0, 0, 0), 1.15, people)
+        W.hold(jar, p2, 'L', pose='shoulder', offset=(0, 0.12, 0.1))
+    # porters walking on the ledge toward the camera of shot 2, sacks and jars on the shoulder
+    sack_m = W.mat('Sack', '#B9A57E', 0.95, var=0.1, var_scale=8)
     for k in range(3):
         p = person('Porter%d' % k, mc, people, 'gardener', seed=420 + k)
-        W.walk(p, [(RIVER_WALL_X - 3.0 + k * 0.6, -70 - k * 3.0, LEDGE_TOP), (RIVER_WALL_X - 3.0 + k * 0.6, -140 - k * 3.0, LEDGE_TOP)], speed=1.0)
+        if k == 1:
+            prop = W.instance(pot_t, (0, 0, 0), (0, 0, 0), 1.15, people)
+        else:
+            bms_ = bmesh.new(); _ellipsoid(bms_, Vector((0, 0, 0)), Vector((0.2, 0.32, 0.17)), 10)
+            prop = W.bm_to_obj('PorterSack%d' % k, bms_, sack_m, people, smooth=True)
+        W.hold(prop, p, 'L', pose='shoulder', offset=(0, 0.14, 0.08))
+        W.walk(p, [(RIVER_WALL_X - 3.0 + k * 0.6, -70 - k * 3.0, LEDGE_TOP), (RIVER_WALL_X - 3.0 + k * 0.6, -140 - k * 3.0, LEDGE_TOP)],
+               speed=1.0 - 0.06 * k)
         set_z_track(p, LEDGE_TOP)
+    # relay operators on the terraces (one under each bucket)
+    for i in range(NT):
+        xf, z0, yr = xw(i), TH * i, relay_y[i]
+        operator('RelayManA%d' % i, xf - 5.25, yr + 1.05, z0 + (0.04 if i else 0.06), 0.0, 5.2 + 0.3 * i, i * 1.7, seed=440 + i)
+        operator('RelayManB%d' % i, xf - 1.0, yr + 1.05, z0 + 2.6, 0.0, 5.0 + 0.25 * i, i * 1.7 + 2.4, seed=450 + i)
+    # a water-carrier on the tier-0 landing stair and a gardener at the top basin
+    wc = person('StairCarrier', mc, people, 'gardener', seed=460)
+    wc.location = (xw(0) - 2.67, relay_y[0] - 1.95, 1.31); wc.rotation_euler = (0, 0, math.pi / 2)
+    W.hold(W.instance(pot_t, (0, 0, 0), (0, 0, 0), 1.15, people), wc, 'L', pose='shoulder', offset=(0, 0.12, 0.1))
 
-    # ---------------- gallery figure and garden people ----------------
-    gl = person('WaterLifter', mc, people, 'lifter', seed=430)
-    gl.location = (-56.6, -52.6, 0.06); gl.rotation_euler = (0, 0, math.radians(15))
-    # top terrace walk: courtier, lady and gardener walking west to the parapet (shot 5)
-    walkers = [('Courtier', 'courtier', (WALK_X + 0.45, 10.0), 0.85), ('Lady', 'lady', (WALK_X - 0.5, 11.2), 0.85),
-               ('Gardener', 'gardener', (WALK_X - 0.2, 7.2), 0.85)]
+    _t('river')
+    # ---------------- garden people ----------------
+    # top terrace walk: courtier, lady and gardener strolling S along the walk (shot 5). They start
+    # 1 s before the shot and keep walking to the end of the film (no idle leg swing on the spot).
+    f5 = int(37.0 * 24) + 1 - 24
+    walkers = [('Courtier', 'courtier', (WALK_X + 0.4, 12.35), 0.85), ('Lady', 'lady', (WALK_X - 0.45, 13.5), 0.85),
+               ('Gardener', 'gardener', (WALK_X - 0.15, 9.6), 0.85)]
     for nm, kind, (x, y), sp in walkers:
         p = person(nm, mc, people, kind, seed=sum(map(ord, nm)))
-        W.walk(p, [(x, y, zt + 0.06), (x, y - 30, zt + 0.06)], speed=sp)
+        W.walk(p, [(x, y, zt + 0.06), (x, y - 21.5, zt + 0.06)], speed=sp, start_frame=f5)
         set_z_track(p, zt + 0.06)
-    # gardeners at work on the strips (static, baked & instanced)
-    gard = [W.bake_person(person('G%d' % k, mc, people, 'gardener', seed=500 + k), 'GardBaked%d' % k) for k in range(3)]
-    for g in gard:
-        W.hide_template(g)
-    for k in range(26):
-        st = rnd.choice([s for s in strips if s['side'] != 'T'])
+    # gardeners at work on the strips (static, baked & instanced): hoes, baskets on the head, jars
+    hoe_bm = bmesh.new()
+    W._tube(hoe_bm, [(0, 0, -0.55), (0, 0, 0.95)], [0.018, 0.018], 6)
+    bmesh.ops.create_cube(hoe_bm, size=1, matrix=Matrix.Translation((0, -0.1, 0.97)) @ Matrix.Diagonal((0.16, 0.2, 0.025, 1)))
+    hoe_t = W.hide_template(W.bm_to_obj('HoeT', hoe_bm, wood))
+    basket_t = W.hide_template(W.lathe('BasketT', [(0.0, 0.0), (0.16, 0.0), (0.24, 0.16), (0.25, 0.2), (0.0, 0.2)], 14, reedbundle))
+    gard = []
+    for k in range(5):
+        g = person('G%d' % k, mc, people, 'gardener', seed=500 + k)
+        if k in (0, 3):
+            W.hold(W.instance(hoe_t, (0, 0, 0), (0, 0, 0), 1.0), g, 'L', pose='shoulder', offset=(0, 0.1, 0.0), rot=(0.5, 0, 0))
+        elif k == 1:
+            bsk = W.instance(basket_t, (0, 0, 0), (0, 0, 0), 1.0); bsk.parent = g; bsk.location = (0, 0, 1.71 * g['s'])
+            W.set_pose(g, 'raised', 'L')
+        elif k == 2:
+            W.hold(W.instance(pot_t, (0, 0, 0), (0, 0, 0), 1.6), g, 'L', pose='carry', offset=(0, 0, -0.12))
+        else:
+            W.hold(W.instance(hoe_t, (0, 0, 0), (0, 0, 0), 1.0), g, 'L', pose='front', rot=(0.9, 0, 0))
+        gard.append(W.hide_template(W.bake_person(g, 'GardBaked%d' % k)))
+    for k in range(34):
+        st = rnd.choice([s_ for s_ in strips if s_['side'] != 'T'])
         x0, x1, y0, y1, z = st['rect']
         x, y = rnd.uniform(x0 + 1, x1 - 1), rnd.uniform(y0 + 1, y1 - 1)
         if blocked(x, y):
             continue
         W.instance(rnd.choice(gard), (x, y, z + 0.04), (0, 0, rnd.uniform(0, 6.28)), 1.0, people)
     # elite strollers on the top terrace (static)
-    elite = [W.bake_person(person('E%d' % k, mc, people, 'courtier' if k % 2 == 0 else 'lady', seed=600 + k), 'EliteBaked%d' % k) for k in range(2)]
-    for g in elite:
-        W.hide_template(g)
-    for (x, y) in ((30, 1.0), (31, -1.0), (44, 0.6), (-3, 12)):  # on soil beside the beds
-        W.instance(rnd.choice(elite), (x, y, zt + 0.08), (0, 0, rnd.uniform(0, 6.28)), 1.0, people)
+    elite = []
+    for k in range(4):
+        e = person('E%d' % k, mc, people, 'courtier' if k % 2 == 0 else 'lady', seed=600 + k,
+                   pose=['greet', None, 'hand_on_hip', 'arm_forward'][k])
+        elite.append(W.hide_template(W.bake_person(e, 'EliteBaked%d' % k)))
+    for j, (x, y, r) in enumerate(((30, 1.0, 2.6), (31, -1.0, -0.4), (44, 0.6, 1.2), (-3, 12, 4.0), (8, -10, 1.0), (45, -2.2, 4.4))):
+        W.instance(elite[j % 4], (x, y, zt + 0.08), (0, 0, r), 1.0, people)
     # people on the strip between river wall and gardens
     for k in range(10):
-        W.instance(rnd.choice(gard), (rnd.uniform(-90, -66), rnd.uniform(-60, 60), 0.05), (0, 0, rnd.uniform(0, 6.28)), 1.0, people)
+        x, y = rnd.uniform(-90, -68), rnd.uniform(-60, 60)
+        if abs(y - relay_y[0]) < 3 or abs(x + 80) < 2:
+            continue
+        W.instance(rnd.choice(gard), (x, y, 0.05), (0, 0, rnd.uniform(0, 6.28)), 1.0, people)
 
+    _t('people')
+    # ---------------- boats on the Euphrates ----------------
+    boats = W.coll('Boats')
+    fr = 24 * 13
+    # quffa coracles (round bitumen-coated baskets)
+    quffa_m = W.mat('QuffaBitumen', '#2A221B', rough=0.45, spec=0.55, var=0.15, var_scale=6)
+    qprof = [(0.0, -0.45), (0.9, -0.42), (1.45, -0.2), (1.6, 0.15), (1.5, 0.4), (1.45, 0.45), (1.38, 0.4), (1.45, 0.1), (1.3, -0.15), (0.8, -0.33), (0.0, -0.35)]
+    quffas = []
+    for k, (x, y, s, dy) in enumerate([(-128, -118, 1.0, -10), (-150, -60, 1.25, -12), (-188, -150, 1.1, -9),
+                                       (-140, -205, 1.3, -11), (-175, 30, 1.0, -10), (-122, 60, 0.9, -8)]):
+        q = W.lathe('Quffa%d' % k, [(r * s, z * s) for r, z in qprof], 24, quffa_m, boats)
+        q.location = (x, y, WATER_Z)
+        drift(q, (x, y, WATER_Z + 0.02), (x + 1.0, y + dy, WATER_Z + 0.02), fr)
+        sine_rot(q, 2, 0.4, 9.0, phase=k)
+        # boatman paddling (and sometimes a cargo of jars)
+        b = person('Boatman%d' % k, mc, boats, 'lifter', seed=700 + k)
+        b.parent = q; b.location = (0.3, 0, -0.33 * s); b.rotation_euler = (0, 0, math.pi / 2)
+        if k % 2 == 0:
+            for j in range(4):
+                jar = W.instance(pot_t, (-0.4 + (j % 2) * 0.5, -0.4 + (j // 2) * 0.6, -0.2 * s), (0, 0, 0), 1.6, boats)
+                jar.parent = q
+        oar = bmesh.new(); W._tube(oar, [(0, 0, 0.6), (0, 0, -1.6)], [0.03, 0.03], 5)
+        bmesh.ops.create_cube(oar, size=1, matrix=Matrix.Translation((0, 0, -1.75)) @ Matrix.Diagonal((0.03, 0.18, 0.45, 1)))
+        oo = W.bm_to_obj('QuffaOar%d' % k, oar, wood, boats)
+        bpy.context.view_layer.update()
+        W.hold(oo, b, 'L', pose='front', rot=(0.55, 0.35, 0))
+        quffas.append(q)
+    # reed boats (bundled Phragmites, upswept ends)
+    for k, (x, y, r, L) in enumerate([(-132, -96, 1.55, 9.0), (-205, -40, 1.6, 12.0), (-160, -250, 1.5, 10.0), (-200, 140, 1.7, 8.0),
+                                      (-215, -340, 1.6, 14.0)]):
+        b = W.make_boat('ReedBoat%d' % k, 'skiff', L, mats=dict(wood=reedbundle), sail=False, collection=boats)
+        b.rotation_euler = (0, 0, r - math.pi)
+        drift(b, (x, y, WATER_Z + 0.05), (x + 0.5, y - L * 1.1, WATER_Z + 0.05), fr)
+        bpy.context.view_layer.update()
+        for j in range(2):
+            pm = person('ReedBoatMan%d_%d' % (k, j), mc, boats, 'lifter', seed=750 + k * 3 + j)
+            pm.parent = b; pm.location = (-L * 0.25 + j * L * 0.35, 0, 0.1)
+            pm.rotation_euler = (0, 0, math.pi / 2)
+            bpy.context.view_layer.update()
+            pole = bmesh.new(); W._tube(pole, [(0, 0, 1.1), (0, 0, -3.9)], [0.032, 0.028], 5)
+            po = W.bm_to_obj('Pole%d_%d' % (k, j), pole, wood, boats)
+            W.hold(po, pm, 'L' if j == 0 else 'R', pose='front', rot=(0.42, 0.15 * (1 - 2 * j), 0))
+    # a cargo boat (merchant) moored at the quay further south
+    mb = W.make_boat('Merchant', 'merchant', 16, mats=dict(wood=wood, rope=rope), sail=True, cargo='#BFA47A', collection=boats,
+                     sail_color='#D9CDB2')
+    mb.location = (RIVER_WALL_X - 13, -300, WATER_Z + 0.1); mb.rotation_euler = (0, 0, math.pi / 2)
+
+    _t('boats')
+    # ---------------- birds ----------------
+    birds = W.coll('Birds')
+    # egrets flying N low over the water, 40-70 m ahead of the quay camera (shot 2)
+    W.flock('egret', 6, (RIVER_WALL_X - 24, -72, WATER_Z + 6.5), heading=92, mode='line', frames=7 * 24, start=8 * 24 + 1,
+            seed=3, collection=birds)
+    # sacred ibis in a skein passing through the reveal; white storks soaring over the river
+    W.flock('ibis', 7, (-120, -40, 26), heading=70, mode='v', frames=13 * 24, start=15 * 24 + 1, seed=4, collection=birds)
+    W.flock('stork', 5, (-150, -60, 55), mode='circle', radius=38, seed=5, collection=birds, total_frames=1500)
+    # doves wheeling over the gardens; swallows down the top-terrace walk (shot 5)
+    W.flock('dove', 12, (5, 5, 34), mode='circle', radius=28, seed=6, collection=birds, total_frames=1500)
+    W.flock('swallow', 5, (WALK_X - 1.5, -6, zt + 5.5), heading=-92, mode='loose', frames=10 * 24, start=37 * 24 + 1,
+            seed=7, collection=birds)
+    # ducks rafting near the quay
+    W.flock('duck', 7, (RIVER_WALL_X - 30, -88, WATER_Z), mode='raft', seed=8, collection=birds, total_frames=1500)
+
+    _t('birds')
     # ---------------- Southern Palace ----------------
     px0, px1, py0, py1 = EAST, 250.0, -200.0, 120.0
     pw = 6.0
@@ -926,7 +999,10 @@ def build(quality):
                 add_box('zig', zx + s * bx / 2 - (0.6 if s < 0 else 0), zx + s * bx / 2 + (0.6 if s > 0 else 0), zy + u - 0.8, zy + u + 0.8, z, z + h - 0.3)
         z += h
     add_box('glaze_b', zx - 12, zx + 12, zy - 10.5, zy + 10.5, z, z + 15.0)
-    W.merlons('ZigTopM', 24, 'X', z + 15, (zx, zy - 10.1, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
+    W.merlons('ZigTopMS', 24, 'X', z + 15, (zx, zy - 10.1, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
+    W.merlons('ZigTopMN', 24, 'X', z + 15, (zx, zy + 10.1, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
+    W.merlons('ZigTopMW', 19.6, 'Y', z + 15, (zx - 11.6, zy, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
+    W.merlons('ZigTopME', 19.6, 'Y', z + 15, (zx + 11.6, zy, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
     # south triple stair (main perpendicular stair) up to the first stages
     for k in range(66):
         zz = (k + 1) * 0.5
@@ -934,11 +1010,73 @@ def build(quality):
     # temenos wall
     tw0 = 205.0
     for (a, b, c, d) in ((zx - tw0, zx + tw0, zy + tw0 - 4, zy + tw0), (zx - tw0, zx + tw0, zy - tw0, zy - tw0 + 4),
-                         (zx - tw0, zx - tw0 + 4, zy - tw0, zy + tw0), (zx + tw0 - 4, zx + tw0, zy - tw0, zy + tw0)):
+                         (zx - tw0, zx - tw0 + 4, zy - tw0 + 4.05, zy + tw0 - 4.05), (zx + tw0 - 4, zx + tw0, zy - tw0 + 4.05, zy + tw0 - 4.05)):
         add_box('walls', a, b, c, d, 0, 9.0)
     # Esagila (temple of Marduk) south of the temenos
     add_box('mud', zx - 40, zx + 40, zy - 340, zy - 260, 0, 16.0)
 
+    _t('palace-gate')
+    # ---------------- western quarter of the inner city (across the Euphrates) ----------------
+    # quay wall with crenellated towers on the W bank, the Imgur-Enlil continued west along the N
+    # line, a W wall and a S wall; a stone-pier bridge with a timber deck ~46 m S of Etemenanki.
+    WQ = WEST_QUAY_X
+    add_box('walls', WQ - 7, WQ, CITY_S, INNER_WALL_Y + 10, -9.0, RIVER_WALL_TOP)
+    W.merlons('WestQuayMerlons', INNER_WALL_Y + 10 - CITY_S, 'Y', RIVER_WALL_TOP, (WQ - 0.4, (INNER_WALL_Y + 10 + CITY_S) / 2, 0),
+              walls_m, h=1.5, w=0.9, gap=0.9, depth=0.7)
+    for k in range(int((INNER_WALL_Y + 10 - CITY_S) / 20.0)):
+        y = CITY_S + 10 + k * 20.0
+        add_box('walls', WQ - 7.4, WQ + 2.2, y - 2.2, y + 2.2, -9.0, RIVER_WALL_TOP + 2.4)
+        W.instance(ring_r, (WQ - 2.4, y, RIVER_WALL_TOP + 2.4), (0, 0, math.pi), 1.0, tw)
+    ring_c = merlon_ring('CityTowerMerlons', 8.0, 10.5, walls_m, h=1.4, w=0.9, gap=0.9)
+    for (xa, xb, ya, yb, hh, along) in ((WEST_WALL_X, WQ - 7, INNER_WALL_Y, INNER_WALL_Y + 6.5, 12.0, 'X'),
+                                        (WEST_WALL_X, WQ - 7, CITY_S - 6.5, CITY_S, 11.0, 'X'),
+                                        (WEST_WALL_X - 6.5, WEST_WALL_X, CITY_S - 6.5, INNER_WALL_Y + 6.5, 12.0, 'Y')):
+        add_box('walls', xa, xb, ya, yb, 0, hh)
+        L_ = (xb - xa) if along == 'X' else (yb - ya)
+        for k in range(int(L_ / 20)):
+            if along == 'X':
+                xc_, yc_ = xa + 10 + k * 20, (ya + yb) / 2
+                add_box('walls', xc_ - 4, xc_ + 4, ya - 2, yb + 2, 0, hh + 3.5)
+                W.instance(ring_c, (xc_, yc_, hh + 3.5), (0, 0, 0), 1.0, tw)
+            else:
+                xc_, yc_ = (xa + xb) / 2, ya + 10 + k * 20
+                add_box('walls', xa - 2, xb + 2, yc_ - 4, yc_ + 4, 0, hh + 3.5)
+                W.instance(ring_c, (xc_, yc_, hh + 3.5), (0, 0, math.pi / 2), 1.0, tw)
+        W.merlons('WWm%d_%d' % (int(xa), int(ya)), L_, along, hh, ((xa + xb) / 2, (ya + yb) / 2, 0), walls_m, h=1.4, w=0.9, gap=0.9, depth=0.7)
+    _t('westwalls')
+    # the bridge: 9 boat-shaped baked-brick/stone piers (21 x 6 m) and a timber deck
+    stone = W.mat('BridgeStone', '#BFA982', rough=0.85, var=0.12, var_scale=0.3,
+                  courses=dict(h=0.45, w=0.02, depth=0.3, vjoint=0.5), dirt=0.25, dirt_color='#5E5242')
+    MATS['stone'] = stone
+    x_a, x_b = RIVER_WALL_X - 5, WQ
+    for k in range(9):
+        xc_ = x_a + (k + 0.5) * (x_b - x_a) / 9.0
+        add_box('stone', xc_ - 3.0, xc_ + 3.0, BRIDGE_Y - 9.0, BRIDGE_Y + 9.0, -9.0, 2.2)
+        add_poly_prism('stone', [(BRIDGE_Y + 9.0, -9.0), (BRIDGE_Y + 12.0, -9.0), (BRIDGE_Y + 9.0, 2.2)], 'Y', xc_ - 3.0, xc_ + 3.0)
+        add_poly_prism('stone', [(BRIDGE_Y - 9.0, -9.0), (BRIDGE_Y - 9.0, 2.2), (BRIDGE_Y - 12.0, -9.0)], 'Y', xc_ - 3.0, xc_ + 3.0)
+    add_box('wood', x_b, x_a, BRIDGE_Y - 3.0, BRIDGE_Y + 3.0, 2.2, 2.7)
+    for sgn in (-1, 1):
+        add_box('wood', x_b, x_a, BRIDGE_Y + sgn * 2.9 - 0.08, BRIDGE_Y + sgn * 2.9 + 0.08, 2.7, 3.7)
+    add_box('dark', RIVER_WALL_X - 0.1, RIVER_WALL_X + 0.2, BRIDGE_Y - 2.4, BRIDGE_Y + 2.4, 2.7, 5.6)
+    add_box('dark', WQ - 0.2, WQ + 0.1, BRIDGE_Y - 2.4, BRIDGE_Y + 2.4, 2.7, 5.6)
+    _t('bridge')
+    # houses of the western quarter (denser near the river), a few temples
+    wr = random.Random(23)
+    for k in range(1700):
+        x = WQ - 10 - (WQ - 10 - WEST_WALL_X - 12) * wr.random() ** 1.3
+        y = wr.uniform(CITY_S + 10, INNER_WALL_Y - 12)
+        if abs(y - BRIDGE_Y) < 14 and x > WQ - 60:
+            continue
+        w_, d_ = wr.uniform(7, 15), wr.uniform(7, 15)
+        h = wr.uniform(3.5, 7.0)
+        add_box('mud', x, x + w_, y, y + d_, -0.2, h)
+        if wr.random() < 0.3:
+            add_box('mud', x + 1, x + 4, y + 1, y + 4, h, h + 2.2)
+    for (tx, ty, tw_, td_, th_) in ((-420, -760, 60, 45, 13.0), (-640, -240, 50, 50, 12.0), (-360, -1080, 40, 55, 11.0), (-820, 40, 55, 40, 12.0)):
+        add_box('walls', tx, tx + tw_, ty, ty + td_, 0, th_)
+        add_box('mud', tx + 8, tx + tw_ - 8, ty + 8, ty + td_ - 8, th_, th_ + 3.0)
+
+    _t('westhouses')
     # ---------------- the city: houses (mud-brick, flat roofs) ----------------
     hr = random.Random(11)
     for k in range(2600):
@@ -958,152 +1096,384 @@ def build(quality):
         add_box('mud', x, x + w_, y, y + d_, -0.2, h)
         if hr.random() < 0.3:
             add_box('mud', x + 1, x + 4, y + 1, y + 4, h, h + 2.2)
+    _t('easthouses')
     # north of the inner wall (outer city) and on the west bank (new city)
     for k in range(1500):
         if k < 900:
             x = hr.uniform(-90, 1500); y = hr.uniform(INNER_WALL_Y + 25, 1250)
-        else:
-            x = hr.uniform(-1300, -300); y = hr.uniform(-1300, 900)
-            if hr.random() < 0.5:
+        else:   # outer city north of the western quarter
+            x = hr.uniform(WEST_WALL_X, WEST_QUAY_X - 20); y = hr.uniform(INNER_WALL_Y + 25, 900)
+            if hr.random() < 0.4:
                 continue
         w_, d_ = hr.uniform(7, 15), hr.uniform(7, 15)
         add_box('mud', x, x + w_, y, y + d_, -0.2, hr.uniform(3.5, 6.5))
 
+    _t('city')
     MATS['zig'] = W.mat('ZigBrick', '#B8925E', rough=0.9, var=0.12, var_scale=0.05, var_color='#9C7A4B',
                         courses=dict(h=0.09, w=0.016, depth=0.3, vjoint=0.34), dirt=0.15, dirt_color='#7A654A')
     flush(MATS)
 
-    # ---------------- palms & fields across the river and around the city ----------------
+    _t('flush')
+    def vine_extras(name, spread, height, n_tendril, n_bud, seed):
+        """Curled tendrils and small green inflorescence clusters (Vitis in mid-April)."""
+        r_ = random.Random(seed)
+        bmt = bmesh.new()
+        for k in range(n_tendril):
+            c = Vector((r_.uniform(-spread, spread), r_.uniform(-spread, spread), r_.uniform(-height, height)))
+            ax = r_.uniform(0, 6.283); pts = []
+            for j in range(14):
+                t = j / 13.0
+                rr = 0.05 * (1 - 0.6 * t)
+                pts.append(c + Vector((math.cos(ax) * t * 0.22 + rr * math.cos(t * 14), math.sin(ax) * t * 0.22 + rr * math.sin(t * 14), -0.12 * t + rr * math.sin(t * 9))))
+            W._tube(bmt, pts, [0.004] * len(pts), 4)
+        o1 = W.bm_to_obj(name + '_t', bmt, tendril_m)
+        bmb = bmesh.new()
+        for k in range(n_bud):
+            c = Vector((r_.uniform(-spread, spread), r_.uniform(-spread, spread), r_.uniform(-height, height) - 0.08))
+            for j in range(9):
+                bmesh.ops.create_icosphere(bmb, subdivisions=1, radius=0.008,
+                                           matrix=Matrix.Translation(c + Vector((r_.uniform(-0.012, 0.012), r_.uniform(-0.012, 0.012), -j * 0.005))))
+        o2 = W.bm_to_obj(name + '_b', bmb, vine_bud)
+        return W.join([o1, o2], name)
+
+    # ---------------- plants: templates ----------------
+    # several templates per species with different seeds, heights and crown shapes, so no two
+    # neighbouring crowns repeat; instances also get anisotropic scale and random yaw.
+    T_ = {}
+    pr_ = random.Random(41)
+    T_['date'] = [W.make_palm('DateP%d' % k, height=pr_.uniform(8.5, 13), kind='date', seed=k, mats=(palm_trunk, palm_leaf),
+                              fronds=pr_.randint(20, 28), lean=pr_.uniform(0.04, 0.14), season='flower',
+                              offshoots=[0, 2, 0, 3, 1][k], skirt=(k % 2 == 1)) for k in range(5)]
+    T_['date_tall'] = [W.make_palm('DatePT%d' % k, height=pr_.uniform(15, 20), kind='date', seed=50 + k,
+                                   mats=(palm_trunk, palm_leaf), lean=pr_.uniform(0.06, 0.16), season='flower',
+                                   skirt=(k == 1)) for k in range(3)]
+    _t('palms')
+    T_['pom'] = [W.make_tree('Pom%d' % k, height=pr_.uniform(3.0, 4.4), crown_r=pr_.uniform(1.5, 2.2), kind='multistem',
+                             seed=10 + k, mats=(bark, pom_leaf, pom_flower), trunk_r=0.06, bloom='#D8432A',
+                             leaf_size=0.085, card_density=1.6, max_cards=15000) for k in range(4)]
+    _t('pom')
+    T_['fig'] = []
+    for k in range(3):
+        f_ = W.make_tree('Fig%d' % k, height=pr_.uniform(4.5, 6.0), crown_r=pr_.uniform(2.6, 3.3),
+                         kind=['multistem', 'broadleaf', 'multistem'][k], seed=20 + k, mats=(bark, fig_leaf),
+                         trunk_r=0.13, crown_flat=0.75, cards=False)
+        T_['fig'].append(leafify(f_, fig_leaf, 5200, 0.2, 920 + k, elong=0.95, shape='lobed', droop=0.25))
+    _t('fig')
+    T_['tam'] = [W.make_tree('Tam%d' % k, height=pr_.uniform(4.0, 6.0), crown_r=pr_.uniform(2.2, 3.0), kind='tamarisk',
+                             seed=30 + k, mats=(bark, tam_leaf, tam_flower), trunk_r=0.12, bloom=True, max_cards=12000) for k in range(3)]
+    T_['cyp'] = [W.make_tree('Cyp%d' % k, height=pr_.uniform(8, 13), crown_r=pr_.uniform(1.2, 1.7), kind='cypress',
+                             seed=40 + k, mats=(bark, cyp_leaf), trunk_r=0.2) for k in range(4)]
+    T_['jun'] = [W.make_tree('Jun%d' % k, height=pr_.uniform(4, 6), crown_r=pr_.uniform(1.8, 2.4), kind='cypress',
+                             seed=45 + k, mats=(bark, jun_leaf), trunk_r=0.2) for k in range(2)]
+    T_['pine'] = [W.make_tree('Pine%d' % k, height=pr_.uniform(8, 11), crown_r=pr_.uniform(3.2, 4.2), kind='pine',
+                              seed=60 + k, mats=(bark, pine_leaf), trunk_r=0.25) for k in range(3)]
+    _t('tam-pine')
+    T_['oleander'] = [W.make_tree('Oleander%d' % k, height=pr_.uniform(2.0, 2.8), crown_r=pr_.uniform(1.1, 1.5),
+                                  kind='multistem', seed=150 + k, mats=(bark, shrub_leaf), trunk_r=0.04,
+                                  bloom=['#E08AA8', '#F0E6E0'][k]) for k in range(2)]
+    T_['myrtle'] = [W.make_tree('Myrtle%d' % k, height=pr_.uniform(1.3, 1.9), crown_r=pr_.uniform(0.8, 1.1),
+                                kind='multistem', seed=160 + k, mats=(bark, myrtle_leaf), trunk_r=0.03,
+                                leaf_size=0.05) for k in range(2)]
+    T_['poplar'] = [W.make_tree('EuPoplar%d' % k, height=pr_.uniform(8, 11), crown_r=pr_.uniform(2.6, 3.4), kind='broadleaf',
+                                seed=70 + k, mats=(bark, pop_leaf), trunk_r=0.25, crown_flat=0.9, card_density=0.4) for k in range(3)]
+    T_['willow'] = [W.make_tree('Willow%d' % k, height=pr_.uniform(6, 8), crown_r=pr_.uniform(3.4, 4.4), kind='broadleaf',
+                                seed=80 + k, mats=(bark, wil_leaf), trunk_r=0.3, crown_flat=0.6, card_density=0.4) for k in range(2)]
+    T_['tam_far'] = [W.make_tree('TamFar%d' % k, height=pr_.uniform(4, 6), crown_r=2.6, kind='tamarisk', seed=130 + k,
+                                 mats=(bark, tam_leaf), trunk_r=0.12, card_density=0.4) for k in range(2)]
+    # herbs and flowers: coriander/caper (white), thyme/sage (purple), fennel/chamomile (yellow),
+    # anemone/poppy (red), leeks and garlic (blue-green), lettuce (light)
+    _t('shrubs-far')
+    herb_specs = [(herb_leaf, fl_white, 0.9, 0.45), (herb3_leaf, fl_purple, 0.8, 0.35), (herb2_leaf, fl_yellow, 0.95, 0.6),
+                  (herb_leaf, fl_red, 0.7, 0.3), (herb3_leaf, None, 0.85, 0.5), (herb2_leaf, fl_white, 0.75, 0.3),
+                  (herb_leaf, fl_purple, 1.0, 0.4)]
+    T_['herb'] = [W.make_herb('Herb%d' % k, mat=lm, flower_mat=fm, radius=r_, height=h_, seed=90 + k, leaf_size=0.07,
+                              flowers=0.14 if fm is not None else 0.0, density=0.45) for k, (lm, fm, r_, h_) in enumerate(herb_specs)]
+    T_['shrub'] = T_['myrtle'] + T_['oleander'][:1] + [W.make_herb('Shrub%d' % k, mat=shrub_leaf, flower_mat=[None, caper_flower][k],
+                                                                   radius=0.9, height=0.9, seed=95 + k, leaf_size=0.1,
+                                                                   flowers=0.08, density=0.5) for k in range(2)]
+    _t('herbs')
+    T_['reed'] = [W.make_reeds('Reed%d' % k, n=110, radius=2.6, height=3.0, mat=reed_m, seed=100 + k) for k in range(3)]
+    T_['drape'] = [make_drape('Drape%d' % k, pr_.uniform(2.0, 3.6), pr_.uniform(2.4, 4.2),
+                              ([vine_leaf, shrub_leaf, vine_leaf, caper_leaf][k % 4], [caper_flower, pom_flower, None, caper_flower, fl_purple, None][k % 6]),
+                              110 + k, shape='lobed' if k % 2 == 0 else 'leaf') for k in range(8)]
+    for lst in T_.values():
+        for o in lst:
+            W.hide_template(o)
+    _t('drapes')
+    for st in strips:
+        x0, x1, y0, y1, z = st['rect']
+        area = (x1 - x0) * (y1 - y0)
+        z = z + 0.02
+        top = st['side'] == 'T'
+        # groundcover: beds of herbs, leeks and flowers (one kind per ~5 m bed), low shrubs between
+        for k in range(int(area / 3.2)):
+            x, y = rnd.uniform(x0 + 0.5, x1 - 0.5), rnd.uniform(y0 + 0.5, y1 - 0.5)
+            if blocked(x, y) or (top and abs(x - WALK_X) < 2.0):
+                continue
+            bed = (int(math.floor(x / 5.0)) * 7 + int(math.floor(y / 5.0)) * 13) % len(T_['herb'])
+            t = T_['herb'][bed] if rnd.random() < 0.8 else rnd.choice(T_['herb'] + T_['shrub'])
+            plant(t, x, y, z, 1.0)
+        # shrubs along the parapet (overhanging)
+        if not top:
+            n_ed = int(max(x1 - x0, y1 - y0) / 3.0)
+            for k in range(n_ed):
+                if st['side'] == 'W':
+                    x, y = x0 + 0.4, rnd.uniform(y0, y1)
+                elif st['side'] == 'N':
+                    x, y = rnd.uniform(x0, x1), y1 - 0.4
+                else:
+                    x, y = rnd.uniform(x0, x1), y0 + 0.4
+                if blocked(x, y):
+                    continue
+                plant(rnd.choice(T_['shrub']), x, y, z, 1.1)
+        # trees
+        dens = 19.0 if not top else 28.0
+        for k in range(int(area / dens)):
+            x, y = rnd.uniform(x0 + 1.0, x1 - 1.0), rnd.uniform(y0 + 1.0, y1 - 1.0)
+            if blocked(x, y) or (top and abs(x - WALK_X) < 3.6):
+                continue
+            # distance to the next tier face behind
+            dback = 99
+            if st['back']:
+                ax, val = st['back']
+                dback = abs((x if ax == 'x' else y) - val)
+            r = rnd.random()
+            if top:   # the imported 'mountain' trees (cypress, pine, juniper) crown the top terrace
+                pool = (T_['cyp'] * 2 + T_['pine'] * 2 + T_['pom'] * 3 + T_['date'] + T_['jun'] * 2 +
+                        T_['fig'] * 2 + T_['tam'] * 2 + T_['date_tall'][:1] + T_['oleander'])
+            else:
+                pool = (T_['pom'] * 3 + T_['tam'] * 2 + T_['fig'] * 2 + T_['jun'] + T_['date'] + T_['cyp'] +
+                        T_['oleander'] + T_['myrtle'])
+            t = rnd.choice(pool)
+            nm = t.name
+            if dback < 3.2 and not (nm.startswith('Date') or nm.startswith('Cyp') or nm.startswith('Jun') or nm.startswith('Tam')):
+                t = rnd.choice(T_['date'][:2] + T_['cyp'] + T_['jun'] + T_['tam'] + T_['oleander'])
+            if top and WALK_X - 11 < x < WALK_X - 3.6 and abs(y) < 22:   # palms W of the walk: sun filters under the fronds
+                t = rnd.choice(T_['date'] + T_['date_tall'][:1])
+            if abs(x + 7.8) < 7.0 and y < -18 and not t.name.startswith('Pom'):   # keep the rack-focus sightline clear
+                t = rnd.choice(T_['pom'] + T_['herb'])
+            plant(t, x, y, z)
+    _t('planting')
+    # drapes over every terrace face
+    for (side, i, cs, v, a, b) in faces:
+        ztp = ztop(i) + PARA_H + 0.1
+        u = a + 1.0 + rnd.uniform(0, 1.5)
+        while u < b - 1.5:
+            w = rnd.choice(T_['drape'])
+            if side == 'S' and STAIR_X[0] - 2 < u < STAIR_X[1] + 2:
+                u += 3; continue
+            if side == 'W' and (abs(u - relay_y[i]) < 3.4 or (i == 0 and abs(u + 29.7) < 4.5)):
+                u += 2; continue
+            sc = rnd.uniform(0.8, 1.2)
+            if side == 'W':
+                W.instance(w, (v - 0.05, u, ztp), (0, 0, -math.pi / 2), sc, veg)
+            elif side == 'N':
+                W.instance(w, (u, v + 0.05, ztp), (0, 0, math.pi), sc, veg)
+            else:
+                W.instance(w, (u, v - 0.05, ztp), (0, 0, 0), sc, veg)
+            u += rnd.uniform(2.2, 4.2) if side == 'W' else rnd.uniform(3.0, 6.0)
+
+    # top terrace pergola with vines (S edge, used for the rack-focus foreground) and along the path
+    zt = ztop(NT - 1)
+    for k in range(7):
+        x = -12 + k * 3.0
+        for y in (-22.0, -19.0):
+            add_box('wood', x - 0.1, x + 0.1, y - 0.1, y + 0.1, zt, zt + 2.6)
+    add_box('wood', -12.2, 6.2, -22.15, -21.85, zt + 2.6, zt + 2.8)
+    add_box('wood', -12.2, 6.2, -19.15, -18.85, zt + 2.6, zt + 2.8)
+    for k in range(13):
+        add_box('wood', -12 + k * 1.5 - 0.06, -12 + k * 1.5 + 0.06, -22.3, -18.7, zt + 2.8, zt + 2.9)
+    vine_top = make_blob_cluster('VineCanopy', 40, 1.0, 0.1, (0.35, 0.6), vine_leaf, 300, flat=0.5, sub=1, disp=0.15, leaves=500, leaf_size=0.16, lobed=True)
+    vine_top = W.join([vine_top, vine_extras('VineCanopyX', 1.0, 0.3, 14, 10, 301)], 'VineCanopy')
+    W.hide_template(vine_top)
+    for k in range(16):
+        W.instance(vine_top, (-11.5 + k * 1.15, -20.5 + rnd.uniform(-0.8, 0.8), zt + 2.95), (0, 0, rnd.uniform(0, 6)),
+                   (1.3, 1.6, 0.7), veg)
+    for k in range(7):
+        W.instance(T_['drape'][1], (-12 + k * 3.0, -22.2, zt + 2.9), (0, 0, 0), (0.6, 1, 0.7), veg)
+    # N-S garden walk on the top terrace, from the palace side to the head of the S stair:
+    # baked-brick paving in bitumen, brick kerbs, a running rill and an avenue of pomegranate, fig and cypress
+    y0w, y1w = -ys(NT - 1) + PARA_T, ys(NT - 1) - PARA_T
+    paving = W.mat('BrickPaving', '#B99563', rough=0.85, var=0.15, var_scale=0.6, var_color='#A07E50',
+                   courses=dict(h=0.34, w=0.025, depth=0.6, vjoint=0.34, block_var=0.12), bump=0.15, bump_scale=8)
+    W.box('GardenWalk', (2.4, 0.2, y1w - y0w), (WALK_X, (y0w + y1w) / 2, zt - 0.02), paving, rot=(math.pi / 2, 0, 0))
+    for sgn in (-1, 1):
+        add_box('coping', WALK_X + sgn * 1.2, WALK_X + sgn * 1.45, y0w, y1w, zt - 0.1, zt + 0.2)
+    add_box('bitumen', WALK_X + 1.5, WALK_X + 2.0, y0w, y1w, zt - 0.1, zt + 0.12)
+    rill = W.mat_water('Rill', color='#4E6050', rough=0.03, wave_scale=4.0, wave_strength=0.5, anim_speed=0.08)
+    W.box('RillWater', (0.36, y1w - y0w, 0.1), (WALK_X + 1.75, (y0w + y1w) / 2, zt + 0.06), rill)
+    k = 0
+    y = y1w - 2.0
+    while y > y0w + 3.0:
+        for sgn in (-1, 1):
+            r_ = (k * 7 + (sgn > 0) * 3) % 10
+            if sgn < 0 and k % 2 == 1:
+                t = T_['date'][k % 5]; sc = 0.95
+            elif r_ in (0, 5):
+                t = T_['cyp'][k % 4]; sc = 0.8
+            elif r_ in (2, 7):
+                t = T_['fig'][k % 3]; sc = 0.75
+            elif r_ == 9:
+                t = T_['date'][(k + 2) % 5]; sc = 0.9
+            else:
+                t = T_['pom'][(k + sgn) % 4]; sc = 1.05
+            xx = WALK_X + sgn * (3.0 if sgn < 0 else 3.4) + rnd.uniform(-0.3, 0.3)
+            W.instance(t, (xx, y + rnd.uniform(-0.4, 0.4), zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), sc * rnd.uniform(0.9, 1.1), veg)
+            # flowering herbs at the foot of the avenue
+            W.instance(rnd.choice(T_['herb']), (WALK_X + sgn * 2.3, y + 1.5, zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), 0.7, veg)
+        k += 1
+        y -= 3.3
+
+
+    # ---------------- fields, canals and palm groves around the city ----------------
     land = W.coll('Landscape')
+    def in_west_city(X, Y):
+        return (X > WEST_WALL_X - 12) & (X < WEST_QUAY_X + 2) & (Y > CITY_S - 12) & (Y < INNER_WALL_Y + 14)
+    def in_east_city(X, Y):
+        return (X > RIVER_WALL_X - 6) & (X < 1500) & (Y > -1262) & (Y < INNER_WALL_Y + 20)
     def fast_scatter(templates, n, x0, x1, y0, y1, mask_fn, seed, scale=(0.85, 1.2)):
         rg = np.random.default_rng(seed)
-        X = rg.uniform(x0, x1, n * 4); Y = rg.uniform(y0, y1, n * 4)
+        X = rg.uniform(x0, x1, n * 6); Y = rg.uniform(y0, y1, n * 6)
         ok = mask_fn(X, Y)
         X, Y = X[ok][:n], Y[ok][:n]
         Z = height_fn(X, Y)
         r2 = random.Random(seed)
         for x, y, z in zip(X, Y, Z):
+            sc = r2.uniform(*scale)
             W.instance(r2.choice(templates), (float(x), float(y), float(z) - 0.1), (0, 0, r2.uniform(0, 6.283)),
-                       r2.uniform(*scale), land)
-    palms = T_['date'] * 3 + T_['date_tall']
-    # west-bank groves: dense near the river, clumped further out
-    fast_scatter(palms, 9000, -3000, -255, -3500, 3500,
-                 lambda X, Y: (W.fbm(X, Y, 0.004, 3, seed=21) > 0.05 - 0.4 * np.exp(-np.maximum(0, river_xc(Y) - 80 - X) / 400.0)) &
-                              (height_fn(X, Y) > -0.5), 5)
-    fast_scatter(palms, 4500, -90, 3000, -3500, 3500,
-                 lambda X, Y: ~((Y < INNER_WALL_Y + 20) & (Y > -1260) & (X < 1500)) & (W.fbm(X, Y, 0.004, 3, seed=22) > 0.0), 6)
-    # palms & poplars inside the city (courtyard gardens)
+                       (sc, sc, sc * r2.uniform(0.85, 1.15)), land)
+    # irrigation canals: N-S on the west bank beyond the wall, E-W south of the city on both banks
+    cm = W.mat_water('Canal', color='#56664E', rough=0.04, wave_scale=1.0, wave_strength=0.1)
+    cx_list = [WEST_WALL_X - 300 - k * 420 for k in range(5)]
+    cy_list = [-1500 - k * 520 for k in range(4)] + [1400 + k * 600 for k in range(4)]
+    for k, x in enumerate(cx_list):
+        W.box('CanalNS%d' % k, (4.0, 7000, 0.2), (x, 0, float(height_fn(np.array([x]), np.array([0.0]))[0]) + 0.02), cm)
+    for k, y in enumerate(cy_list):
+        W.box('CanalEW%d' % k, (5800, 3.0, 0.2), (-500, y, 0.04), cm)
+    cxa = np.array(cx_list); cya = np.array(cy_list)
+    def canal_d(X, Y):
+        dx = np.min(np.abs(X[:, None] - cxa[None, :]), axis=1)
+        dy = np.min(np.abs(Y[:, None] - cya[None, :]), axis=1)
+        return np.minimum(dx, dy)
+    def river_d(X, Y):
+        return np.abs(np.abs(X - river_xc(Y)) - 70.0)
+    # barley fields (green and ripening gold in April), fallow and flax, between the canals
+    f_mats = [W.mat('BarleyGreen', '#6F8434', 0.9, var=0.22, var_scale=0.04, var_color='#8C9A44'),
+              W.mat('BarleyGold', '#B3A052', 0.9, var=0.2, var_scale=0.04, var_color='#C7B464'),
+              W.mat('BarleyRipe', '#9C9446', 0.9, var=0.2, var_scale=0.04, var_color='#B7A85A'),
+              W.mat('Fallow', '#8E7754', 0.95, var=0.15, var_scale=0.05)]
+    fr_ = random.Random(31)
+    fbm_ = {}
+    def field(x0, x1, y0, y1, k):
+        cx_, cy_ = (x0 + x1) / 2, (y0 + y1) / 2
+        X = np.array([x0, x1, x0, x1, cx_]); Y = np.array([y0, y0, y1, y1, cy_])
+        z = float(np.max(height_fn(X, Y)))
+        if z < -0.4:
+            return
+        add_box('field%d' % fr_.choice([0, 0, 1, 1, 2, 3]), x0, x1, y0, y1, z - 0.16, z + 0.04)
+    nf = 0
+    # west bank beyond the wall
+    for xa, xb in zip([WEST_WALL_X - 60] + cx_list[:-1], cx_list):
+        xa_, xb_ = xb + 70, xa - 70
+        if xb_ - xa_ < 60:
+            continue
+        y = -3200.0
+        while y < 3200:
+            L_ = fr_.uniform(140, 300)
+            nx = fr_.choice([1, 2, 2, 3])
+            for j in range(nx):
+                u0 = xa_ + (xb_ - xa_) * j / nx + 4; u1 = xa_ + (xb_ - xa_) * (j + 1) / nx - 4
+                field(u0, u1, y + 4, y + L_ - 4, nf); nf += 1
+            y += L_
+    # south of the city (east bank: foreground of the opening shot) and north of the outer city
+    for (xa_, xb_, ya_, yb_) in ((-60, 2200, -3200, -1330), (-60, 2200, 1300, 3000), (1560, 3200, -1300, 1300),
+                                 (WEST_WALL_X - 40, -330, -3200, -1340), (WEST_WALL_X - 40, -330, 1000, 3000)):
+        x = xa_
+        while x < xb_:
+            W_ = fr_.uniform(160, 320); y = ya_
+            while y < yb_:
+                L_ = fr_.uniform(120, 260)
+                X = np.array([x + W_ / 2]); Y = np.array([y + L_ / 2])
+                if canal_d(X, Y)[0] > 45:
+                    field(x + 4, x + W_ - 4, y + 4, min(y + L_, yb_) - 4, nf); nf += 1
+                y += L_
+            x += W_
+    _t('fields')
+    flush(dict(MATS, **{'field%d' % k: m_ for k, m_ in enumerate(f_mats)}))
+    palms = T_['date'] * 2 + T_['date_tall']
+    # date groves: dense, 6-8 m apart, lining the canals and the river; clumps elsewhere
+    def grove_mask(X, Y):
+        near = (canal_d(X, Y) < 55) | (river_d(X, Y) < 140)
+        clump = W.fbm(X, Y, 0.004, 3, seed=21) > 0.18
+        return (near | clump) & ~in_west_city(X, Y) & ~in_east_city(X, Y) & (height_fn(X, Y) > -0.5)
+    fast_scatter(palms, 9000, -3600, -60, -3600, 3600, grove_mask, 5)
+    _t('palmsW')
+    fast_scatter(palms, 4500, -90, 3400, -3600, 3600, grove_mask, 6)
+    # palms & poplars in courtyard gardens inside both halves of the city
     def in_city(r):
-        x = r.uniform(-90, 1500); y = r.uniform(-1250, INNER_WALL_Y - 5)
-        return x, y
+        if r.random() < 0.35:
+            return r.uniform(WEST_WALL_X + 10, WEST_QUAY_X - 12), r.uniform(CITY_S + 10, INNER_WALL_Y - 10)
+        return r.uniform(-90, 1500), r.uniform(-1250, INNER_WALL_Y - 5)
     def avoid_city(x, y):
         return (-75 < x < EAST + 6 and -75 < y < 75) or (px0 - 4 < x < px1 + 4 and py0 - 4 < y < py1 + 4) or \
-               (abs(x - zx) < 210 and abs(y - zy) < 210) or (x < -70 and -120 < y < 100)
-    W.scatter(T_['date'] + T_['poplar'], 500, in_city, None, seed=8, scale=(0.8, 1.1), collection=land, avoid_fn=avoid_city)
-    # riverside strip between river wall and gardens: a few palms & poplars, kept off the sun line
-    for (x, y) in ((-88, 72), (-80, 85), (-90, -78), (-74, -88), (-92, 40), (-90, -25)):
+               (abs(x - zx) < 210 and abs(y - zy) < 210) or (x < -70 and -120 < y < 100 and x > -110)
+    _t('palmsE')
+    W.scatter(T_['date'] + T_['poplar'][:1], 700, in_city, None, seed=8, scale=(0.8, 1.1), collection=land, avoid_fn=avoid_city)
+    # riverside strip between river wall and gardens: a few palms, kept off the sun line and the channel
+    for (x, y) in ((-88, 72), (-84, 85), (-90, -78), (-72, -88), (-92, 40), (-88, -32), (-70, 30)):
         plant(rnd.choice(T_['date_tall'] + T_['date']), x, y, 0.05, coll=land)
-    # willows, poplars and reeds along the west bank waterline
+    # Euphrates bank forest (Populus euphratica, tamarisk, willow) with a reed fringe, outside the walls
     def waterline(r):
         for _ in range(60):
-            y = r.uniform(-1800, 1800)
+            y = r.choice([r.uniform(-3200, -1300), r.uniform(300, 3200)])
             xc = float(river_xc(np.array([y]))[0])
-            x = xc - r.uniform(58, 78)
+            side = r.choice([-1, 1])
+            x = xc + side * r.uniform(58, 78)
             z = float(height_fn(np.array([x]), np.array([y]))[0])
             if WATER_Z - 0.6 < z < WATER_Z + 1.5:
                 return x, y
         return 90000, 90000
-    W.scatter(T_['reed'], 900, waterline, height_fn, seed=9, scale=(0.8, 1.3), collection=land)
+    W.scatter(T_['reed'], 1400, waterline, height_fn, seed=9, scale=(0.8, 1.3), collection=land)
     def bankline(r):
         for _ in range(60):
-            y = r.uniform(-1800, 1800)
+            y = r.choice([r.uniform(-3200, -1300), r.uniform(300, 3200)])
             xc = float(river_xc(np.array([y]))[0])
-            x = xc - r.uniform(75, 100)
+            side = r.choice([-1, 1])
+            x = xc + side * r.uniform(74, 110)
             z = float(height_fn(np.array([x]), np.array([y]))[0])
             if z > WATER_Z + 0.8:
                 return x, y
         return 90000, 90000
-    W.scatter(T_['willow'] * 2 + T_['poplar'] + T_['tam'], 260, bankline, height_fn, seed=10, scale=(0.9, 1.3), collection=land)
-    # reeds at the foot of the quay ledge (south of the site)
+    W.scatter(T_['willow'] + T_['poplar'] * 2 + T_['tam_far'] * 2, 900, bankline, height_fn, seed=10, scale=(0.9, 1.3),
+              collection=land, mode='cluster')
+    # reeds at the foot of the quay ledge, in frame of the quay shot, and further south
+    for k, y in enumerate((-62, -55, -47, -36, -28, -18, -8)):
+        plant(T_['reed'][k % 3], RIVER_WALL_X - 7.2 - rnd.uniform(0, 1.5), y + rnd.uniform(-2, 2), WATER_Z - 0.4, 0.8, coll=land)
     for k in range(10):
         y = -440 - k * 14 + rnd.uniform(-4, 4)
         plant(rnd.choice(T_['reed']), RIVER_WALL_X - 9.5, y, WATER_Z - 0.4, coll=land)
-    # irrigation canals on the west bank (water strips flush with the fields)
-    cm = W.mat_water('Canal', color='#56664E', rough=0.04, wave_scale=1.0, wave_strength=0.1)
-    for k in range(7):
-        x = -420 - k * 380
-        W.box('CanalNS%d' % k, (4.0, 7000, 0.2), (x, 0, float(height_fn(np.array([x]), np.array([0.0]))[0]) + 0.02), cm)
-    for k in range(6):
-        y = -2400 + k * 900
-        W.box('CanalEW%d' % k, (3600, 3.0, 0.2), (-2100, y, 0.04), cm)
 
-    # ---------------- boats on the Euphrates ----------------
-    boats = W.coll('Boats')
-    fr = 24 * 13
-    # quffa coracles (round bitumen-coated baskets)
-    quffa_m = W.mat('QuffaBitumen', '#2A221B', rough=0.45, spec=0.55, var=0.15, var_scale=6)
-    qprof = [(0.0, -0.45), (0.9, -0.42), (1.45, -0.2), (1.6, 0.15), (1.5, 0.4), (1.45, 0.45), (1.38, 0.4), (1.45, 0.1), (1.3, -0.15), (0.8, -0.33), (0.0, -0.35)]
-    quffas = []
-    for k, (x, y, s, dy) in enumerate([(-128, -118, 1.0, -10), (-150, -60, 1.25, -12), (-188, -150, 1.1, -9),
-                                       (-140, -205, 1.3, -11), (-175, 30, 1.0, -10), (-122, 60, 0.9, -8)]):
-        q = W.lathe('Quffa%d' % k, [(r * s, z * s) for r, z in qprof], 24, quffa_m, boats)
-        q.location = (x, y, WATER_Z)
-        drift(q, (x, y, WATER_Z + 0.02), (x + 1.0, y + dy, WATER_Z + 0.02), fr)
-        sine_rot(q, 2, 0.4, 9.0, phase=k)
-        # boatman (and sometimes a cargo of jars)
-        b = person('Boatman%d' % k, mc, boats, 'lifter', seed=700 + k)
-        b.parent = q; b.location = (0.3, 0, -0.33 * s)
-        if k % 2 == 0:
-            for j in range(4):
-                jar = W.instance(pot_t, (-0.4 + (j % 2) * 0.5, -0.4 + (j // 2) * 0.6, -0.2 * s), (0, 0, 0), 1.6, boats)
-                jar.parent = q
-        oar = bmesh.new(); W._tube(oar, [(0.6, 0.3, 1.2), (-1.4, 0.4, -0.6)], [0.03, 0.03], 5)
-        oo = W.bm_to_obj('QuffaOar%d' % k, oar, wood, boats); oo.parent = q
-        quffas.append(q)
-    # reed boats (bundled Phragmites, upswept ends)
-    for k, (x, y, r, L) in enumerate([(-132, -96, 1.55, 9.0), (-205, -40, 1.6, 12.0), (-160, -250, 1.5, 10.0), (-200, 140, 1.7, 8.0),
-                                      (-215, -340, 1.6, 14.0)]):
-        b = W.make_boat('ReedBoat%d' % k, 'skiff', L, mats=dict(wood=reedbundle), sail=False, collection=boats)
-        b.rotation_euler = (0, 0, r - math.pi)
-        drift(b, (x, y, WATER_Z + 0.05), (x + 0.5, y - L * 1.1, WATER_Z + 0.05), fr)
-        for j in range(2):
-            pm = person('ReedBoatMan%d_%d' % (k, j), mc, boats, 'lifter', seed=750 + k * 3 + j)
-            pm.parent = b; pm.location = (-L * 0.25 + j * L * 0.35, 0, 0.1)
-            pm.rotation_euler = (0, 0, math.pi / 2)
-        pole = bmesh.new(); W._tube(pole, [(L * 0.1, 0.2, 2.6), (L * 0.25, 0.8, -2.0)], [0.035, 0.03], 5)
-        po = W.bm_to_obj('Pole%d' % k, pole, wood, boats); po.parent = b
-    # a cargo boat (merchant) moored at the quay further south
-    mb = W.make_boat('Merchant', 'merchant', 16, mats=dict(wood=wood, rope=rope), sail=True, cargo='#BFA47A', collection=boats,
-                     sail_color='#D9CDB2')
-    mb.location = (RIVER_WALL_X - 13, -300, WATER_Z + 0.1); mb.rotation_euler = (0, 0, math.pi / 2)
-
-    # ---------------- birds ----------------
-    for k in range(9):   # egrets low over the river, flying north
-        root, wings = W.make_bird('Egret%d' % k, span=1.0, color='#ECE8E0')
-        x0 = -150 - (k % 3) * 4 + random.uniform(-2, 2); y0 = -230 - k * 3.5
-        W.fly_line(root, wings, (x0, y0, WATER_Z + 9 + (k % 4) * 0.8), (x0 - 10, y0 + 340, WATER_Z + 14), 24 * 14, flap_hz=2.2)
-    for k in range(14):  # doves circling over the gardens
-        root, wings = W.make_bird('Dove%d' % k, span=0.55, color='#8E8A86')
-        W.fly_circle(root, wings, (random.uniform(-30, 20), random.uniform(-30, 30)), random.uniform(15, 45),
-                     random.uniform(30, 50), period_s=random.uniform(9, 16), phase=random.uniform(0, 6.3), flap_hz=4.0)
-    for k in range(3):   # white storks gliding high
-        root, wings = W.make_bird('Stork%d' % k, span=2.0, color='#E8E4DC')
-        W.fly_circle(root, wings, (random.uniform(-250, -120), random.uniform(-150, 100)), random.uniform(60, 110),
-                     random.uniform(60, 90), period_s=random.uniform(25, 35), phase=random.uniform(0, 6.3), glide=True, flap_hz=0.6)
-
+    _t('bank')
+    _t('boats')
+    _t('birds')
     # ---------------- shots (60 s) ----------------
-    def light(elev, sun_s, kelvin, sky_s, expo=0.0, lamp=0.0):
+    DAY_FOG = dict(dist=4800, color='#D6BE98', strength=1.0, maxf=0.68, start=150)
+    def light(elev, sun_s, kelvin, sky_s, expo=0.0, gal=0.0, fill=0.0, fog=DAY_FOG):
         def f():
             W.set_sun(elev, SUN_AZ + (12 - elev) * 0.25, strength=sun_s, kelvin=kelvin)
             W.S['sky_bg'].inputs['Strength'].default_value = sky_s
             bpy.context.scene.view_settings.exposure = expo
-            shaft_lamp.data.energy = lamp
+            for ld in gal_lights:
+                ld.energy = gal
+            walk_fill.data.energy = fill
+            W.set_fog(**fog)
         return f
+    plain_l = light(SUN_ELEV, 4.6, 3700, 0.12, fog=dict(DAY_FOG, dist=4000, maxf=0.7, start=300))
     golden = light(SUN_ELEV, 4.6, 3700, 0.12)
-    garden = light(SUN_ELEV, 4.6, 3700, 0.12, expo=0.7)
-    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.4, lamp=60.0)
-    dusk = light(5.0, 3.2, 2900, 0.09, expo=0.2)
-    zt = ztop(NT - 1)
+    garden = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.1, fill=260.0)
+    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.0, gal=45.0)
+    rack_l = light(SUN_ELEV, 4.6, 3700, 0.12, expo=-0.3)
+    dusk = light(5.0, 3.2, 2900, 0.09, expo=0.8, fog=dict(dist=3000, color='#9E7E70', strength=0.45, maxf=0.6, start=200))
     # rack-focus line: from the S edge of the top terrace toward Etemenanki
     c6 = Vector((-7.6, -23.6, zt + 1.75))
     zig_aim = Vector((zx, zy, 55.0))
@@ -1112,26 +1482,41 @@ def build(quality):
     spray = make_blob_cluster('VineSpray', 14, 0.55, 0.9, (0.18, 0.3), vine_leaf, 333, disp=0.05, leaves=520,
                               leaf_size=0.12, core=False, lobed=True)
     spray.location = (near6.x - 0.85, near6.y, near6.z - 0.75)
+    ex = vine_extras('VineSprayX', 0.5, 0.45, 10, 7, 334)
+    ex.location = (near6.x - 0.85, near6.y, near6.z - 0.3)
     bms = bmesh.new(); W._tube(bms, [(near6.x - 0.85, near6.y, zt), (near6.x - 0.83, near6.y, zt + 2.2)], [0.05, 0.04], 6)
     W.bm_to_obj('VinePost', bms, wood)
+    WZ, RW, LT = WATER_Z, RIVER_WALL_X, LEDGE_TOP
     shots = [
-        W.Shot('plain', 0, 9, [(0, (380, -1520, 170), (-80, -660, 15), 24),
-                               (9, (340, -1380, 160), (-90, -560, 15), 24)], setup=golden),
-        W.Shot('quay', 9, 9, [(0, (RIVER_WALL_X - 3.6, -141, LEDGE_TOP + 1.5), (RIVER_WALL_X - 16, -40, LEDGE_TOP + 1.0), 35),
-                              (9, (RIVER_WALL_X - 3.7, -119, LEDGE_TOP + 1.55), (RIVER_WALL_X - 17, -10, LEDGE_TOP + 1.4), 35)],
+        # 1. the plain: a long descending drift from the SE over barley and palm groves; the gardens'
+        #    block between Etemenanki and the palace, the river and the western quarter beyond
+        W.Shot('plain', 0, 8, [(0, (380, -1250, 170), (-20, -300, 0), 24),
+                               (8, (240, -790, 105), (-12, -60, 5), 24)], setup=plain_l),
+        # 2. the quay: walking pace along the ledge, shadufs filling the cistern, egrets ahead
+        W.Shot('quay', 8, 7, [(0, (RW - 4.4, -141, LT + 1.5), (RW - 24, -40, LT + 1.2), 35),
+                              (7, (RW - 4.4, -124, LT + 1.55), (RW - 25, -16, LT + 1.5), 35)],
                setup=golden, shake=0.01),
-        W.Shot('reveal', 18, 12, [(0, (-142, -118, WATER_Z + 1.8), (-100, -40, 4.0), 28),
-                                  (5, (-150, -128, 14.0), (-70, -25, 9.0), 28),
-                                  (12, (-156, -128, 38.0), (-8, 2, 11.0), 28)], setup=golden),
-        W.Shot('gallery', 30, 9, [(0, (-57.2, -22, 1.65), (-56.9, -60, 2.4), 21),
-                                  (9, (-57.0, -44, 1.6), (-56.9, -60, 3.2), 21)], setup=gallery, shake=0.006),
-        W.Shot('terrace', 39, 9, [(0, (WALK_X + 0.35, 17.6, zt + 1.3), (WALK_X - 0.2, -40, zt + 3.0), 35),
-                                  (9, (WALK_X + 0.3, 10.0, zt + 1.3), (WALK_X + 0.1, -48, zt + 3.2), 35)],
+        # 3. hero crane reveal from the river: the relay of shadufs climbing the terraces
+        W.Shot('reveal', 15, 13, [(0, (-142, -118, WZ + 1.8), (-100, -40, 4.0), 28),
+                                  (5.5, (-150, -128, 14.0), (-70, -25, 9.0), 28),
+                                  (13, (-152, -116, 36.0), (-22, -6, 10.0), 28)], setup=golden),
+        # 4. inside the tier-0 gallery: dolly N along the vault, turn into an arch mouth and look out
+        #    at the tier-0 shaduf relay
+        W.Shot('gallery', 28, 9, [(0, (-56.9, -47.0, 1.65), (-57.0, -8.0, 2.3), 21),
+                                  (5.0, (-57.3, -35.0, 1.65), (-58.2, -8.0, 2.3), 21),
+                                  (9, (-60.9, -30.4, 1.7), (-64.8, -15.2, 2.9), 21)], setup=gallery, shake=0.006),
+        # 5. the top-terrace walk: strollers on the left third, the avenue receding on the right
+        #    (camera W of the group: facing S, east is screen-left)
+        W.Shot('terrace', 37, 10, [(0, (WALK_X - 0.95, 17.6, zt + 1.35), (WALK_X - 0.55, -40, zt + 2.6), 35),
+                                   (10, (WALK_X - 0.95, 9.6, zt + 1.35), (WALK_X - 0.65, -48, zt + 2.8), 35)],
                setup=garden, shake=0.008),
-        W.Shot('rack', 48, 7, [(0, tuple(c6), tuple(near6), 85), (1.5, tuple(c6), tuple(near6), 85),
-                               (4.5, tuple(c6 + Vector((0.3, 0, 0))), tuple(zig_aim), 85),
-                               (7, tuple(c6 + Vector((0.4, 0, 0))), tuple(zig_aim), 85)], fstop=2.0, setup=golden),
-        W.Shot('dusk', 55, 5, [(0, (-175, 115, 32), (0, -12, 12), 35),
-                               (5, (-235, 170, 62), (0, -30, 10), 35)], setup=dusk),
+        # 6. rack focus: young vine leaves -> Etemenanki 900 m S in the haze
+        W.Shot('rack', 47, 5.5, [(0, tuple(c6), tuple(near6), 85), (1.2, tuple(c6), tuple(near6), 85),
+                                 (3.6, tuple(c6 + Vector((0.3, 0, 0))), tuple(zig_aim), 85),
+                                 (5.5, tuple(c6 + Vector((0.38, 0, 0))), tuple(zig_aim), 85)], fstop=2.0, setup=rack_l),
+        # 7. closing: from high over the palace (SE), a slow crane down toward the stepped gardens
+        #    seen against the sunset river and the western quarter (contre-jour, new direction)
+        W.Shot('dusk', 52.5, 7.5, [(0, (195, -192, 48), (-60, 52, 27), 35),
+                                   (7.5, (152, -150, 31), (-60, 44, 19), 35)], setup=dusk),
     ]
     return shots

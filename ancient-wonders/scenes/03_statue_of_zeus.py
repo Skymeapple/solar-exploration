@@ -19,6 +19,7 @@ SUN_ELEV, SUN_AZ = 18.5, 86.0
 RENDER = dict(exposure=0.0)
 EXT_EXPOSURE = -0.25
 INT_EXPOSURE = 0.6
+SIDE_EXPOSURE = -0.2             # shots 6/7 end: low-key chiaroscuro on the face
 INT_SPP = 2.0
 
 # ---------------- temple dimensions ----------------
@@ -149,25 +150,25 @@ def principled(m):
 # ----------------------------------------------------------------------------
 
 def mat_himation(name):
-    """Hammered gold drapery with glass/enamel inlays (lilies, small animals) as sparse spots."""
+    """Hammered gold drapery with a dense, small, muted motif of glass flowers and lilies (Pausanias)."""
     m = W._new_mat(name)
     nt = m.node_tree; n = nt.nodes; L = nt.links
     p = n.new('ShaderNodeBsdfPrincipled')
     tc = n.new('ShaderNodeTexCoord')
-    vor = n.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 1.5
+    vor = n.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 5.0
     L.new(tc.outputs['Object'], vor.inputs['Vector'])
     sepc = n.new('ShaderNodeSeparateColor'); L.new(vor.outputs['Color'], sepc.inputs[0])
-    lt = n.new('ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = 0.2
+    lt = n.new('ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = 0.17
     L.new(vor.outputs['Distance'], lt.inputs[0])
-    gt = n.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0.3
+    gt = n.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; gt.inputs[1].default_value = 0.25
     L.new(sepc.outputs[1], gt.inputs[0])
     msk = n.new('ShaderNodeMath'); msk.operation = 'MULTIPLY'
     L.new(lt.outputs[0], msk.inputs[0]); L.new(gt.outputs[0], msk.inputs[1])
     ramp = n.new('ShaderNodeValToRGB'); ramp.color_ramp.interpolation = 'CONSTANT'
     e = ramp.color_ramp.elements
-    e[0].position = 0.0; e[0].color = W.hexc('#2E6DB0')
-    e[1].position = 0.45; e[1].color = W.hexc('#3E8F5C')
-    e3 = e.new(0.78); e3.color = W.hexc('#C9B07A')
+    e[0].position = 0.0; e[0].color = W.hexc('#3C5A7A')
+    e[1].position = 0.45; e[1].color = W.hexc('#56704E')
+    e3 = e.new(0.78); e3.color = W.hexc('#B9A47E')
     L.new(sepc.outputs[0], ramp.inputs['Fac'])
     gold = W.hexc('#E8B85A')
     nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.5
@@ -480,10 +481,15 @@ def lion_couchant(name, mat, s=1.0):
     R = [0.19, 0.19, 0.21, 0.16, 0.085, 0.07, 0.05, 0.07, 0.05, 0.12, 0.055, 0.12, 0.055]
     body = W.skeleton_statue(name + '_b', J, E, R, mat, subdiv=2)
     a = Acc()
-    a.ell((0.36, 0, 0.42), (0.17, 0.25, 0.26), sub=3)                          # mane
-    for k in range(10):                                                           # mane tufts
-        th = 2 * math.pi * k / 10
-        a.ell((0.33, 0.24 * math.cos(th), 0.42 + 0.24 * math.sin(th)), (0.08, 0.07, 0.07), sub=1)
+    a.ell((0.36, 0, 0.42), (0.17, 0.23, 0.25), sub=3)                          # mane core
+    for ring, (rx, rr, n_) in enumerate(((0.43, 0.19, 12), (0.37, 0.225, 14), (0.3, 0.24, 16))):
+        for k in range(n_):                                                       # overlapping swept locks
+            th = 2 * math.pi * (k + 0.5 * ring) / n_
+            c = Vector((rx, rr * math.cos(th), 0.42 + rr * 1.02 * math.sin(th)))
+            d = Vector((-0.6, math.cos(th) * 0.55, math.sin(th) * 0.55 - 0.25)).normalized()
+            q = d.to_track_quat('X', 'Z').to_matrix().to_4x4()
+            a.ell(c, (0.075, 0.045, 0.032), q, sub=1)
+    a.ell((0.5, 0, 0.27), (0.1, 0.13, 0.12), sub=2)                              # chest ruff
     a.ell((0.62, 0, 0.35), (0.09, 0.075, 0.07), sub=2)                           # muzzle
     a.ell((0.56, 0, 0.44), (0.07, 0.11, 0.05), sub=2)                            # brow
     for sd in (-1, 1):
@@ -493,6 +499,7 @@ def lion_couchant(name, mat, s=1.0):
     a.tube([(-0.5, 0.0, 0.2), (-0.55, 0.2, 0.06), (-0.25, 0.26, 0.04), (0.05, 0.25, 0.05)], [0.03, 0.025, 0.022, 0.03], 6)
     det = a.obj(name + '_d', mat, smooth=True)
     ob = W.join([body, det], name)
+    remesh_smooth(ob, 0.022, 5, 0.5)
     ob.scale = (s, s, s)
     return ob
 
@@ -844,7 +851,7 @@ def build_cella(M):
     refl = Vector((-sun_d.x, -sun_d.y, sun_d.z))
     ad = bpy.data.lights.new('PoolBounce', 'AREA')
     ad.shape = 'RECTANGLE'; ad.size = 2.6; ad.size_y = 2.4
-    ad.energy = 350.0
+    ad.energy = 180.0
     ad.color = W.blackbody_rgb(3600)
     try:
         ad.spread = math.radians(70)
@@ -855,23 +862,25 @@ def build_cella(M):
     ao.rotation_euler = refl.to_track_quat('-Z', 'Y').to_euler()
     # dim cool fill (skylight from the door bouncing about the cella)
     fd = bpy.data.lights.new('CellaFill', 'AREA'); fd.shape = 'RECTANGLE'; fd.size = 4.5; fd.size_y = 8.5
-    fd.energy = 110.0; fd.color = W.blackbody_rgb(5600)
+    fd.energy = 55.0; fd.color = W.blackbody_rgb(5600)
     fo = bpy.data.objects.new('CellaFill', fd); W.link(fo, col)
     fo.location = (CX1 - 0.3, 0, SZ + 4.5)
     fo.rotation_euler = Vector((-1, 0, 0.12)).to_track_quat('-Z', 'Y').to_euler()
     sk = bpy.data.lights.new('CeilingSkyBounce', 'AREA'); sk.shape = 'RECTANGLE'; sk.size = 22.0; sk.size_y = 6.0
-    sk.energy = 130.0; sk.color = (0.72, 0.82, 1.0)
+    sk.energy = 28.0; sk.color = (0.72, 0.82, 1.0)
     sko = bpy.data.objects.new('CeilingSkyBounce', sk); W.link(sko, col)
     sko.location = ((CX0 + CX1) / 2 + 2, 0, BEAM_Z - 0.4)
-    hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.6
-    hk.energy = 50.0; hk.color = W.blackbody_rgb(5200)
+    # chiaroscuro key: warm lamplight thrown up at the face from low on the statue's right-front
+    # (the south-gallery lamps, the Nike side), so the face is modelled half-lit / half in shadow
+    hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.0
+    hk.energy = 900.0; hk.color = tuple(0.65 * c + 0.35 for c in W.blackbody_rgb(2500))
     hko = bpy.data.objects.new('HeadKey', hk); W.link(hko, col)
     head_c = U(0.0, 0, 0.79)
-    hko.location = head_c + Vector((3.2, -5.6, 4.8))
+    hko.location = head_c + Vector((1.6, -4.9, -3.0))
     hko.rotation_euler = (head_c - hko.location).to_track_quat('-Z', 'Y').to_euler()
     for o_ in (ao, fo, sko, hko):
         o_.visible_camera = False
-        o_.visible_glossy = False if o_ is not ao else True
+        o_.visible_glossy = o_ in (ao, hko)
 
     # thin dust in the door shaft (cheap homogeneous scatter, confined to the beam corridor)
     # (a homogeneous dust volume in the shaft was tried and dropped: noisy and slow at thumb spp)
@@ -910,7 +919,7 @@ def build_statue(M):
     fx0, fx1 = -6.0, -4.0
     W.box('Footstool', (fx1 - fx0, 4.0, 0.62), ((fx0 + fx1) / 2, 0, BZ + 0.31), ebony)
     W.box('FootstoolTop', (fx1 - fx0 + 0.1, 4.1, 0.18), ((fx0 + fx1) / 2, 0, BZ + 0.71), gold)
-    W.box('FootstoolFrieze', (0.05, 3.6, 0.3), (fx1 + 0.02, 0, BZ + 0.36), M['gold_relief'])
+    W.box('FootstoolFrieze', (0.05, 3.6, 0.3), (fx1 + 0.02, 0, BZ + 0.36), M['footstool_relief'])
     for sd in (-1, 1):
         ln = lion_couchant('FootLion%d' % sd, gold, s=1.3)
         relink(ln, col)
@@ -1126,10 +1135,12 @@ class HeadFrame:
             g = Vector((1.0, -s * 0.05, -gaze_down)).normalized()
             ip = ctr + Vector((g.x * erf, g.y * ry, g.z * rz))
             rot = g.to_track_quat('X', 'Z').to_matrix().to_4x4()
-            b.ell(ip, (0.014 * self.rf, 0.078 * self.rl, 0.078 * self.rl), rot, sub=2)
-            c_.ell(ip + g * (0.009 * self.rf), (0.008 * self.rf, 0.026 * self.rl, 0.026 * self.rl), rot, sub=2)
-        return [a.obj(name + '_eyes', m_white, smooth=True, coll=col), b.obj(name + '_irises', m_iris, smooth=True, coll=col),
-                c_.obj(name + '_pupils', m_pupil, smooth=True, coll=col)]
+            # soft-edged iris: a wide, thin warm-brown halo and a slightly raised dark-brown core
+            # (no pupil dot) -- reads as a gentle dark iris rather than a staring target
+            b.ell(ip - g * (0.004 * self.rf), (0.012 * self.rf, 0.112 * self.rl, 0.1 * self.rl), rot, sub=2)
+            c_.ell(ip + g * (0.002 * self.rf), (0.010 * self.rf, 0.080 * self.rl, 0.074 * self.rl), rot, sub=2)
+        return [a.obj(name + '_eyes', m_white, smooth=True, coll=col), b.obj(name + '_irisrim', m_iris, smooth=True, coll=col),
+                c_.obj(name + '_iriscore', m_pupil, smooth=True, coll=col)]
 
     def scalp(self, d, lift=1.0):
         d = d.normalized()
@@ -1463,6 +1474,9 @@ def build_nike(M, col, loc, rot_z, scale_h=2.0):
     return root
 
 
+RH_D = (-0.035, 0.073, -0.163)   # right-hand offset from the round-2 pose (hand now rests on the lap)
+
+
 def build_zeus(M, col):
     ivory, gold, drape = M['ivory'], M['gold'], M['himation']
     # ---- body (skin-modifier skeleton, human units scaled by K) ----
@@ -1472,7 +1486,7 @@ def build_zeus(M, col):
         ('neck', (-0.002, 0, 0.70), 0.056), ('head', (0.012, 0, 0.80), (0.066, 0.058)), ('crown', (-0.013, 0, 0.845), 0.05),
         ('chin', (0.04, 0, 0.74), 0.03),
         ('shL', (-0.01, 0.185, 0.615), 0.062), ('elL', (0.02, 0.37, 0.47), 0.044), ('haL', (0.10, 0.42, 0.58), 0.036),
-        ('shR', (-0.01, -0.185, 0.615), 0.062), ('elR', (0.05, -0.265, 0.355), 0.044), ('haR', (0.32, -0.285, 0.385), 0.034),
+        ('shR', (-0.01, -0.185, 0.615), 0.062), ('elR', (0.06, -0.26, 0.35), 0.044), ('haR', (0.285, -0.212, 0.222), 0.034),
         ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.398), 0.042), ('toL', (0.60, 0.14, -0.463), 0.034),
         ('hipR', (0.03, -0.10, 0.10), 0.1), ('knR', (0.47, -0.125, 0.07), 0.068), ('anR', (0.53, -0.13, -0.398), 0.042), ('toR', (0.66, -0.14, -0.463), 0.034),
     ]
@@ -1506,7 +1520,7 @@ def build_zeus(M, col):
         d = (p1 - p0)
         q = d.normalized().to_track_quat('X', 'Z').to_matrix().to_4x4()
         mu.ell(U(*(p0 + d * t + Vector(off))), (rl * K, rw * K, rh * K), q, sub=sub)
-    for sh_, el_, ha_, sd in (((-0.01, -0.185, 0.615), (0.05, -0.265, 0.355), (0.32, -0.285, 0.385), -1),
+    for sh_, el_, ha_, sd in (((-0.01, -0.185, 0.615), (0.06, -0.26, 0.35), (0.285, -0.212, 0.222), -1),
                               ((-0.01, 0.185, 0.615), (0.02, 0.37, 0.47), (0.10, 0.42, 0.58), 1)):
         along(sh_, el_, 0.5, 0.08, 0.04, 0.042, off=(0.018, 0, 0))            # biceps
         along(sh_, el_, 0.45, 0.09, 0.038, 0.04, off=(-0.02, sd * 0.008, 0))  # triceps
@@ -1520,14 +1534,16 @@ def build_zeus(M, col):
     relink(torso, col)
     # hands (kept crisp, not remeshed): right palm up with separated curled fingers; left fist on the sceptre
     hd = Acc()
-    hd.ell(U(0.345, -0.288, 0.398), (0.045 * K, 0.038 * K, 0.016 * K), sub=3)
+    def RH(x, y, z):   # right hand, lowered to rest on the lap by the knee under the Nike
+        return U(x + RH_D[0], y + RH_D[1], z + RH_D[2])
+    hd.ell(RH(0.345, -0.288, 0.398), (0.045 * K, 0.038 * K, 0.016 * K), sub=3)
     for f in range(4):
         y = -0.308 + f * 0.0135
         L_ = (0.034, 0.04, 0.038, 0.03)[f]
-        pts = [U(0.382, y, 0.402), U(0.382 + L_ * 0.6, y, 0.404), U(0.382 + L_, y, 0.414), U(0.382 + L_ * 1.12, y, 0.426)]
+        pts = [RH(0.382, y, 0.402), RH(0.382 + L_ * 0.6, y, 0.404), RH(0.382 + L_, y, 0.414), RH(0.382 + L_ * 1.12, y, 0.426)]
         hd.tube(pts, [0.006 * K, 0.0056 * K, 0.005 * K, 0.0036 * K], 8)
         hd.ell(pts[-1], (0.0036 * K, 0.0036 * K, 0.0036 * K), sub=1)
-    hd.tube([U(0.33, -0.262, 0.4), U(0.355, -0.252, 0.408), U(0.375, -0.25, 0.418)], [0.009 * K, 0.0075 * K, 0.006 * K], 8)
+    hd.tube([RH(0.33, -0.262, 0.4), RH(0.355, -0.252, 0.408), RH(0.375, -0.25, 0.418)], [0.009 * K, 0.0075 * K, 0.006 * K], 8)
     hd.ell(U(0.085, 0.428, 0.578), (0.028 * K, 0.022 * K, 0.04 * K), sub=3)
     for f in range(4):
         z = 0.553 + f * 0.0145
@@ -1543,7 +1559,7 @@ def build_zeus(M, col):
     # ---- the head: Elean-coin type (Hadrianic coins of Elis) ----
     HF = HeadFrame(UH(0.02, 0, 0.80), 0.064 * K, 0.085 * K, 0.097 * K, female=False, nose=0.2)
     HF.head_mesh('Zeus_head', ivory, col)
-    HF.eyes('Zeus', M['eye_white'], M['eye'], M['eye_pupil'], col, gaze_down=0.06)
+    HF.eyes('Zeus', M['eye_white'], M['eye'], M['eye_pupil'], col, gaze_down=0.16)
     hair = HF.hair('Zeus_hair', M['gold_hair'], col, long_locks=True, voxel=0.014)
     HF.beard('Zeus_beard', M['gold_hair'], col, voxel=0.013)
     HF.wreath('Zeus_wreath', M['olive_leaf'], gold, col, n_side=17, leaf_len=0.42, leaf_w=0.11)
@@ -1617,7 +1633,7 @@ def build_zeus(M, col):
     for sd, sx, ph0 in ((1, 0.475, 0.0), (-1, 0.53, 1.3)):
         pts = [(0.0, sd * 0.1, 0.115), (0.2, sd * 0.112, 0.112), (0.38, sd * 0.12, 0.1), (0.46, sd * 0.124, 0.06),
                (sx, sd * 0.126, -0.03), (sx, sd * 0.128, -0.14), (sx, sd * 0.13, -0.26), (sx + 0.005, sd * 0.13, -0.375)]
-        radii = [0.11, 0.1, 0.088, 0.084, 0.072, 0.07, 0.074, 0.084]
+        radii = [0.12, 0.112, 0.1, 0.094, 0.078, 0.074, 0.078, 0.088]
         amps = [0.03, 0.05, 0.06, 0.07, 0.1, 0.12, 0.14, 0.16]
         leg_cover('Zeus_himation_leg%d' % sd, pts, radii, amps, nf=7 if sd > 0 else 8, ph0=ph0)
     # lap sheet bridging the thighs (diagonal tension folds toward the left knee)
@@ -1625,7 +1641,7 @@ def build_zeus(M, col):
     for i in range(9):
         t = i / 8
         xs = 0.04 + 0.43 * t
-        zt = 0.29 - 0.1 * t - 0.03 * t * t
+        zt = 0.31 - 0.1 * t - 0.03 * t * t
         ring = []
         for k in range(25):
             y = -0.21 + 0.42 * k / 24
@@ -1677,7 +1693,7 @@ def build_zeus(M, col):
     path = [U(0.12, 0.2, 0.28), U(0.11, 0.15, 0.36), U(0.105, 0.125, 0.44), U(0.125, 0.125, 0.52), U(0.1, 0.15, 0.6),
             U(0.04, 0.185, 0.655), U(-0.04, 0.195, 0.66), U(-0.11, 0.18, 0.6), U(-0.14, 0.13, 0.48), U(-0.14, 0.07, 0.36),
             U(-0.13, 0.02, 0.27)]
-    widths = [0.2, 0.17, 0.16, 0.16, 0.16, 0.17, 0.19, 0.22, 0.26, 0.28, 0.3]
+    widths = [0.23, 0.2, 0.19, 0.19, 0.2, 0.22, 0.23, 0.25, 0.28, 0.3, 0.32]
     rings = []
     for i, p in enumerate(path):
         a_ = path[max(0, i - 1)]; b_ = path[min(len(path) - 1, i + 1)]
@@ -1693,13 +1709,32 @@ def build_zeus(M, col):
         for k in range(nk_):
             u = -1 + 2 * k / (nk_ - 1)
             fold = 0.012 * math.sin(u * 8 + i * 0.9)
-            bulge = 0.035 * math.sqrt(max(0.0, 1 - u * u)) + fold - 0.03 * u * u * u * u
+            bulge = 0.05 * math.sqrt(max(0.0, 1 - u * u)) + fold - 0.03 * u * u * u * u
             ring.append(p + Lt * (widths[i] * K / 2) * u + out * (K * bulge))
         rings.append(ring)
     mo = loft('Zeus_himation_shoulder', rings, drape, solid=0.1, coll=col)
     ss = mo.modifiers.new('sub', 'SUBSURF'); ss.levels = 1; ss.render_levels = 1
-    # ---- Nike on the right palm, turned to Zeus, lifting a wreath to him ----
-    build_nike(M, col, U(0.345, -0.288, 0.414), math.radians(220))
+    # the mantle continues over the left shoulder and wraps the upper arm (only the forearm and the
+    # sceptre hand stay bare), with a loose fold hanging under the arm
+    leg_cover('Zeus_himation_sleeve',
+              [(-0.04, 0.14, 0.645), (-0.015, 0.195, 0.632), (0.0, 0.25, 0.598), (0.008, 0.3, 0.556), (0.014, 0.338, 0.52)],
+              [0.078, 0.076, 0.07, 0.066, 0.069], [0.04, 0.06, 0.08, 0.1, 0.12], nf=6, ph0=0.7)
+    rings = []
+    for i in range(7):
+        t = i / 6
+        ring = []
+        for k in range(15):
+            u = k / 14
+            y = 0.2 + 0.14 * u
+            ztop = 0.6 - 0.27 * (y - 0.2) / 0.34 * 0.9 - 0.04
+            x = -0.02 + 0.03 * u + 0.012 * math.sin(u * 5 * math.pi + i * 0.5) * (0.3 + t)
+            z = ztop - (0.05 + 0.13 * t) * (1 - 0.35 * u) - 0.015 * math.sin(u * math.pi) * t
+            ring.append(U(x, y + 0.035 * t * (1 - u), z))
+        rings.append(ring)
+    hf = loft('Zeus_himation_armfold', rings, drape, solid=0.05, coll=col)
+    hf.modifiers.new('sub', 'SUBSURF').levels = 1
+    # ---- Nike on the right palm (hand resting on the lap), turned out toward the worshipper, raising her wreath ----
+    build_nike(M, col, U(0.345 + RH_D[0], -0.288 + RH_D[1], 0.414 + RH_D[2]), math.radians(15), scale_h=2.4)
 
     # ---- sceptre with eagle (left hand) ----
     hx, hy = U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y
@@ -2065,10 +2100,12 @@ def build(quality):
     M['gold'] = W.mat('Gold', '#E8B85A', rough=0.2, metal=1.0, bump=0.06, bump_scale=10)
     M['gold_hair'] = W.mat('GoldHair', '#F6D27A', rough=0.24, metal=1.0, bump=0.35, bump_scale=14)
     M['gold_relief'] = W.mat('GoldRelief', '#E8B24C', rough=0.3, metal=1.0, bump=1.0, bump_scale=5)
+    M['footstool_relief'] = W.mat('FootstoolRelief', '#A87A38', rough=0.5, metal=1.0, bump=0.8, bump_scale=5)
     M['gold_bronze'] = W.mat('GiltBronze', '#E3AE4E', rough=0.28, metal=1.0, var=0.1, var_scale=2)
     M['himation'] = mat_himation('Himation')
-    M['ivory'] = W.mat('Ivory', '#EADBB8', rough=0.3, sss=0.15, sss_radius=(0.2, 0.12, 0.07), var=0.04, var_scale=1.5,
-                       spec=0.5, coat=0.15, courses=dict(h=0.62, w=0.006, depth=0.12, vjoint=0.48))
+    # warm cream-to-honey ivory, darker than the gold so the metal carries the highlights
+    M['ivory'] = W.mat('Ivory', '#B39878', rough=0.35, sss=0.12, sss_radius=(0.12, 0.06, 0.03), var=0.06, var_scale=1.5,
+                       var_color='#9E8058', spec=0.45, coat=0.06, courses=dict(h=0.62, w=0.006, depth=0.12, vjoint=0.48))
     M['ebony'] = W.mat('Ebony', '#1C1410', rough=0.35, var=0.15, var_scale=8, coat=0.3)
     M['purple'] = W.mat('PurpleCloth', '#4A1C3A', rough=0.9)
     M['gem_red'] = W.mat('GemRed', '#8A1C2B', rough=0.02)
@@ -2077,11 +2114,11 @@ def build(quality):
         principled(g).inputs['Transmission Weight'].default_value = 0.6
     M['enamel_blue'] = W.mat('EnamelBlue', '#2E6DB0', rough=0.08)
     M['olive_glass'] = W.mat('OliveGlass', '#4E7A3A', rough=0.08, metal=0.3)
-    M['eye'] = W.mat('EyeIris', '#5C4A38', rough=0.3)
-    M['eye_white'] = W.mat('EyeStoneWhite', '#EDE8DC', rough=0.15)
-    M['eye_pupil'] = W.mat('EyePupil', '#060504', rough=0.05)
+    M['eye'] = W.mat('EyeIrisRim', '#5A4028', rough=0.3)            # soft warm-brown halo
+    M['eye_white'] = W.mat('EyeStoneCream', '#A08A6A', rough=0.3)  # cream, close to the ivory
+    M['eye_pupil'] = W.mat('EyeIrisCore', '#2A1C12', rough=0.2)     # dark brown iris core, no pupil dot
     M['olive_leaf'] = W.mat('OliveEnamel', '#5C7434', rough=0.22, metal=0.25, var=0.25, var_scale=40, var_color='#8C9A5A')
-    M['ivory_nail'] = W.mat('IvoryNail', '#F2E8D0', rough=0.12)
+    M['ivory_nail'] = W.mat('IvoryNail', '#C4A67A', rough=0.2)
     M['red_ribbon'] = W.mat('RibbonRed', '#A8322A', rough=0.5)
     M['blackstone'] = W.mat('BlackStone', '#26272A', rough=0.4, var=0.08, var_scale=2.0)
     M['oil'] = mat_oil('OliveOil')
@@ -2123,7 +2160,9 @@ def build(quality):
     head = UH(0.02, 0, 0.80)
     nike = U(0.38, -0.29, 0.43) + Vector((0, 0, 1.1))
     eagle_p = Vector((U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y, SZ + 11.7))
-    nike_face = Vector((-6.84, -2.21, SZ + 10.55))
+    bpy.context.view_layer.update()
+    _nh = bpy.data.objects['Nike_head']
+    nike_face = sum((_nh.matrix_world @ Vector(c) for c in _nh.bound_box), Vector()) / 8.0
     zeus_eye = UH(0.1, 0, 0.81)
     shots = [
         # 1: valley establishing - descending drone from over the Alpheios toward the Altis (kite crosses)
@@ -2135,25 +2174,27 @@ def build(quality):
         # 3: threshold - push through the bronze doors; exposure adapts to the dark cella
         W.Shot('threshold', 17, 7, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
                                     (7, (12.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
-               setup=set_exposure(EXT_EXPOSURE, [(1, -0.1), (60, 0.2), (168, INT_EXPOSURE)], spp_mult=INT_SPP)),
+               setup=set_exposure(EXT_EXPOSURE, [(1, -0.8), (60, -0.6), (168, INT_EXPOSURE - 0.7)], spp_mult=INT_SPP)),
         # 4: the oil pool - low lateral move along the east kerb; the oil mirrors base, lions and lamps
         W.Shot('pool', 24, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 0.5), 35),
                                (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 0.8), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
-        # 5: reveal - from the gold sandals and lions, pulling back over the pool to a centred heroic low angle
-        W.Shot('reveal', 33, 11, [(0, (-2.3, -2.4, Z + 3.3), (-4.6, -0.8, Z + 2.0), 22),
+        # 5: reveal - opens low on the footstool lion and the gold hem (feet only entering at the top, in shadow),
+        #    pulling back over the pool to a centred heroic low angle
+        W.Shot('reveal', 33, 11, [(0, (-2.3, -1.6, Z + 1.25), (-4.5, -2.55, Z + 1.55), 32),
                                   (11, (1.9, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 0.5), 24)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
-        # 6: detail - 85 mm from the south gallery, lateral dolly; rack focus from the Nike's wreath to the face
-        W.Shot('detail', 44, 7, [(0, (-5.6, -3.8, Z + 10.0), tuple(nike_face.lerp(zeus_eye, 0.3)), 85),
-                                 (7, (-6.2, -3.7, Z + 10.08), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((0, 0, 0.1))), 85)],
-               fstop=2.8,
-               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
+        # 6: detail - mid-distance 50 mm from the north side of the nave at gallery height: the Nike lower left
+        #    (in focus), Zeus's head and shoulders upper right in side light; slow drift, rack focus to the face
+        W.Shot('detail', 44, 7, [(0, (5.0, 2.3, Z + 8.8), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.1, -0.25))), 32),
+                                 (7, (3.6, 2.7, Z + 9.0), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.25, -0.2))), 32)],
+               fstop=0.14,   # very wide aperture: the Nike and the head are only ~2 m apart in depth at ~13 m
+               setup=set_exposure(SIDE_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
                                   focus=[(1, nike_face), (36, nike_face), (120, zeus_eye), (168, zeus_eye)])),
         # 7: closing - diagonal from the north-east corner of the pool, behind praying pilgrims: a slow
-        #    crane up over the oil to the god's face in three-quarter view
+        #    crane up over the oil, easing in to the god's face in three-quarter side light (shadow side to camera)
         W.Shot('closing', 51, 9, [(0, (4.8, 3.0, Z + 1.5), (-6.5, 0.4, Z + 2.6), 28),
-                                  (9, (3.4, 2.6, Z + 4.0), (head.x, 0.0, head.z - 0.6), 28)],
-               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
+                                  (9, (3.4, 2.6, Z + 4.0), (head.x, 0.3, head.z - 1.4), 40)],
+               setup=set_exposure(INT_EXPOSURE, [(1, INT_EXPOSURE - 0.2), (216, SIDE_EXPOSURE)], spp_mult=INT_SPP)),
     ]
     return shots
