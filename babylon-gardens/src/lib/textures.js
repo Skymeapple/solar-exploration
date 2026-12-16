@@ -240,7 +240,7 @@ export function leafCardTexture({ size = 256, seed = 31, hue = [70, 110, 45], le
   for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(size / 2, size); ctx.quadraticCurveTo(size * (0.3 + r() * 0.4), size * 0.6, size * (0.15 + r() * 0.7), size * (0.1 + r() * 0.4)); ctx.stroke(); }
   for (let i = 0; i < count * 1.7; i++) {
     const a = r() * Math.PI * 2, rad = Math.sqrt(r()) * size * 0.42; const x = size / 2 + Math.cos(a) * rad, y = size * 0.46 + Math.sin(a) * rad * 0.95;
-    const shade = 0.6 + r() * 0.6; let [h0, h1, h2] = hue;
+    const shade = 0.78 + r() * 0.34; let [h0, h1, h2] = hue;
     if (yellow && r() < yellow) { const k = r(); h0 = 165 + k * 45; h1 = 135 + k * 25; h2 = 45 + k * 10; }
     else if (under && r() < 0.3) [h0, h1, h2] = under; // felted grey leaf backs turned up
     ctx.fillStyle = `rgb(${clamp(h0 * shade + (r() - 0.5) * 20)},${clamp(h1 * shade + (r() - 0.5) * 20)},${clamp(h2 * shade)})`;
@@ -249,7 +249,7 @@ export function leafCardTexture({ size = 256, seed = 31, hue = [70, 110, 45], le
     if (lobed) { for (let l = 0; l < 5; l++) { const la = (l - 2) * 0.5; ctx.ellipse(Math.sin(la) * leaf[0] * 0.6, -Math.cos(la) * leaf[0] * 0.6, leaf[0] * 0.5, leaf[1] * 0.8, la, 0, 7); } }
     else ctx.ellipse(0, 0, leaf[0], leaf[1], 0, 0, 7);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,220,0.18)'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(-leaf[0] * 0.8, 0); ctx.lineTo(leaf[0] * 0.8, 0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,220,0.1)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-leaf[0] * 0.8, 0); ctx.lineTo(leaf[0] * 0.8, 0); ctx.stroke();
     ctx.restore();
   }
   // ripe fruit (8-12 cm): pomegranate leathery red with a yellow blush and calyx crown; quince golden, pear-shaped
@@ -259,12 +259,20 @@ export function leafCardTexture({ size = 256, seed = 31, hue = [70, 110, 45], le
     ctx.fillStyle = 'rgba(30,22,12,0.35)'; ctx.beginPath(); ctx.ellipse(x + 1.5, y + 2, rx, ry, 0, 0, 7); ctx.fill();
     const g = ctx.createRadialGradient(x - rx * 0.35, y - ry * 0.3, 1, x, y, Math.max(rx, ry)); g.addColorStop(0, fruit.hi); g.addColorStop(0.55, fruit.col); g.addColorStop(1, fruit.rim || fruit.col);
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, (r() - 0.5) * 0.4, 0, 7); ctx.fill();
+    if (fruit.split && r() < fruit.split) { // late October: a share of pomegranates have split, showing crimson arils
+      ctx.fillStyle = '#5a0e14'; ctx.beginPath(); ctx.moveTo(x - rx * 0.1, y - ry * 0.55); ctx.lineTo(x + rx * 0.5, y + ry * 0.1); ctx.lineTo(x - rx * 0.05, y + ry * 0.45); ctx.lineTo(x - rx * 0.35, y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c0303a'; for (let a = 0; a < 6; a++) { ctx.beginPath(); ctx.arc(x + (r() - 0.3) * rx * 0.5, y + (r() - 0.5) * ry * 0.6, 1.3, 0, 7); ctx.fill(); }
+    }
     if (fruit.calyx) { ctx.fillStyle = fruit.calyx; ctx.beginPath(); ctx.moveTo(x - 3, y + ry - 1); ctx.lineTo(x, y + ry + 4); ctx.lineTo(x + 3, y + ry - 1); ctx.closePath(); ctx.fill(); }
     if (fruit.pear) { // quince: lumpy pear neck above the body, dark calyx eye below, short stalk
       const g2 = ctx.createRadialGradient(x - rx * 0.2, y - ry * 0.75, 1, x, y - ry * 0.7, rx * 0.65); g2.addColorStop(0, fruit.hi); g2.addColorStop(1, fruit.col);
       ctx.fillStyle = g2; ctx.beginPath(); ctx.ellipse(x + (r() - 0.5) * 2, y - ry * 0.7, rx * 0.6, ry * 0.55, (r() - 0.5) * 0.5, 0, 7); ctx.fill();
       ctx.fillStyle = 'rgba(60,40,14,0.9)'; ctx.beginPath(); ctx.arc(x, y + ry - 2, 2, 0, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(70,52,34,1)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - ry * 1.2); ctx.lineTo(x + 1, y - ry * 1.2 - 4); ctx.stroke();
+    }
+    if (fruit.fuzz) { // downy grey bloom over the skin, heaviest on the shaded side
+      ctx.strokeStyle = fruit.fuzz; ctx.lineWidth = 1; for (let k = 0; k < 14; k++) { const a = r() * 6.28, d = Math.sqrt(r()); ctx.beginPath(); ctx.arc(x + Math.cos(a) * rx * d * 0.8 + 1, y + Math.sin(a) * ry * d * 0.8 + 1, 1.5, 0, 7); ctx.stroke(); }
+      ctx.fillStyle = fruit.fuzz; ctx.beginPath(); ctx.ellipse(x + rx * 0.25, y + ry * 0.2, rx * 0.6, ry * 0.65, 0, 0, 7); ctx.fill();
     }
   }
   return cardTex(c, 0.3);
@@ -301,17 +309,24 @@ export function palmFrondTexture({ size = 512, seed = 51 } = {}) {
 }
 
 export function palmTrunkTexture({ size = 256 } = {}) {
+  // persistent leaf-base 'boots' in a diamond lattice: interlocking rhombs on half-offset rows, each lit on its upper
+  // face and shadowed where the cut petiole stands proud at the lower edge, with dark fibrous gaps between
   const c = canvas(size, size), ctx = c.getContext('2d'); const r = mulberry32(61);
-  const hc = canvas(size, size), hx = hc.getContext('2d'); hx.fillStyle = '#303030'; hx.fillRect(0, 0, size, size);
-  ctx.fillStyle = '#6f5d48'; ctx.fillRect(0, 0, size, size);
-  for (let row = -1; row < 17; row++) for (let k = 0; k < 7; k++) {
-    const x = (k + (row % 2) * 0.5) * size / 6, y = row * size / 16; const s = 0.85 + r() * 0.3;
-    const path = (g) => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + size / 12, y + size / 32); g.lineTo(x, y + size / 16); g.lineTo(x - size / 12, y + size / 32); g.closePath(); };
-    ctx.fillStyle = `rgb(${133 * s | 0},${112 * s | 0},${87 * s | 0})`; path(ctx); ctx.fill(); ctx.strokeStyle = 'rgba(40,30,20,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
-    const g = hx.createLinearGradient(x, y, x, y + size / 16); g.addColorStop(0, '#d8d8d8'); g.addColorStop(1, '#707070');
-    hx.fillStyle = g; path(hx); hx.fill();
+  const hc = canvas(size, size), hx = hc.getContext('2d'); hx.fillStyle = '#1a1a1a'; hx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#2e2418'; ctx.fillRect(0, 0, size, size);
+  const NC = 8, NR = 16, w = size / NC, dy = size / NR, gap = 3;
+  for (let row = -1; row <= NR + 1; row++) for (let k = -1; k <= NC; k++) {
+    const x = (k + (row & 1) * 0.5) * w + w / 2, y = row * dy; const s = 0.82 + r() * 0.32;
+    const hw = w / 2 - gap * 0.7, hh = dy - gap * 0.7;
+    const path = (g) => { g.beginPath(); g.moveTo(x, y - hh); g.lineTo(x + hw, y); g.lineTo(x, y + hh); g.lineTo(x - hw, y); g.closePath(); };
+    const g = ctx.createLinearGradient(x, y - hh, x, y + hh);
+    g.addColorStop(0, `rgb(${150 * s | 0},${128 * s | 0},${98 * s | 0})`); g.addColorStop(0.6, `rgb(${118 * s | 0},${98 * s | 0},${74 * s | 0})`); g.addColorStop(1, `rgb(${74 * s | 0},${58 * s | 0},${42 * s | 0})`);
+    ctx.fillStyle = g; path(ctx); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,44,28,0.5)'; ctx.lineWidth = 1; for (let f = 0; f < 4; f++) { const fx = x + (r() - 0.5) * hw; ctx.beginPath(); ctx.moveTo(fx, y - hh * 0.6); ctx.lineTo(fx + (r() - 0.5) * 4, y + hh * 0.6); ctx.stroke(); } // fibre
+    const gh = hx.createLinearGradient(x, y - hh, x, y + hh); gh.addColorStop(0, '#606060'); gh.addColorStop(0.75, '#e0e0e0'); gh.addColorStop(1, '#909090');
+    hx.fillStyle = gh; path(hx); hx.fill();
   }
-  grainify(ctx, size, size, 18, 4, 0.05);
+  grainify(ctx, size, size, 14, 4, 0.05);
   const t = tex(c); t.userData.normalMap = heightToNormal(hc, 3.0); return t;
 }
 

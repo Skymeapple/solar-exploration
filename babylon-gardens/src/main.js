@@ -72,17 +72,21 @@ function sunAt(t, azOverride) {
 
 /* ---------------- Environment map from the sky ---------------- */
 const pmrem = new THREE.PMREMGenerator(renderer);
+const envRTs = [];
 function updateEnv() {
   const s2 = new THREE.Scene(); const sk = new Sky(); patchSkyHaze(sk.material); sk.scale.setScalar(1000); s2.add(sk); const cl2 = makeClouds(); cl2.position.y = 3200; s2.add(cl2);
   for (const k of Object.keys(su)) if (sk.material.uniforms[k]) sk.material.uniforms[k].value = su[k].value.clone ? su[k].value.clone() : su[k].value;
   if (scene.environment) scene.environment.dispose();
+  for (const r of envRTs) r.dispose(); envRTs.length = 0;
   const crt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); const cc = new THREE.CubeCamera(1, 3000, crt); cc.update(renderer, s2);
   river.material.uniforms.tSky.value = crt.texture;
   // the IBL also gets a warm ground hemisphere (sunlit alluvium & brick) so shadowed faces receive bounce light
   const s3 = s2; const gd = new THREE.Mesh(new THREE.CircleGeometry(990, 48).rotateX(-Math.PI / 2).translate(0, -2, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.62, 0.44, 0.27).multiplyScalar(0.55), side: THREE.DoubleSide, fog: false })); s3.add(gd);
   const crt2 = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); new THREE.CubeCamera(1, 3000, crt2).update(renderer, s3);
   scene.environment = pmrem.fromCubemap(crt2.texture).texture; scene.environmentIntensity = 0.9;
-  const skyEnv = pmrem.fromCubemap(crt.texture).texture; // sky only, for mirror-like surfaces
+  const skyRT = pmrem.fromCubemap(crt.texture); const skyEnv = skyRT.texture; // sky only, for mirror-like surfaces
+  envRTs.push(crt, crt2, skyRT);
+  s2.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o !== sk) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
   scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.userData && m.userData.envExplicit !== undefined) { m.envMap = skyEnv; m.envMapIntensity = m.userData.envExplicit; m.needsUpdate = true; } });
 }
 
@@ -93,14 +97,16 @@ const anim = []; // functions(t)
 // ground (alluvial plain) leaving gaps for river and moat
 {
   const gm = triplanar(new THREE.MeshStandardMaterial({ map: T.groundTexture({}), roughness: 1 }), 1 / 36);
-  const parts = [[L.RIVER.xEast, -12000, 14000, L.MOAT.z0], [L.RIVER.xEast, L.MOAT.z1, 14000, 12000], [-14000, -12000, L.RIVER.xWest, 12000]];
+  const parts = [[L.RIVER.xEast, -12000, 14000, L.MOAT.z0], [L.MOAT.x1, L.MOAT.z0, 14000, L.MOAT2.z0], [L.RIVER.xEast, L.MOAT.z1, L.MOAT.x1, 12000], [L.MOAT.x1, L.MOAT2.z1, 14000, 12000], [-14000, -12000, L.RIVER.xWest, 12000]];
   for (const [x0, z0, x1, z1] of parts) { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2); const m = new THREE.Mesh(g, gm); m.receiveShadow = true; scene.add(m); }
   // river bed (seen at shallow angles through the water edge) and moat banks
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(L.RIVER.xEast - L.RIVER.xWest, 24000).rotateX(-Math.PI / 2).translate((L.RIVER.xEast + L.RIVER.xWest) / 2, L.RIVER.level - 3, 0), new THREE.MeshStandardMaterial({ color: 0x2a2a1c })); scene.add(bed);
-  const mb = new THREE.Mesh(new THREE.BoxGeometry(14000, 4, 2).translate(L.RIVER.xEast + 7000, -2, L.MOAT.z1 + 1), M.brickFar); mb.receiveShadow = true; scene.add(mb);
-  const mb2 = mb.clone(); mb2.position.z = L.MOAT.z0 - L.MOAT.z1 - 2; scene.add(mb2);
+  for (const [x0, x1, z0, z1] of [[L.RIVER.xEast, L.MOAT.x1, L.MOAT.z0, L.MOAT.z1], [L.MOAT2.x0, L.MOAT2.x1, L.MOAT2.z0, L.MOAT2.z1]]) { // brick-lined banks (+ end walls)
+    for (const z of [z0 - 1, z1 + 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 2, 4, 2).translate((x0 + x1) / 2, -2, z), M.brickFar); m.receiveShadow = true; scene.add(m); }
+    const e = new THREE.Mesh(new THREE.BoxGeometry(2, 4, z1 - z0 + 4).translate(x1 === L.MOAT.x1 ? x1 + 1 : x0 - 1, -2, (z0 + z1) / 2), M.brickFar); e.receiveShadow = true; scene.add(e);
+  }
   // garden promenade paving between quay and garden front
-  const prom = new THREE.Mesh(new THREE.BoxGeometry(22, 0.1, 177).translate(-71, 0.05, -26.5), M.paving); prom.receiveShadow = true; scene.add(prom);
+  for (const [z0, z1] of [[-115, -21.55], [-20.45, 20.45], [21.55, 62]]) { const prom = new THREE.Mesh(new THREE.BoxGeometry(22, 0.1, z1 - z0).translate(-71, 0.05, (z0 + z1) / 2), M.paving); prom.receiveShadow = true; scene.add(prom); } // cut for the two drains
 }
 
 const fogUniform = fog;
@@ -159,12 +165,13 @@ const ROYAL = { start: 36.5, ease: 1.2 };
 const party = [];
 const royal = (o, x, z, off, len = 19, extra = {}) => { const p = P(o, x, yTop, z, -Math.PI / 2); const f = Life.walker(p, [[x, yTop, z], [x - len, yTop, z]], 0.72, 0, false, { ...ROYAL, phaseOff: off, ...extra }); party.push(f); return p; };
 // staged in depth over ~5 m: king and parasol, queen and her attendant, then two courtiers
-const king = royal({ type: 'king', robe: 0x8e2620, trim: 0x2d4a8a, rosette: 0xc9a040, shawl: 0x2d4a8a, shawlEdge: 0xc79a35, seed: 1, prop: 'sceptre' }, 34.0, -0.75, 0);
-const queen = royal({ type: 'queen', robe: 0x2f4f8e, trim: 0x8e2a20, rosette: 0xc9a040, veil: 0xc9a050, veilTrim: 0x8e2a20, seed: 2 }, 35.8, 0.75, 0.37);
-// beardless long-robed attendant (sa resi) 1 m behind the king, a little to his right: the pole rises behind
-// the king's right shoulder to the canopy over his head
-const bearer = royal({ type: 'eunuch', robe: 0xc4b08a, trim: 0x8e2a20, shawl: 0x8e2a20, seed: 7, prop: 'parasol', parasolOffset: 0.2, parasolAhead: 1.0 }, 35.0, -0.95, 0.21);
-const attendant = royal({ type: 'woman', robe: 0xc6b08a, trim: 0x2f4f8a, veil: 0xb89a5c, veilTrim: 0x2f4f8a, seed: 8 }, 36.6, 1.0, 0.15);
+const king = royal({ type: 'king', robe: 0x8e2620, trim: 0x2d4a8a, rosette: 0xc9a040, shawl: 0x2d4a8a, shawlEdge: 0xc79a35, seed: 1, prop: 'sceptre', cap: 0x6a1e1a }, 34.0, -0.75, 0);
+const queen = royal({ type: 'queen', robe: 0x2f4f8e, trim: 0x8e2a20, rosette: 0xc9a040, veil: 0xe3dccb, veilTrim: 0x8e2a20, seed: 2, prop: 'flower' }, 35.8, 0.75, 0.37); // bleached-linen veil, lotus in hand
+// beardless long-robed attendant (sa resi) 0.8 m behind the king and 0.95 m to his right (z -1.7), so from the
+// s5 front camera he and the pole stand clear of the king; the slanted pole carries the canopy over the king,
+// centred a little to his right (z -0.95)
+const bearer = royal({ type: 'eunuch', robe: 0xc4b08a, trim: 0x8e2a20, shawl: 0x8e2a20, seed: 7, prop: 'parasol', parasolOffset: 0.75, parasolAhead: 0.8 }, 34.8, -1.7, 0.21);
+const attendant = royal({ type: 'woman', robe: 0xc6b08a, trim: 0x2f4f8a, veil: 0x8a6e52, veilTrim: 0x2f4f8a, seed: 8 }, 36.6, 1.0, 0.15); // undyed brown wool
 const cour1 = royal({ type: 'eunuch', robe: 0xa8782f, trim: 0x7a2a1c, shawl: 0x7a2a1c, seed: 3, prop: 'whisk' }, 38.0, -1.75, 0.62);
 // the second courtier stops at the pavilion edge, turns and points out the garden on the south side
 const C2 = { x: 39.2, len: 5.6, stopEase: 1.6 };
@@ -184,7 +191,12 @@ anim.push((t) => party.forEach((f) => f(t)));
 // (Ashurbanipal's garden-party relief; the harp is heard in the score)
 const harpist = P({ type: 'courtier', robe: 0xd8c9a4, trim: 0x8e2a20, shawl: 0x8e2a20, fillet: 0x8e2a20, seed: 11, prop: 'harp' }, 31.6, yTop, 2.55, -2.3); // harp seen three-quarter from the arbour
 const lyrist = P({ type: 'eunuch', robe: 0x8e3424, trim: 0xd8c9a4, shawl: 0xd8c9a4, seed: 12, prop: 'lyre' }, 31.4, yTop, -2.55, Math.atan2(-1, 0.45));
-anim.push((t) => { harpist.play(t); lyrist.play(t + 0.37); });
+anim.push((t) => { harpist.play(t); lyrist.play(t); });
+// pluck at the score's note onsets when the sound team's cue export exists (else a synthetic rhythm; fail soft)
+{
+  const cues = await fetch('../build/music_cues.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (Array.isArray(cues)) { for (const [p, k] of [[harpist, 'harp'], [lyrist, 'lyre']]) p.setCues(cues.filter((c) => c && c.instr === k).map((c) => +c.t).filter(Number.isFinite)); }
+}
 // guards at the pavilion entrance, facing across the axis; a shaven, beardless priest with an offering bowl
 for (const z of [-3.6, 3.6]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 6 + z }, 32.0, yTop, z, z < 0 ? 0 : Math.PI); anim.push((t) => g.stand(t)); }
 const priest = P({ type: 'priest', robe: 0xd6c9a8, trim: 0xa8946a, seed: 5, prop: 'bowl' }, 29.3, yTop, 3.75, Math.atan2(3.7, -3.7));
@@ -237,10 +249,10 @@ const bokeh = new BokehPass(scene, camera, { focus: 100, aperture: 0.0, maxblur:
 const bloom = new UnrealBloomPass(new THREE.Vector2(WIDTH, HEIGHT), 0.28, 0.55, 0.92); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(WIDTH, HEIGHT) }, uFade: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(WIDTH, HEIGHT) }, uFade: { value: 1 }, uBlack: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uFade; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uFade; uniform float uBlack; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime*7.13) * 43758.5453); }
     void main(){
       vec2 uv = vUv; vec2 c = uv - 0.5;
@@ -255,6 +267,8 @@ const grade = new ShaderPass({
       col = mix(vec3(l), col, 1.08); // gentle saturation
       // filmic S-curve: deeper blacks, brighter highlights, mid-grey pivot
       vec3 cc = clamp(col, 0.0, 1.0); col = mix(col, cc*cc*(3.0-2.0*cc), 0.3);
+      // black point (lifts haze-milky wides back to a true black)
+      col = max(col - uBlack, 0.0) / (1.0 - uBlack);
       // vignette
       col *= 1.0 - 0.28*pow(length(c*vec2(1.0,0.75))*1.35, 2.2);
       // film grain
@@ -288,7 +302,7 @@ function render(view, t) {
   camera.fov = view.fov; camera.near = view.near ?? 0.3; camera.updateProjectionMatrix();
   frameShadow(view.shadowCenter || view.target, view.shadowRadius || 160);
   bokeh.enabled = !!view.dof; if (view.dof) { bokeh.uniforms.focus.value = view.dof.focus ?? view.pos.distanceTo(view.target); bokeh.uniforms.aperture.value = view.dof.aperture; bokeh.uniforms.maxblur.value = view.dof.maxblur ?? 0.006; }
-  grade.uniforms.uFade.value = view.fade ?? 1;
+  grade.uniforms.uFade.value = view.fade ?? 1; grade.uniforms.uBlack.value = view.black ?? 0;
   renderer.toneMappingExposure = BASE_EXPOSURE * (typeof view.exposure === 'function' ? view.exposure : (view.exposure ?? 1));
   composer.render();
 }

@@ -32,6 +32,7 @@ export function buildPlanting(scene, { M, pav, city }) {
       if (x1 - x0 < mW + mE || z1 - z0 < 2 * mZ) continue;
       const x = x0 + mW + R() * (x1 - x0 - mW - mE), z = z0 + mZ + R() * (z1 - z0 - 2 * mZ);
       if (keepOut.some((q) => inRect(x, z, q, rm * 0.6))) continue;
+      if (L.CASCADE_Z.some((c) => Math.abs(z - c) < (palm ? 2.2 : rc + 1.6))) continue; // keep crowns off the chutes
       if (placed.some((q) => Math.hypot(q.x - x, q.z - z) < (q.rc + rc) * spacing)) continue;
       placed.push({ x, z, rc });
       if (palm) palmSpots.push({ x, y, z, s }); else groups[sp.k].push({ x, y, z, s });
@@ -59,10 +60,10 @@ export function buildPlanting(scene, { M, pav, city }) {
 
   /* ---- terraces 0-3: orchard, fruit trees, palms and cypress ---- */
   const MIX = [
-    [{ k: 'pomegranate', w: 0.4, s: [0.8, 1.1] }, { k: 'quince', w: 0.35, s: [0.8, 1.1] }, { k: 'fig', w: 0.08, s: [0.7, 0.85] }, { k: 'almond', w: 0.05, s: [0.8, 1] }, { k: 'olive', w: 0.04, s: [0.85, 1.05] }, { k: 'pomegranate', w: 0.08, s: [0.8, 1.0] }], // no palms: keeps the s4 foreground clear
+    [{ k: 'pomegranate', w: 0.4, s: [0.8, 1.1] }, { k: 'quince', w: 0.18, s: [0.8, 1.1] }, { k: 'fig', w: 0.15, s: [0.7, 0.85] }, { k: 'almond', w: 0.05, s: [0.8, 1] }, { k: 'olive', w: 0.14, s: [0.85, 1.05] }, { k: 'pomegranate', w: 0.08, s: [0.8, 1.0] }], // no palms: keeps the s4 foreground clear
     [{ k: 'fig', w: 0.3, s: [0.7, 0.9] }, { k: 'pomegranate', w: 0.28, s: [0.85, 1.15] }, { k: 'tamarisk', w: 0.12, s: [0.8, 1.1] }, { k: 'olive', w: 0.1, s: [0.85, 1.1] }, { k: 'quince', w: 0.12, s: [0.85, 1.1] }, { k: 'almond', w: 0.08, s: [0.8, 1] }],
-    [{ k: 'palm', w: 0.55, s: [0.62, 0.87] }, { k: 'fig', w: 0.2, s: [0.7, 0.85] }, { k: 'quince', w: 0.1, s: [0.85, 1.05] }, { k: 'pomegranate', w: 0.1, s: [0.85, 1.05] }, { k: 'almond', w: 0.05, s: [0.8, 1] }],
-    [{ k: 'palm', w: 0.5, s: [0.7, 0.95] }, { k: 'cypress', w: 0.3, s: [0.8, 1.1] }, { k: 'pomegranate', w: 0.1, s: [0.85, 1.1] }, { k: 'olive', w: 0.1, s: [0.85, 1.05] }],
+    [{ k: 'palm', w: 0.55, s: [0.55, 0.95] }, { k: 'fig', w: 0.2, s: [0.7, 0.85] }, { k: 'quince', w: 0.1, s: [0.85, 1.05] }, { k: 'pomegranate', w: 0.1, s: [0.85, 1.05] }, { k: 'almond', w: 0.05, s: [0.8, 1] }],
+    [{ k: 'palm', w: 0.5, s: [0.55, 1.0] }, { k: 'cypress', w: 0.3, s: [0.8, 1.1] }, { k: 'pomegranate', w: 0.1, s: [0.85, 1.1] }, { k: 'olive', w: 0.1, s: [0.85, 1.05] }],
   ];
   for (let i = 0; i < 4; i++) {
     const t = L.TIERS[i]; const y = t.y1 + L.SOIL_TOP; const placed = [];
@@ -99,14 +100,14 @@ export function buildPlanting(scene, { M, pav, city }) {
         groups[sp].push({ x, y, z, s }); placed.push({ x, z, rc: V.CROWN_R[sp] * s * 0.7 });
       }
       // at the far end of the walk, framing the pavilion in the narrow s5 lens (fov 20, ~ +-5 m at x 26): a cypress pair
-      // on the bed lip, pomegranate standards in terracotta tubs on the walk edge (tree pits along walks are attested in
-      // Neo-Assyrian / Achaemenid gardens) and a low myrtle hedge. The royal walk |z| < 2.5 and the arbour posts
-      // (z +-2.9) stay clear; the tubs stand outboard of the posts at |z| 4.6.
+      // on the bed lip, pomegranate standards in square brick-kerbed tree pits on the walk edge (tree pits along walks
+      // are attested in Neo-Assyrian / Achaemenid gardens) and a low myrtle hedge. The royal walk |z| < 2.5 and the
+      // arbour posts (z +-2.9) stay clear; the pits stand outboard of the posts at |z| 4.6.
       groups.cypress.push({ x: x1 - 0.9, y: walkY, z: sg * 4.9, s: 0.7, rot: sg > 0 ? 0.4 : 2.1 }); placed.push({ x: x1 - 0.9, z: sg * 4.9, rc: 0.9 });
       // the +z middle tub sits east of the gardener working the bed at (24.6, 5.0); the priest stands at (29.3, 3.75)
       for (const x of sg > 0 ? [21.5, 26.2, 28.0] : [21.5, 25, 28.5]) {
         const tz = sg > 0 && x > 27 ? 4.75 : 4.6;
-        tubs.push({ x, z: sg * tz }); groups.pomegranate.push({ x, y: walkY + 0.58, z: sg * tz, s: 0.55, tilt: 0.02, autumn: false, tint: [1.05, 1.0, 0.9] });
+        tubs.push({ x, z: sg * tz }); groups.pomegranate.push({ x, y: walkY + 0.3, z: sg * tz, s: 0.55, tilt: 0.02, autumn: false, tint: [1.05, 1.0, 0.9] });
       }
       for (let x = 22.2; x < x1 - 1.6; x += 1.25) groups.hedge.push({ x: x + (R() - 0.5) * 0.3, y: walkY, z: sg * 5.3, s: 0.5 + R() * 0.08 });
       // herb basins between the walk and the trees
@@ -144,7 +145,7 @@ export function buildPlanting(scene, { M, pav, city }) {
   for (let z = -100; z < 150; z += 14) {
     const zz = z + R() * 3;
     if (Math.abs(zz) < 10 || L.CASCADE_Z.some((c) => Math.abs(zz - c) < 6) || zz < -28) continue;
-    palmSpots.push({ x: -79, y: 0, z: zz, s: 0.8 + R() * 0.25 });
+    palmSpots.push({ x: -79, y: 0, z: zz, s: 0.65 + R() * 0.45 });
   }
 
   /* ---- the low-water mud bar: reeds and tamarisk on its west half, camelthorn scrub ---- */
@@ -179,30 +180,40 @@ export function buildPlanting(scene, { M, pav, city }) {
     const x = -60 + R() * 2200, z = -2600 + R() * 2380; if (z > L.MOAT.z0 - 25 || Math.abs(x - L.GATE.x) < 30 || !offRoads(x, z)) continue;
     const grove = Math.sin(x * 0.004) + Math.cos(z * 0.005 + 1); if (grove < 0.2) continue; palmFar.push({ x, y: 0, z, s: 0.7 + R() * 0.4 });
   }
+  // dense orchard cores (gisimmaru groves ~8 m apart) on a jittered grid inside the heart of the grove mask, with a
+  // sparse shrub understorey; cheap far-LOD palms, no shadows
+  const groveShrubs = [], palmGrove = []; let nGrove = 0;
+  for (let x = -56; x < 2140 && nGrove < 7000; x += 8) for (let z = -2596; z < L.MOAT.z0 - 30 && nGrove < 7000; z += 8) {
+    if (Math.sin(x * 0.004) + Math.cos(z * 0.005 + 1) < 1.45 || R() > 0.85) continue;
+    const px = x + (R() - 0.5) * 5, pz = z + (R() - 0.5) * 5; if (Math.abs(px - L.GATE.x) < 30 || !offRoads(px, pz)) continue;
+    palmGrove.push({ x: px, y: 0, z: pz, s: 0.65 + R() * 0.45 }); nGrove++;
+    if (R() < 0.12) groveShrubs.push({ x: px + (R() - 0.5) * 6, y: 0, z: pz + (R() - 0.5) * 6, s: 0.7 + R() * 0.5, tint: [0.9, 0.95, 0.7] });
+  }
   for (let i = 0; i < 1400; i++) { const x = -2400 + R() * 2100, z = -2600 + R() * 5000; if (x > L.RIVER.xWest - 25) continue; if (z > -110 && x > -1400) continue; palmFar.push({ x, y: 0, z, s: 0.7 + R() * 0.4 }); }
   for (const p of (city && city.palmSpots) || []) if (offRoads(p.x, p.z)) palmFar.push({ ...p, s: 0.6 + R() * 0.3 });
 
   /* ---- build ---- */
   const counts = {};
   for (const [name, spots] of Object.entries(groups)) if (spots.length) { scene.add(V.plant(name, spots)); counts[name] = spots.length; }
+  if (groveShrubs.length) scene.add(V.plant('shrub', groveShrubs, { castShadow: false }));
+  if (palmGrove.length) scene.add(V.palms(palmGrove, { castShadow: false, lod: 2, cull: true }));
   scene.add(V.palms(palmSpots)); scene.add(V.palms(palmFar, { castShadow: false, lod: 1 }));
   scene.add(V.reeds(reedSpots)); scene.add(V.reeds(barReeds, { castShadow: false })); scene.add(V.vines(vineSpots));
   if (pergolas.length) scene.add(V.pergolaVines(pergolas));
-  if (tubs.length) { // terracotta planters: flared pot with a rolled rim and a dark soil top
-    const yT = L.TIERS[4].y1 + L.WALK; const tc = new THREE.Color(0x845238), rim = new THREE.Color(0x8e5e44), soil = new THREE.Color(0x3e2e20);
-    const col = (g, c) => { const n = g.toNonIndexed(); n.deleteAttribute('uv'); const a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
-    const gs = [];
+  if (tubs.length && M && M.brick) { // tree pits: a 1.3 m square kerb of buff brick, 0.35 m high (as the bed kerbs), soil inside
+    const yT = L.TIERS[4].y1 + L.WALK; const h = 0.35, a = 0.65, k = 0.12; const kb = [], sl = [];
     for (const { x, z } of tubs) {
-      gs.push(col(new THREE.CylinderGeometry(0.45, 0.35, 0.6, 16).translate(x, yT + 0.3, z), tc));
-      gs.push(col(new THREE.TorusGeometry(0.45, 0.04, 6, 20).rotateX(Math.PI / 2).translate(x, yT + 0.6, z), rim));
-      gs.push(col(new THREE.CircleGeometry(0.43, 16).rotateX(-Math.PI / 2).translate(x, yT + 0.56, z), soil));
+      kb.push(new THREE.BoxGeometry(2 * a, h, k).translate(x, yT + h / 2, z - a + k / 2), new THREE.BoxGeometry(2 * a, h, k).translate(x, yT + h / 2, z + a - k / 2));
+      kb.push(new THREE.BoxGeometry(k, h, 2 * a - 2 * k).translate(x - a + k / 2, yT + h / 2, z), new THREE.BoxGeometry(k, h, 2 * a - 2 * k).translate(x + a - k / 2, yT + h / 2, z));
+      sl.push(new THREE.BoxGeometry(2 * a - 2 * k, 0.04, 2 * a - 2 * k).translate(x, yT + h - 0.07, z));
     }
-    const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; m.name = 'tubs'; scene.add(m);
+    const m = new THREE.Mesh(mergeGeometries(kb), M.brick); m.castShadow = m.receiveShadow = true; m.name = 'tree-pits'; scene.add(m);
+    if (M.soil) { const ms = new THREE.Mesh(mergeGeometries(sl), M.soil); ms.receiveShadow = true; scene.add(ms); }
   }
   if (ridges.length && M && M.soil) {
     const gs = ridges.map(([x0, z0, x1, z1, y]) => { const lx = Math.abs(x1 - x0) + 0.26, lz = Math.abs(z1 - z0) + 0.26; return new THREE.BoxGeometry(lx, 0.14, lz).translate((x0 + x1) / 2, y + 0.05, (z0 + z1) / 2); });
     const m = new THREE.Mesh(mergeGeometries(gs), M.soil); m.receiveShadow = true; m.name = 'basin-ridges'; scene.add(m);
   }
-  Object.assign(counts, { palms: palmSpots.length, palmFar: palmFar.length, reeds: reedSpots.length + barReeds.length, vines: vineSpots.length });
+  Object.assign(counts, { palms: palmSpots.length, palmFar: palmFar.length, groveCore: nGrove, reeds: reedSpots.length + barReeds.length, vines: vineSpots.length });
   return { counts };
 }

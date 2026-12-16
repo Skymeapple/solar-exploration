@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 wav, stems_dir = sys.argv[1], sys.argv[2]
 png = sys.argv[3] if len(sys.argv) > 3 else None
 SR = 48000
-SHOTS = [('s1', 0, 9), ('s2', 9, 18.5), ('s3', 18.5, 27.5), ('s4', 27.5, 37.5), ('s5', 37.5, 48), ('s6', 48, 60)]
+SHOTS = [('s1', 0, 9), ('s2', 9, 18.5), ('s3', 18.5, 27.5), ('s4', 27.5, 37.5), ('s5a', 37.5, 42), ('s5', 42, 48), ('s6', 48, 60)]
 
 
 def ebur(path, ss=None, t=None):
@@ -33,7 +33,9 @@ with wave.open(wav) as w:
 print(f'file: {x.shape[1] / SR:.3f} s, 48 kHz stereo 16-bit; DC {x.mean(1)}; samples >= 0.999: {(np.abs(x) >= 0.999).sum()}')
 I, LRA, TP = ebur(wav)
 print(f'ffmpeg ebur128: I {I:.1f} LUFS, LRA {LRA:.1f} LU, true peak {TP:.1f} dBTP')
-print('per shot (ffmpeg integrated):', '  '.join(f'{n} {ebur(wav, a, b - a)[0]:.1f}' for n, a, b in SHOTS))
+PS = {n: ebur(wav, a, b - a)[0] for n, a, b in SHOTS + [('s5a+s5', 37.5, 48)]}
+print('per shot (ffmpeg integrated):', '  '.join(f'{n} {v:.1f}' for n, v in PS.items()),
+      f"| s5a+s5 over the next loudest shot: {PS['s5a+s5'] - max(v for n, v in PS.items() if n not in ('s5a', 's5', 's5a+s5')):+.1f} LU")
 # short-term max
 err = subprocess.run(['ffmpeg', '-nostats', '-hide_banner', '-i', wav, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr
 st = [(float(m.group(1)), float(m.group(2))) for m in re.finditer(r't:\s*([\d.]+)\s+TARGET.*?S:\s*(-?[\d.]+)', err)]
@@ -88,7 +90,7 @@ r = subprocess.run(['node', os.path.join(HERE, 'audio_projcheck.mjs'), os.path.j
 print('shaduf pan:', r.stdout.strip(), f'(audio.py camera from {E["cam_src"]})')
 for e in E.get('birds', []):
     if e['kind'] == 'sparrow': continue
-    print(f"bird {e['kind']:6s} t={e['t0']:5.2f} x_ndc {e['x_ndc']:+.2f} pan {e['pan']:+.2f} dist {e['dist']:.0f} m {'in frame' if e['in_frame'] else 'off-screen'}")
+    print(f"bird {e['kind']:6s} {next(n for n, a_, b_ in SHOTS if a_ <= e['tmid'] < b_ or n == 's6'):3s} t={e['t0']:5.2f} x_ndc {e['x_ndc']:+.2f} pan {e['pan']:+.2f} dist {e['dist']:.0f} m {'in frame' if e['in_frame'] else 'off-screen'}")
 # pour timing against the scene: spill.visible rising edges (tools/shaduf_dump.mjs) vs pour events
 try:
     J = json.loads(subprocess.run(['node', os.path.join(HERE, 'shaduf_dump.mjs'), '17', '29', '0.005'], capture_output=True, text=True,
@@ -106,7 +108,27 @@ except Exception as ex:
     print('pour timing check failed:', ex)
 mp = E.get('musicians', {})
 if mp:
-    print('s5 musician pans: lyre', sorted({round(p, 2) for t, p in mp['lyre'] if t < 48}), '| harp', sorted({round(p, 2) for t, p in mp['harp'] if t < 48}))
+    for nm, a, b in [('s5a reverse', 37.5, 42), ('s5 summit', 42, 48)]:
+        print(f'{nm} musician pans: lyre', sorted({round(p, 2) for t, p in mp['lyre'] if a <= t < b}), '| harp', sorted({round(p, 2) for t, p in mp['harp'] if a <= t < b}))
+# workers' calls: in-band (300-3000 Hz) level against everything else, pan vs the operator on screen
+if 'voices' in S.files:
+    vo = S['voices'].astype(float); rest = mus + amb + sfx - vo
+    for e in E.get('voices', []):
+        print(f"worker call {e['kind']} t={e['t0']:.2f}-{e['t1']:.2f}: SNR 300-3000 Hz vs music+amb+sfx {snr(vo, rest, bandf(300, 3000), e['t0'] + 0.05, e['t1'] - 0.15):+.1f} dB, "
+              f"vs music {snr(vo, mus, bandf(300, 3000), e['t0'] + 0.05, e['t1'] - 0.15):+.1f} dB; operator x_ndc {e['x_ndc']:+.2f} pan {e['pan']:+.2f} dist {e['dist']:.0f} m")
+# master limiter: gain reduction, its steepest slope and the release time of the deepest event
+g = S['gain'].astype(float); gdb = 20 * np.log10(g / g.max())
+i0 = int(np.argmin(gdb)); thr = gdb[i0]
+a = i0
+while a > 0 and gdb[a - 1] < 0.1 * thr: a -= 1
+b = i0
+while b < len(gdb) - 1 and gdb[b + 1] < 0.1 * thr: b += 1
+slope = np.abs(np.diff(gdb)).max() * SR / 1000
+print(f'master limiter: max GR {-thr:.2f} dB at {i0 / SR:.3f} s, attack (10 %->max) {1000 * (i0 - a) / SR:.1f} ms, release (max->10 %) {1000 * (b - i0) / SR:.1f} ms, '
+      f'steepest change {slope:.3f} dB/ms; time over 0.5 dB GR {(gdb < -0.5).sum() / SR:.2f} s')
+mixx = x
+for (u0, u1) in E.get('breaths', []):
+    print(f'breath gap {u0}-{u1}: music stem {10 * np.log10(np.mean(mus[:, int((u0 + .06) * SR):int((u1 - .06) * SR)] ** 2)):.1f} dB vs 0.3 s before {10 * np.log10(np.mean(mus[:, int((u0 - .35) * SR):int((u0 - .05) * SR)] ** 2)):.1f} dB')
 # music duck in s3
 d3 = lambda a, b: 10 * np.log10(np.mean(mus[:, int(a * SR):int(b * SR)] ** 2))
 print(f'music level dB: s2 {d3(9, 18.5):.1f}, s3 {d3(18.5, 27.5):.1f}, s4 {d3(27.5, 37.5):.1f}, s5 tutti {d3(37.5, 41.5):.1f}, s5 rest {d3(41.5, 48):.1f}, s6 {d3(48, 57.8):.1f}')

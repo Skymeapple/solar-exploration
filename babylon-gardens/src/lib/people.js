@@ -72,9 +72,11 @@ function beardTex(rows) {
     for (let k = 0; k < rows; k++) {
       const yc = (k + 0.5) * rh; const gr = ctx.createLinearGradient(0, k * rh, 0, (k + 1) * rh); gr.addColorStop(0, 'rgba(70,52,36,0.55)'); gr.addColorStop(0.7, 'rgba(30,22,15,0)'); gr.addColorStop(1, 'rgba(6,4,2,0.9)');
       ctx.fillStyle = gr; ctx.fillRect(0, k * rh, W, rh);
-      for (let x = (k % 2) * 3.5 + 2, i = 0; x < W; x += 7, i++) {
-        const cy = yc + (r() - 0.5) * 2; ctx.strokeStyle = '#5a4430'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x + (r() - 0.5), cy, Math.min(2.8, rh * 0.24), 0.4, 5.4); ctx.stroke();
-        ctx.fillStyle = '#0c0805'; ctx.fillRect(x - 0.8, cy - 0.8, 1.6, 1.6);
+      for (let x = (k % 2) * 3.5 + 2, i = 0; x < W; x += 7, i++) { // filled curl spirals with a dark centre
+        const cy = yc + (r() - 0.5) * 2, cx = x + (r() - 0.5), rad = Math.min(2.9, rh * 0.25);
+        ctx.fillStyle = '#3a2a1e'; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#1a120b'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(cx, cy, rad * 0.55, 0.6, 5.6); ctx.stroke();
+        ctx.fillStyle = '#0c0805'; ctx.fillRect(cx - 0.5, cy - 0.5, 1, 1);
       }
     }
   });
@@ -209,7 +211,7 @@ export function makePerson(opts = {}) {
   const head = new THREE.Group(); U(head, 1.5);
   head.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.14, 10).translate(0, -0.03, 0.005), skin));
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 14), skin); skull.scale.set(0.9, 1.08, 1); skull.position.y = 0.1; head.add(skull);
-  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), skin); jaw.scale.set(1, 0.8, 1); jaw.position.set(0, 0.045, 0.035); head.add(jaw);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), skin); jaw.scale.set(0.92, 0.75, 0.9); jaw.position.set(0, 0.045, 0.025); head.add(jaw);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.055, 6), skin); nose.rotation.x = Math.PI / 2 + 0.35; nose.position.set(0, 0.092, 0.105); head.add(nose);
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), skin); ear.scale.set(0.45, 1, 0.75); ear.position.set(s * 0.093, 0.095, 0); head.add(ear);
@@ -230,7 +232,7 @@ export function makePerson(opts = {}) {
   }
   if (!beardless) { // squared beard: one tapered block; the ribbed curl rows are in the texture (no proud ridges)
     const L = type === 'king' ? 0.25 : (type === 'courtier' ? 0.2 : type === 'guard' ? 0.15 : 0.12);
-    const rows = Math.max(3, Math.round(L / 0.045)); const top = 0.078;
+    const rows = Math.max(3, Math.round(L / 0.045)); const top = 0.058; // starts under the lower lip
     const bMat = new THREE.MeshStandardMaterial({ map: beardTex(rows), roughness: 0.75 });
     // rounded in plan (front face bowed), tapering to a squared lower edge; the front slopes slightly forward
     const bg = new THREE.BoxGeometry(0.15, L, 0.095, 8, 5, 2); const pa = bg.attributes.position;
@@ -239,9 +241,12 @@ export function makePerson(opts = {}) {
     bg.computeVertexNormals();
     const bd = new THREE.Mesh(bg, bMat); bd.position.set(0, top - L / 2, 0.058); head.add(bd);
     if (type === 'king') for (let k = 0; k < 8; k++) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), hair); c.position.set(-0.058 + k * 0.0166, top - L + 0.004, 0.1); head.add(c); }
-    for (const s of [-1, 1]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.13, 0.1), bMat); sb.position.set(s * 0.08, 0.105, 0.025); head.add(sb); }
-    const mo = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.03), hair); mo.position.set(0, 0.07, 0.1); head.add(mo);
-    mouth.visible = false;
+    // sideburns stop below the cheekbone, so the cheek above y 0.13 shows skin
+    for (const s of [-1, 1]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.09, 0.08), bMat); sb.position.set(s * 0.083, 0.085, 0.02); head.add(sb); }
+    // narrow moustache over a visible lower lip, its ends curled down
+    const mo = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.014, 0.025), hair); mo.position.set(0, 0.072, 0.103); head.add(mo);
+    for (const s of [-1, 1]) { const ce = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), hair); ce.position.set(s * 0.04, 0.066, 0.1); head.add(ce); }
+    mouth.geometry.dispose(); mouth.geometry = new THREE.BoxGeometry(0.03, 0.007, 0.01); mouth.material = std(0x6a3428, 0.6); mouth.position.set(0, 0.062, 0.101);
   }
   // ---- headgear
   const gold = std(0xc79a35, 0.32, { metalness: 0.85 });
@@ -271,13 +276,18 @@ export function makePerson(opts = {}) {
     vMat.map.repeat.set(2, 1);
     const hp = [[0.215, -0.13], [0.19, -0.075], [0.152, -0.03], [0.132, 0.04], [0.13, 0.12], [0.114, 0.19], [0.072, 0.238], [0.0, 0.252]];
     const hood = new THREE.Mesh(new THREE.LatheGeometry(V2(hp), 24, Math.PI * 0.3, Math.PI * 1.4), vMat); head.add(hood);
+    // coloured trim band along both face edges of the hood, so the cloth reads as cloth (not hair)
+    const trimM = std(opts.veilTrim ?? trimCol, 0.8, { side: THREE.DoubleSide }); const hpT = hp.map(([rr, y]) => [rr + 0.004, y]);
+    for (const ph of [Math.PI * 0.3, Math.PI * 1.7 - Math.PI * 0.055]) head.add(new THREE.Mesh(new THREE.LatheGeometry(V2(hpT), 3, ph, Math.PI * 0.055), trimM));
     const mp = even([[0.27, 0.55], [0.285, 0.85], [0.29, 1.15], [0.285, 1.3], [0.25, 1.38], [0.2, 1.42]], 16).map(([rr, y]) => [rr, y - 0.95]);
     const mantle = new THREE.Mesh(new THREE.LatheGeometry(V2(mp), 20, Math.PI * 0.56, Math.PI * 0.88), vMat); upper.add(mantle);
     if (type === 'queen') {
       const di = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.134, 0.04, 22, 1, true), gold); di.position.y = 0.155; head.add(di);
       for (let k = -3; k <= 3; k++) { const a = k * 0.42; const ro = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), gold); ro.scale.z = 0.4; ro.position.set(Math.sin(a) * 0.135, 0.155, Math.cos(a) * 0.135); ro.lookAt(Math.sin(a) * 2, 0.155, Math.cos(a) * 2); head.add(ro); }
     }
-    const fr = new THREE.Mesh(new THREE.SphereGeometry(0.113, 16, 6, Math.PI * 0.7, Math.PI * 0.6, Math.PI * 0.18, Math.PI * 0.18), hair); fr.position.set(0, 0.1, 0.0); head.add(fr); // hair at the forehead
+    // dark hair at the forehead (above the brows) and down the temples inside the hood
+    const fr = new THREE.Mesh(new THREE.SphereGeometry(0.113, 16, 6, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.14, Math.PI * 0.2), hair); fr.position.set(0, 0.1, 0.0); head.add(fr);
+    for (const ph of [-Math.PI * 0.08, Math.PI * 0.8]) { const tm = new THREE.Mesh(new THREE.SphereGeometry(0.115, 8, 8, ph, Math.PI * 0.28, Math.PI * 0.14, Math.PI * 0.4), hair); tm.position.set(0, 0.1, -0.005); head.add(tm); }
     for (const s of [-1, 1]) { const er = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 4, 10), gold); er.position.set(s * 0.096, 0.065, 0.01); er.rotation.y = Math.PI / 2; head.add(er); }
   }
 
@@ -311,10 +321,11 @@ export function makePerson(opts = {}) {
     const kn = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), skin); knee.add(kn);
     const sn = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.033, LEG_B, 8).translate(0, -LEG_B / 2, 0), skin); knee.add(sn);
     const ankle = new THREE.Group(); ankle.position.y = -LEG_B; knee.add(ankle);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.2), skin); foot.position.set(0, -ANKLE + 0.0275 + (shod ? 0.014 : 0), 0.045); ankle.add(foot);
+    const fg = new THREE.BoxGeometry(0.08, 0.055, 0.2); { const pa = fg.attributes.position; for (let i = 0; i < pa.count; i++) if (pa.getZ(i) > 0) { pa.setX(i, pa.getX(i) * 0.8); pa.setY(i, -0.0275 + (pa.getY(i) + 0.0275) * 0.6); } fg.computeVertexNormals(); }
+    const foot = new THREE.Mesh(fg, skin); foot.position.set(0, -ANKLE + 0.0275 + (shod ? 0.014 : 0), 0.045); ankle.add(foot);
     if (shod) {
       const sole = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.014, 0.2), sandal); sole.position.set(0, -ANKLE + 0.007, 0.042); ankle.add(sole);
-      const heel = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.03), sandal); heel.position.set(0, -ANKLE + 0.035, -0.055); ankle.add(heel);
+      const heel = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.03), sandal); heel.position.set(0, -ANKLE + 0.025, -0.055); ankle.add(heel);
       const strap = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.012, 0.02), sandal); strap.position.set(0, -ANKLE + 0.055, 0.06); ankle.add(strap);
     }
     if (long) th.visible = kn.visible = sn.visible = false;
@@ -377,12 +388,29 @@ export function makePerson(opts = {}) {
     const tMat = new THREE.MeshStandardMaterial({ map: bandTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.5 });
     tMat.map = tMat.map.clone(); tMat.map.repeat.set(4, 1); tMat.map.needsUpdate = true;
     const val = new THREE.Mesh(new THREE.CylinderGeometry(0.465, 0.47, 0.08, 24, 1, true), tMat); val.position.y = -0.18 - 0.032; top.add(val);
-    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.7).translate(0, -0.35, 0), new THREE.MeshStandardMaterial({ map: garmentTex(0x7a2a20, 0xd8b050, { q: 0.6 }), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.17, -0.44); flap.rotation.x = 0.06; top.add(flap);
+    // small flap in the canopy cloth, falling back away from the king (no red column over his cap)
+    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.45).translate(0, -0.225, 0), new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { q: 0.6 }), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.17, -0.45); flap.rotation.x = 0.18; top.add(flap);
     g.add(parasol); parasol.userData = { pole, top, flap };
     rigParasol(parasol, new V3(0.0, 0.58, 0.27), new V3(opts.parasolOffset ?? 0.45, 2.46, opts.parasolAhead ?? 0.78));
   }
   // musicians (Ashurbanipal garden-party and Til-Tuba reliefs): vertical angular harp, lyre
   let instr = null; const wood = std(0x5a3a22, 0.6);
+  // Plucking: note onsets per hand (sorted times). A synthetic rhythm is used unless rig.setCues(times) is given
+  // the score's onsets (build/music_cues.json). Each onset: the hand moves to its string just before, then flicks
+  // out through it (60 ms) and relaxes back (~150 ms), a 7-9 cm motion that reads at film scale.
+  const ons = { R: [], L: [] };
+  const synth = (twoHands) => { const rr = mulberry32((opts.seed || 0) * 31 + 7); ons.R = []; ons.L = []; let t = rr() * 0.3, n = 0;
+    while (t < 90) { if (rr() < 0.82) { (twoHands && n % 2 ? ons.L : ons.R).push(t); n++; if (twoHands && rr() < 0.12) (n % 2 ? ons.L : ons.R).push(t + 0.01); } t += [0.3, 0.3, 0.45, 0.15, 0.3][Math.floor(rr() * 5)]; }
+    ons.R.sort((a, b) => a - b); ons.L.sort((a, b) => a - b); };
+  const lastOn = (arr, t) => { let lo = 0, hi = arr.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) { i = m; lo = m + 1; } else hi = m - 1; } return i; };
+  const strIdx = (i, n) => { const x = Math.sin(i * 12.9898 + (opts.seed || 0) * 4.1) * 43758.5453; return Math.floor((x - Math.floor(x)) * n); };
+  // returns { k: string coordinate 0..n-1 (blended toward the next note), f: flick 0..1 }
+  const pluckState = (arr, t, n) => {
+    const i = lastOn(arr, t); const dt = i < 0 ? 9 : t - arr[i]; const next = arr[i + 1];
+    const f = dt < 0.06 ? dt / 0.06 : Math.exp(-(dt - 0.06) / 0.15);
+    let k = i < 0 ? n / 2 : strIdx(i, n); if (next !== undefined) { const kn = strIdx(i + 1, n); k = lerp(k, kn, smooth(next - 0.14, next - 0.02, t)); }
+    return { k, f };
+  };
   const strings = (pairs) => { const pos = []; for (const [a, b] of pairs) pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xd8c8a0 })); };
   if (opts.prop === 'harp') { // sound-box rising from the chest, slanting forward; horizontal arm at the bottom; strings vertical
@@ -394,8 +422,11 @@ export function makePerson(opts = {}) {
     instr.add(strings(pr));
     for (let i = 0; i < 4; i++) { const ts = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.16, 5), std(0x8e2a20, 0.8)); ts.position.set(0.03 + (i - 1.5) * 0.012, 0.88, 0.76 - i * 0.012); instr.add(ts); }
     g.add(instr);
-    instr.userData.hands = (t) => { const a = Math.sin(t * Math.PI * 2 * 3.4), b = Math.sin(t * Math.PI * 2 * 3.1 + 1.3);
-      return { R: new V3(-0.04, 1.24 + 0.03 * a, 0.36 + 0.04 * b), L: new V3(0.1, 1.32 + 0.025 * b, 0.42 + 0.035 * a) }; };
+    synth(true); instr.userData.twoHands = true;
+    instr.userData.hands = (t) => { // right hand plucks from the -x side of the string plane, left hand from the +x side
+      const R = pluckState(ons.R, t, 6), Lh = pluckState(ons.L, t, 6);
+      return { R: new V3(0.03 - 0.035 - 0.085 * R.f, 1.16 + 0.025 * R.k - 0.035 * R.f, 0.24 + 0.05 * R.k + 0.02 * R.f),
+        L: new V3(0.03 + 0.035 + 0.085 * Lh.f, 1.22 + 0.025 * Lh.k - 0.035 * Lh.f, 0.26 + 0.045 * Lh.k + 0.02 * Lh.f) }; };
   }
   if (opts.prop === 'lyre') { // box resonator at the chest, two diverging arms and a yoke, held tilted outward
     instr = new THREE.Group(); const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.17, 0.07), wood); box.position.y = 0.085; instr.add(box);
@@ -403,18 +434,28 @@ export function makePerson(opts = {}) {
     const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.5, 6).rotateZ(Math.PI / 2), wood); yoke.position.set(0, 0.6, 0); instr.add(yoke);
     const pr = []; for (let i = 0; i < 6; i++) { const x = -0.1 + i * 0.04; pr.push([new V3(x, 0.17, 0.03), new V3(x * 1.35, 0.59, 0.0)]); } instr.add(strings(pr));
     instr.position.set(0.1, 1.0, 0.3); instr.rotation.set(-0.35, 0, 0.42); g.add(instr);
-    instr.userData.hands = (t) => { instr.updateMatrix(); const a = Math.sin(t * Math.PI * 2 * 3.6);
-      return { L: new V3(0.2, 0.42, -0.02).applyMatrix4(instr.matrix), R: new V3(0.02 + 0.07 * a, 0.3 + 0.03 * Math.sin(t * 7.1), 0.06).applyMatrix4(instr.matrix) }; };
+    synth(false); instr.userData.twoHands = false;
+    instr.userData.hands = (t) => { instr.updateMatrix(); const R = pluckState(ons.R, t, 6); const xs = -0.1 + 0.04 * R.k;
+      return { L: new V3(0.2, 0.42 + 0.01 * R.f, -0.02).applyMatrix4(instr.matrix), R: new V3(xs * 1.15 + 0.03 * R.f, 0.33 - 0.03 * R.f, 0.05 + 0.09 * R.f).applyMatrix4(instr.matrix) }; };
   }
   let whisk = null;
   if (opts.prop === 'whisk') { // fly-whisk held up over the shoulder (attendants behind the king on Assyrian reliefs)
     // gold-capped handle rising from the fist; a tuft of white horsehair strands drooping from its top
     whisk = new THREE.Group(); const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.013, 0.36, 6).translate(0, 0.12, 0), gold); whisk.add(stick);
-    const hairM = std(0xe8e0cc, 0.95); const wr = mulberry32(5);
-    for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; const st = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.3, 3).translate(0, -0.15, 0), hairM);
-      st.position.set(0, 0.3, 0); st.rotation.set(0.25 + 0.6 * Math.cos(a) + 0.1 * wr(), 0, 0.6 * Math.sin(a)); whisk.add(st); }
+    const hairM = std(0xe8e0cc, 0.95); const wr = mulberry32(5); whisk.userData.strands = [];
+    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2 + 0.2 * wr(); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.001, 0.32, 3).translate(0, -0.16, 0), hairM);
+      st.position.set(0, 0.3, 0); whisk.add(st); whisk.userData.strands.push({ st, a, k: wr() * 6.3 }); }
     whisk.position.set(0, -ARM_B, 0); aR.el.add(whisk);
     hold.R = new V3(-0.2, 1.3, 0.24);
+  }
+  let flower = null;
+  if (opts.prop === 'flower') { // lotus held up in the right hand (Ashurbanipal garden relief: the queen with a flower)
+    flower = new THREE.Group(); const lot = std(0xe8d8b0, 0.7, { side: THREE.DoubleSide });
+    flower.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.25, 4).translate(0, 0.08, 0), std(0x5a6a2a, 0.8)));
+    for (let k = 0; k < 3; k++) { const pet = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 5, 1, true).translate(0, 0.035, 0), lot); pet.position.set(0, 0.2, 0); pet.rotation.set(0.35 * Math.cos(k * 2.1), 0, 0.35 * Math.sin(k * 2.1)); flower.add(pet); }
+    const bud = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.06, 5), lot); bud.position.y = 0.23; flower.add(bud);
+    flower.position.set(0, -ARM_B, 0); aR.el.add(flower);
+    hold.R = new V3(-0.16, 1.25, 0.25);
   }
   let bowl = null;
   if (opts.prop === 'bowl') { bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std(0xb08a40, 0.35, { metalness: 0.7, side: THREE.DoubleSide })); bowl.position.set(0, 1.04, 0.3); g.add(bowl); }
@@ -455,8 +496,14 @@ export function makePerson(opts = {}) {
     if (parasol) { const u = parasol.userData; solveArm(aL, toUpper(u.hL), POLE_L); solveArm(aR, toUpper(u.hR), POLE_R); }
     if (whisk) { // keep the handle upright, leaning back over the shoulder, whatever the forearm does
       g.updateMatrixWorld(true); const qe = new THREE.Quaternion(); aR.el.getWorldQuaternion(qe); const qg = new THREE.Quaternion(); g.getWorldQuaternion(qg);
-      const dir = new V3(0.05, 0.9, -0.42).normalize().applyQuaternion(qg).applyQuaternion(qe.invert()); whisk.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir);
+      const tt = rig.clock || 0; const fl = 0.25 * Math.sin(2 * Math.PI * 0.6 * tt); // slow side-to-side flick
+      const dir = new V3(0.05 + 0.42 * Math.sin(fl), 0.9, -0.42 * Math.cos(fl)).normalize().applyQuaternion(qg).applyQuaternion(qe.invert()); whisk.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir);
+      for (const { st, a, k } of whisk.userData.strands) { const d = 0.4 + 0.12 * Math.sin(2 * Math.PI * 0.9 * tt + k) - 0.3 * fl * Math.sin(a); st.rotation.set(0.15 + d * Math.cos(a), 0, d * Math.sin(a)); }
     }
+    if (flower) { g.updateMatrixWorld(true); const qe = new THREE.Quaternion(); aR.el.getWorldQuaternion(qe); const qg = new THREE.Quaternion(); g.getWorldQuaternion(qg);
+      flower.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(0.1, 1, 0.25).normalize().applyQuaternion(qg).applyQuaternion(qe.invert())); }
+    if ((type === 'queen' || type === 'woman') && !hold.Lu && !hold.L) { // left forearm folded at the waist
+      const sw = 0.02 * Math.sin((rig.clock || 0) * 1.3); solveArm(aL, toUpper(new V3(0.02, 1.02 + sw, 0.16)), POLE_L); }
     if (instr) { const h = instr.userData.hands(rig.clock || 0); solveArm(aL, toUpper(h.L), POLE_L); solveArm(aR, toUpper(h.R), POLE_R); }
     if (bowl) { solveArm(aL, toUpper(new V3(0.1, 1.04, 0.3)), POLE_L); solveArm(aR, toUpper(new V3(-0.1, 1.04, 0.3)), POLE_R); }
   };
@@ -466,6 +513,7 @@ export function makePerson(opts = {}) {
 
   // standing at rest; attention = no head turning (guards)
   rig.stand = (t, { attention = type === 'guard', look = 1 } = {}) => {
+    rig.clock = t;
     base(); legsStand(0, -0.004, 0, 0.03, -0.01);
     const sd = (opts.seed || 0) * 1.7; const b = Math.sin(t * 1.4 + sd);
     upper.rotation.x = 0.01 * b; aL.sh.rotation.x += 0.02 * b; aR.sh.rotation.x -= 0.02 * b;
@@ -488,8 +536,9 @@ export function makePerson(opts = {}) {
     hy -= 0.008 * amt; body.position.set(0, hy - 0.86, 0);
     for (const f of feet) solveLeg(f.lg, hy, 0, f.fz, f.fy, f.pitch);
     rig.skirtFollow();
-    const s = Math.sin(c * Math.PI * 2) * amt; const swing = rig.elite || type === 'priest' ? 0.14 : (female ? 0.22 : 0.38);
-    aL.sh.rotation.x = 0.05 - s * swing; aR.sh.rotation.x = 0.05 + s * swing; aL.el.rotation.x = aR.el.rotation.x = -0.22 - Math.abs(s) * 0.1;
+    const s = Math.sin(c * Math.PI * 2) * amt; const swing = (rig.elite || type === 'priest') ? (female ? 0.14 : 0.2) : (female ? 0.22 : 0.38);
+    const elb = (rig.elite || type === 'priest') && !female ? -0.35 : -0.22;
+    aL.sh.rotation.x = 0.05 - s * swing; aR.sh.rotation.x = 0.05 + s * swing; aL.el.rotation.x = elb - Math.max(0, s) * 0.15; aR.el.rotation.x = elb - Math.max(0, -s) * 0.15;
     upper.rotation.y = s * 0.05; upper.rotation.x = 0.03 * amt; skirt.rotation.y = -s * 0.03;
     applyHolds();
   };
@@ -533,6 +582,9 @@ export function makePerson(opts = {}) {
     const mid = (ks[0] + ks[1]) / 2, half = Math.max(Math.abs(ks[0] - ks[1]) / 2, 0.15 / Math.sqrt(L2)); const sgn = ks[0] >= ks[1] ? 1 : -1;
     solveArm(aR, worldToUpper(a0.clone().addScaledVector(ax, mid + sgn * half)), POLE_R, w); solveArm(aL, worldToUpper(a0.clone().addScaledVector(ax, mid - sgn * half)), POLE_L, w);
   };
+  // score onsets for this player's instrument; the harp alternates hands (two onsets within 40 ms = both hands)
+  rig.setCues = (times) => { if (!instr || !times || !times.length) return; const ts = [...times].sort((a, b) => a - b); ons.R = []; ons.L = [];
+    if (!instr.userData.twoHands) { ons.R = ts; return; } let h = 0; for (const t of ts) { h ^= 1; (h ? ons.R : ons.L).push(t); } };
   rig.play = (t) => { rig.clock = t; rig.stand(t, { look: 0.25 }); head.rotation.x = 0.12; };
   if (prop && opts.prop === 'hoe') prop.visible = true;
   return rig;
@@ -576,7 +628,7 @@ export function walker(rig, path, speed, t0 = 0, loop = true, o = {}) {
     } else {
       let d = (t + t0) * speed; cum = d; d = loop ? ((d % total) + total) % total : Math.min(d, total); const q = at(d); pos = q.p; yaw = q.yaw;
     }
-    rig.g.position.copy(pos); rig.g.rotation.y = yaw;
+    rig.g.position.copy(pos); rig.g.rotation.y = yaw; rig.clock = t;
     if (amt < 0.002) rig.stand(t, { look: 0.4 }); else rig.walkCycle(cum / D + off, D, amt);
     return { pos, yaw, amt };
   };
@@ -599,7 +651,7 @@ export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
   const G = { dx: 1.55, ux: -1.4, sx: 0.45, sz: -1.2, ...(opts.geo || {}) };
   const D = river ? new V3(qx - 3.3, lower.y - 0.05, lower.z - 0.6) : new V3(lower.x + G.dx, lower.y - 0.05, lower.z - 0.72);
   const U = river ? new V3(upper.x - 1.0, upper.y + 0.4, lower.z - 0.6) : new V3(upper.x + G.ux, upper.y + 0.4, lower.z - 0.72);
-  const stand = river ? new V3(qx - 2.65, platformY, D.z + 0.3) : new V3(D.x + G.sx, lowPlat + STEP_H, lower.z + G.sz);
+  const stand = river ? new V3(qx - 2.75, platformY, D.z + 0.3) : new V3(D.x + G.sx, lowPlat + STEP_H, lower.z + G.sz);
   const La = river ? 4.2 : 4.0, Ls = 1.7;
   // tip height at the dip (rope length follows); the pivot sits midway between the dip and pour tip heights so
   // the beam rocks about the horizontal (+-0.4 rad) and the rope barely drifts while lifting
@@ -617,8 +669,10 @@ export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 7), wood); bar.quaternion.setFromUnitVectors(new V3(0, 1, 0), perp); bar.position.set(P.x, P.y - 0.08, P.z); bar.castShadow = true; grp.add(bar);
   if (!river) { // mud-brick step for the operator built against the tank rim, two treads down to the platform
     // (the top tread runs over the rim to the tank lining; the bucket dips just west of it)
-    const mud = new THREE.MeshStandardMaterial({ map: mudTex(), roughness: 0.97 }); const x0 = stand.x - 0.45, x1 = lower.x + 2.3;
-    for (const [z0, z1, hh] of [[-2.45, -2.1, STEP_H / 3], [-2.1, -1.75, STEP_H * 2 / 3], [-1.75, -0.92, STEP_H]]) {
+    const mud = new THREE.MeshStandardMaterial({ map: mudTex(), roughness: 0.97 }); const x1 = lower.x + 2.3;
+    // treads run 0.8 m west of the operator and a fourth low tread is added, so the step reads as a stair
+    for (const [z0, z1, hh] of [[-2.8, -2.45, STEP_H / 6], [-2.45, -2.1, STEP_H / 3], [-2.1, -1.75, STEP_H * 2 / 3], [-1.75, -0.92, STEP_H]]) {
+      const x0 = stand.x - (z1 > -1.0 ? 0.45 : 0.8);
       const st = new THREE.Mesh(boxUV(new THREE.BoxGeometry(x1 - x0, hh, z1 - z0), x1 - x0, hh, z1 - z0, 0.5), mud); st.position.set((x0 + x1) / 2, lowPlat + hh / 2, lower.z + (z0 + z1) / 2); st.castShadow = st.receiveShadow = true; grp.add(st);
     }
   }
@@ -668,7 +722,7 @@ export function operateShaduf(rig, sh) {
     const yawT = Math.atan2(dx, dz); const dyaw = clamp(Math.atan2(Math.sin(yawT - yaw0), Math.cos(yawT - yaw0)), -1.0, 1.0);
     const yaw = yaw0 + dyaw; const along = hd * Math.cos(yawT - yaw), lat = Math.abs(hd * Math.sin(yawT - yaw));
     const crouch = clamp((1.12 - rel) * 0.4, 0, 0.17); const hy = 0.86 - crouch;
-    const hz = clamp((along - 0.35) * 0.45, -0.03, 0.13); const step = clamp(along - 0.25, 0.1, 0.22);
+    const hz = clamp((along - 0.35) * 0.45, -0.03, 0.13); const step = clamp(along - 0.25, 0.1, sh.river ? 0.05 : 0.22); // river: toes stay on the quay coping
     const dAt = (l) => reach(along, lat, rel, hz, hy, l);
     let lam = 0;
     if (dAt(0) > ARM) { const top = rel > 1.45 ? 0.2 : 0.7; let a = 0, b = top; if (dAt(b) > ARM) lam = b; else { for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (dAt(m) > ARM) a = m; else b = m; } lam = b; } }
@@ -685,18 +739,22 @@ export function operateShaduf(rig, sh) {
     const useRim = B.def < A.def - 0.05 && A.def > 0.02; const C = useRim ? B : A; const grip = useRim ? rim : rope;
     const w = 1 - smooth(0.0, 0.16, C.def); const lean = C.lam * w + 0.04;
     rig.stand(t, { attention: true });
-    rig.g.position.copy(S); rig.g.rotation.y = lerp(yaw0, C.yaw, Math.max(w, 0.6));
+    rig.g.position.copy(S); let yaw = lerp(yaw0, C.yaw, Math.max(w, 0.6));
+    // out of reach (swing and pour): turn body and head to watch the bucket empty
+    const yB = Math.atan2(bk.x - S.x, bk.z - S.z); const dB = Math.atan2(Math.sin(yB - yaw), Math.cos(yB - yaw)); const kB = 0.7 * (1 - smooth(0.0, 0.6, w));
+    yaw += dB * kB; rig.g.rotation.y = yaw;
     const hzW = C.hz * w - 0.03 * (1 - w), hyW = lerp(0.86, C.hy, w);
     rig.body.position.set(0, hyW - 0.86, hzW); solveLegPair(rig, hyW, hzW, lerp(0.1, C.step, w), -0.14);
     rig.upper.rotation.set(lean, 0, 0);
     // look at the hands, or follow the bucket up and over when it is out of reach
     const lookUp = Math.atan2(bk.y + 0.3 - (S.y + 1.55), Math.max(0.4, Math.hypot(bk.x - S.x, bk.z - S.z)));
-    rig.head.rotation.set(lerp(-clamp(lookUp, -0.3, 0.6), 0.25, w) - lean * 0.6 * w, 0, 0);
+    rig.head.rotation.set(lerp(-clamp(lookUp, -0.3, 0.6), 0.25, w) - lean * 0.6 * w, clamp(dB * (1 - kB), -0.9, 0.9) * (1 - smooth(0.0, 0.6, w)), 0);
     // hands: hand over hand on the rope while hauling it down on the return; either side of the rim on the bucket
     let gR, gL;
     if (useRim) { const side = new V3(-toS.z, 0, toS.x).multiplyScalar(0.11); gR = grip.clone().add(side); gL = grip.clone().sub(side); }
     else { const hh = (u > 0.74 || u < 0.08) ? Math.sin(((u + 0.26) % 1) * 55) * 0.07 : 0; gR = grip.clone().add(new V3(0, hh - 0.04, 0)); gL = grip.clone().add(new V3(0, 0.09 - hh, 0)); }
-    rig.aL.sh.rotation.set(0.1, 0, 0.08); rig.aR.sh.rotation.set(0.1, 0, -0.08); rig.aL.el.rotation.set(-0.35, 0, 0); rig.aR.el.rotation.set(-0.35, 0, 0);
+    // between grips the hands wait at chest height, ready to catch the returning rope
+    rig.aL.sh.rotation.set(-0.6, 0, 0.1); rig.aR.sh.rotation.set(-0.6, 0, -0.1); rig.aL.el.rotation.set(-0.9, 0, 0); rig.aR.el.rotation.set(-0.9, 0, 0);
     const wArm = Math.max(w, 0.35 * (1 - smooth(0.0, 0.5, C.def)));
     solveArm(rig.aR, rig.worldToUpper(gR), new V3(-1, -0.4, -0.2), wArm); solveArm(rig.aL, rig.worldToUpper(gL), new V3(1, -0.4, -0.2), wArm);
     return { s, w, rim: useRim };

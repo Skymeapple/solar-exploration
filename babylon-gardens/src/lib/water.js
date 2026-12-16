@@ -108,7 +108,7 @@ export function buildCascades(scene, waterMat, cistern) {
     const below = L.TIERS[t.i - 1];
     const fy = below ? below.y1 + WK : 0.1; const by = fy + 0.42;
     chute(t.xw - 0.55, yw - 0.05, by, z);
-    basin(t.xw - 1.9, z - 1.5, t.xw - 0.02, z + 1.5, fy, by);
+    basin(t.xw - 1.9, z - 1.3, t.xw - 0.02, z + 1.3, fy, by);
     // rill across this terrace from the basin at the foot of the next wall (or the summit channel) to the lip
     const nx = L.TIERS[t.i + 1];
     if (nx) {
@@ -134,7 +134,7 @@ export function buildCascades(scene, waterMat, cistern) {
   // ground level: drain from each ground basin across the quay to an outfall in the river wall
   for (const z of L.CASCADE_Z) {
     const x0 = L.TIERS[0].xw - 1.9;
-    channel(L.RIVER.xEast - 3, z - 0.3, x0 - 0.25, z + 0.3, 0.06, 0.22, 0.04); // sunk flush with the promenade, through a cut in the quay coping
+    channel(L.RIVER.xEast - 3, z - 0.3, x0 - 0.25, z + 0.3, 0.02, 0.22, 0.10); // sunk flush with the promenade, through a cut in the quay coping
     stone.push(boxG(L.RIVER.xEast - 3.6, -0.05, z - 0.45, L.RIVER.xEast, 0.02, z + 0.45));
     chute(L.RIVER.xEast - 2.8, 0.04, L.RIVER.level, z, 0.55);
   }
@@ -144,7 +144,7 @@ export function buildCascades(scene, waterMat, cistern) {
   const sm = new THREE.Mesh(mergeAll(stone), new THREE.MeshStandardMaterial({ color: 0xb8a487, roughness: 0.85 })); sm.receiveShadow = true; sm.castShadow = true; sm.name = 'stone-lips'; grp.add(sm);
   // fine spray where each chute strikes its basin
   const r = mulberry32(5); const NP = 90; const N = foamPts.length * NP; const pos = new Float32Array(N * 3); const seeds = new Float32Array(N);
-  foamPts.forEach(([x, y, z, w], k) => { for (let i = 0; i < NP; i++) { const j = k * NP + i; pos[j * 3] = x + (r() - 0.5) * 0.8; pos[j * 3 + 1] = y + r() * 0.3; pos[j * 3 + 2] = z + (r() - 0.5) * (w + 0.2); seeds[j] = r(); } });
+  foamPts.forEach(([x, y, z, w], k) => { for (let i = 0; i < NP; i++) { const j = k * NP + i; const k2 = Math.min(1, w / 1.6); pos[j * 3] = x + (r() - 0.5) * 0.8 * k2; pos[j * 3 + 1] = y + r() * 0.3 * k2 - (i >= NP * k2 * k2 ? 500 : 0); pos[j * 3 + 2] = z + (r() - 0.5) * (w + 0.2); seeds[j] = r(); } }); // fewer, tighter puffs on narrow spouts
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('seed', new THREE.BufferAttribute(seeds, 1));
   const pm = new THREE.PointsMaterial({ map: T.softSprite(), size: 0.8, transparent: true, opacity: 0.45, depthWrite: false, color: 0xe8f0f0, sizeAttenuation: true });
   pm.onBeforeCompile = (sh) => { sh.uniforms.uTime = G.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; attribute float seed;').replace('#include <begin_vertex>', '#include <begin_vertex>\n float ph = fract(uTime*0.9 + seed); transformed.y += ph*0.5; transformed.x -= ph*0.4;'); };
@@ -158,8 +158,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 function mergeAll(gs) { return mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g))); }
 
 export function buildMoat(waterMat) {
-  // moat runs from the river's east bank eastwards (it must not overlap the Euphrates)
-  const x0 = L.RIVER.xEast, x1 = 3000;
-  const g = new THREE.PlaneGeometry(x1 - x0, L.MOAT.z1 - L.MOAT.z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, -1.4, (L.MOAT.z0 + L.MOAT.z1) / 2);
-  const m = new THREE.Mesh(g, waterMat); m.receiveShadow = true; m.name = 'moat'; return m;
+  // outer moat from the river's east bank to the outer wall's return; inner moat before the city walls east of it
+  const grp = new THREE.Group(); grp.name = 'moat';
+  for (const [x0, x1, z0, z1] of [[L.RIVER.xEast, L.MOAT.x1, L.MOAT.z0, L.MOAT.z1], [L.MOAT2.x0, L.MOAT2.x1, L.MOAT2.z0, L.MOAT2.z1]]) {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, -1.4, (z0 + z1) / 2);
+    const m = new THREE.Mesh(g, waterMat); m.receiveShadow = true; grp.add(m);
+  }
+  return grp;
 }

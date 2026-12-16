@@ -23,7 +23,7 @@ def load(i, t):
     k = min(n - 1, max(0, int(round((t - a) * FR))))
     return Image.open(os.path.join(src, f'shot{i}', f'f{k:04d}.jpg')).convert('RGB')
 
-DISS = [0.0, 0.375, 0.5, 0.375, 0.0]
+DISS = [0.0, 0.375, 0.5, 0.375, 0.0, 0.0]  # s1|s2 hard cut, dissolves, s5a|s5 hard cut, s5->s6 continuous
 
 def smooth(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
 
@@ -58,8 +58,8 @@ def centered(d, y, s, font, fill, tracking=0):
 CAPTIONS = [  # (start, end, text, source) — shown in the lower letterbox band
     (10.4, 16.9, 'The approach sloped like a hillside, the terraces rising one above another like a theatre.', 'after Diodorus Siculus, Library of History 2.10.2'),
     (19.4, 26.8, 'Men set to the task raised water from the Euphrates, beside the stairway, to the top of the garden.', 'after Strabo, Geography 16.1.5 · Strabo speaks of screws; shown here is the older shaduf'),
-    (28.8, 36.6, 'Over the galleries: reeds in bitumen, two courses of brick set in gypsum, then sheets of lead against the damp.', 'after Diodorus Siculus, Library of History 2.10.5'),
-    (38.8, 46.6, 'In his palace he raised stone terraces like mountains, planted with every kind of tree, for his wife from Media.', 'after Berossus, quoted by Josephus, Against Apion 1.141'),
+    (28.6, 37.1, 'Over the galleries: reeds in bitumen, two courses of brick set in gypsum, then sheets of lead against the damp.', 'after Diodorus Siculus, Library of History 2.10.5'),
+    (38.6, 47.3, 'In his palace he raised stone terraces like mountains, planted with every kind of tree, for his wife from Media.', 'after Berossus, quoted by Josephus, Against Apion 1.141'),
 ]
 
 def wrap2(d, txt, font, maxw):
@@ -88,7 +88,7 @@ def overlay(img, t):
         a = fade(t, s0, s1, 0.7)
         if a > 0:
             def f(d, txt=txt, srcs=srcs):
-                fnt = cormi(37, 500); lines = wrap2(d, txt, fnt, OW * 0.7)
+                fnt = cormi(37, 500); lines = wrap2(d, txt, fnt, OW * 0.78)
                 y = OH - bar + (16 if len(lines) == 1 else 8) * S
                 for ln in lines: centered(d, y, ln, fnt, (232, 222, 200, 255)); y += 44 * S
                 centered(d, y + 8 * S, srcs.upper(), corm(23, 600), (190, 172, 140, 255), tracking=1.6)

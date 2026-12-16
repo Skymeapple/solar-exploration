@@ -119,10 +119,11 @@ def q(t):
     return GRID0 + round((t - GRID0) / EIGHTH) * EIGHTH
 
 
-CUTS = [9.0, 18.5, 27.5, 37.5, 48.0]
+CUTS = [9.0, 18.5, 27.5, 37.5, 42.0, 48.0]
 assert all(abs(q(c) - c) < 1e-9 for c in CUTS), 'cuts must sit on the eighth grid'
-# transitions (centred on the cut): 9.0 hard cut, 18.5 0.75 s, 27.5 1.0 s, 37.5 0.75 s dissolves; 48.0 no cut
-XF = {9.0: 0.04, 18.5: 0.75, 27.5: 1.0, 37.5: 0.75}
+# transitions (centred on the cut): 9.0 hard cut, 18.5 0.75 s, 27.5 1.0 s, 37.5 0.75 s dissolves; 42.0 hard cut
+# (s5a reverse angle -> s5 summit front view: left/right flip on the summit); 48.0 no cut
+XF = {9.0: 0.04, 18.5: 0.75, 27.5: 1.0, 37.5: 0.75, 42.0: 0.04}
 DISSOLVE = 0.75
 
 D3 = 146.83
@@ -232,7 +233,7 @@ def harp_string(f, ring=4.0, t60=6.0, seed=0):
     return y / (np.abs(y[:int(0.25 * SR)]).max() + 1e-9)
 
 
-LYRE_BODY = [(210, 5, 0.85), (390, 6, 0.65), (720, 7, 0.45), (1300, 8, 0.3)]
+LYRE_BODY = [(210, 5, 0.85), (390, 6, 0.5), (720, 7, 0.45), (1300, 8, 0.3)]
 
 
 def lyre_body(x):
@@ -243,7 +244,7 @@ def lyre_body(x):
 
 
 def harp_box(x):
-    return lp(0.65 * x + 0.45 * peak(x, 160, 1.3) + 0.25 * peak(x, 470, 2.0), 3800)
+    return lp(0.65 * x + 0.45 * peak(x, 160, 1.3) + 0.15 * peak(x, 470, 2.0), 3800)
 
 
 # ================================================================ double pipe (one player, one breath)
@@ -263,11 +264,14 @@ def table_osc(tab, phase):
     return tab[i] * (1 - fr) + tab[(i + 1) % M] * fr
 
 
-def double_pipe(notes, drone_env, mel_gain=1.0):
+def double_pipe(notes, drone_env, mel_gain=1.0, breaths=()):
     """notes: (t, deg, beats, orn) on the melody pipe (deg 0 = D4). orn: 'g' upper grace, 't' trill.
     Returns (melody, drone, breath) mono arrays. Both pipes share one breath; no vibrato."""
     rng = R('pipe')
     breath = 10 ** (1.5 / 20 * noise1f(rng, N, (0.4, 1.5, 4.0)))
+    tb = np.arange(N) / SR
+    for a, b in breaths:                                  # the player breathes: both pipes stop together
+        breath *= 1 - smoothstep(a, a + 0.04, tb) * (1 - smoothstep(b - 0.05, b, tb))
     # ---- melody pitch track (log2 freq), phase-continuous, with ornaments
     lf = np.full(N, np.log2(freq(7)))
     gate = np.zeros(N)
@@ -408,6 +412,7 @@ def phrase(inst, t0, seq, amp, **kw):
 # degrees: 0 D3, 1 E3, 2 F3, 3 G3, 4 A3, 5 B3 (B-flat in s5), 6 C4, 7 D4, 8 E4; harp uses deg-7 for D2...
 # ---- s1 (0-9): open CBS dyads over the river; the drone pipe breathes in
 strum('lyre', [0, 4], 1.0, 0.42, ring=3.5)        # D-A  (fifth, pair 1-5)
+harp(1.0, -7, amp=0.25, ring=7.5)                 # soft D2 pedal: the drone pipe only enters at 20.5
 strum('lyre', [4, 7], 3.0, 0.38, ring=3.0)        # A-D' (fourth, pair 5-1')
 strum('lyre', [0, 4], 5.0, 0.32, ring=3.0)
 strum('lyre', [3, 7], 6.5, 0.36, ring=2.5)        # G-D' (fourth)
@@ -422,10 +427,10 @@ lyre(17.0, 4, amp=0.5, beats=1)
 strum('lyre', [3, 7], 18.0, 0.44, ring=1.5)
 # ---- s3 (18.5-27.5): work song, lyre call / pipe answer over the frame drum (music ducked for the shadufs)
 phrase('lyre', 19.0, [(0, 0, .5), (.5, 2, .5), (1, 3, 1)], 0.52)
+harp(19.0, -7, amp=0.2, ring=2.5)                 # D2 pedal bridging to the drone's entry
 strum('lyre', [0, 4], 19.0, 0.3, ring=1.5)
 phrase('pipe', 21.0, [(0, 4, .5, 'g'), (.5, 3, .5), (1, 2, .5), (1.5, 1, .5)], 0)
-phrase('lyre', 23.0, [(0, 3, .5), (.5, 4, .5), (1, 6, 1)], 0.52)
-strum('lyre', [3, 7], 23.0, 0.3, ring=1.5)
+strum('lyre', [3, 7], 23.0, 0.2, ring=1.5)                     # the call at 23.0 is a worker's (pass-3 fix 3)
 phrase('pipe', 25.0, [(0, 6, .5, 'g'), (.5, 5, .5), (1, 4, .5), (1.5, 3, .5), (2, 1, 1)], 0)
 # ---- s4 (27.5-37.5): phrase b on the pipe, harp in rising fifths, lyre fourths, building to E-A at 37
 PHRASE_B = [(0, 4, 1, 'g'), (1, 6, .5), (1.5, 5, .5), (2, 4, 1), (3, 3, 1), (4, 4, .5), (4.5, 5, .5), (5, 6, 1),
@@ -445,7 +450,7 @@ strum('lyre', [4, 7], 41.0, 0.45, ring=1.0)
 phrase('pipe', 37.5, [(0, 0, 2, 'g'), (2, 4, 1, 'g'), (3, 3, .5), (3.5, 4, .5, 't')], 0)
 cym_hits.append((37.5, 0.7, 0.25, 0.03))                      # cymbal 30 ms after the strum: peaks don't stack
 # retuned phrase a (B-flat at 47.5 forms a pure fourth over F)
-phrase('lyre', 42.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1), (4, 2, .5), (4.5, 3, .5), (5, 4, .5), (5.5, 5, .5)], 0.46)
+phrase('lyre', 42.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1), (4, 2, .5), (4.5, 3, .5), (5, 4, .5), (5.5, 5, .5)], 0.42)
 # B-flat is a structural melody note (44.5, 47.5); every B-flat stops by 48.0, where B natural returns
 phrase('pipe', 43.0, [(0, 4, 1.5, 'g'), (1.5, 5, .5), (2, 0, 2, 'g'), (4, 2, .5), (4.5, 5, .5, 'g')], 0)
 lyre_notes[-1]['ring'] = 0.45                                   # lyre B-flat3 at 47.5, damped before the join
@@ -483,7 +488,8 @@ for t in np.arange(37.5, 41.5, 1.0):
         drum_hits.append((t + 0.5, 'slap', 0.4))                 # slap on the off-beats 39.0, 41.0 (clear of the strums)
     else:
         drum_hits.append((t + 0.5, 'tap', 0.3))
-for t, v in [(48.0, 0.5), (50.0, 0.4), (52.0, 0.3)]:                # farewell pulse, then silence
+drum_hits.append((42.0, 'dum', 0.45))                            # lands the 42.0 hard cut with the harp strum
+for t, v in [(48.0, 0.5), (50.0, 0.4)]:                # farewell pulse, then silence (52.0 hit dropped, pass-3 fix 4)
     drum_hits.append((t, 'dum', v))
 
 # ================================================================ render music
@@ -645,19 +651,22 @@ for d in (0, 3, 4, 7):
 symp = lyre_body(hp(symp, 120)) * 0.11
 place(mus['symp'], symp, 0, -0.2)
 
-drone_env = env_lin([(0, 0), (2.0, 0), (6.0, 0.55), (9, 0.6), (18.5, 0.6), (27.5, 0.6), (37.5, 0.95), (41.5, 0.9),
+drone_env = env_lin([(0, 0), (20.5, 0), (21.0, 0.6), (27.5, 0.6), (37.5, 0.95), (41.5, 0.9),
                      (43, 0.55), (48, 0.55), (56, 0.6), (60, 0.6)])
-pmel, pdr = double_pipe(pipe_notes, drone_env)
-place(mus['pipe'], pmel * 0.19, 0, 0.08)
-# s4: -3.5 dB at 450 Hz (Q 1) on the pipe, where its fundamentals pile up over the rising harp fifths
-_w = env_lin([(0, 0), (27.0, 0), (28.0, 1), (37.0, 1), (37.5, 0), (60, 0)])[None]
-mus['pipe'] = mus['pipe'] * (1 - _w) + lfilter(*rbj('peak', 450, -3.5, 1.0), mus['pipe'], axis=-1) * _w
-place(mus['drone'], pdr * 0.095, 0, 0.08)                          # drone pipe ~8 dB under the melody pipe
+# shared breath gaps (0.3 s, both pipes): placed where the melody pipe rests or ends a note, never across an onset
+BREATHS = [(24.3, 24.6), (27.65, 27.95), (36.66, 36.94), (42.6, 42.9), (51.5, 51.8)]
+assert not any(a - 0.03 < q(p[0]) < b + 0.03 for a, b in BREATHS for p in pipe_notes), 'breath gap across a pipe onset'
+pmel, pdr = double_pipe(pipe_notes, drone_env, breaths=BREATHS)
+pmel = pmel * env_lin([(0, 1), (51.5, 1), (51.9, 10 ** (-1.5 / 20)), (60, 10 ** (-1.5 / 20))])   # farewell recedes
+place(mus['pipe'], pmel * 0.19, 0, 0.0)          # centred: score, not the on-screen players
+# -4 dB at 460 Hz (Q 0.9) on the pipe for the whole film: its fundamentals (D4-A4) pile up in the 500 Hz octave
+mus['pipe'] = lfilter(*rbj('peak', 460, -4.0, 0.9), mus['pipe'], axis=-1)
+place(mus['drone'], pdr * 0.095, 0, 0.0)                          # drone pipe ~8 dB under the melody pipe
 
 for i, (t, kind, v) in enumerate(drum_hits):
     rh = np.random.default_rng(3000 + i)
     tq = q(t) + rh.uniform(-0.004, 0.004)                         # +-4 ms human timing, on the master grid
-    place(mus['drum'], frame_drum(kind, v * 10 ** (rh.uniform(-2, 2) / 20), 3000 + i), tq, 0.12)
+    place(mus['drum'], frame_drum(kind, v * 10 ** (rh.uniform(-2, 2) / 20), 3000 + i), tq, 0.0)
 mus['drum'] = hp(mus['drum'], 55, 2)
 # drum bus peak control (fast look-ahead, ~6 dB on the hardest slaps) so the master limiter stays light
 _pk = np.abs(mus['drum']).max(0)
@@ -668,28 +677,55 @@ for i, (t, a, pn, dt) in enumerate(cym_hits):
     place(mus['cym'], cymbal(a, 4000 + i), q(t) + dt, pn)
 
 # arc: per-shot music level (the peak lands on the summit cut) and the shaduf duck (-4.5 dB in s3)
-arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 1.0), (18.1, 1.3), (18.9, 1.0), (27.1, 1.0), (27.9, 0.95),
-               (37.0, 1.05), (37.5, 1.38), (41.3, 1.3), (42.2, 1.05), (48, 1.0), (60, 1.0)])
+arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 0.85), (18.1, 1.15), (18.9, 1.0), (27.1, 1.0), (27.9, 0.8),
+               (37.0, 0.9), (37.5, 1.38), (41.5, 1.3), (42.1, 1.3), (47.5, 1.2), (48, 1.05), (50.5, 0.95), (53.5, 0.86),
+               (55.3, 0.86), (55.5, 1.0), (60, 1.0)])
 duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-2 / 20)), (27.4, 10 ** (-2 / 20)), (27.8, 1), (60, 1)])
-music_dry = sum(mus.values()) * (arc * duck)[None]
-music_dry = lfilter(*rbj('hshelf', 6000, 2.5, 0.707), music_dry, axis=-1)   # air: +2.5 dB above 6 kHz
+WET_GROUP = ('pipe', 'drone', 'drum', 'cym')                   # centred and wetter: read as score (pass-3 fix 2)
+
+
+def bus_eq(x):
+    x = x * (arc * duck)[None]
+    x = lfilter(*rbj('hshelf', 6000, 2.5, 0.707), x, axis=-1)    # air: +2.5 dB above 6 kHz
+    return lfilter(*rbj('peak', 500, -3.5, 0.75), x, axis=-1)     # 500 Hz octave <= +2.5 dB re 1 kHz (pass-3 fix 6)
+
+
+music_wet_grp = bus_eq(sum(v for k, v in mus.items() if k in WET_GROUP))
+music_dry_grp = bus_eq(sum(v for k, v in mus.items() if k not in WET_GROUP))
+music_dry = music_wet_grp + music_dry_grp
+
+
+def gain_curve(g0, look, hold, rate=25.0):
+    """gain computer shared by the bus control and the master limiter (dB domain). g0 = required gain per sample.
+    Attack: look-ahead only (max over +-look, then a centred (look+1)-sample ramp), so the gain is fully down at
+    the peak and starts no earlier than `look` before it. Release (pass-3 fix): hold for `hold` s AFTER the peak
+    (backward-looking max; the old hold ran forwards, i.e. before the peak), then a linear ramp back to unity
+    at `rate` dB/s (cumulative max of r[j] + s*j, minus s*i)."""
+    r = -20 * np.log10(np.minimum(1.0, np.maximum(g0, 1e-6)))
+    L = max(1, int(look * SR))
+    ra = uniform_filter1d(maximum_filter1d(r, 2 * L + 1), L + 1)
+    H = max(1, int(hold * SR))
+    rh = maximum_filter1d(r, H, origin=(H - 1) // 2)                  # out[i] = max(r[i-H+1 .. i])
+    sl = rate / SR
+    j = np.arange(len(r)) * sl
+    rr = np.maximum.accumulate(rh + j) - j                            # linear release after the hold
+    return 10 ** (-np.maximum(np.maximum(ra, rr), r) / 20)
 
 
 def peak_ctrl(x, thr, att=0.005, rel=0.12):
-    """music-bus peak control: 5 ms look-ahead attack, 120 ms release, gain only where |x| > thr"""
+    """music-bus peak control: 5 ms look-ahead attack, hold + release 120 ms after the peak"""
     pk = np.abs(x).max(0)
-    g = np.minimum(1.0, thr / np.maximum(pk, 1e-12))
-    A = int(att * SR)
-    g = minimum_filter1d(g, 2 * A + 1)
-    red = maximum_filter1d(1 - g, int(rel * SR), origin=-(int(rel * SR) // 2) + 1)
-    red = uniform_filter1d(red, int(0.03 * SR))                       # smooth release shape
-    return np.minimum(1 - uniform_filter1d(red, A + 1), 1.0)
+    g0 = np.minimum(1.0, thr / np.maximum(pk, 1e-12))
+    return gain_curve(g0, att, rel * 0.5)
 
 
 _env10 = maximum_filter1d(np.abs(music_dry).max(0), int(0.01 * SR))
 MUS_THR = np.percentile(_env10[int(9 * SR):], 99.6)
 MUS_GR = peak_ctrl(music_dry, MUS_THR)
+_ipk = int(np.argmax(np.abs(music_dry).max(0) / MUS_THR))
+assert _ipk - 0.006 * SR <= np.argmin(MUS_GR) <= _ipk + 0.13 * SR, 'bus gain reduction must follow, not precede, the peak'
 music_dry = music_dry * MUS_GR[None]
+music_wet_grp = music_wet_grp * MUS_GR[None]; music_dry_grp = music_dry_grp * MUS_GR[None]
 print(f'music bus peak control: max GR {-20 * np.log10(MUS_GR.min()):.1f} dB at {np.argmin(MUS_GR) / SR:.2f} s, '
       f'{(MUS_GR < 10 ** (-1 / 20)).sum() / SR:.2f} s over 1 dB')
 
@@ -731,7 +767,8 @@ def convolve(x, ir, mix, norm=True):
     return x * (1 - mix) + wet * mix
 
 
-music = convolve(music_dry, music_ir(), 0.2)
+_IRM = music_ir()
+music = convolve(music_dry_grp, _IRM, 0.15) + convolve(music_wet_grp, _IRM, 0.3)
 
 # ================================================================ ambience
 amb = {k: np.zeros((2, N)) for k in ('river', 'wind', 'casc', 'city', 'birds')}
@@ -836,6 +873,7 @@ def shaduf_list():
         off = r() * period
         pivot = np.array([(lo[0] + hi[0]) / 2 + 0.3, hi[1] - 0.45 + 3.1, lo[2] - 1.7])
         out.append(dict(k=k, period=period, off=off, pivot=pivot, lower=lo, upper=hi, pour_h=0.4,
+                        stand=np.array([(lo[0] + hi[0]) / 2 + 0.3, lo[1] + 0.9, lo[2] - 2.6]),
                         phases=dict(dip=(0.0, 0.12), lift=(0.12, 0.45), swing=(0.4, 0.6), pour=(0.622, 0.735), ret=(0.75, 0.98))))
     # preferred: the shadufs exactly as the scene builds them (people.js makeShaduf via tools/shaduf_dump.mjs):
     # pivot P, dip point D (lower tank / river), pour point U over the upper tank, and the sampled bucket trace,
@@ -851,6 +889,8 @@ def shaduf_list():
             sd.update(period=it['period'], off=it['off'], pivot=np.array(it['P']),
                       lower=np.array([it['D'][0], lo_y, it['D'][2]]), upper=np.array([it['U'][0], up_y, it['U'][2]]),
                       pour_h=max(0.05, it['U'][1] - up_y))
+            if it.get('stand'):
+                sd['stand'] = np.array(it['stand'], float) + np.array([0, 1.6, 0])   # operator's mouth above the stand
             sp = tr[tr[:, 4] > 0.5, 6]
             enter = [tr[i, 6] for i in range(1, len(tr)) if tr[i - 1, 2] > lo_y >= tr[i, 2]]
             if len(sp):
@@ -956,7 +996,8 @@ S3 = ('s3_shadufs', 18.5, 27.5)
 win0, win1 = S3[1] - XF[18.5] / 2, S3[2] + XF[27.5] / 2
 creak_amp = lambda d: 1.6 / max(1.0, d / 8)
 water_amp = lambda d: 1.1 / max(1.0, d / 8)
-for sh in shaduf_list():
+SHADUFS = shaduf_list()
+for sh in SHADUFS:
     rs = np.random.default_rng(5000 + sh['k'])
     Pd, ph = sh['period'], sh['phases']
     for ncyc in range(-2, 8):
@@ -1001,6 +1042,8 @@ _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] /
 G_CREAK, G_WATER = 3.6, 2.6
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
+SFX_GR = peak_ctrl(sfx, 10 ** (-3 / 20) * np.abs(sfx).max())     # tame the one or two pour impacts that hit the master
+sfx = sfx * SFX_GR[None]; sfx_creak = sfx_creak * SFX_GR[None]
 
 # ---- cascades: narrow chutes, trickles + bubble fields (s4), panned from the s4 camera
 S4 = ('s4_cascades', 27.5, 37.5)
@@ -1176,22 +1219,34 @@ def worker_call(rng, d, f0a, f0b):
     src_ += 0.04 * rng.standard_normal(n)
     out = np.zeros(n)
     for fa, fb, Q, g in [(650, 560, 5, 1.0), (1050, 1700, 6, 0.6), (2500, 2600, 8, 0.25)]:
-        # formants glide from 'o' to 'e'; filtered in 4 blocks with interpolated centre
-        k = 6
-        for j in range(k):
-            i0, i1 = j * n // k, (j + 1) * n // k
-            fc = fa + (fb - fa) * smoothstep(0.35, 0.75, (i0 + i1) / 2 / n)
-            seg = peak(src_, fc, Q)[i0:i1]
-            out[i0:i1] += g * seg
+        # formants glide from 'o' to 'e'
+        # smooth glide (pass-3 fix 3): 24 fixed-centre filters, per-sample linear interpolation between neighbours
+        K = 24
+        fc = fa + (fb - fa) * smoothstep(0.35, 0.75, u)
+        pos = (fc - fa) / (fb - fa) * (K - 1) if fb != fa else np.zeros(n)
+        for j in range(K):
+            w = np.clip(1 - np.abs(pos - j), 0, 1)
+            if w.any():
+                out += g * w * peak(src_, fa + (fb - fa) * j / (K - 1), Q)
     out = lp(out, 3000) * np.minimum(1, u / 0.08) * np.minimum(1, (1 - u) / 0.3)
-    return out / (np.abs(out).max() + 1e-9)
+    out = out / (np.abs(out).max() + 1e-9)
+    return np.tanh(2.5 * out) / np.tanh(2.5)          # a shout is compressed: lower crest factor, same peak
 
 
 VOICES = np.zeros((2, N))
 rv = R('voices')
-for t, pan, (f0a, f0b), d in [(20.0, 0.3, (150, 180), 0.6), (24.0, -0.2, (140, 165), 0.5)]:
-    place(VOICES, worker_call(rv, d, f0a, f0b), q(t), pan)
-amb['voices'] = VOICES * 0.2
+VOICE_EVENTS = []
+G_VOICES = 0.3                    # pass 3 asked +8.8 dB; with the tanh compression this is +4.4 dB gain, ~+9 dB RMS
+for t, (f0a, f0b), d in [(20.5, (150, 180), 0.6), (23.0, (140, 165), 0.7)]:
+    # the call comes from the nearest in-frame shaduf operator (stand position from people.js)
+    cand = []
+    for sh in SHADUFS:
+        x, y, z, dd = project(S3[0], q(t) + d / 2, sh['stand'])
+        if z > 0 and abs(x) <= 0.95 and abs(y) <= 1.0:
+            cand.append((dd, sh['k'], sh['stand']))
+    dd, kk, st = min(cand) if cand else (0, -1, SHADUFS[0]['stand'])
+    spatialise(VOICES, worker_call(rv, d, f0a, f0b), q(t), S3[0], st, lambda _d: 1.0, events=VOICE_EVENTS, tag=f'call k{kk}')
+amb['voices'] = VOICES * G_VOICES
 
 ambience_dry = sum(amb.values())
 ambience = convolve(ambience_dry, amb_ir(), 0.25)
@@ -1240,19 +1295,14 @@ def true_peak(x):
     return np.abs(resample_poly(x, 4, 1, axis=1)).max()
 
 
-def tp_gain(x, ceil_db=-1.5, look=0.002, rel=0.06):
-    """4x-oversampled look-ahead peak limiter gain curve (attack over the look-ahead, ~60 ms release)"""
+def tp_gain(x, ceil_db=-1.5, look=0.002, hold=0.04):
+    """4x-oversampled look-ahead true-peak limiter: 2 ms attack, 40 ms hold after the peak, then 25 dB/s release"""
     c = 10 ** (ceil_db / 20)
     os4 = np.abs(resample_poly(x, 4, 1, axis=1)).max(0)
     pk = os4[:4 * (len(os4) // 4)].reshape(-1, 4).max(1)
     pk = np.concatenate([pk, np.full(x.shape[1] - len(pk), pk[-1])])
-    g = np.minimum(1.0, c / np.maximum(pk, 1e-12))
-    L = int(look * SR)
-    g = minimum_filter1d(g, 2 * L + 1)
-    red = maximum_filter1d(1 - g, int(rel * SR), origin=-(int(rel * SR) // 2) + 1)   # hold over the release
-    g = 1 - uniform_filter1d(red, L + 1)
-    g = np.minimum(g, minimum_filter1d(np.minimum(1.0, c / np.maximum(pk, 1e-12)), 2 * L + 1))
-    return uniform_filter1d(g, L // 2 + 1)
+    g0 = np.minimum(1.0, c / np.maximum(pk, 1e-12))
+    return gain_curve(g0, look, hold)
 
 
 TARGET = -16.0
@@ -1280,13 +1330,15 @@ if os.environ.get('AUDIO_STEMS'):
     fg = (gain_total * fade)[None]
     np.savez_compressed(os.path.join(d, 'stems.npz'), music=(music * fg).astype(np.float32),
                         ambience=(ambience * fg).astype(np.float32), sfx=(sfx_w * fg).astype(np.float32),
-                        sfx_dry=(sfx * fg).astype(np.float32), creak=(convolve(sfx_creak, amb_ir(), 0.3) * fg).astype(np.float32), gain=gain_total.astype(np.float32))
+                        sfx_dry=(sfx * fg).astype(np.float32), creak=(convolve(sfx_creak, amb_ir(), 0.3) * fg).astype(np.float32), gain=gain_total.astype(np.float32),
+                        voices=(convolve(amb['voices'], amb_ir(), 0.25) * fg).astype(np.float32))
     gl = gain_total.mean()
+    np.savez_compressed(os.path.join(d, 'mus_stems.npz'), **{k: (bus_eq(v) * MUS_GR[None] * fg).mean(0).astype(np.float32) for k, v in mus.items()})
     rows = [('mus:' + k, v * (arc * duck)[None]) for k, v in mus.items()] + [('amb:' + k, v) for k, v in amb.items()] + [('sfx', sfx)]
-    print('stem dB per shot (pre-reverb, post-arc, x master gain):  s1     s2     s3     s4     s5     s6')
+    print('stem dB per shot (pre-reverb, post-arc, x master gain):  s1     s2     s3     s4     s5a    s5     s6')
     for k, v in rows:
         print(f'  {k:10s}', ' '.join(f'{10 * np.log10(np.mean((v[:, int(a * SR):int(b * SR)] * gl) ** 2) + 1e-20):6.1f}'
-                                      for a, b in [(0, 9), (9, 18.5), (18.5, 27.5), (27.5, 37.5), (37.5, 48), (48, 60)]))
+                                      for a, b in [(0, 9), (9, 18.5), (18.5, 27.5), (27.5, 37.5), (37.5, 42), (42, 48), (48, 60)]))
     _pm = maximum_filter1d(np.abs(mix_pre).max(0), int(0.05 * SR))
     _top = []
     for i in np.argsort(-np.abs(mix_pre).max(0))[:4000]:
@@ -1302,7 +1354,7 @@ if os.environ.get('AUDIO_STEMS'):
         i, j = int(w0 * SR), int(w1 * SR)
         print(f'  {w0}-{w1}: ' + ' '.join(f'{k} {20 * np.log10(np.abs(v[:, i:j] * gl).max() + 1e-12):.1f}' for k, v in rows if np.abs(v[:, i:j]).max() > 0)
               + f' | music_wet {20 * np.log10(np.abs(music[:, i:j] * gl).max()):.1f} mix {20 * np.log10(np.abs(mix_pre[:, i:j] * gl).max()):.1f}')
-    json.dump(dict(events=EVENTS, birds=BIRD_EVENTS, cam_src=CAM_SRC, shaduf_src=SHADUF_SRC,
+    json.dump(dict(events=EVENTS, birds=BIRD_EVENTS, voices=VOICE_EVENTS, breaths=BREATHS, cuts=CUTS, cam_src=CAM_SRC, shaduf_src=SHADUF_SRC,
                    musicians={'lyre': [(n['t'], n['pan']) for n in lyre_notes if 37.5 <= n['t'] < 51], 'harp': [(n['t'], n['pan']) for n in harp_notes if 37.5 <= n['t'] < 51]}, lyre=lyre_notes, harp=harp_notes, pipe=pipe_notes,
                    drum=[(float(a), b, float(c)) for a, b, c in drum_hits]), open(os.path.join(d, 'events.json'), 'w'), default=float)
 
@@ -1314,6 +1366,18 @@ os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 with wave.open(out, 'wb') as w:
     w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
     w.writeframes(pcm.T.tobytes())
+# note onsets for the picture (pluck flicks etc.): build/music_cues.json next to the wav, sorted by time.
+# t = actual onset in s (strums: each string at its swept time), instr in harp | lyre | pipe | drum, deg = scale degree
+# (0 = D3; harp degrees < 0 are the low octave), amp = relative pluck strength
+cues = [dict(t=round(float(n['t']), 4), instr='lyre', deg=int(n['deg']), amp=round(float(n['amp']), 3)) for n in lyre_notes] + \
+       [dict(t=round(float(n['t']), 4), instr='harp', deg=int(n['deg']), amp=round(float(n['amp']), 3)) for n in harp_notes] + \
+       [dict(t=round(float(q(t)), 4), instr='pipe', deg=int(dg), amp=1.0) for t, dg, *_ in pipe_notes] + \
+       [dict(t=round(float(q(t)), 4), instr='drum', deg=0, amp=round(float(v), 3)) for t, kind, v in drum_hits]
+cues.sort(key=lambda c: (c['t'], c['instr']))
+cue_path = os.path.join(os.path.dirname(os.path.abspath(out)), 'music_cues.json')
+with open(cue_path, 'w') as f:
+    json.dump(cues, f, indent=0)
+print(f'wrote {cue_path}: {len(cues)} cues ({sum(c["instr"] == "harp" for c in cues)} harp, {sum(c["instr"] == "lyre" for c in cues)} lyre)')
 print(f'wrote {out}: {N / SR:.1f} s, {lufs(mix):.2f} LUFS, TP {20 * np.log10(true_peak(mix)):.2f} dBTP, '
       f'limiter max GR {-20 * np.log10(gain_total.min() / gain_total.max()):.1f} dB, camera {CAM_SRC}, '
       f'{len(EVENTS)} shaduf events ({SHADUF_SRC})')
