@@ -97,13 +97,13 @@ const anim = []; // functions(t)
 // ground (alluvial plain) leaving gaps for river and moat
 {
   const gm = triplanar(new THREE.MeshStandardMaterial({ map: T.groundTexture({}), roughness: 1 }), 1 / 36);
-  const parts = [[L.RIVER.xEast, -12000, 14000, L.MOAT.z0], [L.MOAT.x1, L.MOAT.z0, 14000, L.MOAT2.z0], [L.RIVER.xEast, L.MOAT.z1, L.MOAT.x1, 12000], [L.MOAT.x1, L.MOAT2.z1, 14000, 12000], [-14000, -12000, L.RIVER.xWest, 12000]];
+  const parts = [[L.RIVER.xEast, -12000, 14000, L.MOAT.z0], [L.MOAT.x1, L.MOAT.z0, 14000, L.MOAT2.z0], [L.RIVER.xEast, L.MOAT.z1, L.MOAT.x1, 12000], [L.MOAT.x1, L.MOAT2.z1, 14000, 12000], [L.MOAT2.x1, L.MOAT2.z0, 14000, L.MOAT2.z1], [-14000, -12000, L.RIVER.xWest, 12000]];
   for (const [x0, z0, x1, z1] of parts) { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2); const m = new THREE.Mesh(g, gm); m.receiveShadow = true; scene.add(m); }
   // river bed (seen at shallow angles through the water edge) and moat banks
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(L.RIVER.xEast - L.RIVER.xWest, 24000).rotateX(-Math.PI / 2).translate((L.RIVER.xEast + L.RIVER.xWest) / 2, L.RIVER.level - 3, 0), new THREE.MeshStandardMaterial({ color: 0x2a2a1c })); scene.add(bed);
   for (const [x0, x1, z0, z1] of [[L.RIVER.xEast, L.MOAT.x1, L.MOAT.z0, L.MOAT.z1], [L.MOAT2.x0, L.MOAT2.x1, L.MOAT2.z0, L.MOAT2.z1]]) { // brick-lined banks (+ end walls)
     for (const z of [z0 - 1, z1 + 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 2, 4, 2).translate((x0 + x1) / 2, -2, z), M.brickFar); m.receiveShadow = true; scene.add(m); }
-    const e = new THREE.Mesh(new THREE.BoxGeometry(2, 4, z1 - z0 + 4).translate(x1 === L.MOAT.x1 ? x1 + 1 : x0 - 1, -2, (z0 + z1) / 2), M.brickFar); e.receiveShadow = true; scene.add(e);
+    for (const ex of x1 === L.MOAT.x1 ? [x1 + 1] : [x0 - 1, x1 + 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(2, 4, z1 - z0 + 4).translate(ex, -2, (z0 + z1) / 2), M.brickFar); e.receiveShadow = true; scene.add(e); }
   }
   // garden promenade paving between quay and garden front
   for (const [z0, z1] of [[-115, -21.55], [-20.45, 20.45], [21.55, 62]]) { const prom = new THREE.Mesh(new THREE.BoxGeometry(22, 0.1, z1 - z0).translate(-71, 0.05, (z0 + z1) / 2), M.paving); prom.receiveShadow = true; scene.add(prom); } // cut for the two drains
@@ -112,7 +112,8 @@ const anim = []; // functions(t)
 const fogUniform = fog;
 const river = W.buildRiver(scene, fogUniform); scene.add(river); W.hookSkyless(river, [sky, clouds], renderer);
 const stillWater = W.stillWaterMaterial(); anim.push((t) => stillWater.userData.animate(t));
-scene.add(W.buildMoat(stillWater));
+const moatWater = W.stillWaterMaterial(); moatWater.roughness = 0.14; moatWater.userData.envExplicit = 0.55; // rougher than the cascade pools: no sky 'laser line' to the horizon
+anim.push((t) => moatWater.userData.animate(t)); scene.add(W.buildMoat(moatWater));
 { const sl = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.4, L.MOAT.z1 - L.MOAT.z0 + 4).translate(L.RIVER.xEast + 1.2, -1.1, (L.MOAT.z0 + L.MOAT.z1) / 2), M.brickFar); sl.receiveShadow = true; sl.castShadow = true; scene.add(sl); } // sluice where the moat meets the river
 
 const gardens = A.buildGardens(M); scene.add(gardens);
@@ -226,6 +227,9 @@ const driver = P({ type: 'labourer', robe: 0xa08a68, trim: 0x5a3a2a, seed: 91, h
 const drW = Life.walker(driver, [[-76.3, 0.1, -2.6], [-76.3, 0.1, 54.4]], 0.95, 0, false, { phaseOff: 0.2 });
 anim.push((t) => { const z = Math.min(56, -1 + Math.max(0, t) * 0.95); donk.g.position.set(-77.2, 0.1, z); donk.walk(z * Math.PI * 2 / 1.1); drW(t); });
 for (const z of [-5.5, 5.5]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 95 + z }, -73.5, 0.1, z, -Math.PI / 2); anim.push((t) => g.stand(t)); }
+// soft contact shadows under the royal party and the other summit figures: in the s5 front shot the sun is behind
+// the camera, so their cast shadows fall out of view and the figures would float on the paving
+people.filter((p) => Math.abs(p.g.position.y - yTop) < 0.01).forEach((p) => Life.addContactShadow(p));
 window.__people = people; window.__shadufs = shadufs;
 // wildlife (fauna.js): doves, swallows, egret line in s1; waders on the low-water mud bar; pelicans; coracles
 scene.add(Fauna.makeMudbar());
@@ -249,10 +253,10 @@ const bokeh = new BokehPass(scene, camera, { focus: 100, aperture: 0.0, maxblur:
 const bloom = new UnrealBloomPass(new THREE.Vector2(WIDTH, HEIGHT), 0.28, 0.55, 0.92); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(WIDTH, HEIGHT) }, uFade: { value: 1 }, uBlack: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(WIDTH, HEIGHT) }, uFade: { value: 1 }, uBlack: { value: 0 }, uWhite: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uFade; uniform float uBlack; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime; uniform vec2 uRes; uniform float uFade; uniform float uBlack; uniform float uWhite; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime*7.13) * 43758.5453); }
     void main(){
       vec2 uv = vUv; vec2 c = uv - 0.5;
@@ -268,7 +272,7 @@ const grade = new ShaderPass({
       // filmic S-curve: deeper blacks, brighter highlights, mid-grey pivot
       vec3 cc = clamp(col, 0.0, 1.0); col = mix(col, cc*cc*(3.0-2.0*cc), 0.3);
       // black point (lifts haze-milky wides back to a true black)
-      col = max(col - uBlack, 0.0) / (1.0 - uBlack);
+      col = max(col - uBlack, 0.0) / (uWhite - uBlack);
       // vignette
       col *= 1.0 - 0.28*pow(length(c*vec2(1.0,0.75))*1.35, 2.2);
       // film grain
@@ -302,7 +306,8 @@ function render(view, t) {
   camera.fov = view.fov; camera.near = view.near ?? 0.3; camera.updateProjectionMatrix();
   frameShadow(view.shadowCenter || view.target, view.shadowRadius || 160);
   bokeh.enabled = !!view.dof; if (view.dof) { bokeh.uniforms.focus.value = view.dof.focus ?? view.pos.distanceTo(view.target); bokeh.uniforms.aperture.value = view.dof.aperture; bokeh.uniforms.maxblur.value = view.dof.maxblur ?? 0.006; }
-  grade.uniforms.uFade.value = view.fade ?? 1; grade.uniforms.uBlack.value = view.black ?? 0;
+  grade.uniforms.uFade.value = view.fade ?? 1; grade.uniforms.uBlack.value = view.black ?? 0; grade.uniforms.uWhite.value = view.white ?? 1;
+  bloom.threshold = view.bloomThreshold ?? 0.92;
   renderer.toneMappingExposure = BASE_EXPOSURE * (typeof view.exposure === 'function' ? view.exposure : (view.exposure ?? 1));
   composer.render();
 }
