@@ -169,5 +169,6 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 - **Chest:**
   - The pectorals are now broad, thin plates that follow a deeper, wider ribcage (chest joint radii 0.138 × 0.182). A thin shelf under each pectoral gives a crisp lower edge that rises toward the armpit, with no rounded underside or peak.
   - The serratus "finger blobs" are removed.
-- **Himation wrap (coin / reconstruction type):** a new `Zeus_himation_wrap` sheet runs from behind the left shoulder diagonally across the lower torso to the right hip. Its upper edge is a thick rolled fold (`Zeus_himation_wraproll`) of varying thickness. The right pectoral and right arm stay bare; the belly and left side are under the gold.
+  - A flat, deep ribcage-front mass fills the old cleavage under the pectorals, and the pectoral plates stand only about 3 cm (world) proud of it.
+- **Himation wrap (coin / reconstruction type):** a new `Zeus_himation_wrap` sheet runs from behind the left shoulder diagonally across the lower torso to the right hip. Its upper edge is a thick rolled fold (`Zeus_himation_wraproll`) of varying thickness. It reaches its full height about 45° round to the left, so the left pectoral is covered. The right pectoral and right arm stay bare; the belly and left side are under the gold.
 - **Not done:** breaking the hair and beard into distinct S-locks (time).
