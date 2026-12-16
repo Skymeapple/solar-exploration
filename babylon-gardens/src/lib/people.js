@@ -360,6 +360,38 @@ export function makePerson(opts = {}) {
     g.add(parasol); parasol.userData = { pole, top, flap };
     rigParasol(parasol, new V3(0.0, 0.58, 0.27), new V3(opts.parasolOffset ?? 0.45, 2.46, opts.parasolAhead ?? 0.78));
   }
+  // musicians (Ashurbanipal garden-party and Til-Tuba reliefs): vertical angular harp, lyre
+  let instr = null; const wood = std(0x5a3a22, 0.6);
+  const strings = (pairs) => { const pos = []; for (const [a, b] of pairs) pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xd8c8a0 })); };
+  if (opts.prop === 'harp') { // sound-box rising from the chest, slanting forward; horizontal arm at the bottom; strings vertical
+    instr = new THREE.Group(); const B0 = new V3(0.03, 0.98, 0.14), T0 = new V3(0.03, 1.86, 0.62); const dl = T0.clone().sub(B0); const len = dl.length();
+    const sbx = new THREE.Mesh(new THREE.BoxGeometry(0.1, len, 0.13), wood); sbx.position.copy(B0).addScaledVector(dl, 0.5); sbx.quaternion.setFromUnitVectors(new V3(0, 1, 0), dl.clone().normalize()); instr.add(sbx);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 8), gold); cap.position.copy(T0).addScaledVector(dl, 0.06 / len); cap.quaternion.copy(sbx.quaternion); instr.add(cap);
+    const armH = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.66, 7).rotateX(Math.PI / 2), wood); armH.position.set(0.03, 0.97, 0.45); instr.add(armH);
+    const pr = []; for (let i = 0; i < 8; i++) { const z = 0.24 + i * 0.05; pr.push([new V3(0.03, 0.985, z), new V3(0.03, 0.98 + (z - 0.14) * dl.y / dl.z - 0.04, z)]); }
+    instr.add(strings(pr));
+    for (let i = 0; i < 4; i++) { const ts = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.16, 5), std(0x8e2a20, 0.8)); ts.position.set(0.03 + (i - 1.5) * 0.012, 0.88, 0.76 - i * 0.012); instr.add(ts); }
+    g.add(instr);
+    instr.userData.hands = (t) => { const a = Math.sin(t * Math.PI * 2 * 3.4), b = Math.sin(t * Math.PI * 2 * 3.1 + 1.3);
+      return { R: new V3(-0.04, 1.24 + 0.03 * a, 0.36 + 0.04 * b), L: new V3(0.1, 1.32 + 0.025 * b, 0.42 + 0.035 * a) }; };
+  }
+  if (opts.prop === 'lyre') { // box resonator at the chest, two diverging arms and a yoke, held tilted outward
+    instr = new THREE.Group(); const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.17, 0.07), wood); box.position.y = 0.085; instr.add(box);
+    const armsL = []; for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.46, 6), wood); a.position.set(s * 0.16, 0.38, 0); a.rotation.z = -s * 0.18; instr.add(a); armsL.push(a); }
+    const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.5, 6).rotateZ(Math.PI / 2), wood); yoke.position.set(0, 0.6, 0); instr.add(yoke);
+    const pr = []; for (let i = 0; i < 6; i++) { const x = -0.1 + i * 0.04; pr.push([new V3(x, 0.17, 0.03), new V3(x * 1.35, 0.59, 0.0)]); } instr.add(strings(pr));
+    instr.position.set(0.1, 1.0, 0.3); instr.rotation.set(-0.35, 0, 0.42); g.add(instr);
+    instr.userData.hands = (t) => { instr.updateMatrix(); const a = Math.sin(t * Math.PI * 2 * 3.6);
+      return { L: new V3(0.2, 0.42, -0.02).applyMatrix4(instr.matrix), R: new V3(0.02 + 0.07 * a, 0.3 + 0.03 * Math.sin(t * 7.1), 0.06).applyMatrix4(instr.matrix) }; };
+  }
+  let whisk = null;
+  if (opts.prop === 'whisk') { // fly-whisk held up over the shoulder (attendants behind the king on Assyrian reliefs)
+    whisk = new THREE.Group(); const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.32, 6).translate(0, -0.16, 0), gold); whisk.add(stick);
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.26, 8, 1, true).translate(0, 0.13, 0), std(0xe8e0cc, 0.95, { side: THREE.DoubleSide })); tuft.position.y = -0.32; tuft.rotation.x = Math.PI; whisk.add(tuft);
+    whisk.position.set(0, -ARM_B, 0.0); whisk.rotation.x = 0.5; aR.el.add(whisk);
+    hold.R = new V3(-0.2, 1.3, 0.24);
+  }
   let bowl = null;
   if (opts.prop === 'bowl') { bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std(0xb08a40, 0.35, { metalness: 0.7, side: THREE.DoubleSide })); bowl.position.set(0, 1.04, 0.3); g.add(bowl); }
   if (opts.prop === 'sceptre') { // long royal staff carried upright in the left hand (Nabonidus stele)
@@ -397,6 +429,7 @@ export function makePerson(opts = {}) {
     if (hold.R) solveArm(aR, toUpper(hold.R), POLE_R);
     if (hold.L) solveArm(aL, toUpper(hold.L), POLE_L);
     if (parasol) { const u = parasol.userData; solveArm(aL, toUpper(u.hL), POLE_L); solveArm(aR, toUpper(u.hR), POLE_R); }
+    if (instr) { const h = instr.userData.hands(rig.clock || 0); solveArm(aL, toUpper(h.L), POLE_L); solveArm(aR, toUpper(h.R), POLE_R); }
     if (bowl) { solveArm(aL, toUpper(new V3(0.1, 1.04, 0.3)), POLE_L); solveArm(aR, toUpper(new V3(-0.1, 1.04, 0.3)), POLE_R); }
   };
   rig.applyHolds = applyHolds; rig.toUpper = toUpper; rig.worldToUpper = worldToUpper; rig.solveArm = solveArm; rig.POLE_L = POLE_L; rig.POLE_R = POLE_R;
@@ -458,7 +491,9 @@ export function makePerson(opts = {}) {
       solveArm(aL, toUpper(new V3(0.15, 0.67 + 0.05 * Math.max(0, -s), 0.58)), POLE_L);
     }
   };
-  rig.gesture = (t) => { rig.stand(t); solveArm(aR, toUpper(new V3(-0.32, 1.35 + Math.sin(t * 0.7) * 0.05, 0.42)), POLE_R); };
+  rig.gesture = (t, w = 1, look = 0) => { rig.stand(t, { look: 1 - w }); head.rotation.y = lerp(head.rotation.y, look, w);
+    solveArm(aR, toUpper(new V3(-0.32 + 0.04 * Math.sin(t * 1.1), 1.35 + 0.1 * w + Math.sin(t * 0.7) * 0.05, 0.42 + 0.06 * w)), POLE_R, w); };
+  rig.play = (t) => { rig.clock = t; rig.stand(t, { look: 0.25 }); head.rotation.x = 0.12; };
   if (prop && opts.prop === 'hoe') prop.visible = true;
   return rig;
 }
