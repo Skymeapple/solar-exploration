@@ -466,7 +466,7 @@ def creak(dur, amp=0.15, period=2.5):
         for seg in range(8):
             a, b = seg * m // 8, (seg + 1) * m // 8
             y[a:b] = resonator(src[a:b], float(f[(a + b) // 2]), 9)
-        y *= np.sin(np.pi * t / t[-1]) ** 0.7
+        y *= np.clip(np.sin(np.pi * t / t[-1]), 0, 1) ** 0.7
         y /= np.max(np.abs(y)) + 1e-9
         place(out, y, t0, amp, RNG.uniform(0.35, 0.65))
         t0 += period * RNG.uniform(0.93, 1.07)
@@ -503,7 +503,7 @@ def rumble(dur, amp=0.3, t0=0.0, length=3.0):
     """Earthquake/collapse rumble: 30-120 Hz noise swell with debris crackle."""
     n = int(dur * SR); out = np.zeros((n, 2))
     m = int(length * SR); t = np.arange(m) / SR
-    y = lp(RNG.normal(0, 1, m), 120) * np.sin(np.pi * np.clip(t / length, 0, 1)) ** 0.6
+    y = lp(RNG.normal(0, 1, m), 120) * np.clip(np.sin(np.pi * np.clip(t / length, 0, 1)), 0, 1) ** 0.6
     y += 0.25 * bp(RNG.normal(0, 1, m), 400, 3000) * (RNG.random(m) > 0.995) * np.exp(-t / length)
     y /= np.max(np.abs(y)) + 1e-9
     place(out, y, t0, amp, 0.5)
@@ -530,7 +530,7 @@ def ibis_call():
     f = 260 * (1 - 0.15 * t / t[-1])
     ph = np.cumsum(f) / SR
     y = np.sign(np.sin(2 * np.pi * ph)) * 0.5 + np.sin(4 * np.pi * ph) * 0.5
-    return bp(y, 300, 2200) * np.sin(np.pi * t / t[-1]) ** 0.5
+    return bp(y, 300, 2200) * np.clip(np.sin(np.pi * t / t[-1]), 0, 1) ** 0.5
 
 
 def keleustes(dur, amp=0.12, period=4.8):

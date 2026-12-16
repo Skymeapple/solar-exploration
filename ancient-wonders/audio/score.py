@@ -65,10 +65,10 @@ CFG = {
                amb={'*': dict(wind=0.16, kites=0.2),
                     'flood': dict(water=0.14, ibis=0.12, birds=0.05, oars=0.08),
                     'harbour': dict(water=0.12, crowd=0.05, birds=0.06),
-                    'haulers': dict(wind=0.12, chisel=0.06, chant=0.16, crowd=0.05),
+                    'haulers': dict(wind=0.12, chisel=0.06, chant=0.12, crowd=0.05),
                     'orbit': dict(wind=0.16, chisel=0.12, crowd=0.04),
                     'slope': dict(wind=0.24, kites=0.25),
-                    'silhouette': dict(wind=0.2, hooves=0.03, steps=0.03)}),
+                    'silhouette': dict(wind=0.2, kites=0.25)}),
     '02': dict(title='Hanging Gardens', root=146.8, mode='babylonian_b', bpm=60, seed=202, hero=22, meter=4,
                drone=('reed', 0.13), melody=['reed', 'flute'], strings='harp', perc=['frame', 'cymbal'],
                cue='cymbal', voice='male', reverb=(1.4, 0.16),
@@ -83,7 +83,7 @@ CFG = {
                     'dusk': dict(frogs=0.06, cascade=0.05, wind=0.08, doves=0.0)}),
     '03': dict(title='Statue of Zeus', root=164.8, mode='dorian', bpm=58, seed=303, hero=36, meter=5,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['krotala'],
-               cue='soft', voice='male', reverb=(3.0, 0.22),
+               cue='krotala', voice='male', reverb=(1.6, 0.18), reverb_in=(3.0, 0.22),
                interior={'threshold', 'pool', 'reveal', 'detail', 'closing'},
                amb={'*': dict(cicadas=0.14, wind=0.05, birds=0.06, crowd=0.05),
                     'east_front': dict(crowd=0.08, fire=0.05),
@@ -95,31 +95,31 @@ CFG = {
     '04': dict(title='Temple of Artemis', root=174.6, mode='lydian', bpm=68, seed=404, hero=24, meter=4,
                drone=('reed', 0.13), melody=['reed', 'lyre'], strings='lyre', perc=['tympanon', 'krotala', 'cymbal'],
                cue='cymbal', voice='female', reverb=(1.8, 0.2),
-               interior={'sekos'},
+               interior={'sekos'}, room_beds={'torches'},
                amb={'*': dict(wind=0.08, birds=0.1, frogs=0.06, bees=0.06, cicadas=0.08),
                     'lagoon': dict(water=0.06, frogs=0.08),
                     'reeds': dict(frogs=0.1, water=0.06),
                     'altar': dict(fire=0.12, crowd=0.08, steps=0.04),
                     'drums': dict(crowd=0.05),
-                    'forest': dict(wind=0.05),
-                    'sekos': dict(fire=0.06, steps=0.04),
+                    'forest': dict(wind=0.05, frogs=0.0, bees=0.02),
+                    'sekos': dict(fire=0.0, torches=0.1, steps=0.04),
                     'dusk': dict(frogs=0.1, cicadas=0.05, bees=0.0)}),
     '05': dict(title='Mausoleum', root=164.8, mode='mixolydian', bpm=56, seed=505, hero=46, meter=4,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon'],
-               cue='soft', voice='female', reverb=(2.0, 0.22),
+               cue='soft', voice='female', reverb=(2.0, 0.22), melody_delay_bars=1,
                amb={'*': dict(wind=0.08, cicadas=0.1, gulls=0.06),
                     'harbour': dict(water=0.12, gulls=0.12),
                     'crane': dict(water=0.06, crowd=0.04),
                     'propylon': dict(crowd=0.06, chisel=0.04),
-                    'frieze': dict(chisel=0.03),
+                    'frieze': dict(chisel=0.0, wind=0.06),
                     'orbit': dict(wind=0.12),
                     'quadriga': dict(wind=0.25, cicadas=0.0, gulls=0.03),
                     'sunset': dict(water=0.05, wind=0.1, cicadas=0.04)}),
     '06': dict(title='Colossus of Rhodes', root=164.8, mode='dorian', bpm=72, seed=606, hero=44, meter=5,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon', 'cymbal'],
-               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda',
+               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda', coda_rumble=(0.17, 2.0),
                amb={'*': dict(wind=0.1, gulls=0.1),
-                    'predawn': dict(water=0.1, oars=0.1, keleustes=0.1, gulls=0.04),
+                    'predawn': dict(water=0.1, oars=0.08, keleustes=0.05, gulls=0.04),
                     'sunrise': dict(water=0.06, gulls=0.06),
                     'harbour': dict(water=0.1, oars=0.05, crowd=0.04, gulls=0.16),
                     'scale': dict(crowd=0.08),
@@ -140,7 +140,7 @@ CFG = {
                     'night_rise': dict(fire=0.05, crowd=0.03, gulls=0.0, surf=0.14)}),
     '08': dict(title='Walls of Babylon', root=146.8, mode='babylonian', bpm=72, seed=808, hero=27, meter=4,
                drone=('reed', 0.14), melody=['reed', 'lyre'], strings='lyre', perc=['kettle', 'frame', 'cymbal'],
-               cue='kettle', voice='male', reverb=(1.8, 0.2),
+               cue='kettle', voice='male', reverb=(1.8, 0.2), settle=0.55, swell_into='gate_reveal',
                processional={'lions', 'gate_reveal', 'through_arch', 'closing_crane'},
                amb={'*': dict(wind=0.08),
                     'aerial': dict(wind=0.1, birds=0.04),
@@ -149,17 +149,21 @@ CFG = {
                     'gate_reveal': dict(crowd=0.15, hooves=0.06),
                     'glaze_macro': dict(wind=0.05),
                     'through_arch': dict(crowd=0.1, steps=0.05),
-                    'closing_crane': dict(crowd=0.1, wind=0.08, water=0.03)}),
+                    'closing_crane': dict(crowd=0.03, wind=0.1, water=0.03)}),
 }
 
 # beds that belong to the room (not muffled on interior shots)
-INTERIOR_BEDS = {'steps', 'lamps', 'creak'}
+INTERIOR_BEDS = {'steps', 'lamps', 'creak', 'torches'}
 
 
-def intensity_curve(hero, dur=60.0):
-    """0..1 dynamic envelope: gentle start, swell to the hero moment, resolve."""
+def intensity_curve(hero, dur=60.0, settle=None):
+    """0..1 dynamic envelope: gentle start, swell to the hero moment, resolve.
+    settle: if set, the base level falls to this value over the 6-12 s after the hero."""
     t = np.linspace(0, dur, 601)
     base = 0.25 + 0.5 * np.clip((t - 4) / max(8.0, hero - 4), 0, 1) ** 1.3
+    if settle is not None:
+        k = np.clip((t - hero - 6.0) / 6.0, 0, 1)
+        base = base * (1 - k) + settle * k
     peak = 0.3 * np.exp(-((t - hero) / 7.0) ** 2)
     tail = np.clip((dur - t) / 9.0, 0, 1)
     return t, np.clip((base + peak) * (0.35 + 0.65 * tail), 0, 1)
@@ -213,6 +217,8 @@ def make_bed(kind, dur):
         return S.creak(dur, 1.0, period=2.5)
     if kind == 'fire':
         return S.fire(dur, 1.0)
+    if kind == 'torches':
+        return S.fire(dur, 1.0) * 0.8
     if kind == 'lamps':
         f = S.fire(dur, 1.0)
         return S.hp(f.T, 900).T * 0.6
@@ -227,20 +233,44 @@ def make_bed(kind, dur):
     raise KeyError(kind)
 
 
-def beat_grid(cues, start, end, step):
-    """Beat times re-phased at every cut from `start` on."""
-    out = []
-    bounds = [c for c in cues if c > start] + [end]
-    seg0 = start
-    for b in bounds:
-        t = seg0
-        while t < min(b, end) - 1e-6:
-            out.append(t)
-            t += step
-        seg0 = b
-        if b >= end:
-            break
-    return out
+class TempoMap:
+    """One beat grid shared by every rhythmic layer. Each shot from `start` gets its own local tempo
+    (within a few % of the nominal) so that it holds a whole number of bars; the bar restarts on
+    every cut, so cuts always land on beat 1 and no beat is truncated."""
+
+    def __init__(self, cues, start, end, beat, meter):
+        bounds = [start] + [c for c in cues if start + 1e-6 < c < end - 1e-6] + [end]
+        self.times = []          # beat onset times (seconds)
+        self.pos = []            # position in bar (0 = downbeat)
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            L = b - a
+            nb = max(1, round(L / beat))
+            bars = max(1, round(L / (beat * meter)))
+            if abs(L / (bars * meter) / beat - 1) <= 0.08:
+                nb = bars * meter                     # whole bars, small tempo stretch
+            lb = L / nb
+            for k in range(nb):
+                self.times.append(a + k * lb)
+                self.pos.append(k % meter)
+        self.times.append(end)
+        self.tarr = np.array(self.times)
+        self.nbeats = len(self.times) - 1
+
+    def t(self, b):
+        """Time of (fractional) global beat position b."""
+        b = float(np.clip(b, 0, self.nbeats))
+        i = int(min(np.floor(b), self.nbeats - 1))
+        return self.tarr[i] + (b - i) * (self.tarr[i + 1] - self.tarr[i])
+
+    def beat_at(self, tt):
+        return float(np.interp(tt, self.tarr, np.arange(len(self.tarr))))
+
+    def next_downbeat(self, b):
+        """First downbeat at or after beat position b."""
+        i = int(np.ceil(b - 1e-6))
+        while i < self.nbeats and self.pos[i] != 0:
+            i += 1
+        return i
 
 
 def compose(wid, out_path, shots=None, dur=60.0):
@@ -255,7 +285,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
     names = [s['name'] for s in shots]
     start_of = {s['name']: s['start'] for s in shots}
     hero = c.get('hero', dur * 0.72)
-    tI, I = intensity_curve(hero, dur)
+    tI, I = intensity_curve(hero, dur, c.get('settle'))
     inten = lambda tt: float(np.interp(tt, tI, I))
     beat = 60.0 / c['bpm']
     root, mode = c['root'], c['mode']
@@ -269,17 +299,21 @@ def compose(wid, out_path, shots=None, dur=60.0):
     late = c.get('drone_late')
     late_t = start_of.get(late[2], dur + 1) if late else dur + 1
 
+    r5 = freq(root, mode, f5) / root          # the mode's own fifth (P4 where the mode has no P5)
+
     def drone_note(kind, tt, d):
         if kind == 'reed':
             y = S.reed(root, d, 1.0, vib=0.0, vib_depth=0.0, attack=1.2, formants=((600, 4), (1300, 5), (2600, 7)))
-            y5 = S.reed(root * PY['P5'], d, 1.0, vib=0.0, vib_depth=0.0, attack=1.5, formants=((600, 4), (1300, 5), (2600, 7)))
+            y5 = S.reed(root * r5, d, 1.0, vib=0.0, vib_depth=0.0, attack=1.5, formants=((600, 4), (1300, 5), (2600, 7)))
             return 0.7 * y + 0.4 * y5
-        return S.organ(root, d) + 0.5 * S.organ(root * PY['P5'], d)
+        return S.organ(root, d) + 0.5 * S.organ(root * r5, d)
 
     seg = 8.0
     tt = 0.5
     while tt < dur - 1:
         d = min(seg + 1.0, dur - tt)
+        if late and tt < late_t - 0.5 < tt + d:      # end this note at the switch, next starts on it
+            d = late_t + 0.5 - tt
         use_late = late and tt + d / 2 >= late_t
         kind, dgain = (late[0], late[1]) if use_late else c['drone']
         g = dgain * (0.55 + 0.6 * inten(tt + d / 2))
@@ -287,7 +321,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
         fade = np.ones(len(y)); m = int(1.0 * S.SR)
         fade[:m] = np.linspace(0, 1, m); fade[-m:] = np.linspace(1, 0, m)
         S.place(mus, S.hp(S.lp(y * fade, 3000), 140), tt, g * 0.8, 0.5)
-        tt += seg
+        tt = late_t - 0.5 if (late and tt < late_t - 0.5 < tt + seg) else tt + seg
 
     # ---- strings: free-rhythm prelude, then pulsed ostinato under the melody (re-phased at cuts)
     skind = c['strings']
@@ -297,8 +331,10 @@ def compose(wid, out_path, shots=None, dur=60.0):
         deg = int(rng.choice([0, 2, f5, nd, f5, 2, nd + 2]))
         S.place(mus, S.pluck(freq(root, mode, deg), 3.0, bright=0.45, decay=0.997, body=body), t, 0.32, rng.uniform(0.3, 0.7))
         t += rng.choice([0.45, 0.6, 0.9, 1.3]) * (1.6 - inten(t))
+    meter = c.get('meter', 4)
+    TM = TempoMap(cues, entry, music_end, beat, meter)
     pattern = [0, f5, nd, f5, 2, f5, nd, f5]
-    for i, t in enumerate(beat_grid(cues, entry, music_end, beat / 2)):
+    for i, t in enumerate(TM.t(h / 2) for h in range(2 * TM.nbeats)):
         g = 0.22 * (0.5 + inten(t))
         f = freq(root, mode, pattern[i % len(pattern)] + (0 if (i // 16) % 2 == 0 else 1))
         S.place(mus, S.pluck(f, 1.6, bright=0.5, decay=0.995, body=body), t + rng.normal(0, 0.008), g, 0.35 + 0.3 * (i % 2))
@@ -318,16 +354,18 @@ def compose(wid, out_path, shots=None, dur=60.0):
         return degs, rhy
     A = make_motif(6); B = make_motif(7); C = make_motif(5)
     phrases = [A, A, B, A, C, B, A]
-    t = entry
+    bpos = float(TM.next_downbeat(c.get('melody_delay_bars', 0) * meter))
     p = 0
-    while t < music_end - 3 and p < 40:
+    while TM.t(bpos) < music_end - 3 and p < 40:
         degs, rhy = phrases[p % len(phrases)]
         shift = 0 if p % 4 < 2 else int(rng.choice([0, 1, -1]))
+        t = TM.t(bpos)
         inst = lead if p % 3 != 2 else second
-        if inst == 'hydraulis' and t < hyd_t:
-            inst = lead
+        if c.get('hydraulis_from'):
+            inst = 'hydraulis' if t >= hyd_t else (lead if inst == 'hydraulis' else inst)
         for d_, r_ in zip(degs, rhy):
-            L = r_ * beat
+            t = TM.t(bpos)
+            L = TM.t(bpos + r_) - t
             if t + L > music_end - 1:
                 break
             f = freq(root, mode, d_ + shift)
@@ -349,8 +387,10 @@ def compose(wid, out_path, shots=None, dur=60.0):
             S.place(mus, y, t, g, 0.48)
             if inst not in ('kithara', 'lyre', 'harp') and rng.random() < 0.6:
                 S.place(mus, S.pluck(f, 1.2, 0.55, 0.995, body), t - 0.02, g * 0.45, 0.62)
-            t += L
-        t += beat * float(rng.choice([1, 2, 2, 3]))
+            bpos += float(r_)
+        bpos += float(rng.choice([1, 2, 2, 3]))
+        if p % 2 == 1:                      # phrase pairs start on a downbeat
+            bpos = float(TM.next_downbeat(bpos))
         p += 1
 
     # ---- salpinx: signal calls on natural harmonics only, at the hero moment
@@ -363,8 +403,9 @@ def compose(wid, out_path, shots=None, dur=60.0):
     # ---- voices (unison chant) before/at the hero; female chorus where the cult had women
     vk = c.get('voice')
     if vk:
-        t = max(entry, hero - 7.0)
+        vb = float(TM.next_downbeat(TM.beat_at(max(entry, hero - 7.0))))
         for k in range(6):
+            t = TM.t(vb)
             deg = [0, 2, 3, 2, 1, 0][k]
             if vk == 'female':
                 f = freq(root, mode, deg + nd)          # an octave above the male register
@@ -374,17 +415,20 @@ def compose(wid, out_path, shots=None, dur=60.0):
                 y = S.voice(f, beat * 3.2, 1.0, 'a' if k % 2 == 0 else 'o', voices=5)
             if t + beat * 3.2 < music_end:
                 S.place(mus, y, t, 0.12 * (0.5 + inten(t)), 0.5)
-            t += beat * 3
+            vb += 3
 
     # ---- percussion (metre-aware; re-phased at cuts)
     perc = c['perc']
-    meter = c.get('meter', 4)
     strong = {0} if meter == 4 else {0, 3}          # 5 = 3+2 paeonic
     proc = c.get('processional', set())
     seg_name = lambda tt: names[max(i for i, cu in enumerate(cues) if cu <= tt + 1e-6)]
-    for b, t in enumerate(beat_grid(cues, entry, music_end - 1, beat)):
+    for b in range(TM.nbeats):
+        t = TM.t(b)
+        if t > music_end - 1:
+            break
+        beat_l = TM.t(b + 1) - t
         it = inten(t)
-        pos = b % meter
+        pos = TM.pos[b]
         if it <= 0.4:
             continue
         kind = 'frame' if 'frame' in perc else ('tympanon' if 'tympanon' in perc else None)
@@ -394,8 +438,8 @@ def compose(wid, out_path, shots=None, dur=60.0):
             elif pos == 2 and meter == 4:
                 S.place(mus, S.drum(85, 0.4, kind=kind, damp=0.4), t, 0.15 * it, 0.55)
             if pos % 2 == 1 and it > 0.6:
-                S.place(mus, S.drum(160, 0.2, kind=kind, damp=0.3), t + beat * 0.5, 0.09 * it, 0.6)
-        if 'kettle' in perc and b % 8 == 0 and seg_name(t) in proc:
+                S.place(mus, S.drum(160, 0.2, kind=kind, damp=0.3), t + beat_l * 0.5, 0.09 * it, 0.6)
+        if 'kettle' in perc and pos == 0 and seg_name(t) in proc:
             S.place(mus, S.drum(55, 2.2, kind='kettle'), t, 0.3 * it, 0.5)
         if 'clap' in perc:
             if pos % 2 == 1:
@@ -405,8 +449,8 @@ def compose(wid, out_path, shots=None, dur=60.0):
         if 'sistrum' in perc and pos == 0 and it > 0.55:
             S.place(mus, S.metal(0.6, 1.0, 'sistrum'), t, 0.11 * it, 0.35)
         if 'krotala' in perc and pos % 2 == 0 and it > 0.5:
-            S.place(mus, S.clap(1.0, 'wood'), t + beat * 0.5, 0.11 * it, 0.4)
-        if 'cymbal' in perc and b % (2 * meter) == 0 and it > 0.7:
+            S.place(mus, S.clap(1.0, 'wood'), t + beat_l * 0.5, 0.11 * it, 0.4)
+        if 'cymbal' in perc and pos == 0 and TM.beat_at(t + 1e-3) % (2 * meter) < 1 and it > 0.7:
             S.place(mus, S.metal(1.2, 1.0, 'cymbal', 2600), t, 0.05 * it, 0.55)
 
     # cue accents on cuts, per film character
@@ -414,14 +458,25 @@ def compose(wid, out_path, shots=None, dur=60.0):
     for k, cu in enumerate(cues[1:], 1):
         if cu >= coda_t - 1e-6:
             continue
+        if cue == 'none':
+            continue
         if cue == 'kettle':
-            S.place(mus, S.drum(50, 2.5, kind='kettle'), cu, 0.15, 0.5)
+            if names[k] in proc:
+                S.place(mus, S.drum(50, 2.5, kind='kettle'), cu, 0.15, 0.5)
         elif cue == 'sistrum':
             S.place(mus, S.metal(1.2, 1.0, 'sistrum'), cu - 0.25, 0.09, 0.5)
         elif cue == 'cymbal' and k % 2 == 0:
             S.place(mus, S.metal(1.4, 1.0, 'cymbal', 2600), cu, 0.07, 0.5)
+        elif cue == 'krotala':
+            S.place(mus, S.clap(1.0, 'wood'), cu, 0.1, 0.5)
         else:
             S.place(mus, S.drum(70, 1.0, kind='tympanon', damp=0.6), cu, 0.1, 0.5)
+    # optional swell into one cut (lilissu roll + cymbal)
+    if c.get('swell_into') in start_of:
+        cu = start_of[c['swell_into']]
+        for j in range(14):
+            S.place(mus, S.drum(60, 0.5, kind='kettle', damp=0.5), cu - 1.6 + j * 0.115, 0.05 + 0.012 * j, 0.5)
+        S.place(mus, S.metal(2.4, 1.0, 'cymbal', 2600), cu, 0.1, 0.5)
 
     # final cadence (root + true fifth + octave) or, for a coda, a bare lament
     if coda_t < dur:
@@ -437,26 +492,34 @@ def compose(wid, out_path, shots=None, dur=60.0):
     default = A_.get('*', {})
     kinds = sorted(set(default) | {k for nm, d in A_.items() if nm != '*' for k in d})
     interior = c.get('interior', set())
+    room_beds = INTERIOR_BEDS | set(c.get('room_beds', ()))
     ext = np.zeros((n, 2)); inn = np.zeros((n, 2))
     for kind in kinds:
         vals = [A_.get(nm, {}).get(kind, default.get(kind, 0.0)) for nm in names]
         if max(vals) <= 0:
             continue
-        bed = make_bed(kind, dur) * shot_env(shots, vals, n)[:, None]
-        (inn if kind in INTERIOR_BEDS else ext).__iadd__(bed)
+        bed = np.nan_to_num(make_bed(kind, dur)) * shot_env(shots, vals, n)[:, None]
+        (inn if kind in room_beds else ext).__iadd__(bed)
     if coda_t < dur:
-        ext += S.rumble(dur, 0.35, coda_t - 0.2, 3.5)
-    ienv = shot_env(shots, [1.0 if nm in interior else 0.0 for nm in names], n, xfade=0.8, lead=0.0)
+        ra, rl = c.get('coda_rumble', (0.35, 3.5))
+        if ra > 0:
+            ext += S.rumble(dur, ra, coda_t - 0.2, rl)
+    ienv = shot_env(shots, [1.0 if nm in interior else 0.0 for nm in names], n, xfade=0.8, lead=0.3)
     if interior:
         muff = S.lp(ext.T, 400).T * 0.13
         ext = ext * (1 - ienv)[:, None] + muff * ienv[:, None]
         room = S.reverb_ir(2.6, 0.02, 3500, seed_=11)
-        inn = S.apply_reverb(inn, room, 0.35)
+        inn = inn * (1 - ienv)[:, None] + S.apply_reverb(inn, room, 0.35) * ienv[:, None]
     amb = S.apply_reverb(ext, S.reverb_ir(0.8, 0.01, 6000, seed_=9), 0.12) + inn
 
     # ---- space, balance, master
     sec, wet = c['reverb']
-    mus = S.apply_reverb(mus, S.reverb_ir(sec, 0.025, 5000), wet)
+    if interior and c.get('reverb_in'):
+        si, wi = c['reverb_in']
+        mus = (S.apply_reverb(mus, S.reverb_ir(sec, 0.025, 5000), wet) * (1 - ienv)[:, None]
+               + S.apply_reverb(mus, S.reverb_ir(si, 0.025, 5000), wi) * ienv[:, None])
+    else:
+        mus = S.apply_reverb(mus, S.reverb_ir(sec, 0.025, 5000), wet)
     t = np.arange(n) / S.SR
     fade_in = np.clip(t / 2.5, 0, 1)
     fade_out = np.clip((dur - t) / 3.5, 0, 1)
@@ -465,6 +528,8 @@ def compose(wid, out_path, shots=None, dur=60.0):
     mus = mus + 0.6 * S.hp(mus.T, 2200).T                # presence / air (plucks, reed edge)
     mix = (mus * 0.85 + amb * 0.7) * (fade_in * fade_out)[:, None]
     mix = S.master(mix, -18.5)
+    if not np.isfinite(mix).all() or np.sqrt(np.mean(mix ** 2)) < 10 ** (-40 / 20):
+        raise RuntimeError('score %s: non-finite or near-silent master' % wid)
     S.write_wav(out_path, mix)
     return out_path
 

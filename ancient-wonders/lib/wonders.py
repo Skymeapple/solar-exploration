@@ -272,7 +272,7 @@ def fog_group():
     # far ramp: beyond fog_far0 everything converges fully to the sky horizon colour by fog_far1
     far0 = val('fog_far0', 5000.0); far1 = val('fog_far1', 14000.0)
     ramp = op('MINIMUM', op('MAXIMUM', op('DIVIDE', op('SUBTRACT', d, far0), op('SUBTRACT', far1, far0)), 0.0), 1.0)
-    amt = op('MAXIMUM', amt, op('MULTIPLY', ramp, ramp))
+    amt = op('MAXIMUM', amt, op('MULTIPLY', op('MULTIPLY', ramp, ramp), 0.92))
     gate = op('MINIMUM', op('ADD', iscam, lp.outputs['Is Glossy Ray']), 1.0)
     amt = op('MULTIPLY', amt, gate)
     # horizon sky colour by compass azimuth of the view ray (ramp filled by fog_sync from a probe render)
@@ -367,11 +367,18 @@ def _horizon_probe(n_az=24, elev_deg=0.15, half_deg=0.1):
     skn = S.get('sky_node'); disc = skn.sun_disc if skn is not None else None
     if skn is not None:
         skn.sun_disc = False  # measure the sky glow, not the solar disc
+    # measure the pure sky: switch off the below-horizon fill blend (it would feed the last ramp back in)
+    wmr = S.get('world_mr'); fmax = None
+    if wmr is not None:
+        fmax = wmr.inputs['From Max'].default_value
+        wmr.inputs['From Max'].default_value = 1e-7
     try:
         bpy.ops.render.render(write_still=True, scene=pr.name)
     finally:
         if skn is not None:
             skn.sun_disc = disc
+        if wmr is not None:
+            wmr.inputs['From Max'].default_value = fmax
     img = bpy.data.images.load(path, check_existing=False)
     w, h = img.size
     px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)[:, :, :3].mean(axis=0)
@@ -793,6 +800,7 @@ def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aer
     S.pop('fog_key', None)
     mr = nt.nodes.new('ShaderNodeMapRange')
     mr.inputs['From Min'].default_value = 0.0; mr.inputs['From Max'].default_value = 0.012
+    S['world_mr'] = mr
     nt.links.new(sep.outputs['Z'], mr.inputs['Value'])
     mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
     nt.links.new(mr.outputs['Result'], mix.inputs['Factor'])
