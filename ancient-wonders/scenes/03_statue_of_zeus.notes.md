@@ -164,3 +164,10 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
   - At 85–100 mm from 12–16 m the head alone is about 55–70% of frame height, and it cannot be 20–25% of a frame that also holds the Nike. That size needs about 30 mm from about 13 m.
   - From any camera in front of the statue, the Nike (on his right hand, the −Y side) falls to the viewer's left. A Nike-lower-right framing needs a camera south of the Nike looking north, and there is no room for one inside the colonnade. The shot is therefore mirrored: the Nike lower left, Zeus upper right.
   - With the two only about 2 m apart in depth, a visible rack needs a very wide aperture (f/0.14 in Cycles).
+
+## r4 changes (torso pass)
+- **Chest:**
+  - The pectorals are now broad, thin plates that follow a deeper, wider ribcage (chest joint radii 0.138 × 0.182). A thin shelf under each pectoral gives a crisp lower edge that rises toward the armpit, with no rounded underside or peak.
+  - The serratus "finger blobs" are removed.
+- **Himation wrap (coin / reconstruction type):** a new `Zeus_himation_wrap` sheet runs from behind the left shoulder diagonally across the lower torso to the right hip. Its upper edge is a thick rolled fold (`Zeus_himation_wraproll`) of varying thickness. The right pectoral and right arm stay bare; the belly and left side are under the gold.
+- **Not done:** breaking the hair and beard into distinct S-locks (time).

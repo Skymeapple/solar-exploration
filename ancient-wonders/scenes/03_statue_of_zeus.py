@@ -1510,9 +1510,9 @@ def build_zeus(M, col):
     mu = Acc()
     for sd in (-1, 1):
         # pectorals: broad, thin plates following the deep ribcage, lower edge rising toward the armpit
-        mu.ell(U(0.1, sd * 0.082, 0.548), (0.014 * K, 0.088 * K, 0.052 * K),
+        mu.ell(U(0.11, sd * 0.084, 0.55), (0.0145 * K, 0.09 * K, 0.046 * K),
                Matrix.Rotation(sd * 0.3, 4, 'Z') @ Matrix.Rotation(sd * 0.24, 4, 'X'), sub=3)
-        mu.ell(U(0.098, sd * 0.09, 0.5), (0.008 * K, 0.08 * K, 0.012 * K),
+        mu.ell(U(0.112, sd * 0.09, 0.51), (0.008 * K, 0.08 * K, 0.011 * K),
                Matrix.Rotation(sd * 0.3, 4, 'Z') @ Matrix.Rotation(sd * 0.24, 4, 'X'), sub=2)       # crisp lower shelf
         mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)                       # deltoids
         mu.ell(U(-0.035, sd * 0.09, 0.655), (0.05 * K, 0.09 * K, 0.04 * K), Matrix.Rotation(sd * 0.45, 4, 'X'), sub=3)  # trapezius
@@ -1523,6 +1523,7 @@ def build_zeus(M, col):
         mu.tube([U(0.06, sd * 0.02, 0.628), U(0.045, sd * 0.1, 0.632), U(0.015, sd * 0.175, 0.64)], [0.012 * K] * 3, 8)  # clavicles
         mu.tube([UH(-0.02, sd * 0.05, 0.75), UH(0.02, sd * 0.035, 0.69), U(0.06, sd * 0.016, 0.632)], [0.016 * K, 0.017 * K, 0.014 * K], 8)  # sternomastoid
     mu.ell(U(0.095, 0, 0.3), (0.035 * K, 0.08 * K, 0.045 * K), sub=3)
+    mu.ell(U(0.065, 0, 0.49), (0.06 * K, 0.15 * K, 0.1 * K), sub=3)   # flat, deep ribcage front: no cleavage under the pectorals
     # arms: biceps/triceps, elbow, forearm extensor/flexor masses oriented along the bones
     def along(p0, p1, t, rl, rw, rh, off=(0, 0, 0), sub=2):
         p0, p1 = Vector(p0), Vector(p1)
@@ -1727,7 +1728,7 @@ def build_zeus(M, col):
     # (coin / reconstruction type): the right pectoral and right arm stay bare, the belly and left side
     # are under the gold, the upper edge is a thick rolled fold
     def wrap_top(ph):
-        t = min(1.0, max(0.0, (ph + 75.0) / 165.0))
+        t = min(1.0, max(0.0, (ph + 75.0) / 120.0))
         return 0.315 + 0.3 * t ** 1.15
     def wrap_pt(ph, z, off=0.0):
         r = math.radians(ph)
@@ -1748,7 +1749,8 @@ def build_zeus(M, col):
     wr = loft('Zeus_himation_wrap', rings, drape, solid=0.05, coll=col)
     wr.modifiers.new('sub', 'SUBSURF').levels = 1
     edge = [U(*wrap_pt(ph, wrap_top(ph) + 0.004, 0.028)) for ph in phs[::2]]
-    a = Acc(); a.tube(edge, [0.03 * K] * len(edge), 10); a.obj('Zeus_himation_wraproll', drape, smooth=True, coll=col)
+    a = Acc(); a.tube(edge, [(0.025 + 0.005 * math.sin(k * 1.7)) * K for k in range(len(edge))], 10)
+    a.obj('Zeus_himation_wraproll', drape, smooth=True, coll=col)
     # the mantle continues over the left shoulder and wraps the upper arm (only the forearm and the
     # sceptre hand stay bare), with a loose fold hanging under the arm
     leg_cover('Zeus_himation_sleeve',

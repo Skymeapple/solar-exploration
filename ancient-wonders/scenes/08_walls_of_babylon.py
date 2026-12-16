@@ -271,7 +271,7 @@ def build_mats(ref=None):
     M['lionyellow'] = mat_glaze('GlazeLionYellow', '#D8A43E', '#CF9A36', rough=0.18, coat=0.3, tilt=0.3, joint='#5A4020', jitter=0.05, ref=ref)
     M['outline'] = W.mat('GlazeOutline', '#1C1A1E', rough=0.25, coat=0.3)
     # moulded-relief glazes (r3): cream body with yellow-ochre details, warm runs at the edges
-    M['r_cream'] = mat_glaze('GlazeReliefCream', '#EFE3C0', '#E8D6A6', rough=0.16, coat=0.3, tilt=0.35, scales=0.35,
+    M['r_cream'] = mat_glaze('GlazeReliefCream', '#EFE3C0', '#E8D6A6', rough=0.16, coat=0.3, tilt=0.35, scales=0.14,
                              joint='#3A3428', jitter=0.05, ref=ref, line='#1E1B1A', runs='#C9A456')
     M['r_ochre'] = mat_glaze('GlazeReliefOchre', '#D49A30', '#C98C2A', rough=0.17, coat=0.3, tilt=0.3, joint='#4A3010',
                              jitter=0.05, ref=ref, line='#1E1B1A', runs='#9A6A1E')
@@ -505,7 +505,7 @@ def _seg(PX, PZ, a, b):
     return np.hypot(PX - (ax + t * dx), PZ - (az + t * dz)) - r, r
 
 
-def _pillow(d, r, H, flat=0.72, w=0.012):
+def _pillow(d, r, H, flat=0.72, w=0.005):
     """Rounded moulded profile: steep bevelled edge (spread over w so the silhouette is smooth on
     the grid), domed crown -- not a flat extrusion."""
     s = -d
@@ -529,7 +529,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None):
     z1 = max(p[1] + p[2] for p in pts) + 0.03
     xs = _lines_x(x0, x1); zs = _lines_z(0.0, z1)
     PX, PZ = np.meshgrid(xs, zs)
-    hs, ss, mats_g, rs = [], [], [], []
+    hs, ss, mats_g, rs, ds = [], [], [], [], []
     hbody = None
     for g in G:
         hg = np.full(PX.shape, -1.0); dg = np.full(PX.shape, 9.0); rg = np.full(PX.shape, 0.05)
@@ -546,7 +546,11 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None):
                 d, _ = _seg(PX, PZ, (ax * sc, az * sc, 0), (bx * sc, bz * sc, 0))
                 hg = np.where(hg > 0, hg - dep * np.exp(-(d / (wd * sc)) ** 2), hg)
             hbody = np.clip(hg, 0, None)
-        hs.append(hg); ss.append(-dg); mats_g.append(g.get('mat', 0)); rs.append(rg)
+        sg_ = -dg
+        if g.get('leg'):     # a leg's contour stops where it enters the body (no 'bubble' at the shoulder)
+            c0 = g['chains'][0][0]
+            sg_ = np.where(PZ > c0[1] - 0.6 * c0[2], np.maximum(sg_, 0.02), sg_)
+        hs.append(hg); ss.append(sg_); mats_g.append(g.get('mat', 0)); rs.append(rg); ds.append(-dg)
     for i, g in enumerate(G):
         if g.get('ride') and hbody is not None:      # near legs, horn, crest lie ON the body
             hs[i] = np.where(hs[i] > 0, hs[i] + 0.85 * hbody, hs[i])
@@ -558,7 +562,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None):
     label = np.array(mats_g)[win]
     # dark contour glaze line, as an interpolated attribute so the line is smooth, not stair-stepped:
     # 'line' < 0 inside the line. Thin parts (horn, toes) get a thinner line.
-    line = s_w - np.minimum(0.0055, 0.3 * r_w)
+    line = s_w - np.minimum(0.004, 0.22 * r_w)
     for (ex, ez, er) in spec.get('eyes', []):
         de = np.hypot(PX - ex * sc, PZ - ez * sc)
         h = np.where(inside & (de < er * sc * 1.6), h + 0.006 * np.exp(-(de / (er * sc)) ** 2), h)
@@ -569,14 +573,18 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None):
     u = PX / CW + 0.5 * row
     vj = np.abs(u - np.round(u)) * CW <= JW / 2 + 2e-6
     joint = (hj | vj) & inside
-    y = np.where(inside, h, -0.006)
+    # outside the footprint the surface keeps sloping into the wall, so the visible wall/relief
+    # boundary is an interpolated iso-line (smooth), not the stair-step of grid cells
+    s_all = np.max(np.stack(ds), 0)
+    y = np.where(inside, h, np.clip(s_all + 0.005, -0.03, 0.0) - 0.001)
     y = np.where(joint & (h > 0.012), y - 0.0065, y)
     edge = np.where(inside, np.clip(1 - s_w / 0.035, 0, 1), 1.0)
     lab = np.where(inside, label, 2)
     nz, nx = PX.shape
     idx = -np.ones((nz, nx), dtype=np.int64)
     keep = np.zeros((nz, nx), bool)
-    fin = inside[:-1, :-1] | inside[1:, :-1] | inside[:-1, 1:] | inside[1:, 1:]
+    near_ = s_all > -0.045
+    fin = near_[:-1, :-1] | near_[1:, :-1] | near_[:-1, 1:] | near_[1:, 1:]
     keep[:-1, :-1] |= fin; keep[1:, :-1] |= fin; keep[:-1, 1:] |= fin; keep[1:, 1:] |= fin
     idx[keep] = np.arange(keep.sum())
     verts = np.stack([PX[keep], y[keep], PZ[keep]], 1)
@@ -642,9 +650,9 @@ DRAGON_SPEC = dict(   # mushhushshu after the Ishtar Gate panels (Berlin / Istan
         dict(mat=0, layer=0.7, chains=[[(-0.5, 0.58, 0.085), (-0.57, 0.42, 0.064), (-0.64, 0.29, 0.036),
                                         (-0.67, 0.15, 0.027), (-0.67, 0.1, 0.026)]]),                   # far hind leg (eagle)
         dict(mat=1, layer=0.7, chains=_talons(-0.67, 0.1)),
-        dict(mat=0, ride=True, chains=[[(0.31, 0.62, 0.075), (0.42, 0.44, 0.06), (0.48, 0.26, 0.045), (0.52, 0.095, 0.04),
+        dict(mat=0, ride=True, leg=True, chains=[[(0.31, 0.62, 0.075), (0.42, 0.44, 0.06), (0.48, 0.26, 0.045), (0.52, 0.095, 0.04),
                                         (0.6, 0.05, 0.038), (0.665, 0.042, 0.028)]]),                   # near foreleg, striding
-        dict(mat=0, ride=True, chains=[[(-0.40, 0.6, 0.09), (-0.33, 0.44, 0.07), (-0.36, 0.29, 0.038),
+        dict(mat=0, ride=True, leg=True, chains=[[(-0.40, 0.6, 0.09), (-0.33, 0.44, 0.07), (-0.36, 0.29, 0.038),
                                         (-0.45, 0.15, 0.028), (-0.47, 0.1, 0.027)]]),                   # near hind leg
         dict(mat=1, chains=_talons(-0.47, 0.1)),
     ],
@@ -665,8 +673,8 @@ BULL_SPEC = dict(    # aurochs: yellow-brown body, blue-green horns, hooves, tai
         dict(mat=0, layer=0.7, chains=[[(-0.8, 0.55, 0.12), (-0.9, 0.3, 0.06), (-0.94, 0.12, 0.05)]]),
         dict(mat=0, layer=0.7, chains=[[(0.55, 0.5, 0.09), (0.66, 0.24, 0.058), (0.71, 0.12, 0.05)]]),
         dict(mat=1, layer=0.7, chains=[[(-0.94, 0.12, 0.06), (-0.92, 0.03, 0.065)], [(0.71, 0.12, 0.058), (0.73, 0.03, 0.062)]]),
-        dict(mat=0, ride=True, chains=[[(-0.58, 0.55, 0.12), (-0.5, 0.3, 0.06), (-0.46, 0.12, 0.05)]]),
-        dict(mat=0, ride=True, chains=[[(0.36, 0.5, 0.09), (0.3, 0.24, 0.058), (0.3, 0.12, 0.05)]]),
+        dict(mat=0, ride=True, leg=True, chains=[[(-0.58, 0.55, 0.12), (-0.5, 0.3, 0.06), (-0.46, 0.12, 0.05)]]),
+        dict(mat=0, ride=True, leg=True, chains=[[(0.36, 0.5, 0.09), (0.3, 0.24, 0.058), (0.3, 0.12, 0.05)]]),
         dict(mat=1, chains=[[(-0.46, 0.12, 0.06), (-0.44, 0.03, 0.065)], [(0.3, 0.12, 0.058), (0.32, 0.03, 0.062)]]),
     ],
     bumps=[(0.38, 0.86, 0.15, 0.012), (-0.62, 0.8, 0.15, 0.012)],
@@ -1507,7 +1515,7 @@ def build(quality):
     dg = gate_dragons[0]
     x0d, yfd, z0d = dg[0], dg[1], dg[2]
     head = (x0d + 0.648 * dg[3], yfd + 0.08, z0d + 0.787)
-    mid = (x0d + 0.05 * dg[3], yfd, z0d + 0.84)
+    mid = (x0d + 0.05 * dg[3], yfd, z0d + 0.72)
     to_gate(m_ppl)
 
     # onlookers along the street inside the city (world frame)
@@ -1592,7 +1600,7 @@ def build(quality):
         return f
     AIR = (6000, 0.65, 200)
     SETUP = {'aerial': setup_for(1.0, 0.0, AIR), 'closing_crane': setup_for(1.5, 0.0, AIR),
-             'military_road': setup_for(1.0, 0.0, ramp=(0.55, 0.05, 150)), 'lions': setup_for(2.5), 'gate_reveal': setup_for(2.5),
+             'military_road': setup_for(1.0, 0.0, ramp=(0.7, 0.05, 150)), 'lions': setup_for(2.5), 'gate_reveal': setup_for(2.5),
              'through_arch': setup_for(3.0, 0.3), 'glaze_macro': setup_for(2.0, 0.15)}
 
     def SH(name, start, dur, keys, **kw):

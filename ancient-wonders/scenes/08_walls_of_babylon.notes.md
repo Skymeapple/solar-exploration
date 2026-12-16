@@ -77,6 +77,20 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
 - **Fog** is set per shot. The aerials (1 and 7) use dist 6000 m / maxf 0.65 / start 200 m; the ground shots use 4200 / 0.6 / 150.
 - **Shots** are re-cut to 7/9/9/10/7/9/9 s. The closing shot is a rising crane over the procession and gate that reveals the city, not a pull-back. Lens and target fixes follow the cinema review (see the shot list).
 
+## r3 changes (second pass)
+- **Moulded-brick reliefs (`moulded_relief`).** The gate aurochs and mušḫuššu are no longer flattened skin-modifier bodies. Each is built as a height-field relief:
+  - **Profile.** Every limb and body segment is a rounded "pillow" with a steep bevelled edge and a domed crown, raised up to about 10 cm. Shoulder and haunch have their own bulges, and a belly line and mouth line are pressed in.
+  - **Layering.** The near legs, horn and crest lie on top of the body. The far legs sit lower, at 70 % height.
+  - **Brick bond.** The relief is cut into individual moulded bricks: the grid lines fall on the wall's joints, so the grooves (6.5 mm deep, with 4 mm bevels) continue the wall courses. Instances snap to an even course and a vertical joint (`relief(..., snap=True)`).
+  - **Glaze shader.** It now picks the along-face coordinate from the true normal, and snaps the across-face coordinate to 0.5 m, so the shader joints on relief and wall coincide exactly.
+  - **Contour and glaze runs.** The dark contour glaze line comes from an interpolated `line` attribute, so it is smooth, not stair-stepped, and thinner on the horn and toes. An `edge` attribute drives tiny glaze runs at the edges.
+  - **Mušḫuššu proportions** follow the Ishtar Gate panels: a long, low, slender horizontal body; a neck rising about 36° and about one body-depth long; a snake head with a closed mouth and forked tongue; a straight horn with a curled tip and a curled crest behind the head; striding feline forelegs and eagle hind legs with yellow-ochre talons; and a scorpion tail rising and curving forward to a sting.
+  - **Colours.** The dragon body is cream glaze (`#EFE3C0`) with scales, and the horn, tongue and talons are yellow-ochre. The aurochs are yellow-brown with blue-green horns, hooves, tail tuft and dewlap hair.
+- **13 registers on the main gate and 8 on the forward gate,** at a 1.45 m pitch, alternating aurochs and dragons. The gap at about 18.5 m sits where the forward gate's silhouette crosses the main gate in the reveal. A rosette band runs at 20.6 m.
+- **Warm paving bounce.** A large, low, warm (3900 K) area light at ground level in front of the forward gate stands in for light reflected from the sunlit forecourt paving. It is hidden from the camera and from glossy rays. The north facade no longer reads cool grey.
+- **Shot 5 redesigned.** It opens at 50 mm on the whole animal, with the hooves of the aurochs register above entering the top edge. It then slides along the body and pushes in to 70 mm, ending with the head and horn on the right third, at f/4. Because of the register spacing, the whole dragon fills about 45 % of the frame width, not 60 %; at 2.39:1 a larger animal would not fit vertically together with the sliver of the aurochs.
+- **Shot 2** opens 0.7 EV brighter, ramping back to +0.05 EV by frame 150 as the crane rises into the sun.
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
@@ -84,7 +98,7 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
 | 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol, donkeys and the chariot. An egret skein crosses as the crane clears the merlons. |
 | 3 | lions | 16–25 s | 55 mm | Slow dolly along the west lion frieze (sunlit), with crowds in front and the procession passing. The gate is off-frame. |
 | 4 | gate_reveal | 25–35 s | 28 mm | Low frontal approach in the forecourt; tilts up to the full facade, balanced on axis. The main gate's top registers rise above. |
-| 5 | glaze_macro | 35–42 s | 55→85 mm, f/2.8 | Starts on the whole mušḫuššu and ends on its head and horn on the right third, in soft skylight. |
+| 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu, with a sliver of the aurochs register above. Slides along the body to end on the head and horn on the right third, lit by sky and warm paving bounce. |
 | 6 | through_arch | 42–51 s | 35 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis. |
 | 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and rises 46 m over the gates to reveal the city, palace, ziggurat and river. |
 
@@ -93,7 +107,7 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
 - **Street geometry at the gate:** the gate-frame paving meets the grid-aligned city street at a small angle just south of the main gate. The Southern Palace's NE corner tucks into the main gate's west tower.
 - **Glaze reads lighter at grazing angles:** the glazed walls still read lighter and more cyan there because of the sky reflection. The street walls use a satin glaze (roughness 0.32), which is rougher than the brief's 0.12–0.2, to avoid smeared reflections.
 - **Passage fill is cheated:** the fill inside the gate passages comes from hidden area lights standing in for bounce light.
-- **Relief animals are still simplified:** they are skin-modifier forms. Lion manes have no modelled locks, the outline is uniform in width, and the dragon's scales are a shader bump rather than modelled scales.
+- **Relief animals:** the gate aurochs and dragons are moulded height-field reliefs. The 120 Processional Way lions are still the older flattened skin-modifier reliefs, with no modelled mane locks. The dragon's scales are a shader bump, not modelled scales.
 - **Gate plan is simplified:** the passages are straight barrel-vaulted cuts, without the real gate chambers, and the forward gate's flanking towers are plain blocks. The forecourt layout and the street walls' outer towers are conjectural.
 - **Figures:** onlookers are static baked instances; the variety comes from 12 templates. Instruments and standards are rough props.
 - **Some animation is static:** the chariot horses do not move (they are parked). The chariot is a hand-built prop; the toolkit has no horse or chariot rig.

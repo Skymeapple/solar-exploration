@@ -310,221 +310,304 @@ def shaft_obj(name, h, r0, r1, mat):
 
 
 # ----------------------------------------------------------------------------
-# relief figures (columnae caelatae)
+# relief sculpture (columnae caelatae, sculpted pedestals, west tympanum)
+# One fused mesh per relief: a grid on the drum / plinth surface displaced along its normal by a
+# height field of high-relief figures; a blurred skirt makes the fillet into the ground; folds are
+# cut into the drapery; faces get brow / nose / chin planes. Material regions = muted paint.
 # ----------------------------------------------------------------------------
 
-RELIEF_SKIN = '#D9A97A'
+# material slots of every relief object
+R_MARBLE, R_GROUND, R_RED, R_BLUE, R_OCHRE, R_BORDER, R_HAIR = 0, 1, 2, 3, 4, 5, 6
+MANTLES = (R_RED, R_BLUE, R_OCHRE)
 
 
-def relief_figure(name, mc, seed, place_mat, height=1.6):
+def _ell(X, Z, cx, cz, ax, az, d, p=0.5):
+    q = 1.0 - ((X - cx) / ax) ** 2 - ((Z - cz) / az) ** 2
+    return d * np.clip(q, 0, None) ** p
+
+
+def _rell(X, Z, cx, cz, ax, az, ang, d, p=0.5):
+    c, s_ = math.cos(ang), math.sin(ang)
+    x = (X - cx) * c + (Z - cz) * s_
+    z = -(X - cx) * s_ + (Z - cz) * c
+    return d * np.clip(1.0 - (x / ax) ** 2 - (z / az) ** 2, 0, None) ** p, z
+
+
+def _cap(X, Z, p0, p1, r, d, p=0.5):
+    vx, vz = p1[0] - p0[0], p1[1] - p0[1]
+    L2 = vx * vx + vz * vz + 1e-12
+    t = np.clip(((X - p0[0]) * vx + (Z - p0[1]) * vz) / L2, 0, 1)
+    dx = X - (p0[0] + t * vx); dz = Z - (p0[1] + t * vz)
+    return d * np.clip(1.0 - (dx * dx + dz * dz) / (r * r), 0, None) ** p
+
+
+def _folds(phase, amp):
+    """Rounded ridges separated by sharp V grooves (what reads as carved drapery)."""
+    return amp * (np.abs(np.sin(np.pi * phase)) ** 0.5 - 0.62)
+
+
+def relief_field(X, Z, kind, f, s, mantle, seed):
+    """One standing figure, 1.65*s m tall, feet at Z=0. X: horizontal (+ = viewer's right).
+    kind: 'draped' | 'female' | 'veiled' (mantle over the head: Alcestis) | 'hermes' (nude, chlamys,
+    petasos, kerykeion) | 'thanatos' (nude winged youth, sword). f: head facing, -1..1 (+-1 = profile).
+    Returns height (m, proud of the ground) and region codes (-1 = none)."""
     rnd = random.Random(seed)
-    female = rnd.random() < 0.5
-    gar = rnd.choice(['chiton', 'himation'])
-    p = W.make_person(name, height=height, skin=RELIEF_SKIN, garment=gar, cloth='#E6DFD2',
-                      cloth2=rnd.choice(['#B07A68', '#8E9AAE', '#E3DACB', '#E3DACB', '#C2A27C']), hair='#6A4A2E',
-                      female=female, beard=(not female and rnd.random() < 0.6), mats_cache=mc, seed=seed)
-    # gestures: rotate an arm forward a little for variety
-    limbs = p['limbs']
-    a = bpy.data.objects[limbs[2 + rnd.randint(0, 1)]]
-    a.rotation_euler = (0, math.radians(rnd.choice((-1, 1)) * rnd.uniform(15, 40)), 0)
-    p.matrix_world = place_mat
-    bpy.context.view_layer.update()
-    return W.bake_person(p, name + '_b')
+    X = X / s; Z = Z / s
+    H = np.zeros(X.shape); REG = np.full(X.shape, -1, np.int8)
 
-
-def _loft(bm, rings, mi, cap_top=True, cap_bot=True):
-    vr = [[bm.verts.new(p) for p in ring] for ring in rings]
-    n = len(rings[0])
-    for j in range(len(vr) - 1):
-        for k in range(n):
-            f = bm.faces.new((vr[j][k], vr[j][(k + 1) % n], vr[j + 1][(k + 1) % n], vr[j + 1][k]))
-            f.material_index = mi; f.smooth = True
-    if cap_bot:
-        f = bm.faces.new(list(reversed(vr[0]))); f.material_index = mi
-    if cap_top:
-        f = bm.faces.new(vr[-1]); f.material_index = mi
-    return vr
-
-
-def _mi_new(bm, before, mi, smooth=True):
-    for f in bm.faces:
-        if any(v not in before for v in f.verts) and f.material_index == 0:
-            f.material_index = mi; f.smooth = smooth
-
-
-def relief_fig(bm, M, h, rnd, depth=0.6, kind='draped', turn=0.0):
-    """Relief figure for the sculpted drums / pedestals, built in local coords (front = -Y), flattened
-    in depth and transformed by M. kind: 'draped' (chiton + optional mantle), 'veiled' (mantle drawn
-    over the head: Alcestis type), 'hermes' (nude youth, chlamys, petasos), 'thanatos' (nude winged
-    youth with a sword), 'nude' (nude youth with chlamys).
-    Materials: 2 drapery, 3 skin, 4 mantle A, 5 mantle B, 6 painted hair."""
-    s = h / 1.7
-    sway = rnd.uniform(-0.04, 0.04)
-    ph = rnd.uniform(0, 6.3)
-    segs = 28
-    nude = kind in ('hermes', 'thanatos', 'nude')
-    female = (kind == 'veiled') or (kind == 'draped' and rnd.random() < 0.5)
-    all_new = set(bm.verts)
-    def mark(before, mi):
-        _mi_new(bm, before, mi)
-    def ring_loft(prof, mi, fold_amp=0.13, fold_k=11, scale=1.0, tilt=0.0, front_only=False):
-        rings = []
-        for t, w in prof:
-            ring = []
-            for k in range(segs):
-                th = 2 * math.pi * k / segs
-                front = max(0.0, -math.sin(th))
-                fold = 1 + (fold_amp * (1 - t) + 0.03) * math.sin(fold_k * th + ph + t * 2) * front
-                z = (t + tilt * math.cos(th)) * 1.7 * s
-                x = math.cos(th) * w * s * fold * scale + sway * math.sin(math.pi * t) * s
-                y = math.sin(th) * w * s * 0.62 * fold * depth * scale
-                ring.append(Vector((x, y, z)))
-            rings.append(ring)
-        _loft(bm, rings, mi)
+    def put(h, reg):
+        m = h > H
+        H[m] = h[m]; REG[m] = reg
+        return m
+    wl = rnd.choice((-1, 1))                 # weight leg side
+    m_ = rnd.choice((-1, 1))                 # side of the mantle-covered shoulder
+    nude = kind in ('hermes', 'thanatos')
+    female = kind in ('female', 'veiled')
+    cx = 0.03 * wl * np.clip(1 - np.abs(Z - 0.95) / 0.55, 0, 1)      # contrapposto hip shift
+    zh = 1.53
+    hx = 0.012 * f
+    if kind == 'thanatos':                   # wings behind (lower relief), feathers in rows
+        for sd in (-1, 1):
+            w_, zl = _rell(X, Z, sd * 0.3, 1.18, 0.15, 0.44, -sd * 0.38, 0.075)
+            w_ = w_ + np.where(w_ > 0, _folds(zl / 0.055, 0.008), 0)
+            put(np.clip(w_, 0, None), R_OCHRE)
     if not nude:
-        ring_loft([(0.02, 0.2), (0.1, 0.205), (0.3, 0.18), (0.5, 0.165), (0.62, 0.17 if female else 0.16), (0.7, 0.15),
-                   (0.78, 0.165), (0.83, 0.2), (0.86, 0.14), (0.875, 0.06)], 2)
-        if kind == 'veiled' or rnd.random() < 0.65:
-            mi = 4 if rnd.random() < 0.5 else 5
-            tilt = rnd.choice((-1, 1)) * 0.12
-            ring_loft([(0.3, 0.205), (0.42, 0.195), (0.55, 0.19), (0.68, 0.18), (0.8, 0.215), (0.84, 0.18)], mi,
-                      fold_amp=0.07, fold_k=7, scale=1.06, tilt=tilt)
+        wz = np.interp(Z, [0.0, 0.04, 0.25, 0.55, 0.9, 1.05, 1.2, 1.32, 1.38],
+                       [0.0, 0.25, 0.23, 0.2, 0.215 if female else 0.2, 0.175, 0.195, 0.225, 0.0])
+        dz = np.interp(Z, [0.0, 0.04, 0.3, 0.9, 1.15, 1.3, 1.38], [0.0, 0.06, 0.09, 0.11, 0.122, 0.112, 0.0])
+        q = 1 - ((X - cx) / np.maximum(wz, 1e-3)) ** 2
+        put(dz * np.clip(q, 0, None) ** 0.55, R_MARBLE)
+        put(_ell(X, Z, 0, 1.3, 0.235, 0.085, 0.112), R_MARBLE)                        # shoulders
+        put(_ell(X, Z, -wl * 0.085, 0.52, 0.085, 0.2, 0.118), R_MARBLE)               # free knee
+        for sd in (-1, 1):                                                              # toes under the hem
+            put(_ell(X, Z, sd * 0.085 + (0.03 * sd if sd == -wl else 0), 0.03, 0.06, 0.032, 0.08), R_MARBLE)
+        # covered arm (mantle side)
+        put(_cap(X, Z, (m_ * 0.21, 1.3), (m_ * 0.245, 0.98), 0.06, 0.125), R_MARBLE)
+        put(_cap(X, Z, (m_ * 0.245, 0.98), (m_ * 0.12, 0.86), 0.055, 0.13), R_MARBLE)
+        # chiton folds below the mantle: deep verticals, swinging a little
+        zlo = 0.42 + 0.07 * X * m_ + rnd.uniform(-0.04, 0.04)
+        wgt = np.clip(H / 0.045, 0, 1)
+        ph = (X - cx) / 0.058 + 0.18 * np.sin(Z * 7 + seed)
+        ch = Z < zlo
+        H += np.where(ch, _folds(ph, 0.02) * wgt, 0)
+        # upper chiton (chest): fine radiating folds
+        up = Z > 1.0
+        H += np.where(up, _folds((X - cx) / 0.032 + (Z - 1.3) * 2 * np.sign(X), 0.006) * wgt, 0)
+        # himation: from the hem at zlo up diagonally over the m_ shoulder (veiled: over the head)
+        ztop = 1.0 + 0.55 * np.clip((X * m_ + 0.22) / 0.44, 0, 1)
+        if kind == 'veiled':
+            ztop = np.full(X.shape, 1.9)
+        man = (Z > zlo) & (Z < ztop) & (H > 0.01)
+        roll = np.clip(1 - np.abs(Z - ztop) / 0.035, 0, 1)
+        H += np.where(man, 0.02 + 0.016 * roll, 0)
+        # tension folds running diagonally from the shoulder to the hip, sagging into catenaries below
+        ph2 = (Z - 1.5 * m_ * X - 3.0 * (X - 0.08 * m_) ** 2) / 0.11 + 0.35 * np.sin(X * 9 + seed) + 0.12 * np.sin(Z * 13)
+        amp2 = 0.02 * (0.55 + 0.45 * np.sin(X * 17 + Z * 5 + seed))
+        H += np.where(man & (roll < 0.3), _folds(ph2, 1.0) * amp2 * wgt, 0)
+        REG[man] = mantle
+        REG[man & (Z - zlo < 0.045)] = R_BORDER                                         # painted hem border
+        REG[(Z < 0.075) & (H > 0.01) & ~man] = R_BORDER                                 # chiton hem band
+        # free arm bent across the chest, hand holding the mantle edge
+        put(_cap(X, Z, (-m_ * 0.215, 1.3), (-m_ * 0.25, 1.05), 0.052, 0.13), R_MARBLE)
+        put(_cap(X, Z, (-m_ * 0.25, 1.05), (m_ * 0.02, 1.14), 0.047, 0.145), R_MARBLE)
+        put(_ell(X, Z, m_ * 0.05, 1.15, 0.045, 0.036, 0.15), R_MARBLE)
+        put(_ell(X, Z, m_ * 0.12, 0.84, 0.035, 0.045, 0.135), R_MARBLE)               # other hand
     else:
-        # nude youth: torso, legs in contrapposto
-        b0 = set(bm.verts)
-        ring_loft([(0.5, 0.13), (0.56, 0.145), (0.62, 0.13), (0.7, 0.125), (0.78, 0.16), (0.83, 0.18), (0.855, 0.11), (0.87, 0.05)],
-                  0, fold_amp=0.0)
-        rest = rnd.choice((-1, 1))
-        for side in (-1, 1):
-            hip = Vector((side * 0.085 * s, 0, 0.88 * s))
-            knee = Vector((side * 0.08 * s + (0.04 * s if side == rest else 0), -0.02, 0.47 * s))
-            ank = Vector((side * 0.07 * s + (0.07 * s if side == rest else 0), 0.0, 0.07 * s))
-            W._tube(bm, [hip, knee, ank], [0.08 * s, 0.05 * s, 0.035 * s], 8)
-            bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.05 * s,
-                                      matrix=Matrix.Translation(ank + Vector((0, -0.05 * s, -0.04 * s))) @ Matrix.Diagonal((0.8, 1.7 * depth, 0.5, 1)))
-        mark(b0, 3)
-        # chlamys pinned on the right shoulder, falling down the back and over one arm
-        b0 = set(bm.verts)
-        ring_loft([(0.55, 0.2), (0.68, 0.19), (0.8, 0.21), (0.85, 0.17)], 4 if kind == 'hermes' else 5,
-                  fold_amp=0.1, fold_k=6, scale=1.08, tilt=0.15)
-        if kind == 'thanatos':
-            b0 = set(bm.verts)
-            for side in (-1, 1):
-                for j in range(3):
-                    L = 0.75 - 0.15 * j
-                    a_ = math.radians(35 + 18 * j)
-                    c = Vector((side * (0.18 + 0.5 * L * math.sin(a_)) * s, 0.08, (1.38 + 0.5 * L * math.cos(a_) - 0.12 * j) * s))
-                    bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0,
-                                              matrix=Matrix.Translation(c) @ Matrix.Rotation(-side * a_, 4, 'Y') @
-                                              Matrix.Diagonal((0.07 * s, 0.03, L * 0.5 * s, 1)))
-            mark(b0, 2)
-    # neck, head, painted hair
-    b0 = set(bm.verts)
-    hz_ = 1.6 * s
-    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.105 * s,
-                              matrix=Matrix.Translation((sway * 0.2, -0.01, hz_)) @ Matrix.Rotation(turn, 4, 'Z') @
-                              Matrix.Diagonal((0.9, 1.0 * depth + 0.25, 1.15, 1)))
-    W._tube(bm, [Vector((0, 0, 1.45 * s)), Vector((0, -0.01, 1.53 * s))], [0.05 * s, 0.045 * s], 8)
-    mark(b0, 3)
-    b0 = set(bm.verts)
+        put(_ell(X, Z, 0.0, 1.12, 0.19, 0.27, 0.12, 0.45), R_MARBLE)                    # torso
+        put(_ell(X, Z, 0.0, 1.31, 0.23, 0.07, 0.11), R_MARBLE)
+        put(_ell(X, Z, cx * 0 + 0.03 * wl, 0.88, 0.165, 0.12, 0.115), R_MARBLE)          # pelvis
+        for sd in (-1, 1):
+            free = sd == -wl
+            hip = (sd * 0.085 + 0.03 * wl, 0.88)
+            knee = (sd * 0.09 + (-sd * 0.035 if free else 0.0), 0.48)
+            ank = (sd * 0.075 + (sd * 0.06 if free else 0.0), 0.09 if free else 0.07)
+            put(_cap(X, Z, hip, knee, 0.075, 0.115), R_MARBLE)
+            put(_cap(X, Z, knee, ank, 0.055, 0.105), R_MARBLE)
+            put(_ell(X, Z, ank[0] + sd * 0.02, 0.035, 0.065, 0.032, 0.09), R_MARBLE)
+        # muscle planes: pectorals, abdomen
+        H += _ell(X, Z, -0.075, 1.24, 0.08, 0.05, 0.01) + _ell(X, Z, 0.075, 1.24, 0.08, 0.05, 0.01)
+        H -= _ell(X, Z, 0.0, 1.05, 0.012, 0.12, 0.006)
+        # arms: one hanging (kerykeion / sword), one gesturing
+        put(_cap(X, Z, (-m_ * 0.215, 1.3), (-m_ * 0.26, 1.02), 0.052, 0.12), R_MARBLE)
+        put(_cap(X, Z, (-m_ * 0.26, 1.02), (-m_ * 0.27, 0.8), 0.045, 0.12), R_MARBLE)
+        put(_ell(X, Z, -m_ * 0.27, 0.76, 0.035, 0.045, 0.125), R_MARBLE)
+        put(_cap(X, Z, (m_ * 0.215, 1.3), (m_ * 0.3, 1.08), 0.052, 0.125), R_MARBLE)
+        put(_cap(X, Z, (m_ * 0.3, 1.08), (m_ * 0.4, 1.2), 0.045, 0.13), R_MARBLE)
+        put(_ell(X, Z, m_ * 0.43, 1.22, 0.04, 0.035, 0.13), R_MARBLE)
+        # chlamys pinned at the shoulder, falling behind the gesturing arm
+        ch_ = _ell(X, Z, m_ * 0.2, 1.08, 0.15, 0.32, 0.125, 0.45) + _cap(X, Z, (-0.22, 1.34), (0.22, 1.3), 0.045, 0.002)
+        ch_ = np.maximum(ch_, _cap(X, Z, (-0.22, 1.34), (0.22, 1.3), 0.045, 0.127))
+        mm = put(ch_, mantle)
+        H += np.where(mm, _folds((X - m_ * 0.2) / 0.05 + 0.3 * Z, 0.012) * np.clip(H / 0.05, 0, 1), 0)
+        if kind == 'hermes':     # kerykeion in the hanging hand
+            put(_cap(X, Z, (-m_ * 0.27, 0.72), (-m_ * 0.3, 1.36), 0.014, 0.14), R_OCHRE)
+            put(_ell(X, Z, -m_ * 0.3, 1.4, 0.035, 0.04, 0.14), R_OCHRE)
+        else:                    # sheathed sword
+            put(_cap(X, Z, (-m_ * 0.27, 0.78), (-m_ * 0.12, 0.46), 0.022, 0.13), R_OCHRE)
+    # neck, head with simple classical face planes
+    put(_cap(X, Z, (0.0, 1.33), (hx, 1.46), 0.05, 0.1), R_MARBLE)
     if kind == 'veiled':
-        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.13 * s,
-                                  matrix=Matrix.Translation((sway * 0.2, 0.035, hz_ + 0.02 * s)) @ Matrix.Diagonal((1.0, 0.9 * depth + 0.2, 1.15, 1)))
-        mark(b0, 4)
+        put(_ell(X, Z, hx - f * 0.02, zh + 0.025, 0.135, 0.16, 0.135), mantle)
+    hd = _ell(X, Z, hx, zh, 0.09 + 0.014 * abs(f), 0.118, 0.152)
+    put(hd, R_MARBLE)
+    inh = hd > 0
+    if abs(f) > 0.6:            # profile: brow, nose and chin on the silhouette
+        put(_ell(X, Z, hx + f * 0.1, zh + 0.035, 0.022, 0.016, 0.125), R_MARBLE)
+        put(_ell(X, Z, hx + f * 0.11, zh - 0.008, 0.026, 0.028, 0.12), R_MARBLE)
+        put(_ell(X, Z, hx + f * 0.088, zh - 0.072, 0.028, 0.026, 0.115), R_MARBLE)
+        H -= _ell(X, Z, hx + f * 0.07, zh + 0.012, 0.016, 0.009, 0.012)                # eye
+        H -= _ell(X, Z, hx + f * 0.085, zh - 0.045, 0.018, 0.004, 0.008)               # lips
+    else:                       # three-quarter / frontal
+        H += _ell(X, Z, hx + f * 0.05, zh - 0.008, 0.017, 0.036, 0.024)                # nose ridge
+        H += _ell(X, Z, hx + f * 0.03, zh + 0.035, 0.07, 0.012, 0.01)                  # brow
+        for e in (-1, 1):
+            H -= _ell(X, Z, hx + f * 0.05 + e * 0.034 * (1 - 0.35 * abs(f)), zh + 0.014, 0.017, 0.01, 0.012)
+        H -= _ell(X, Z, hx + f * 0.05, zh - 0.046, 0.02, 0.005, 0.007)                 # mouth
+        H += _ell(X, Z, hx + f * 0.042, zh - 0.083, 0.03, 0.02, 0.012)                 # chin
+    if kind == 'veiled':
+        REG[inh & ((Z > zh + 0.06) | (f * (X - hx) < -0.06))] = mantle
     else:
-        # hair cap: sits over the crown and temples so it reads from the front (painted dark brown)
-        bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=0.118 * s,
-                                  matrix=Matrix.Translation((sway * 0.2, 0.004, hz_ + 0.06 * s)) @ Matrix.Rotation(turn, 4, 'Z') @
-                                  Matrix.Diagonal((1.0, 1.0 * depth + 0.26, 0.78 if not female else 0.9, 1)))
-        if female:
-            bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.07 * s,
-                                      matrix=Matrix.Translation((0, 0.07, hz_ + 0.02 * s)))
-        mark(b0, 6)
-    if kind == 'hermes':      # petasos
-        b0 = set(bm.verts)
-        bmesh.ops.create_cone(bm, segments=18, radius1=0.2 * s, radius2=0.09 * s, depth=0.06 * s, cap_ends=True,
-                              matrix=Matrix.Translation((0, 0.01, hz_ + 0.11 * s)) @ Matrix.Diagonal((1, depth + 0.1, 1, 1)))
-        mark(b0, 4)
-    # arms (elbows ~120 deg, forearms forward), mitten hands
-    b0 = set(bm.verts)
-    for side in (-1, 1):
-        sh = Vector((side * 0.19 * s, 0, 1.42 * s))
-        pose = rnd.random()
-        if kind == 'thanatos' and side > 0:
-            el = Vector((side * 0.25 * s, -0.04, 1.14 * s)); hand = Vector((side * 0.2 * s, -0.16 * depth, 0.9 * s))
-        elif pose < 0.35:          # forearm across the waist
-            el = Vector((side * 0.24 * s, -0.03, 1.13 * s)); hand = Vector((side * 0.08 * s, -0.14 * depth, 0.98 * s))
-        elif pose < 0.55:          # gesture forward-out
-            el = Vector((side * 0.27 * s, -0.04, 1.16 * s)); hand = Vector((side * 0.36 * s, -0.12 * depth, 1.02 * s))
-        elif pose < 0.68 and side > 0:   # raised to the mantle / veil
-            el = Vector((side * 0.3 * s, -0.05, 1.3 * s)); hand = Vector((side * 0.16 * s, -0.08, 1.58 * s))
-        else:                      # hanging, slightly bent
-            el = Vector((side * 0.23 * s, -0.02, 1.13 * s)); hand = Vector((side * 0.25 * s, -0.06 * depth, 0.86 * s))
-        W._tube(bm, [sh, el, hand], [0.065 * s, 0.052 * s, 0.042 * s], 7)
-        d = (hand - el).normalized()
-        bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.05 * s,
-                                  matrix=Matrix.Translation(hand + d * 0.06 * s) @ Matrix.Diagonal((0.75, 0.6, 1.2, 1)))
-        if kind == 'thanatos' and side > 0:      # sword
-            W._tube(bm, [hand + d * 0.05 * s, hand + d * 0.65 * s], [0.02 * s, 0.008 * s], 5)
-    mark(b0, 3)
-    new = [v for v in bm.verts if v not in all_new]
-    bmesh.ops.transform(bm, matrix=M @ Matrix.Rotation(turn, 4, 'Z'), verts=new)
+        hair = inh & ((Z > zh + 0.042 - 0.02 * np.abs(X - hx) / 0.09) | ((f * (X - hx) < -0.04) & (abs(f) > 0.3)))
+        H += np.where(hair, 0.006 * np.sin(X * 280 + Z * 60) * np.sin(Z * 240), 0)
+        REG[hair] = R_HAIR
+        if female:              # bun at the back of the head
+            put(_ell(X, Z, hx - (f if f else 1) * 0.095, zh + 0.03, 0.05, 0.045, 0.125), R_HAIR)
+        if kind == 'hermes':    # petasos
+            put(_ell(X, Z, hx, zh + 0.1, 0.16, 0.024, 0.15), mantle)
+            put(_ell(X, Z, hx, zh + 0.12, 0.085, 0.045, 0.16), mantle)
+    H = np.clip(H, 0, None) * s
+    REG[H < 0.003] = -1
+    return H, REG
 
 
-# Narrative compositions for the drums (BM 1206: Hermes Psychopompos, Thanatos, Alcestis), repeated
-DRUM_COMPOSITIONS = [
-    ['hermes', 'veiled', 'thanatos', 'draped', 'draped', 'veiled', 'draped', 'nude', 'draped'],
-    ['draped', 'veiled', 'draped', 'nude', 'draped', 'draped', 'veiled', 'draped', 'hermes'],
-    ['veiled', 'draped', 'draped', 'thanatos', 'draped', 'veiled', 'draped', 'draped'],
+def _blur1(a, sig, axis, wrap):
+    r = int(3 * sig) + 1
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sig) ** 2); k /= k.sum()
+    pad = [(0, 0)] * a.ndim; pad[axis] = (r, r)
+    ap = np.pad(a, pad, mode='wrap' if wrap else 'edge')
+    out = np.zeros_like(a)
+    n = a.shape[axis]
+    for i, kv in enumerate(k):
+        out += kv * np.take(ap, np.arange(i, i + n), axis=axis)
+    return out
+
+
+def relief_heights(U, Zs, figs, wrap_L=None, depth=1.0, fillet=0.03):
+    """Combine figures on a U x Z grid. figs: (u0, z0, kind, f, s, mantle, seed)."""
+    UU, ZZ = np.meshgrid(U, Zs, indexing='ij')
+    H = np.zeros(UU.shape); REG = np.full(UU.shape, -1, np.int8)
+    for (u0, z0, kind, f, s, mantle, seed) in figs:
+        X = UU - u0
+        if wrap_L:
+            X = (X + wrap_L / 2) % wrap_L - wrap_L / 2
+        rows = np.where(np.abs(X[:, 0]) < 0.62 * s)[0]
+        if len(rows) == 0:
+            continue
+        h, r = relief_field(X[rows], ZZ[rows] - z0, kind, f, s, mantle, seed)
+        sub = H[rows]; rs = REG[rows]
+        m = h > sub
+        sub[m] = h[m]; rs[m] = r[m]
+        H[rows] = sub; REG[rows] = rs
+    H *= depth
+    du = U[1] - U[0]
+    Hb = _blur1(_blur1(H, fillet / du, 0, bool(wrap_L)), fillet / du, 1, False)
+    H = np.maximum(H, Hb * 0.9)                     # fillet / skirt into the ground
+    # fade to zero at the top and bottom of the field
+    zf = np.clip(np.minimum(ZZ - Zs[0], Zs[-1] - ZZ) / 0.02, 0, 1)
+    H *= zf
+    REG[REG < 0] = R_GROUND
+    REG[(H < 0.004)] = R_GROUND
+    return H, REG
+
+
+def grid_object(name, P, REG, mats, wrap_u=False):
+    NU, NV = P.shape[:2]
+    iu = np.arange(NU if wrap_u else NU - 1); jv = np.arange(NV - 1)
+    I, J = np.meshgrid(iu, jv, indexing='ij')
+    a = I * NV + J; b = ((I + 1) % NU) * NV + J
+    faces = np.stack([a, b, b + 1, a + 1], -1).reshape(-1, 4)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(P.reshape(-1, 3).tolist(), [], faces.tolist())
+    for m in mats:
+        me.materials.append(m)
+    me.polygons.foreach_set('material_index', REG[I, J].ravel().astype(np.int32))
+    me.polygons.foreach_set('use_smooth', np.ones(len(faces), dtype=bool))
+    me.update()
+    ob = bpy.data.objects.new(name, me); W.link(ob)
+    return ob
+
+
+def plane_relief(name, origin, n, width, height, figs, mats, cell=0.008, depth=1.0, fillet=0.03):
+    """Planar relief panel centred on `origin` (bottom-centre), outward normal n; u along z x n."""
+    n = Vector(n).normalized(); t = Vector((0, 0, 1)).cross(n)
+    NU = int(width / cell) + 1; NV = int(height / cell) + 1
+    U = np.linspace(-width / 2, width / 2, NU); Zs = np.linspace(0, height, NV)
+    H, REG = relief_heights(U, Zs, figs, depth=depth, fillet=fillet)
+    UU, ZZ = np.meshgrid(U, Zs, indexing='ij')
+    o = np.array(origin); tn = np.array(t); nn = np.array(n)
+    P = o + UU[..., None] * tn + ZZ[..., None] * np.array((0, 0, 1.0)) + H[..., None] * nn
+    return grid_object(name, P, REG, mats)
+
+
+# compositions (BM 1206: Hermes Psychopompos, Thanatos, Alcestis and attendants): (kind, facing)
+DRUM_SETS = [
+    [('hermes', 0.9), ('veiled', -0.4), ('thanatos', -0.9), ('draped', 0.4), ('female', 1.0), ('draped', -0.3)],
+    [('female', 0.4), ('draped', -1.0), ('veiled', 0.3), ('hermes', -0.5), ('female', 1.0), ('draped', 0.0)],
+    [('veiled', 1.0), ('thanatos', -0.4), ('draped', 0.5), ('female', -1.0), ('draped', 0.9), ('female', -0.3)],
 ]
+DRUM_R = 0.79
 
 
-def drum_obj(name, mats, mc, seed):
-    """Sculpted lowest drum: a continuous narrative frieze of life-size figures in high relief,
-    overlapping in groups (front figures stand proud ~0.2 m, those behind ~0.1 m)."""
-    bm = bmesh.new()
-    bm_lathe(bm, [(0.95, 0.0), (0.95, 0.07), (0.9, 0.11), (0.82, 0.13), (0.82, DRUM_H - 0.13), (0.9, DRUM_H - 0.11),
-                  (0.93, DRUM_H - 0.07), (0.93, DRUM_H - 0.02), (R_LOW - 0.02, DRUM_H)], 72, 1)
-    for f in bm.faces:
-        zc = f.calc_center_median().z
-        if zc < 0.12 or zc > DRUM_H - 0.12:
-            f.material_index = 0
+def drum_obj(name, mats, seed, cell=0.0085):
+    """Sculpted drum (~1.8 m): six near-life-size figures in high relief fused with the drum."""
     rnd = random.Random(seed)
-    comp = DRUM_COMPOSITIONS[seed % len(DRUM_COMPOSITIONS)]
-    n = len(comp)
-    a = rnd.uniform(0, 6.3)
-    for i, kind in enumerate(comp):
-        # groups: tight spacing inside a group (overlap), wider gap between groups
-        gap = 2 * math.pi / n * (0.78 if (i % 3) != 2 else 1.44)
-        layer = 0.0 if i % 2 == 0 else -0.06
-        h = rnd.uniform(1.5, 1.62)
-        rr = 0.86 + layer
-        loc = Vector((math.cos(a) * rr, math.sin(a) * rr, 0.13))
-        M = Matrix.Translation(loc) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z')
-        relief_fig(bm, M, h, rnd, depth=0.8 if layer == 0 else 0.6, kind=kind, turn=rnd.uniform(-0.35, 0.35))
-        a += gap
-    return new_obj(name, bm, list(mats))
+    R = DRUM_R
+    z0f, z1f = 0.065, 1.755
+    L = 2 * math.pi * R
+    NU = int(L / cell); NV = int((z1f - z0f) / cell) + 1
+    U = np.arange(NU) * (L / NU); Zs = np.linspace(0, z1f - z0f, NV)
+    comp = DRUM_SETS[seed % len(DRUM_SETS)]
+    figs = []
+    u = rnd.uniform(0, L)
+    for i, (kind, f) in enumerate(comp):
+        figs.append((u % L, 0.012, kind, f, rnd.uniform(0.97, 1.0), MANTLES[(i + seed) % 3], seed * 31 + i))
+        u += L / len(comp) * rnd.uniform(0.85, 1.15)
+    H, REG = relief_heights(U, Zs, figs, wrap_L=L)
+    TH, ZZ = np.meshgrid(U / R, Zs, indexing='ij')
+    rr = R + H
+    P = np.stack([rr * np.cos(TH), rr * np.sin(TH), ZZ + z0f], -1)
+    rel = grid_object(name + '_rel', P, REG, mats, wrap_u=True)
+    bm = bmesh.new()
+    bm_lathe(bm, [(0.95, 0.0), (0.95, 0.035), (0.92, 0.058), (R - 0.004, z0f)], 72, 0)
+    bm_lathe(bm, [(R - 0.004, z1f), (0.88, z1f + 0.006), (0.93, z1f + 0.03), (0.93, DRUM_H - 0.012),
+                  (R_LOW - 0.02, DRUM_H)], 72, 0)
+    mo = new_obj(name + '_mould', bm, list(mats))
+    bpy.context.view_layer.update()
+    return W.join([mo, rel], name)
 
 
-def pedestal_obj(name, mats, mc, seed):
-    """Square sculpted pedestal (BM 1200-series): three draped figures in relief on each face."""
+def pedestal_obj(name, mats, seed, cell=0.0085):
+    """Square sculpted pedestal (BM 1200-series): three draped figures in lower relief on each face."""
+    rnd = random.Random(seed)
     bm = bmesh.new()
     bm_box(bm, (0, 0, 0.12), (2.5, 2.5, 0.24))
     bm_box(bm, (0, 0, 0.27), (2.4, 2.4, 0.06))
-    bm_box(bm, (0, 0, PED_H / 2), (2.26, 2.26, PED_H - 0.4), 1)
+    bm_box(bm, (0, 0, PED_H / 2), (2.24, 2.24, PED_H - 0.4), R_GROUND)
     bm_box(bm, (0, 0, PED_H - 0.17), (2.4, 2.4, 0.06))
     bm_box(bm, (0, 0, PED_H - 0.07), (2.5, 2.5, 0.14))
-    rnd = random.Random(seed)
+    parts = [new_obj(name + '_core', bm, list(mats))]
+    kinds = ['draped', 'female', 'veiled', 'hermes', 'draped', 'female']
     for side in range(4):
         a = side * math.pi / 2
-        out = Vector((math.cos(a), math.sin(a), 0))
-        tang = Vector((-math.sin(a), math.cos(a), 0))
+        nrm = (math.cos(a), math.sin(a), 0.0)
+        figs = []
         for j in range(3):
-            loc = out * 1.1 + tang * (-0.7 + 0.7 * j) + Vector((0, 0, 0.3))
-            M = Matrix.Translation(loc) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z')
-            relief_fig(bm, M, rnd.uniform(1.18, 1.26), rnd, depth=0.7,
-                       kind=['draped', 'veiled', 'hermes', 'draped', 'nude', 'veiled'][(side * 3 + j + seed) % 6], turn=rnd.uniform(-0.3, 0.3))
-    return new_obj(name, bm, list(mats))
+            figs.append((-0.72 + 0.72 * j + rnd.uniform(-0.05, 0.05), 0.02, kinds[(side * 3 + j + seed) % 6],
+                         rnd.choice((-1.0, -0.4, 0.4, 1.0)), 1.18 / 1.65, MANTLES[(side + j + seed) % 3], seed * 53 + side * 7 + j))
+        org = (nrm[0] * 1.122, nrm[1] * 1.122, 0.3)
+        parts.append(plane_relief('%s_f%d' % (name, side), org, nrm, 2.24, PED_H - 0.6, figs, mats, cell=cell, depth=0.65))
+    bpy.context.view_layer.update()
+    return W.join(parts, name)
 
 
 # ----------------------------------------------------------------------------
@@ -812,7 +895,6 @@ def build(quality):
                     courses=dict(h=1e6, w=0, depth=0))
     blue = W.mat('EgyptianBlue', '#2F4F8A', rough=0.6, var=0.08, var_scale=4)
     red = W.mat('Cinnabar', '#8A2622', rough=0.6, var=0.08, var_scale=4)
-    relief_ground = W.mat('ReliefGround', '#9FA8B2', rough=0.5, var=0.08, var_scale=3, var_color='#B8B2A6')
     gold = W.mat('Gold', '#D4AF37', rough=0.25, metal=1.0, spec=0.5)
     tiles = W.mat('RoofTiles', '#DDD6C8', rough=0.45, var=0.08, var_scale=0.15, var_color='#C9C0AE',
                   courses=dict(h=0.15, w=0.012, depth=0.3))
@@ -876,14 +958,21 @@ def build(quality):
         bpy.context.view_layer.update()
         return W.join(objs, name)
 
-    rel_mats = (marble, relief_ground,
-                W.mat('ReliefDrapery', '#E8E1D4', rough=0.4, var=0.05, var_scale=2, var_color='#D2CABA'),
-                W.mat('ReliefSkin', '#C48E66', rough=0.45, var=0.06, var_scale=3, sss=0.1, sss_radius=(0.8, 0.4, 0.25)),
-                W.mat('ReliefMantleA', '#C4A08C', rough=0.5, var=0.06, var_scale=3),
-                W.mat('ReliefMantleB', '#AEB6BE', rough=0.5, var=0.06, var_scale=3),
-                W.mat('ReliefHair', '#4A3222', rough=0.6, var=0.1, var_scale=8))
-    drums = [drum_obj('Drum%d' % i, rel_mats, mc, 100 + i) for i in range(3)]
-    peds = [pedestal_obj('Pedestal%d' % i, rel_mats, mc, 200 + i) for i in range(2)]
+    def tint(nm, col, var_col):
+        return add_veins(W.mat(nm, col, rough=0.36, spec=0.5, var=0.1, var_scale=1.2, var_color=var_col, bump=0.03,
+                               bump_scale=6, sss=0.08, sss_radius=(0.9, 0.55, 0.35), dirt=0.1, dirt_color='#C9BCA4'),
+                         scale=0.35, color='#ABA79F', amount=0.25)
+    # same marble as the drum; muted, worn paint as tints (not flat fills)
+    rel_mats = (marble,
+                tint('ReliefGround', '#BCC2C4', '#D2CEC4'),
+                tint('PaintRed', '#D9BBAA', '#E2D6C8'),
+                tint('PaintBlue', '#BEC6CA', '#DAD6CC'),
+                tint('PaintOchre', '#DCCCA4', '#E4DCC8'),
+                tint('PaintBorder', '#BC8C78', '#CDAA98'),
+                tint('PaintHair', '#7E5A48', '#8E6A58'))
+    S['rel_mats'] = rel_mats
+    drums = [drum_obj('Drum%d' % i, rel_mats, 100 + i) for i in range(3)]
+    peds = [pedestal_obj('Pedestal%d' % i, rel_mats, 200 + i) for i in range(2)]
     # corner capital: volutes on both outer faces (the two-faced capital crossed with its 90 deg copy)
     c2 = cap_ob.copy(); c2.data = cap_ob.data; W.link(c2); c2.rotation_euler = (0, 0, math.pi / 2)
     c1 = cap_ob.copy(); c1.data = cap_ob.data; W.link(c1)
@@ -1065,6 +1154,39 @@ def build(quality):
             bm_box(bm, (xf + side * 0.06, yc - ww / 2 - 0.09, z0 + hh / 2), (0.12, 0.18, hh))
             bm_box(bm, (xf + side * 0.06, yc + ww / 2 + 0.09, z0 + hh / 2), (0.12, 0.18, hh))
             new_obj('PedFrame', bm, [marble])
+        # moulded frame of the tympanum (horizontal + raking), painted egg-and-dart strip
+        zb = GZ + 0.78
+        W.box('TympFrame', (0.4, 2 * hw, 0.22), (xf + side * 0.12, 0, zb + 0.11), marble)
+        W.box('TympFrameP', (0.42, 2 * hw, 0.06), (xf + side * 0.13, 0, zb + 0.25), red)
+        for s_ in (-1, 1):
+            Lr = hw / math.cos(PITCH)
+            W.box('TympRake', (0.4, Lr, 0.24), (xf + side * 0.12, s_ * hw / 2, zb + hw * tanp / 2 - 0.2), marble,
+                  rot=(-s_ * PITCH, 0, 0))
+            W.box('TympRakeP', (0.42, Lr, 0.06), (xf + side * 0.13, s_ * hw / 2, zb + hw * tanp / 2 - 0.36), red,
+                  rot=(-s_ * PITCH, 0, 0))
+        if side < 0 and 'rel_mats' in S:
+            # aedicula round the central opening: pilasters, entablature, small pediment
+            z0 = GZ + 0.95; hh = 4.0
+            for s_ in (-1, 1):
+                W.box('AedPilaster', (0.34, 0.42, hh + 0.2), (xf + side * 0.2, s_ * 2.35, z0 + hh / 2), marble)
+                W.box('AedCapital', (0.42, 0.58, 0.22), (xf + side * 0.22, s_ * 2.35, z0 + hh + 0.3), gold)
+            W.box('AedEnt', (0.44, 5.4, 0.42), (xf + side * 0.22, 0, z0 + hh + 0.62), marble)
+            W.box('AedEntP', (0.46, 5.4, 0.08), (xf + side * 0.23, 0, z0 + hh + 0.5), blue)
+            za = z0 + hh + 0.83
+            xa_ = xf + side * 0.44
+            v = [(xf, -2.9, za), (xf, 2.9, za), (xf, 0, za + 0.75), (xa_, -2.9, za), (xa_, 2.9, za), (xa_, 0, za + 0.75)]
+            quad_mesh('AedPediment', v, [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], marble)
+            # sculpted figures between the openings (draped deities / attendants in high relief)
+            nrm = (float(side), 0.0, 0.0)
+            for (yc, wdt, figs) in [(-5.0, 4.4, [(-1.0, 'female', 0.6), (1.0, 'draped', -0.8)]),
+                                    (5.0, 4.4, [(-1.0, 'draped', 0.8), (1.0, 'veiled', -0.5)]),
+                                    (-12.0, 3.4, [(0.0, 'female', 0.9)]), (12.0, 3.4, [(0.0, 'draped', -0.9)])]:
+                zt = zb + (hw - abs(yc) - wdt / 2) * tanp - 0.45
+                fh = min(2.7, zt - (z0 - 0.05) - 0.1)
+                ff = [(du, 0.0, k, fc, fh / 1.65, MANTLES[i % 3], 900 + i + int(yc))
+                      for i, (du, k, fc) in enumerate(figs)]
+                plane_relief('TympRelief', (xf + side * 0.03, yc, z0 - 0.05), nrm, wdt, fh + 0.1, ff, S['rel_mats'],
+                             cell=0.022, depth=1.4, fillet=0.06)
         # raking geison + sima following the 14 deg slope
         xo = side * (gx + 0.05); xi = side * (ox - 0.6)
         for s in (-1, 1):
@@ -1470,7 +1592,7 @@ def build(quality):
     # sacred grove of planes, white poplars and a few cypresses framing the temenos (N and S sides);
     # nothing within 45 m of the dusk crane path (shot 7)
     rg = random.Random(12)
-    dz0, dz1 = Vector((-178.0, 40.0, 0)), Vector((-152.0, 20.0, 0))
+    dz0, dz1 = Vector((-178.0, 40.0, 0)), Vector((-170.0, 26.0, 0))
 
     def near_dusk(x, y):
         p = Vector((x, y, 0)); d = dz1 - dz0
@@ -1659,6 +1781,6 @@ def build(quality):
                                 (9, (-6.0, -0.4, Z0 + 1.8), (sx0, 0, Z0 + 4.0), 40)], shake=0.004, setup=sekos),
         # 7: dusk crane-DOWN over the altar court, the fire coming into the foreground before the glowing facade
         W.Shot('dusk', 51, 9, [(0, (-178, 40, 44), (-60, 0, 16), 35),
-                               (9, (-152, 20, 10.0), (-60, 0, 14.5), 35)], setup=dusk),
+                               (9, (-170, 26, 12.0), (-60, 0, 15.5), 35)], setup=dusk),
     ]
     return shots

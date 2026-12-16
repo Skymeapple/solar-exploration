@@ -86,9 +86,8 @@
 
 ## Known weaknesses
 - Columns converge slightly in perspective in shots 2, 3 and 7. These are tilted conventional shots, so the convergence is natural; only shots 4 and 5 use lens shift.
-- The relief figures are still lofted, schematic forms. They now have painted hair caps, hands and varied kinds, but at final resolution they read as painted mannequins rather than carved relief (no faces, no drapery folds cut into the ground).
+- Relief figures are height fields (one surface per drum or face): there are no undercuts, and arms read as rounded bars. The paint regions follow the 8.5 mm grid, so the hair edges are slightly stepped up close.
 - The `Haze` volume in the sekos is enabled only at final/still quality and was not checked at final samples.
-- The altar fire sits at the bottom edge at the end of shot 7, partly hidden by the court's east wing.
 - In shot 2 the deer are small and partly hidden by the grass; they read as grazing animals but carry little of the frame.
 - People: the procession uses the toolkit walk with knee bend and turns. Feet still do not lock to individual step treads on the crepidoma.
 - The temenos ground is a single flat box.
@@ -140,3 +139,17 @@
   - Shot 4 has a slower dolly (11 m in 6 s).
   - Shot 5 ends with shift 0.55 and a lowered end target.
   - Shot 6 holds 40 mm and ends at x=-6.
+
+### r2, second pass (relief rebuild)
+- **Drums.** Rebuilt as fused high relief. Each drum is one 8.5 mm grid on the drum surface (about 117k vertices), displaced outward by a height field.
+  - Six figures 1.6–1.65 m tall fill the 1.69 m field: a composition after BM 1206 with Hermes and kerykeion, veiled Alcestis, winged Thanatos with sword, and draped attendants.
+  - Figures stand up to about 0.15 m proud of a 0.79 m ground radius. A blurred skirt fillets them into the ground, so there is no gap.
+  - Long chitons have deep V-grooved vertical folds. Himatia have diagonal tension folds that sag into catenaries, a rolled upper edge and a painted hem border.
+  - Faces have brow, nose, chin and eye-socket planes; heads are in profile or three-quarter view.
+  - Paint: the figures are the drum marble. Mantles are tinted faded red, blue or ochre, hair is reddish-brown, the ground is a faint blue-grey, and the borders are faded red. Every paint material carries the same marble veining and translucency.
+- **Pedestals.** Same technique in lower relief (0.65 depth): three 1.18 m figures per face.
+- **West tympanum.**
+  - Moulded horizontal and raking frame with a painted strip.
+  - An aedicula round the central opening: pilasters with gilded capitals, an entablature and a small pediment.
+  - High-relief draped figures between the openings, built with the same `plane_relief`.
+- **Shot 7.** The end key moved back and up, to (-170, 26, 12) looking at (-60, 0, 15.5), so the altar fire sits clearly inside the frame below the facade.
