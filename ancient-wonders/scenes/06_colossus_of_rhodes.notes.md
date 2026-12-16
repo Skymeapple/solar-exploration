@@ -87,24 +87,61 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
 - **Coda.** The end key is reframed (22 mm), so the fallen head is no longer cropped.
 - **Check sheet.** `/tmp/claude-0/s/435046331946/scratchpad/r06_r2b/sheet.png`. Peak RSS is about 3.4 GB and the render exits rc=0.
 
-## Shot list (60 s, r2)
+## r3 changes (round-2 reviews)
+- **Face (history, people).** The head is wider (`HEAD_R` x 0.081 → 0.086), with full cheeks, a stronger jaw and a broad chin. The lips are closed with less pout.
+- **Hair.** `hair_lift` now builds a lobed anastole crest that rises off the forehead, with a central parting dip. Thick, tousled relief runs over the mane instead of a tight cap.
+- **Rays.** Shortened to about 0.3 head-height (L 0.068), as broad flat triangular blades (w0 0.046, th 0.004).
+- **Neck (structure).** Neck radii are about 25% larger, and a trapezius mass runs up onto the neck.
+- **Body (people).**
+  - Contrapposto: the left hip is lower (leg top z 0.900 vs 0.932), and the relaxed left knee is pushed forward.
+  - The iliac crest and glutes follow the tilt.
+  - The abdominals are 3 shallow tendinous rows over a soft lower belly; the even 8-block grid is gone.
+- **Drapery (people).** The himation fall's fold depth varies round the circumference. In the bottom 0.1 model units the hem flares (ridges kick out) and lifts off the plinth in an uneven scalloped edge.
+- **Oars (structure).** Galleys no longer use `make_boat`'s oars. Custom oars leave the outrigger at y = ±(beam·0.47 + 0.4), z = top + 0.05, each with ±8° individual stagger and a blade.
+- **Ruin (history, light, structure).**
+  - Noisy elliptical tears are cut into the fallen torso's back and one thigh (`_tear`). Inside them, `_cavity_fill` places ballast stones and an iron armature of bars and hoops (Pliny NH 34.41).
+  - The stump cores now sit below the bronze rim, so the shell reads as the outer skin up to the break.
+  - `BronzeWeathered` is lighter (#8A6A48 / #A27C54) with roughness 0.45. A new `patina` input in `mat_bronze` adds a broad verdigris crust (#6FA58E): blotchy, heaviest on upward-facing surfaces, with metallic falling to 0.15 where the crust is.
+  - A soft warm area light (`RuinRimLight`) is visible in the coda only.
+- **People (people).** The `raised` pose is replaced by `greet` (an open palm toward the statue). Cloth colours are now mostly undyed: 6 of 9 entries are white, cream or brown wool and linen, and 3 are muted dyes.
+- **Shot 4 (cinema).** Now 14 s.
+  - The camera stays low and back on the terrace, 52–58 m from the axis, at ZS+1.8 → ZS+3.4, on a 15 mm lens with a slow arc.
+  - The statue sits right of centre, and the crown is in frame for the whole shot.
+  - 14 new pilgrims in two groups stand in the left foreground, 8–20 m from the lens.
+- **Shot 2 (cinema).** Trimmed to 7 s. The sun-elevation animation is re-keyed to 7·24 frames.
+- **Shot 3 (cinema).** Replaced by a deck-level shot from a boat in Mandraki (z 2.4 m, 210 mm). The statue stands large on the left third above a band of rooftops, behind the mast, yard and rigging of a moored galley.
+- **Shot 7 (cinema).** 35 mm, aimed at the fallen body (`ruin_c`). It cranes down from ZS+18 to ZS+8, with the pedestal and stumps at the right edge.
+- **Shot 1 (light, nature).**
+  - Exposure 0.5 → 0.1: mean luma 149 → about 128 in the preview stills.
+  - The `GullDawn` flock (6 birds, 6 m/s) crosses the frame 15–35 m from the lens, right to left.
+- **Vegetation (nature).**
+  - Hero pines: crown_r 6, 26 clumps, card density 1.8 and up to 14k cards.
+  - The hinterland pines now come down to 12 m elevation (was 25 m), and 300 extra maquis/pine clusters sit on the lower slopes.
+  - I did not change the toolkit's pine tuft radius: that needs `lib/wonders.py`.
+- **Frame ranges.** Every shot renders local frames from 1. The statue and harbour gull circles now run `total_frames=360` (shot 4 is 336 frames), and the ships are keyed 1→361. The walkers already loop per shot.
+- **Not changed here.** The audio items (paeonic metre at the cuts, the coda rumble, keleustes filtering) live in `audio/score.py`, which is not this scene's file.
+- **Verification.** Preview stills: `/tmp/claude-0/s/435046331946/scratchpad/r06_r3p/s{1..7}/` and `/tmp/claude-0/s/435046331946/scratchpad/r06_r3p7/` (the final coda light). Peak RSS is about 3.4 GB.
+
+## Shot list (60 s, r3)
 | # | Name | Time | Lens | Content |
 |---|------|------|------|---------|
-| 1 | predawn | 0–8 s | 30 mm | From inside Mandraki, between the two mole towers: a trihemiolia rows out (sail furled) toward the dawn glow over Caria; gulls cross near the lens. |
-| 2 | sunrise | 8–18 s | 150→165 mm | Across Mandraki: first light on the statue, which sits on the right third; the town below stays in the Carian mountains' shadow. |
-| 3 | harbour | 18–25 s | 120 mm | From high on the St Nicholas mole: the statue large above the rooftops of the terraced town, on the left third. |
-| 4 | scale | 25–36 s | 15 mm | Low among the pilgrims at the krepis, then crane up and back until the statue fills the frame. |
-| 5 | crown | 36–42 s | 85 mm | Three-quarter orbit from the statue's right, slightly below: the face, the anastole, the sunburst rays, the hand shading the eyes. |
+| 1 | predawn | 0–8 s | 30 mm | From inside Mandraki, between the two mole towers: a trihemiolia rows out toward the dawn glow over Caria; gulls cross close to the lens in the second half. |
+| 2 | sunrise | 8–15 s | 150→160 mm | Across Mandraki: first light on the statue, which sits on the right third; the town below stays in shadow. |
+| 3 | harbour | 15–22 s | 210 mm | Deck level in Mandraki: the statue on the left third above a band of rooftops, with galley rigging in front. |
+| 4 | scale | 22–36 s | 15 mm | Low and back on the terrace: pilgrims in the left foreground, the 15 m pedestal and the full statue right of centre for the whole shot. |
+| 5 | crown | 36–42 s | 85 mm | Three-quarter orbit from the statue's right, slightly below: the face, the anastole, the short rays, the hand shading the eyes. |
 | 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
-| 7 | coda | 52–60 s | 24 mm | Dusk, after c. 226 BCE: a slow crane DOWN onto the fallen body, with the stumps on the pedestal behind (not a pull-back). |
+| 7 | coda | 52–60 s | 35 mm | Dusk, after c. 226 BCE: a crane down to ZS+8 onto the fallen, torn-open body, with the pedestal and stumps at the right edge. |
 
 ## Known weaknesses
-- At thumb resolution the face still reads somewhat mask-like. From the front, a ring of rays inevitably recalls the Statue of Liberty, and the anastole is partly hidden behind the shading hand in shot 5. From the front, the raised forearm can still read a little like a salute.
-- The coda's last frames crop the fallen head slightly at the bottom edge. Shot 3's statue is small in frame: it is a context shot.
-- Houses are plain boxes with no doors, windows or courtyard detail, and the town is uniform and very dense in the wide shots. Monte Smith reads as a low ridge.
-- Ships are adequate at mid distance but have simplified hulls, no crew and static oars.
-- Shot 3 opens on a fairly plain mole wall, and the near water still reflects strongly at grazing angles, as physics says it should.
-- The fallen body is placed by hand. A few interior iron bars may pass through the shell near the rims. The ruin's people are the same pilgrims as in the main scene, which is plausible: Pliny says people came to see it.
-- Plate seams barely show at thumb resolution.
-- The pedestal height (15 m) and crown-ray length (0.52 head) depart from the brief's suggested values (12 m, 0.8 head) on coordinator review. In r2 the verdigris was removed from the standing statue, as the director decided.
-- Toolkit: no bugs found; all helpers are local (`seg_ell`, `make_ship`, `mat_bronze`, `make_ruin`).
+- In shot 3 the near rooftops hide the statue's legs below the thighs, and the pedestal is not visible. That is the price of a true deck-level camera, since the town rises between the harbour and the temenos.
+- From the front, a ring of rays still recalls the Statue of Liberty. In shot 5 the lip line still reads slightly dark at preview size.
+- In the coda, the warm fill still leaves a soft pool on the paving behind the body. The leg stumps are only at the right edge of the frame.
+- The hero pines are fuller, but tuft size is a toolkit parameter (`make_tree` kind='pine'), and the needle masses are still smaller than *P. brutia* proper.
+- Houses are plain boxes with simple openings, and the town is uniform and very dense in the wide shots.
+- Ships have simplified hulls and no crew, and the oars are static.
+- The fallen body is placed by hand, and a few iron bars may pass through the shell near the rims.
+- The pedestal height (15 m) departs from the brief's 12 m, on coordinator review.
+- Toolkit requests:
+  - gesture poses (pointing, an orans/adoratio open palm) and a contrapposto stance for `make_person`;
+  - a `tuft_scale` argument for kind='pine'.
