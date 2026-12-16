@@ -173,14 +173,14 @@ export function makeBirds() {
     const g = new THREE.SphereGeometry(1, 8, 6); g.scale(0.038, 0.04, 0.07); g.translate(0, 0.06, 0); tilt(g);
     const belly = new THREE.SphereGeometry(1, 7, 5); belly.scale(0.033, 0.03, 0.055); belly.translate(0, 0.048, 0.008); tilt(belly);
     const tl = new THREE.BoxGeometry(0.03, 0.008, 0.065).translate(0, 0.066, -0.095); tilt(tl);
-    const sp = [tc(g, [0.92, 0.78, 0.64]), tc(belly, [1.2, 1.22, 1.24]), tc(tl, [0.62, 0.54, 0.48])]; // brown mantle, grey-white underparts
+    const sp = [tc(g, [0.85, 0.72, 0.6]), tc(belly, [1.3, 1.32, 1.36]), tc(tl, [0.62, 0.54, 0.48])]; // brown mantle, grey-white underparts
     sp.push(tc(new THREE.SphereGeometry(0.03, 8, 6).translate(0, 0.09, 0.062), [0.95, 0.82, 0.7])); // head (chestnut nape)
-    sp.push(tc(new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.45).scale(0.031, 0.022, 0.028).translate(0, 0.1, 0.066), [0.8, 0.86, 1.0])); // grey crown cap
+    sp.push(tc(new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.45).scale(0.031, 0.022, 0.028).translate(0, 0.1, 0.066), [0.7, 0.78, 0.95])); // grey crown cap
     sp.push(tc(new THREE.BoxGeometry(0.028, 0.03, 0.012).translate(0, 0.07, 0.088), [0.16, 0.14, 0.14])); // black bib
     for (const sx of [-1, 1]) {
       sp.push(tc(new THREE.BoxGeometry(0.006, 0.018, 0.022).translate(sx * 0.025, 0.086, 0.07), [1.3, 1.28, 1.25])); // pale cheek
-      sp.push(tc(new THREE.BoxGeometry(0.012, 0.03, 0.07).rotateX(-0.25).translate(sx * 0.035, 0.07, -0.01), [0.62, 0.44, 0.32])); // folded wing (dark-streaked chestnut)
-      sp.push(tc(new THREE.BoxGeometry(0.013, 0.006, 0.05).rotateX(-0.25).translate(sx * 0.0352, 0.078, 0.0), [1.5, 1.38, 1.15])); // buff wing-bar
+      sp.push(tc(new THREE.BoxGeometry(0.012, 0.03, 0.07).rotateX(-0.25).translate(sx * 0.03, 0.07, -0.01), [0.62, 0.44, 0.32])); // folded wing (dark-streaked chestnut)
+      sp.push(tc(new THREE.BoxGeometry(0.013, 0.006, 0.05).rotateX(-0.25).translate(sx * 0.0302, 0.078, 0.0), [1.5, 1.38, 1.15])); // buff wing-bar
       sp.push(tc(new THREE.CylinderGeometry(0.0035, 0.0035, 0.03, 4).translate(sx * 0.012, 0.015, 0.0), [0.75, 0.6, 0.52])); // legs
     }
     sp.push(tc(new THREE.ConeGeometry(0.011, 0.024, 4).rotateX(Math.PI / 2).translate(0, 0.087, 0.098), [0.45, 0.42, 0.4])); // bill

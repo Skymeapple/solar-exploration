@@ -72,7 +72,7 @@ export function stillWaterMaterial() {
   return m;
 }
 
-export function buildCascades(scene, waterMat, cistern) {
+export function buildCascades(scene, waterMat, cistern, M = null) {
   // Narrow chutes (spouts) at z = CASCADE_Z, on solid piers of each terrace's west wall:
   // summit cistern -> channel along the summit's west edge -> notch in the parapet -> chute -> raised basin
   // at the foot of the wall on the terrace below -> rill across that terrace (bridged where the walk crosses)
@@ -140,7 +140,7 @@ export function buildCascades(scene, waterMat, cistern) {
     chute(L.RIVER.xEast - 2.8, 0.04, L.RIVER.level, z, 0.55);
   }
   const fallsMesh = new THREE.Mesh(mergeAll(falls), fallMat); fallsMesh.renderOrder = 2; grp.add(fallsMesh);
-  const wetM = new THREE.Mesh(mergeAll(wet), new THREE.MeshStandardMaterial({ color: 0x726250, roughness: 0.4 })); wetM.receiveShadow = true; grp.add(wetM);
+  const wetM = new THREE.Mesh(mergeAll(wet), (M && M.brick ? (() => { const m = M.brick.clone(); m.color = new THREE.Color(0x8a7a68); m.roughness = 0.3; if (M.brick.onBeforeCompile) { m.onBeforeCompile = M.brick.onBeforeCompile; m.customProgramCacheKey = () => 'wet-brick'; } return m; })() : new THREE.MeshStandardMaterial({ color: 0x726250, roughness: 0.4 }))); wetM.receiveShadow = true; grp.add(wetM);
   const wm = new THREE.Mesh(mergeAll(rg), waterMat); wm.receiveShadow = true; grp.add(wm);
   const bm = new THREE.Mesh(mergeAll(edge), new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.6 })); bm.receiveShadow = true; bm.castShadow = true; grp.add(bm);
   const sm = new THREE.Mesh(mergeAll(stone), new THREE.MeshStandardMaterial({ color: 0xb8a487, roughness: 0.85 })); sm.receiveShadow = true; sm.castShadow = true; sm.name = 'stone-lips'; grp.add(sm);

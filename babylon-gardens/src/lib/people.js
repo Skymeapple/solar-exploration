@@ -624,7 +624,7 @@ export function addContactShadow(rig, radius = 0.36, opacity = 0.6) {
   if (!contactMat) {
     // gradient dense out past the robe hem, soft outer edge
     const tex = canvasTex('contact', 64, 64, (ctx, S) => { const gr = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.9)'); gr.addColorStop(0.8, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.clearRect(0, 0, S, S); ctx.fillStyle = gr; ctx.fillRect(0, 0, S, S); });
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.95)'); gr.addColorStop(0.75, 'rgba(0,0,0,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.clearRect(0, 0, S, S); ctx.fillStyle = gr; ctx.fillRect(0, 0, S, S); });
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     contactMat = new THREE.MeshBasicMaterial({ map: tex, color: 0x000000, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }

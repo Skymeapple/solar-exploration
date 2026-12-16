@@ -30,7 +30,7 @@ export function makeMaterials() {
     soil: triplanar(new THREE.MeshStandardMaterial({ map: T.gardenGroundTexture({}), roughness: 1 }), 0.12),
     ishtar: triplanar(new THREE.MeshStandardMaterial({ map: ishtar.map, normalMap: ishtar.normalMap, roughness: 0.2, metalness: 0.0 }), 1 / 8, 1.2),
     lions: triplanar(new THREE.MeshStandardMaterial({ map: lions.map, normalMap: lions.normalMap, roughness: 0.2 }), 1 / 8, 1.2),
-    throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.28 }), 1 / 8, 0.6),
+    throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.4 }), 1 / 8, 0.6),
     glaze: triplanar(new THREE.MeshStandardMaterial({ map: plainGlaze.map, normalMap: plainGlaze.normalMap, roughness: 0.18 }), 1 / 8, 0.45),
     limestone: triplanar(new THREE.MeshStandardMaterial({ map: lime.map, normalMap: lime.normalMap, roughness: 0.8, color: 0xe6dccb }), 0.35, 0.7),
     bitumen: new THREE.MeshStandardMaterial({ color: 0x2c2520, roughness: 0.35 }),
@@ -39,6 +39,7 @@ export function makeMaterials() {
     roof: triplanar(new THREE.MeshStandardMaterial({ map: mud.map, roughness: 1, color: 0xc8b49a }), 0.2),
     gold: new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.3, metalness: 1 }),
   };
+  M.paving.color.setRGB(1.06, 1.0, 0.94); // pass-6 lighting: summit paving in shade read olive under the cool shadow grade
   for (const k of ['ishtar', 'lions', 'throne', 'glaze']) M[k].userData.envExplicit = 0.9; // glazes reflect the sky, not the brown ground disc
   return M;
 }
@@ -174,12 +175,19 @@ export function buildPavilion(M) {
   // garden kiosk (cf. Ashurbanipal relief BM 124939): dark palm-trunk posts on low bitumen-black stone
   // bases carrying palm-log beams and a reed-and-clay roof, against a brick wall with a glazed doorway.
   const { x0: px0, x1: px1, z0: pz0, z1: pz1 } = L.PAVILION; const ph = 4.6;
-  for (const x of [px0, (px0 + px1) / 2, px1]) for (const z of [pz0, pz1]) {
+  // pass-6 N6-1: a 24 m clear span is impossible in palm or cedar, so the front and middle rows get a column pair
+  // at z +-6 (clear of the 12 m central bay before the doorway), girders run along z on the three column rows,
+  // and the rafters run front to back, each spanning ~6.75 m between girders
+  const pmx = (px0 + px1) / 2, colPos = [];
+  for (const x of [px0, pmx, px1]) for (const z of [pz0, pz1]) colPos.push([x, z]);
+  for (const x of [px0, pmx]) for (const z of [-6, 6]) colPos.push([x, z]);
+  for (const [x, z] of colPos) {
     cols.push(new THREE.CylinderGeometry(0.22, 0.26, ph, 10, 6).translate(x, y + 0.25 + ph / 2, z));
     bases.push(new THREE.CylinderGeometry(0.42, 0.46, 0.25, 12).translate(x, y + 0.125, z));
   }
   for (const z of [pz0, pz1]) beams.push(box(px0 - 0.9, y + ph + 0.25, z - 0.25, px1 + 0.4, y + ph + 0.65, z + 0.25));
-  for (let x = px0 - 0.6; x <= px1 + 0.2; x += 0.9) beams.push(new THREE.CylinderGeometry(0.13, 0.13, pz1 - pz0 + 2.4, 7).rotateX(Math.PI / 2).translate(x, y + ph + 0.8, 0));
+  for (const x of [px0, pmx, px1]) beams.push(box(x - 0.25, y + ph + 0.25, pz0 - 0.25, x + 0.25, y + ph + 0.65, pz1 + 0.25)); // cedar girders
+  for (let z = pz0 - 1.1; z <= pz1 + 1.11; z += 0.9) beams.push(new THREE.CylinderGeometry(0.13, 0.13, px1 - px0 + 1.4, 7).rotateZ(Math.PI / 2).translate((px0 + px1) / 2 - 0.2, y + ph + 0.8, z)); // palm-log rafters, into the back wall
   roof.push(box(px0 - 1.1, y + ph + 0.93, pz0 - 1.3, px1 + 0.5, y + ph + 1.18, pz1 + 1.3));
   // back wall with rebated doorway & glazed surround
   const wx0 = px1 + 0.5, wx1 = px1 + 1.5, wTop = y + ph + 1.4;
