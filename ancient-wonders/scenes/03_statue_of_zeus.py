@@ -58,6 +58,11 @@ def U(x, y, z):
     return P0 + Vector((x, y, z)) * K
 
 
+def UH(x, y, z):
+    """Head-local coordinates (head set slightly back/up for an upright, un-hunched carriage)."""
+    return U(x - 0.013, y, z + 0.005)
+
+
 # ----------------------------------------------------------------------------
 # small geometry helpers
 # ----------------------------------------------------------------------------
@@ -793,7 +798,7 @@ def build_cella(M):
         flames.ell((x + 0.21, y, z + h + 0.17), (0.025, 0.025, 0.07), sub=1)
         ld = bpy.data.lights.new('Lamp%d' % i, 'POINT')
         ld.energy = 40.0 if z == SZ else 32.0
-        ld.color = W.blackbody_rgb(1850)
+        ld.color = tuple(0.6 * c + 0.4 for c in W.blackbody_rgb(2100))
         ld.shadow_soft_size = 0.12
         lo = bpy.data.objects.new('Lamp%d' % i, ld); W.link(lo, col)
         lo.location = (x + 0.21, y, z + h + 0.19)
@@ -822,10 +827,23 @@ def build_cella(M):
     ao.rotation_euler = refl.to_track_quat('-Z', 'Y').to_euler()
     # dim cool fill (skylight from the door bouncing about the cella)
     fd = bpy.data.lights.new('CellaFill', 'AREA'); fd.shape = 'RECTANGLE'; fd.size = 4.5; fd.size_y = 8.5
-    fd.energy = 110.0; fd.color = (0.85, 0.88, 1.0)
+    fd.energy = 220.0; fd.color = W.blackbody_rgb(5600)
     fo = bpy.data.objects.new('CellaFill', fd); W.link(fo, col)
     fo.location = (CX1 - 0.3, 0, SZ + 4.5)
     fo.rotation_euler = Vector((-1, 0, 0.12)).to_track_quat('-Z', 'Y').to_euler()
+    sk = bpy.data.lights.new('CeilingSkyBounce', 'AREA'); sk.shape = 'RECTANGLE'; sk.size = 22.0; sk.size_y = 6.0
+    sk.energy = 260.0; sk.color = (0.72, 0.82, 1.0)
+    sko = bpy.data.objects.new('CeilingSkyBounce', sk); W.link(sko, col)
+    sko.location = ((CX0 + CX1) / 2 + 2, 0, BEAM_Z - 0.4)
+    hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.6
+    hk.energy = 90.0; hk.color = W.blackbody_rgb(5200)
+    hko = bpy.data.objects.new('HeadKey', hk); W.link(hko, col)
+    head_c = U(0.0, 0, 0.79)
+    hko.location = head_c + Vector((4.6, -3.6, 2.4))
+    hko.rotation_euler = (head_c - hko.location).to_track_quat('-Z', 'Y').to_euler()
+    for o_ in (ao, fo, sko, hko):
+        o_.visible_camera = False
+        o_.visible_glossy = False if o_ is not ao else True
 
     # thin dust in the door shaft (cheap homogeneous scatter, confined to the beam corridor)
     # (a homogeneous dust volume in the shaft was tried and dropped: noisy and slow at thumb spp)
@@ -959,8 +977,8 @@ def build_zeus(M, col):
     J = [
         ('pelvis', (0.0, 0, 0.13), (0.13, 0.165)), ('waist', (0.015, 0, 0.30), (0.12, 0.14)),
         ('chest', (0.0, 0, 0.47), (0.125, 0.165)), ('neckb', (-0.005, 0, 0.635), (0.07, 0.085)),
-        ('neck', (0.008, 0, 0.70), 0.056), ('head', (0.025, 0, 0.795), (0.088, 0.074)), ('crown', (0.0, 0, 0.85), 0.064),
-        ('chin', (0.08, 0, 0.735), 0.04),
+        ('neck', (-0.002, 0, 0.70), 0.056), ('head', (0.012, 0, 0.80), (0.088, 0.074)), ('crown', (-0.013, 0, 0.855), 0.064),
+        ('chin', (0.067, 0, 0.74), 0.04),
         ('shL', (-0.01, 0.185, 0.615), 0.062), ('elL', (0.02, 0.37, 0.47), 0.044), ('haL', (0.10, 0.42, 0.58), 0.036),
         ('shR', (-0.01, -0.185, 0.615), 0.062), ('elR', (0.05, -0.265, 0.355), 0.044), ('haR', (0.32, -0.285, 0.385), 0.034),
         ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.41), 0.042), ('toL', (0.60, 0.14, -0.475), 0.034),
@@ -980,56 +998,81 @@ def build_zeus(M, col):
     for sd in (-1, 1):
         mu.ell(U(0.1, sd * 0.078, 0.54), (0.011 * K, 0.07 * K, 0.04 * K), Matrix.Rotation(-sd * 0.2, 4, 'Z') @ Matrix.Rotation(0.4, 4, 'Y'), sub=3)
         mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)
-        mu.ell(U(0.0, sd * (0.215 if sd < 0 else 0.25), 0.51 if sd < 0 else 0.55), (0.04 * K, 0.035 * K, 0.06 * K), sub=2)  # biceps
         for z in (0.44, 0.39, 0.34):
             mu.ell(U(0.118, sd * 0.03, z), (0.02 * K, 0.028 * K, 0.022 * K), sub=2)
         mu.ell(U(0.08, sd * 0.1, 0.38), (0.035 * K, 0.04 * K, 0.07 * K), sub=2)        # obliques
         mu.tube([U(0.06, sd * 0.02, 0.628), U(0.045, sd * 0.1, 0.632), U(0.015, sd * 0.175, 0.64)], [0.012 * K] * 3, 8)  # clavicles
     mu.ell(U(0.095, 0, 0.3), (0.035 * K, 0.08 * K, 0.045 * K), sub=3)
-    mu.ell(U(0.17, -0.275, 0.37), (0.08 * K, 0.035 * K, 0.033 * K), sub=2)       # right forearm mass
-    mu.ell(U(0.35, -0.29, 0.405), (0.085 * K, 0.055 * K, 0.022 * K), sub=3)      # right hand, palm up
+    # arms: biceps/triceps, elbow, forearm extensor/flexor masses oriented along the bones
+    def along(p0, p1, t, rl, rw, rh, off=(0, 0, 0), sub=2):
+        p0, p1 = Vector(p0), Vector(p1)
+        d = (p1 - p0)
+        q = d.normalized().to_track_quat('X', 'Z').to_matrix().to_4x4()
+        mu.ell(U(*(p0 + d * t + Vector(off))), (rl * K, rw * K, rh * K), q, sub=sub)
+    for sh_, el_, ha_, sd in (((-0.01, -0.185, 0.615), (0.05, -0.265, 0.355), (0.32, -0.285, 0.385), -1),
+                              ((-0.01, 0.185, 0.615), (0.02, 0.37, 0.47), (0.10, 0.42, 0.58), 1)):
+        along(sh_, el_, 0.5, 0.08, 0.04, 0.042, off=(0.018, 0, 0))            # biceps
+        along(sh_, el_, 0.45, 0.09, 0.038, 0.04, off=(-0.02, sd * 0.008, 0))  # triceps
+        mu.ell(U(el_[0] - 0.03, el_[1] + sd * 0.005, el_[2] - 0.005), (0.022 * K, 0.022 * K, 0.022 * K), sub=2)   # olecranon
+        along(el_, ha_, 0.28, 0.1, 0.04, 0.036, off=(0, sd * 0.012, 0.01))    # extensor mass
+        along(el_, ha_, 0.32, 0.1, 0.034, 0.032, off=(0, -sd * 0.008, -0.01)) # flexor mass
+        along(el_, ha_, 0.82, 0.04, 0.026, 0.02)                              # wrist
+    # right hand, palm up, fingers slightly curled, thumb out (the Nike stands on it)
+    mu.ell(U(0.345, -0.288, 0.398), (0.045 * K, 0.038 * K, 0.016 * K), sub=3)
     for f in range(4):
-        mu.ell(U(0.425, -0.31 + f * 0.017, 0.408), (0.035 * K, 0.008 * K, 0.009 * K), sub=1)
-    mu.ell(U(0.10, 0.42, 0.58), (0.05 * K, 0.045 * K, 0.06 * K), sub=3)          # left fist on the sceptre
+        y = -0.306 + f * 0.0125
+        L_ = (0.034, 0.04, 0.038, 0.03)[f]
+        mu.tube([U(0.382, y, 0.402), U(0.382 + L_ * 0.6, y, 0.404), U(0.382 + L_, y, 0.414), U(0.382 + L_ * 1.12, y, 0.426)],
+                [0.0068 * K, 0.0062 * K, 0.0056 * K, 0.004 * K], 8)
+    mu.tube([U(0.33, -0.262, 0.4), U(0.355, -0.252, 0.408), U(0.375, -0.25, 0.418)], [0.009 * K, 0.0075 * K, 0.006 * K], 8)
+    # left hand gripping the sceptre: fist with four wrapped fingers and the thumb over them
+    mu.ell(U(0.085, 0.428, 0.578), (0.028 * K, 0.022 * K, 0.04 * K), sub=3)
+    for f in range(4):
+        z = 0.553 + f * 0.014
+        pts = []
+        for k in range(6):
+            th = math.radians(-150 + 50 * k)
+            pts.append(U(0.10 + 0.016 * math.cos(th), 0.42 + 0.016 * math.sin(th), z))
+        mu.tube(pts, [0.0072 * K] * 6, 8)
+    mu.tube([U(0.088, 0.405, 0.6), U(0.108, 0.403, 0.607), U(0.118, 0.415, 0.6)], [0.008 * K, 0.007 * K, 0.006 * K], 8)
     # face: brow, nose, lips; eyes inlaid (dark stone)
-    mu.ell(U(0.097, 0, 0.833), (0.022 * K, 0.06 * K, 0.014 * K), sub=3)
-    nb = bmesh.new()
-    nose_tip = U(0.126, 0, 0.785)
-    v = [nb.verts.new(p) for p in (U(0.105, -0.015, 0.775), U(0.105, 0.015, 0.775), U(0.108, 0, 0.826), nose_tip,
-                                   U(0.118, 0, 0.775))]
-    nb.faces.new((v[0], v[1], v[2])); nb.faces.new((v[0], v[3], v[1])); nb.faces.new((v[1], v[3], v[2])); nb.faces.new((v[2], v[3], v[0]))
-    nb.free()
-    mu.ell(U(0.108, 0, 0.792), (0.016 * K, 0.0125 * K, 0.034 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=3)
     for sd in (-1, 1):
-        mu.ell(U(0.112, sd * 0.009, 0.768), (0.008 * K, 0.008 * K, 0.006 * K), sub=2)
-    mu.ell(U(0.104, 0, 0.756), (0.01 * K, 0.022 * K, 0.007 * K), sub=2)
+        mu.ell(UH(0.092, sd * 0.03, 0.83), (0.012 * K, 0.03 * K, 0.008 * K), Matrix.Rotation(-sd * 0.12, 4, 'X'), sub=3)  # brow ridges
+        mu.ell(UH(0.082, sd * 0.05, 0.788), (0.016 * K, 0.02 * K, 0.013 * K), sub=2)                                     # cheekbones
+    mu.ell(UH(0.098, 0, 0.828), (0.01 * K, 0.014 * K, 0.014 * K), sub=2)                                                # glabella
+    mu.ell(UH(0.108, 0, 0.796), (0.015 * K, 0.0115 * K, 0.032 * K), Matrix.Rotation(-0.3, 4, 'Y'), sub=3)               # straight nose
+    for sd in (-1, 1):
+        mu.ell(UH(0.112, sd * 0.009, 0.769), (0.007 * K, 0.008 * K, 0.006 * K), sub=2)                                  # nostrils
+    mu.ell(UH(0.106, 0, 0.751), (0.008 * K, 0.019 * K, 0.0055 * K), sub=2)                                              # lower lip
     mu.obj('Zeus_muscle', ivory, smooth=True, coll=col)
-    ey = Acc()
+    ey = Acc(); ir = Acc()
     for sd in (-1, 1):
-        ey.ell(U(0.1, sd * 0.033, 0.811), (0.006 * K, 0.012 * K, 0.0055 * K), sub=2)
-    ey.obj('Zeus_eyes', M['eye'], smooth=True, coll=col)
+        ey.ell(UH(0.091, sd * 0.032, 0.811), (0.005 * K, 0.0105 * K, 0.0048 * K), sub=2)
+        ir.ell(UH(0.0955, sd * 0.031, 0.811), (0.0016 * K, 0.0048 * K, 0.0048 * K), sub=2)
+    ir.obj('Zeus_irises', M['eye'], smooth=True, coll=col)
+    ey.obj('Zeus_eyes', M['eye_white'], smooth=True, coll=col)
     # ---- hair, beard, moustache (gold) ----
     hb = Acc()
-    hb.ell(U(-0.018, 0, 0.836), (0.1 * K, 0.086 * K, 0.07 * K), Matrix.Rotation(0.32, 4, 'Y'), sub=3)   # hair cap
-    hb.ell(U(-0.012, 0, 0.885), (0.07 * K, 0.068 * K, 0.03 * K), sub=3)
-    hb.ell(U(0.08, 0, 0.712), (0.048 * K, 0.062 * K, 0.078 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
-    hb.ell(U(0.1, 0, 0.668), (0.033 * K, 0.045 * K, 0.055 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
+    hb.ell(UH(-0.018, 0, 0.836), (0.1 * K, 0.086 * K, 0.07 * K), Matrix.Rotation(0.32, 4, 'Y'), sub=3)   # hair cap
+    hb.ell(UH(-0.012, 0, 0.885), (0.07 * K, 0.068 * K, 0.03 * K), sub=3)
+    hb.ell(UH(0.08, 0, 0.712), (0.048 * K, 0.062 * K, 0.078 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
+    hb.ell(UH(0.1, 0, 0.668), (0.033 * K, 0.045 * K, 0.055 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
     for sd in (-1, 1):
-        hb.ell(U(0.114, sd * 0.02, 0.764), (0.009 * K, 0.024 * K, 0.006 * K), Matrix.Rotation(sd * 0.35, 4, 'X'), sub=2)  # moustache
-        hb.ell(U(0.065, sd * 0.052, 0.74), (0.028 * K, 0.026 * K, 0.055 * K), sub=2)          # beard cheeks
+        hb.ell(UH(0.114, sd * 0.02, 0.764), (0.009 * K, 0.024 * K, 0.006 * K), Matrix.Rotation(sd * 0.35, 4, 'X'), sub=2)  # moustache
+        hb.ell(UH(0.062, sd * 0.054, 0.722), (0.026 * K, 0.024 * K, 0.045 * K), sub=2)          # beard cheeks
         for k in range(4):                                                         # long locks to the shoulders
             y0 = sd * (0.065 + 0.012 * k)
-            hb.tube([U(-0.02 - 0.02 * k, y0, 0.82), U(-0.035 - 0.02 * k, sd * (0.09 + 0.01 * k), 0.73),
-                     U(-0.03 - 0.02 * k, sd * (0.1 + 0.012 * k), 0.64)], [0.022 * K, 0.02 * K, 0.012 * K], 8)
+            hb.tube([UH(-0.02 - 0.02 * k, y0, 0.82), UH(-0.035 - 0.02 * k, sd * (0.09 + 0.01 * k), 0.73),
+                     UH(-0.03 - 0.02 * k, sd * (0.1 + 0.012 * k), 0.64)], [0.022 * K, 0.02 * K, 0.012 * K], 8)
     for k in range(9):                                                             # beard curls
         th = (k / 8 - 0.5) * 2.2
-        hb.ell(U(0.095 + 0.02 * math.cos(th), 0.05 * math.sin(th), 0.68 + 0.012 * (k % 3)), (0.016 * K, 0.016 * K, 0.02 * K), sub=1)
+        hb.ell(UH(0.095 + 0.02 * math.cos(th), 0.05 * math.sin(th), 0.68 + 0.012 * (k % 3)), (0.016 * K, 0.016 * K, 0.02 * K), sub=1)
     hb.obj('Zeus_hair', M['gold_hair'], smooth=True, coll=col)
     # ---- olive wreath (gold sprays with green glass leaves) ----
     wl = Acc(); wg = Acc()
     for k in range(46):
         th = math.pi * 0.95 * (k / 45 * 2 - 1)
-        c = U(-0.02 + 0.1 * math.cos(th), 0.09 * math.sin(th), 0.857 + 0.012 * math.cos(th))
+        c = UH(-0.02 + 0.1 * math.cos(th), 0.09 * math.sin(th), 0.857 + 0.012 * math.cos(th))
         tang = Vector((-math.sin(th), math.cos(th), 0))
         rot = tang.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Rotation(0.5 if k % 2 else -0.5, 4, 'Z')
         (wl if k % 3 else wg).ell(c, (0.022 * K, 0.007 * K, 0.004 * K), rot, sub=1)
@@ -1485,7 +1528,7 @@ def build(quality):
     M['bronze_dark'] = W.mat('BronzeDark', '#5A3A1E', rough=0.4, metal=1.0)
     M['bronze_new'] = W.mat('VotiveBronze', '#9A6A3A', rough=0.32, metal=1.0, var=0.2, var_scale=2, var_color='#6E4A2A')
     M['gold'] = W.mat('Gold', '#F2BE55', rough=0.25, metal=1.0, bump=0.08, bump_scale=10)
-    M['gold_hair'] = W.mat('GoldHair', '#E9B04A', rough=0.3, metal=1.0, bump=0.6, bump_scale=14)
+    M['gold_hair'] = W.mat('GoldHair', '#F6D27A', rough=0.24, metal=1.0, bump=0.35, bump_scale=14)
     M['gold_relief'] = W.mat('GoldRelief', '#E8B24C', rough=0.3, metal=1.0, bump=1.0, bump_scale=5)
     M['gold_bronze'] = W.mat('GiltBronze', '#E3AE4E', rough=0.28, metal=1.0, var=0.1, var_scale=2)
     M['himation'] = mat_himation('Himation')
@@ -1500,6 +1543,7 @@ def build(quality):
     M['enamel_blue'] = W.mat('EnamelBlue', '#2E6DB0', rough=0.08)
     M['olive_glass'] = W.mat('OliveGlass', '#4E7A3A', rough=0.08, metal=0.3)
     M['eye'] = W.mat('EyeStone', '#1A1612', rough=0.1)
+    M['eye_white'] = W.mat('EyeGlassWhite', '#CFC6B4', rough=0.12)
     M['red_ribbon'] = W.mat('RibbonRed', '#A8322A', rough=0.5)
     M['blackstone'] = W.mat('BlackStone', '#26272A', rough=0.4, var=0.08, var_scale=2.0)
     M['oil'] = mat_oil('OliveOil')
@@ -1541,7 +1585,7 @@ def build(quality):
 
     # ---------------- shots (60 s) ----------------
     Z = SZ
-    head = U(0.03, 0, 0.80)
+    head = UH(0.02, 0, 0.80)
     nike = U(0.38, -0.29, 0.43) + Vector((0, 0, 1.1))
     eagle_p = Vector((U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y, SZ + 11.7))
     shots = [
@@ -1562,13 +1606,12 @@ def build(quality):
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - 18 mm at eye height on the pool kerb, tilt from the footstool lions to the face
         W.Shot('reveal', 36, 10, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
-                                  (10, (-1.9, -1.7, Z + 1.75), (head.x, 0, head.z - 0.3), 18)],
+                                  (10, (-1.6, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 1.6), 18)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 6: detail - 85 mm crane at gallery height: Nike on the palm, rack across to the eagle sceptre
-        W.Shot('detail', 46, 8, [(0, (2.6, -3.3, Z + 8.6), tuple(nike), 85),
-                                 (3, (2.4, -2.4, Z + 8.7), tuple(nike), 85),
-                                 (8, (2.4, 4.4, Z + 9.2), tuple(eagle_p), 85)], fstop=2.8,
-               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
+        W.Shot('detail', 46, 8, [(0, (4.6, -3.5, Z + 9.4), tuple(nike.lerp(head, 0.62)), 50),
+                                 (8, (2.4, -3.3, Z + 9.7), tuple(nike.lerp(head, 0.68)), 50)], fstop=5.6,
+               setup=set_exposure(INT_EXPOSURE - 0.55, spp_mult=INT_SPP)),
         # 7: pull back to the door - the god fills the cella
         W.Shot('pullback', 54, 6, [(0, (3.0, 0, Z + 2.2), (-8.5, 0, Z + 8.6), 30),
                                    (6, (14.3, 0, Z + 2.4), (-8.5, 0, Z + 7.4), 30)],

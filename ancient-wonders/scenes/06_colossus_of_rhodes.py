@@ -1054,7 +1054,7 @@ def build(quality):
                           slope_rock='#BDAE90', bump=0.25, bump_scale=0.6, low=(1.2, 3.0, '#CDBB94', '#C1AE88'))
     caria_m = W.mat_ground('Caria', ['#6E7A5A', '#5B6648', '#7A7560'], scale=0.0006, detail_scale=0.004,
                            slope_rock='#8C8470', bump=0.2)
-    sea = W.mat_water('Sea', color='#1B5F6A', rough=0.11, wave_scale=0.5, wave_strength=1.3, anim_speed=0.03)
+    sea = W.mat_water('Sea', color='#1B5F6A', rough=0.15, wave_scale=0.5, wave_strength=1.4, anim_speed=0.03)
     wood = W.mat('Wood', '#5E412A', 0.7, var=0.2, var_scale=6)
     hullpaint = W.mat('HullPitch', '#3A2A1E', 0.5, var=0.2, var_scale=3, var_color='#5A4030')
     linen = W.mat('Linen', '#E6DCC4', 0.85, translucent=0.25, var=0.08, var_scale=3)
@@ -1068,6 +1068,10 @@ def build(quality):
     W.terrain('Rhodes', height_fn, half_extent=9000, n=660, center=(-800, -1500), mat=ground, core=0.08, power=2.6)
     W.terrain('Caria', caria_fn, half_extent=40000, n=260, center=(0, 40000), mat=caria_m, core=0.5, power=1.5)
     W.water_plane('Sea', 140000, 0.0, sea)
+    # the sheltered harbour basins: finer chop, a little more blue-green, less mirror-like
+    harb = W.mat_water('Harbour', color='#1E6A70', rough=0.2, wave_scale=1.6, wave_strength=1.6, anim_speed=0.04)
+    W.water_plane('Mandraki', 420, 0.04, harb, loc=(440, 420))
+    W.water_plane('GreatHarbour', 520, 0.04, harb, loc=(560, -400))
 
     # far-ridge sun occluder (shot 2 only): casts the Carian mountains' shadow over the town
     import bmesh as _b
@@ -1295,7 +1299,7 @@ def build(quality):
             W._linear_fcurves(b)
         return b
     # trihemiolia rowing past the harbour mouth at dawn (shot 1) and a squadron in Mandraki
-    ship('Trihemiolia1', 'galley', 30, (1700, 2905), 300, speed=4.0, sail=True, oars=26, brace=-35)
+    ship('Trihemiolia1', 'galley', 30, (1668, 2842), 300, speed=4.0, sail=True, oars=26, brace=-35)
     ship('DawnMerchant', 'merchant', 22, (1980, 3260), 280, speed=2.5, sail=True, brace=-30)
     ship('DawnMerchant2', 'merchant', 18, (1500, 3400), 250, speed=2.5, sail=True, brace=-25)
     ship('Trihemiolia2', 'galley', 28, (2200, 3600), 285, speed=4.0, sail=False, oars=24)
@@ -1397,7 +1401,7 @@ def make_shots():
                            elev_end=1.29, frames=216,
                            fog=dict(dist=7000, color='#9B9AA6', strength=1.0, maxf=0.8, start=300))),
         # 3: crane up over the Mandraki mole: sails, towers, roofs, the statue above the town
-        W.Shot('harbour', 17, 10, [(0, (560, 760, 5), (60, 60, 36), 60),
+        W.Shot('harbour', 17, 10, [(0, (560, 760, 10), (60, 60, 36), 60),
                                    (10, (545, 725, 44), (0, 0, 54), 60)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: worm's-eye: people at the plinth, tilt up past toes and drapery to the shading hand
@@ -1414,8 +1418,8 @@ def make_shots():
                                  (9, local_dir(6, 185, ZS + 58), (-170, -100, 46), 35)],
                setup=light(6.0, strength=5.5, kelvin=3600, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 7: coda -- after the earthquake of c. 226 BCE: broken at the knees, lying where it fell (dusk)
-        W.Shot('coda', 55, 5, [(0, local_dir(-62, 30, ZS + 5), local_dir(-2, 13, ZS + 5.5), 24),
-                               (5, local_dir(-72, 34, ZS + 7), local_dir(-2, 12, ZS + 7), 24)],
+        W.Shot('coda', 55, 5, [(0, local_dir(-38, 58, ZS + 14), local_dir(10, 12, ZS + 11), 22),
+                               (5, local_dir(-48, 64, ZS + 17), local_dir(10, 12, ZS + 12), 22)],
                setup=light(2.5, az=295, strength=4.0, kelvin=2600, sky=0.12, exposure=0.6, show_ruin=True,
                            fog=dict(dist=6000, color='#8C7A78', strength=1.0, maxf=0.8, start=300))),
     ]

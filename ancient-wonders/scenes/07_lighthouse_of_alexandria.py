@@ -494,7 +494,11 @@ def build(quality):
         if h > 2.4 and not (-720 < x < -480):
             W.instance(rv.choice(palms + palms + tams), (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.15), veg)
             placed += 1
-    for i in range(600):   # gardens and courtyards in the city
+    for (gx, gy, gh, gs) in W.S['gardens']:
+        for j in range(int(gs / 9)):
+            W.instance(rv.choice(palms + tams), (gx + rv.uniform(-gs / 2.5, gs / 2.5), gy + rv.uniform(-gs / 3, gs / 3), gh + 1.2),
+                       (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.2), veg)
+    for i in range(300):   # gardens and courtyards in the city
         x = rv.uniform(-2500, 2500); y = rv.uniform(-3200, -1480)
         h = float(height_fn(np.array([x]), np.array([y]))[0])
         if h > 2.5:
@@ -520,7 +524,7 @@ def build(quality):
                      glide=True, flap_hz=1.2)
     for i in range(6):   # gulls following the merchantman in shot 1
         root, wings = W.make_bird('GullSea%d' % i, span=1.35, mat_=gull_m)
-        W.fly_circle(root, wings, (-2205 + random.uniform(-15, 15), 2725 + random.uniform(-15, 15)), random.uniform(10, 25),
+        W.fly_circle(root, wings, (-2170 + random.uniform(-15, 15), 2721 + random.uniform(-15, 15)), random.uniform(10, 25),
                      random.uniform(9, 22), period_s=random.uniform(9, 14), phase=random.uniform(0, 6.3), glide=True, flap_hz=1.5)
     for i in range(5):   # gulls near the ramp
         root, wings = W.make_bird('GullRamp%d' % i, span=1.35, mat_=gull_m)
@@ -533,8 +537,8 @@ def build(quality):
         return G + RAMP_TOP * (x - RAMP_X0) / (RAMP_X1 - RAMP_X0)
     shots = [
         # 1 golden hour, low over the open sea NW of the island; merchantman in the foreground, tower a white needle
-        W.Shot('open_sea', 0, 9, [(0, (-2290, 2830, 2.4), (-120, 110, 40), 85),
-                                  (9, (-2266, 2801, 2.3), (-110, 100, 40), 85)],
+        W.Shot('open_sea', 0, 9, [(0, (-2290, 2830, 2.4), (165, 197, 92), 85),
+                                  (9, (-2283, 2822, 2.35), (165, 197, 95), 85)],
                shake=0.04, setup=mk_setup(elev=5.0, sun=4.4, kelvin=3500, sky=0.13, fog=(14000, '#E6BC8E', 0.8, 500),
                                           exp=0.0, ocean=(-2050, 2550))),
         # 2 aerial reveal arc 400 m up, 1.5 km out to sea: island, Heptastadion, Great Harbour, city
@@ -548,14 +552,14 @@ def build(quality):
                                  (10, (23, 50, G + 98), (0, 0, G + 106), 24)],
                setup=mk_setup(elev=1.5, sun=5.5, kelvin=2700, sky=0.15, fog=(12000, '#D9A47E', 0.7, 400), exp=0.15)),
         # 4 keepers & donkeys hauling firewood up the ramp toward camera; sunset afterglow behind them
-        W.Shot('ramp', 29, 9, [(0, (-111, -15.5, 4.1), (-91, 0, G + 5.5), 50),
-                               (9, (-106, -15.0, 4.15), (-85, 0, G + 6.5), 50)],
+        W.Shot('ramp', 29, 9, [(0, (-112, -8.8, 4.0), (-97, 3.0, G + 3.4), 50),
+                               (9, (-109.5, -8.4, 4.05), (-93.5, 3.0, G + 3.9), 50)],
                fstop=5.6, shake=0.02,
                setup=mk_setup(elev=-1.2, sun=0.0, kelvin=2400, sky=0.6, tw=(0.3, '#E09060', '#7080B0', '#2A3B6E', 1.0),
                               fog=(8000, '#8A86A0', 0.6, 300), exp=0.7, door_lamp=True)),
         # 5 lantern orbit: the fire is lit, embers rise, bronze Zeus lit from below
         W.Shot('ignite', 38, 8, [(0, (9.0, 12.0, G + 97.6), (0, 0, G + 96.6), 35),
-                                 (8, (39.0, 22.0, G + 103.5), (0, 0, G + 107.3), 35)],
+                                 (8, (46.0, 26.0, G + 101.5), (0, 0, G + 105.5), 35)],
                setup=mk_setup(elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
                               fog=(6000, '#2C3A5E', 0.6, 300), exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
                               lamps=0.4, glare=0.5)),
@@ -892,7 +896,7 @@ def build_ramp(mat_arc, mat_top):
         extrude_profile('RampParapet', pts, 0.45, (RAMP_X0, sy * (width / 2 - 0.22), 0), 0.0, mat_arc, rc)
     for k in range(int(L / 3)):    # paving joints across the deck (darker setts every 3 m)
         x = RAMP_X0 + 1.5 + k * 3.0
-        W.box('RampJoint', (0.12, width - 1.0, 0.05), (x, 0, deck(x + RAMP_X0 * 0 - RAMP_X0 + 0) + 0.12), mat_arc, rc)
+        W.box('RampJoint', (0.12, width - 1.0, 0.05), (x, 0, deck(x - RAMP_X0) + 0.12), mat_arc, rc)
     # deck paving surface
     pts = [(0, G + 0.02), (L, G + RAMP_TOP + 0.02), (L, G + RAMP_TOP + 0.12), (0, G + 0.12)]
     extrude_profile('RampDeck', pts, width - 0.9, (RAMP_X0, 0, 0), 0.0, mat_top, rc)
@@ -990,9 +994,12 @@ def build_fire(bronze, granite):
     # glow escaping above the entablature round the cap: lights the bronze Zeus from below
     for k in range(4):
         a = k * math.pi / 2
-        ld = bpy.data.lights.new('StatueUplight', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 0.8
-        lo = bpy.data.objects.new('StatueUplight', ld); lo.location = (9.0 * math.cos(a), 9.0 * math.sin(a), G + CAP_Z1 - 0.5)
-        W.link(lo, fc); lo['base'] = 900.0; lights.append(lo)
+        ld = bpy.data.lights.new('StatueUplight', 'SPOT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 0.3
+        ld.spot_size = math.radians(16); ld.spot_blend = 0.6
+        lo = bpy.data.objects.new('StatueUplight', ld); lo.location = (9.0 * math.cos(a), 9.0 * math.sin(a), G + CAP_Z1 - 1.0)
+        dv = Vector((0, 0, G + CAP_Z1 + 4.6)) - lo.location
+        lo.rotation_euler = dv.to_track_quat('-Z', 'Y').to_euler()
+        W.link(lo, fc); lo['base'] = 2500.0; lights.append(lo)
     W.S['fire_lights'] = lights
     # an oil lamp at the entrance door
     ld = bpy.data.lights.new('DoorLamp', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 0.2
@@ -1068,7 +1075,8 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     U, V = np.meshgrid(np.arange(-3600, 3600, 23.0), np.arange(-3000, 3000, 23.0))
     U = U.ravel(); V = V.ravel()
     street_u = (np.mod(U, 23.0 * 9) < 23.0); street_v = (np.mod(V, 23.0 * 7) < 23.0)
-    keep = ~(street_u | street_v)
+    CW_V = 276.0   # Canopic Way (main E-W avenue) and the cross street (Street of the Soma)
+    keep = ~(street_u | street_v) & (np.abs(V - CW_V) > 20) & (np.abs(U) > 14)
     X = U * math.cos(th) - V * math.sin(th) + 0.0
     Y = U * math.sin(th) + V * math.cos(th) - 2300.0
     X, Y = X[keep], Y[keep]
@@ -1090,6 +1098,43 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     midx = rnd.choice([0, 0, 1, 2, 3, 4, 4], N)
     boxes_mesh('CityHouses', centers, sizes, rot, house_m, midx, cc, bottom=False)
     print('CITY houses', N)
+    # colonnaded Canopic Way (~30 m wide) and the Street of the Soma: porticoes = roof slab on posts
+    def avenue(points_u, points_v):
+        AX = points_u * math.cos(th) - points_v * math.sin(th); AY = points_u * math.sin(th) + points_v * math.cos(th) - 2300.0
+        AH = height_fn(AX, AY)
+        sh_ = -1430 + 45 * W.fbm(AX, AX * 0.5, 0.006, 4, seed=3)
+        okA = (AY < sh_ - 40) & (AH > 2.0) & ~((AX > 750) & (AX < 1800) & (AY > -1800))
+        return AX[okA], AY[okA], AH[okA]
+    posts_c, posts_s, roof_c, roof_s, roof_r = [], [], [], [], []
+    uu = np.arange(-3500, 3500, 5.0)
+    for off in (-16.5, 16.5):
+        AX, AY, AH = avenue(uu, np.full(len(uu), CW_V + off))
+        posts_c += list(zip(AX, AY, AH - 0.5)); posts_s += [(0.8, 0.8, 7.0)] * len(AX)
+        roof_c += list(zip(AX + 3.0 * math.sin(th) * np.sign(off), AY - 3.0 * math.cos(th) * np.sign(off), AH + 6.4))
+        roof_s += [(5.2, 7.0, 0.9)] * len(AX); roof_r += [th] * len(AX)
+    vv = np.arange(-2200, 2200, 5.0)
+    for off in (-11.0, 11.0):
+        AX, AY, AH = avenue(np.full(len(vv), off), vv)
+        posts_c += list(zip(AX, AY, AH - 0.5)); posts_s += [(0.8, 0.8, 7.0)] * len(AX)
+        roof_c += list(zip(AX + 3.0 * math.cos(th) * np.sign(off), AY + 3.0 * math.sin(th) * np.sign(off), AH + 6.4))
+        roof_s += [(5.2, 7.0, 0.9)] * len(AX); roof_r += [th] * len(AX)
+    boxes_mesh('ColonnadePosts', posts_c, posts_s, [th] * len(posts_c), lime_plain, collection=cc, bottom=False)
+    boxes_mesh('ColonnadeRoofs', roof_c, roof_s, roof_r, roof_tile, collection=cc)
+    # paved avenue surfaces
+    for (pu, pv, L_, W_) in [(0.0, CW_V, 7000, 26), (0.0, 0.0, 30, 4400)]:
+        cx_ = pu * math.cos(th) - pv * math.sin(th); cy_ = pu * math.sin(th) + pv * math.cos(th) - 2300
+    AX, AY, AH = avenue(np.arange(-3500, 3500, 20.0), np.full(350, CW_V))
+    boxes_mesh('CanopicPaving', list(zip(AX, AY, AH - 0.3)), [(20.5, 26, 0.45)] * len(AX), [th] * len(AX),
+               W.mat('AvenuePaving', '#C9B99A', 0.85, var=0.08, var_scale=0.05), collection=cc, bottom=False)
+    # gardens / sacred groves inside the blocks (green patches, palms placed on them later)
+    gx = rnd.uniform(-2600, 2600, 400); gy = rnd.uniform(-3300, -1550, 400)
+    gh = height_fn(gx, gy)
+    okg = gh > 2.2
+    gx, gy, gh = gx[okg][:170], gy[okg][:170], gh[okg][:170]
+    gs = rnd.uniform(22, 55, len(gx))
+    boxes_mesh('Gardens', np.stack([gx, gy, gh + 0.2], 1), np.stack([gs, gs * rnd.uniform(0.6, 1.0, len(gx)), np.full(len(gx), 1.2)], 1),
+               np.full(len(gx), th), W.mat_leaf('GardenGreen', '#4E5E30', 0.15, var_color='#6E7A3E'), collection=cc, bottom=False)
+    W.S['gardens'] = list(zip(gx, gy, gh, gs))
     # night: a few lit windows / lamps on the houses (emissive), only shown at blue hour & night
     li = rnd.uniform(0, 1, N) < 0.08
     lc = np.stack([X[li] + sx[li] * 0.5 * np.cos(th), Y[li] + sx[li] * 0.5 * np.sin(th), H[li] + rnd.uniform(1.5, 5, li.sum())], 1)
@@ -1116,6 +1161,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     # Royal Quarter on Cape Lochias and along the shore: peristyle palaces (2-storey), gardens
     colT = W.column_mesh('PalaceColT', 5.0, 0.32, 0.27, flutes=12, rings=4, mat=lime_plain)
     W.hide_template(colT)
+    W.S['lawn'] = W.mat_leaf('Lawn', '#56692F', 0.1, var_color='#6E7E3A')
     pal = [(1050, -960, 50, 36), (1080, -1090, 60, 40), (1000, -1250, 46, 34), (1130, -1300, 40, 34),
            (980, -1400, 60, 40), (1150, -1430, 40, 50), (1300, -1520, 70, 44), (1480, -1560, 60, 40),
            (1650, -1600, 66, 46), (850, -1530, 50, 40), (1050, -1600, 44, 36), (1250, -1680, 50, 40)]
@@ -1127,6 +1173,8 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
         for (bx, by, sw, sd) in [(0, d / 2 - t / 2, w, t), (0, -d / 2 + t / 2, w, t), (w / 2 - t / 2, 0, t, d - 2 * t), (-w / 2 + t / 2, 0, t, d - 2 * t)]:
             W.box('Palace', (sw, sd, h + 2), (cx + bx, cy + by, z + h / 2 - 1), house_m[i % 2], cc)
             W.box('PalaceCornice', (sw + 0.6, sd + 0.6, 0.6), (cx + bx, cy + by, z + h), lime_plain, cc)
+            W.box('PalaceRoof', (sw - 1.0, sd - 1.0, 1.6), (cx + bx, cy + by, z + h + 1.0), roof_tile, cc)
+        W.box('PalaceGarden', (w - 2 * t - 1, d - 2 * t - 1, 0.4), (cx, cy, z + 0.15), W.S['lawn'], cc)
         # inner peristyle colonnade
         nx_ = int((w - 2 * t) / 4)
         for k in range(nx_):
@@ -1148,7 +1196,10 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     # quays of the Great Harbour (south shore)
     for x0 in range(-460, 760, 60):
         y = -1430 + 45 * float(W.fbm(np.array([x0 + 30.0]), np.array([(x0 + 30.0) * 0.5]), 0.006, 4, seed=3)[0]) + 6
-        W.box('Quay', (60, 8, 3.2), (x0 + 30, y, 1.2), lime_plain, cc)
+        W.box('Quay', (60, 12, 3.4), (x0 + 30, y, 1.2), lime_plain, cc)
+        if (x0 // 60) % 2 == 0:
+            W.box('Warehouse', (52, 14, 7), (x0 + 30, y - 18, 3.6), house_m[1], cc)
+            W.box('WarehouseRoof', (53, 15, 1.2), (x0 + 30, y - 18, 7.4), roof_tile, cc)
         lamp_pts.append((x0 + 30, y - 2, 4.0))
     for y in range(-120, -1400, -80):
         lamp_pts.append((-497, y, 4.5))
@@ -1268,9 +1319,9 @@ def build_ships(wood, sail, rope, lamp_m):
     s1 = put(merchT[0], 420, 520, 210)
     s2 = put(merchT[0], -900, 900, 120, scale=0.9)
     # shot 1 foreground merchantman crossing the frame, gulls following
-    hero = W.instance(merchT[0], (-2190, 2752, 0.55), heading_rot(190), 1.0, sc)
+    hero = W.instance(merchT[0], (-2173, 2721, 0.55), heading_rot(100), 1.0, sc)
     hero.keyframe_insert('location', frame=1)
-    hero.location = (-2190 + 1.6 * 9 * math.sin(math.radians(190)), 2752 + 1.6 * 9 * math.cos(math.radians(190)), 0.55)
+    hero.location = (-2173 + 1.2 * 9 * math.sin(math.radians(100)), 2721 + 1.2 * 9 * math.cos(math.radians(100)), 0.55)
     hero.keyframe_insert('location', frame=217)
     W._linear_fcurves(hero)
     for fcv in W.fcurves_of(hero):
@@ -1297,7 +1348,7 @@ def build_people(firewood, donkey_m):
     # keepers in exomis tunics leading donkeys loaded with firewood up the ramp; some carry bundles
     bundleT = None
     k = 0
-    for i, x0 in enumerate([-117.0, -111.0, -104.5, -98.0, -91.5, -85.0, -78.0]):
+    for i, x0 in enumerate([-116.5, -112.5, -108.0, -103.5, -98.0, -92.0, -84.0]):
         y = 1.1 if i % 2 else 0.2
         p = W.make_person('Keeper%d' % i, height=RNG.uniform(1.62, 1.74), skin=RNG.choice(egy_skin + greek_skin),
                           garment='tunic', cloth=RNG.choice(['#E6DCC6', '#C9BBA0', '#9E3B2E']), beard=i % 2 == 0,
