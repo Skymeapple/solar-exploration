@@ -70,7 +70,7 @@ Code read: `src/main.js`, `src/camera.js`, the diffs of `55d8ab8` (pass-2 lighti
 - **Fix (tested in `d/g_s6_51_hold.jpg`):**
   - Hold the cheat longer and ease it more slowly. In `sunAzAt` use `k = clamp((t - 48) / 6)` (48–54 s). No sky is in frame until about 53 s, so nobody can see the sun move.
   - Give the rise an exposure bump: `exposureAt: (e) => 1.0 + 0.12*(1 - clamp(e/0.3)) + 0.4*Math.sin(Math.PI*clamp((e - 0.04)/0.36))`, so it peaks at about 1.45 around 51 s and returns to 1.0 before the wide.
-  - The test frame at 51 s, with az held at 268° and exposure 1.45, is at %<20 **11 %** (film: 34 %) and p50 38 → after the fix about 40+, with nothing clipped.
+  - The test frame at 51 s, with az held at 268° and exposure 1.45, is at %<20 **11 %** (film: 34 %) and p50 38 (film: 28), with nothing clipped. The core-colour lift below should take p50 past 45.
   - Also raise the cypress `core` colour again in `vegetation.js` line 195, from (0.05,0.08,0.045) to (0.075,0.11,0.065).
   - Target: %<20 below 12 % and p50 at least 45 for every frame from 49 to 53 s.
 
