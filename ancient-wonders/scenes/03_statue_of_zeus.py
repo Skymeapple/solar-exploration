@@ -809,7 +809,7 @@ def build_cella(M):
 
     # oil lamps on bronze lampstands
     lamps = []
-    lamp_pos = [(-3.7, 2.95, BZ), (-3.7, -2.95, BZ), (POOL_X1 + 0.5, 2.6, SZ), (POOL_X1 + 0.5, -2.6, SZ),
+    lamp_pos = [(-3.7, 2.95, BZ), (-3.7, -2.95, BZ), (POOL_X1 + 0.5, 3.55, SZ), (POOL_X1 + 0.5, -3.55, SZ),
                 (-1.6, 5.3, SZ), (-1.6, -5.3, SZ), (-8.0, 5.3, SZ), (-8.0, -5.3, SZ), (7.0, 5.3, SZ), (7.0, -5.3, SZ),
                 (-12.6, 3.0, BZ), (-12.6, -3.0, BZ),
                 (-4.6, 4.7, GAL_Z), (-4.6, -4.7, GAL_Z), (-10.2, 4.7, GAL_Z), (-10.2, -4.7, GAL_Z)]
@@ -1127,7 +1127,7 @@ class HeadFrame:
             ip = ctr + Vector((g.x * erf, g.y * ry, g.z * rz))
             rot = g.to_track_quat('X', 'Z').to_matrix().to_4x4()
             b.ell(ip, (0.014 * self.rf, 0.078 * self.rl, 0.078 * self.rl), rot, sub=2)
-            c_.ell(ip + g * (0.009 * self.rf), (0.008 * self.rf, 0.032 * self.rl, 0.032 * self.rl), rot, sub=2)
+            c_.ell(ip + g * (0.009 * self.rf), (0.008 * self.rf, 0.026 * self.rl, 0.026 * self.rl), rot, sub=2)
         return [a.obj(name + '_eyes', m_white, smooth=True, coll=col), b.obj(name + '_irises', m_iris, smooth=True, coll=col),
                 c_.obj(name + '_pupils', m_pupil, smooth=True, coll=col)]
 
@@ -1986,9 +1986,9 @@ def build_people(M):
                          (4.6, -5.2, -60, 8)]:
         W.instance(statics[k], (x, y, SZ), (0, 0, math.radians(r)), 1.0, col)
     # pilgrims praying with raised hands in the north aisle (foreground of the closing shot)
-    for (x, y, r, k) in [(3.9, 4.75, -70, 0), (2.7, 5.35, -66, 1), (4.9, 5.75, -74, 1)]:
+    for (x, y, r, k) in [(2.4, 3.45, -74, 0), (1.15, 3.62, -71, 1), (-0.2, 3.5, -70, 1)]:
         W.instance(prayers[k], (x, y, SZ), (0, 0, math.radians(r)), 1.0, col)
-    W.instance(statics[5], (1.6, 4.6, SZ), (0, 0, math.radians(-75)), 1.0, col)
+    W.instance(statics[5], (2.0, 5.2, SZ), (0, 0, math.radians(-110)), 1.0, col)
 
 
 # ----------------------------------------------------------------------------
@@ -2077,7 +2077,7 @@ def build(quality):
         principled(g).inputs['Transmission Weight'].default_value = 0.6
     M['enamel_blue'] = W.mat('EnamelBlue', '#2E6DB0', rough=0.08)
     M['olive_glass'] = W.mat('OliveGlass', '#4E7A3A', rough=0.08, metal=0.3)
-    M['eye'] = W.mat('EyeIris', '#2A2018', rough=0.35)
+    M['eye'] = W.mat('EyeIris', '#5C4A38', rough=0.3)
     M['eye_white'] = W.mat('EyeStoneWhite', '#EDE8DC', rough=0.15)
     M['eye_pupil'] = W.mat('EyePupil', '#060504', rough=0.05)
     M['olive_leaf'] = W.mat('OliveEnamel', '#5C7434', rough=0.22, metal=0.25, var=0.25, var_scale=40, var_color='#8C9A5A')
@@ -2137,8 +2137,8 @@ def build(quality):
                                     (7, (12.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
                setup=set_exposure(EXT_EXPOSURE, [(1, -0.1), (60, 0.2), (168, INT_EXPOSURE)], spp_mult=INT_SPP)),
         # 4: the oil pool - low lateral move along the east kerb; the oil mirrors base, lions and lamps
-        W.Shot('pool', 24, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 2.0), 35),
-                               (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 2.3), 35)],
+        W.Shot('pool', 24, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 0.5), 35),
+                               (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 0.8), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - from the gold sandals and lions, pulling back over the pool to a centred heroic low angle
         W.Shot('reveal', 33, 11, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
@@ -2146,13 +2146,14 @@ def build(quality):
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 6: detail - 85 mm from the south gallery, lateral dolly; rack focus from the Nike's wreath to the face
         W.Shot('detail', 44, 7, [(0, (-5.6, -3.8, Z + 10.0), tuple(nike_face.lerp(zeus_eye, 0.3)), 85),
-                                 (7, (-6.45, -3.65, Z + 10.12), tuple(nike_face.lerp(zeus_eye, 0.55)), 85)],
+                                 (7, (-6.2, -3.7, Z + 10.08), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((0, 0, 0.1))), 85)],
                fstop=2.8,
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
                                   focus=[(1, nike_face), (36, nike_face), (120, zeus_eye), (168, zeus_eye)])),
-        # 7: closing - from the north aisle behind praying pilgrims, slow crane up to the god between the columns
-        W.Shot('aisle', 51, 9, [(0, (6.6, 5.25, Z + 1.55), (-8.5, 0.0, Z + 6.4), 32),
-                                (9, (5.0, 5.0, Z + 3.3), (-8.5, 0.0, Z + 9.0), 32)],
-               setup=set_exposure(INT_EXPOSURE - 0.15, spp_mult=INT_SPP)),
+        # 7: closing - diagonal from the north-east corner of the pool, behind praying pilgrims: a slow
+        #    crane up over the oil to the god's face in three-quarter view
+        W.Shot('closing', 51, 9, [(0, (4.8, 3.0, Z + 1.5), (-6.5, 0.4, Z + 2.6), 28),
+                                  (9, (3.4, 2.6, Z + 4.0), (head.x, 0.0, head.z - 0.6), 28)],
+               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
     ]
     return shots

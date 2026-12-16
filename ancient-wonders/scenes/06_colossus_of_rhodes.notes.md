@@ -72,14 +72,29 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
 - **Ships (structure).** Galleys have a higher gunwale, raised bulwark strakes and outrigger boxes.
 - **Build order.** Ships, people and birds are now built before the town and vegetation, because their joins and bakes re-evaluate the depsgraph and become slow (about 70 s extra) once about 15k instances exist. The timing prints are left in `build()`.
 
+### r2 second pass (coordinator notes)
+- **Face.** Re-sculpted on a 160×120 sphere (`_head_point`/`_head_disp`): a fuller oval and a heavy brow ridge, with deep orbits and upper and lower lids. The nose is strong and straight, continuous with the brow, and the lips are full and slightly parted. The chin is rounded and the cheeks soft.
+- **Inlaid eyes.** White-stone eyeballs with dark irises glancing slightly up, and copper-red lips on their own material slot.
+- **Rays.** Now 13 short (about 0.45 of head height), broad flat blades in the radial–vertical plane, tilted only about 23–29°, so they read as a sunburst. They are set into the fillet in the hair.
+- **Hand.** Raised higher and further forward, palm down. The olecranon bumps are smaller.
+- **Shot 5.** An 85 mm three-quarter orbit from the statue's right, slightly below eye level: the face profile reads and the hand sits clear above the eyes. Final-quality close-ups: `/tmp/claude-0/s/435046331946/scratchpad/r06_r2b_final5/shot05/`.
+- **Bronze.** Golden-brown polished bronze (#D0A26C → #E2BA88, no longer copper-orange). Broad roughness noise gives 0.18–0.35. The plate seams are a bump, and the recesses are a little darker.
+- **Town.** There are now 24 house templates with eight wall finishes: coursed limestone, ochre wash, whitewash, unpainted coursed stone and pale plaster. Heights run 4–8.6 m, so some houses are two-storey.
+  - Doors and window slits are added on the outer walls.
+  - Gables get ridge tiles, and two roof-tile colours alternate.
+- **Harbour towers.** Crenellations on all four sides, a string course and arrow slits.
+- **Shot 3.** Now 120 mm from 24 m up on the mole, so the statue stands large above the rooftops. The moored ships are no longer in frame.
+- **Coda.** The end key is reframed (22 mm), so the fallen head is no longer cropped.
+- **Check sheet.** `/tmp/claude-0/s/435046331946/scratchpad/r06_r2b/sheet.png`. Peak RSS is about 3.4 GB and the render exits rc=0.
+
 ## Shot list (60 s, r2)
 | # | Name | Time | Lens | Content |
 |---|------|------|------|---------|
 | 1 | predawn | 0–8 s | 30 mm | From inside Mandraki, between the two mole towers: a trihemiolia rows out (sail furled) toward the dawn glow over Caria; gulls cross near the lens. |
 | 2 | sunrise | 8–18 s | 150→165 mm | Across Mandraki: first light on the statue, which sits on the right third; the town below stays in the Carian mountains' shadow. |
-| 3 | harbour | 18–25 s | 70 mm | From the St Nicholas mole: moored galleys in the foreground, the terraced town, and the statue on the left third. |
+| 3 | harbour | 18–25 s | 120 mm | From high on the St Nicholas mole: the statue large above the rooftops of the terraced town, on the left third. |
 | 4 | scale | 25–36 s | 15 mm | Low among the pilgrims at the krepis, then crane up and back until the statue fills the frame. |
-| 5 | crown | 36–42 s | 135 mm | Orbit round the head: anastole hair, rays all round, the shading hand. |
+| 5 | crown | 36–42 s | 85 mm | Three-quarter orbit from the statue's right, slightly below: the face, the anastole, the sunburst rays, the hand shading the eyes. |
 | 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
 | 7 | coda | 52–60 s | 24 mm | Dusk, after c. 226 BCE: a slow crane DOWN onto the fallen body, with the stumps on the pedestal behind (not a pull-back). |
 

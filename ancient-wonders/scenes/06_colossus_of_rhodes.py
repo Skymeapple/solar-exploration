@@ -85,53 +85,112 @@ HEAD_C = Vector((0, -0.002, 1.690))
 HEAD_R = Vector((0.081, 0.100, 0.1125))
 
 
+EYE_N = (0.330, 0.085)            # normalised (|x|, z) of the eye centres on the head sphere
+EYE_R = 0.105                     # eyeball radius, in units of HEAD_R.y
+
+
+def _head_disp(x, y, z):
+    """Sculpt displacement (radial, normalised units) of the Helios face at unit direction (x, y, z)."""
+    wf = max(0.0, min(1.0, (-y - 0.20) / 0.40))
+    disp = 0.0
+    ax = abs(x)
+    if wf > 0:
+        g = _gauss
+        disp += 0.060 * g(ax, z, 0.28, 0.235, 0.30, 0.060)          # heavy brow ridge
+        disp += 0.020 * g(ax, z, 0.12, 0.360, 0.20, 0.10)           # rounded frontal eminences
+        disp += -0.105 * g(ax, z, EYE_N[0], EYE_N[1], 0.165, 0.085) # deep-set orbits
+        disp += -0.030 * g(ax, z, 0.20, 0.10, 0.05, 0.06)           # inner corner hollow by the nose
+        # upper lid: a fold over the top of the eyeball; lower lid: a softer rim
+        disp += 0.040 * g(ax, z, EYE_N[0], EYE_N[1] + 0.058, 0.105, 0.022)
+        disp += 0.022 * g(ax, z, EYE_N[0] + 0.01, EYE_N[1] - 0.060, 0.10, 0.020)
+        # strong straight nose continuing the brow (no dip at the root)
+        if -0.36 < z < 0.32:
+            prof = (0.32 - z) / 0.60 if z > -0.28 else max(0.0, 1 - (-0.28 - z) / 0.08)
+            wdt = 0.080 + 0.055 * max(0.0, -z)
+            disp += 0.215 * prof * math.exp(-(x / wdt) ** 4)
+        disp += 0.055 * g(ax, z, 0.115, -0.305, 0.06, 0.05)          # nostril wings
+        disp += -0.030 * g(ax, z, 0.09, -0.335, 0.025, 0.02)         # nostrils
+        disp += 0.040 * g(ax, z, 0.20, -0.36, 0.10, 0.08)            # nasolabial fullness
+        disp += -0.022 * g(x, z, 0.0, -0.405, 0.04, 0.035)           # philtrum
+        disp += 0.070 * g(x, z, 0.0, -0.470, 0.21, 0.040)            # full upper lip (bow)
+        disp += -0.030 * g(ax, z, 0.07, -0.445, 0.04, 0.02)          # cupid's bow dip
+        disp += -0.036 * g(x, z, 0.0, -0.525, 0.18, 0.009)           # lips slightly parted
+        disp += -0.040 * g(ax, z, 0.235, -0.530, 0.035, 0.035)       # soft mouth corners
+        disp += 0.080 * g(x, z, 0.0, -0.580, 0.18, 0.045)            # full lower lip
+        disp += -0.040 * g(x, z, 0.0, -0.665, 0.20, 0.030)           # labiomental groove
+        disp += 0.110 * g(x, z, 0.0, -0.820, 0.24, 0.12)             # rounded chin
+        disp += 0.045 * g(ax, z, 0.52, -0.10, 0.22, 0.22)            # soft, full cheek planes
+        disp += 0.020 * g(ax, z, 0.55, 0.04, 0.12, 0.08)             # cheekbones
+        disp *= wf
+    disp += 0.10 * g_ear(x, y, z)
+    return disp
+
+
+def g_ear(x, y, z):
+    return _gauss(abs(x), y, 0.97, 0.05, 0.08, 0.14) * math.exp(-((z + 0.05) / 0.22) ** 2) * (1 if abs(x) > 0.8 else 0)
+
+
+def _head_point(d):
+    """Unit direction -> sculpted head surface point (figure units)."""
+    x, y, z = d
+    sx = 1.0; sy = 1.0
+    if z < 0:                          # jaw: a full oval, back of the jaw pulled in
+        t = -z
+        sx *= 1 - 0.11 * t ** 2.2
+        if y > 0:
+            sy *= 1 - 0.45 * t ** 1.3
+        else:
+            sy *= 1 - 0.05 * t ** 2
+    if y < 0:
+        sy *= 1 - 0.08 * max(0.0, -y) ** 3
+    p = Vector((x * sx, y * sy, z))
+    p = p + p.normalized() * _head_disp(x, y, z)
+    return Vector((HEAD_C.x + p.x * HEAD_R.x, HEAD_C.y + p.y * HEAD_R.y, HEAD_C.z + p.z * HEAD_R.z))
+
+
+def _ndir(ax, z, s):
+    x = s * ax
+    return Vector((x, -math.sqrt(max(0.0, 1 - x * x - z * z)), z))
+
+
 def make_head(bronze):
-    """Idealised heroic head (Lysippan/Rhodian coin type): a dense ellipsoid displaced into a straight
-    'Greek' nose continuing the line of the forehead, deep-set eyes under a firm brow, full closed lips
-    with a level mouth line (calm, serious), broad cheek planes, square jaw and strong chin."""
+    """Hellenistic Helios head (Rhodes Helios head; Rhodian tetradrachms): full oval face, a strong
+    straight nose continuing the brow, deep-set eyes under a heavy brow ridge, full slightly parted
+    lips, rounded chin, soft cheeks. Dense sphere with sculpt displacement. Greek bronzes had INLAID
+    eyes and copper lips: white-stone eyeballs with dark irises glancing slightly up (separate
+    objects), lips on a copper-red material slot."""
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=112, v_segments=84, radius=1.0)
+    bmesh.ops.create_uvsphere(bm, u_segments=160, v_segments=120, radius=1.0)
     for v in bm.verts:
         d = v.co.normalized()
-        x, y, z = d
-        sx = 1.0; sy = 1.0
-        if z < 0:                          # jaw: broad and square, back of the jaw pulled in
-            t = -z
-            sx *= 1 - 0.16 * t ** 2.2
-            if y > 0:
-                sy *= 1 - 0.45 * t ** 1.3
-            else:
-                sy *= 1 - 0.06 * t ** 2
-        if y < 0:                          # flatter facial plane
-            sy *= 1 - 0.14 * max(0.0, -y) ** 3
-        p = Vector((x * sx, y * sy, z))
-        wf = max(0.0, min(1.0, (-y - 0.22) / 0.40))
-        disp = 0.0
-        if wf > 0:
-            ax = abs(x)
-            disp += 0.035 * _gauss(ax, z, 0.30, 0.21, 0.30, 0.06)          # brow ridge (firm, level)
-            disp += -0.080 * _gauss(ax, z, 0.33, 0.090, 0.17, 0.075)       # deep-set eye sockets
-            disp += 0.046 * _gauss(ax, z, 0.33, 0.078, 0.095, 0.046)       # eyeballs
-            disp += 0.016 * _gauss(ax, z, 0.33, 0.112, 0.10, 0.018)        # upper lids
-            # straight nose: the bridge continues the plane of the forehead (no dip)
-            if -0.36 < z < 0.30:
-                prof = (0.30 - z) / 0.58 if z > -0.28 else max(0.0, 1 - (-0.28 - z) / 0.08)
-                wdt = 0.075 + 0.05 * max(0.0, -z)
-                disp += 0.27 * prof * math.exp(-(x / wdt) ** 4)
-            disp += 0.05 * _gauss(ax, z, 0.12, -0.31, 0.06, 0.05)          # nostril wings
-            disp += -0.02 * _gauss(x, z, 0.0, -0.40, 0.05, 0.04)           # philtrum
-            disp += 0.055 * _gauss(x, z, 0.0, -0.475, 0.22, 0.045)         # upper lip
-            disp += -0.045 * _gauss(x, z, 0.0, -0.530, 0.25, 0.016)        # level mouth line
-            disp += -0.025 * _gauss(ax, z, 0.25, -0.545, 0.04, 0.04)       # mouth corners, not upturned
-            disp += 0.065 * _gauss(x, z, 0.0, -0.590, 0.19, 0.045)         # full lower lip
-            disp += -0.035 * _gauss(x, z, 0.0, -0.675, 0.20, 0.035)        # labiomental groove
-            disp += 0.115 * _gauss(x, z, 0.0, -0.830, 0.27, 0.11)          # strong chin
-            disp += 0.025 * _gauss(ax, z, 0.56, 0.00, 0.14, 0.10)          # cheekbones
-            disp *= wf
-        disp += 0.10 * _gauss(abs(x), y, 0.97, 0.05, 0.08, 0.14) * math.exp(-((z + 0.05) / 0.22) ** 2) * (1 if abs(x) > 0.8 else 0)
-        p = p + p.normalized() * disp
-        v.co = Vector((HEAD_C.x + p.x * HEAD_R.x, HEAD_C.y + p.y * HEAD_R.y, HEAD_C.z + p.z * HEAD_R.z))
-    return W.bm_to_obj('ColossusHead', bm, bronze, smooth=True)
+        v.co = _head_point(d)
+    lip_m = mat_bronze('BronzeLips', base='#B06A48', hi='#BC7552', rough=0.32)
+    ob = W.bm_to_obj('ColossusHead', bm, [bronze, lip_m], smooth=True)
+    me = ob.data
+    for poly in me.polygons:
+        c = poly.center
+        nx = (c.x - HEAD_C.x) / HEAD_R.x; nz = (c.z - HEAD_C.z) / HEAD_R.z; ny = (c.y - HEAD_C.y) / HEAD_R.y
+        if ny < -0.5 and abs(nx) < 0.27 - 0.6 * max(0.0, abs(nz + 0.53) - 0.0) ** 1.5 and -0.61 < nz < -0.445:
+            poly.material_index = 1
+    # inlaid eyes
+    sclera = W.mat('EyeStone', '#E6DFCF', rough=0.35, spec=0.4, var=0.04, var_scale=40)
+    iris = W.mat('EyeIris', '#1E1610', rough=0.25, spec=0.5)
+    bme = bmesh.new()
+    bmi = bmesh.new()
+    rr = Vector((HEAD_R.y * EYE_R,) * 3)
+    for s in (-1, 1):
+        surf = _head_point(_ndir(EYE_N[0], EYE_N[1], s).normalized())
+        out = (surf - HEAD_C).normalized()
+        c = surf - out * rr.x * 0.45
+        ell(bme, c, tuple(rr), u=20, v=14)
+        gaze = Vector((-s * 0.06, -1.0, 0.20)).normalized()           # slightly up and converging
+        q = gaze.to_track_quat('Z', 'Y')
+        M = Matrix.Translation(c + gaze * rr.x * 0.92) @ q.to_matrix().to_4x4() @ \
+            Matrix.Diagonal((rr.x * 0.48, rr.x * 0.48, rr.x * 0.16, 1))
+        bmesh.ops.create_uvsphere(bmi, u_segments=16, v_segments=10, radius=1.0, matrix=M)
+    eyes = W.bm_to_obj('ColossusEyes', bme, sclera, smooth=True)
+    irises = W.bm_to_obj('ColossusIris', bmi, iris, smooth=True)
+    return [ob, eyes, irises]
 
 
 def _scalp(d, lift=1.0):
@@ -232,8 +291,8 @@ def seg_ell(bm, a, b, t, off, rw, rl, rd=None, u=16, v=10):
 
 
 # right hand: held a little in front of and above the brow, palm DOWN, shading the eyes
-WR_HAND = Vector((-0.124, -0.236, 1.744))
-KNUCK_HAND = Vector((-0.042, -0.232, 1.737))
+WR_HAND = Vector((-0.130, -0.262, 1.762))
+KNUCK_HAND = Vector((-0.048, -0.262, 1.754))
 
 
 def make_hand_R(bronze):
@@ -289,10 +348,10 @@ def statue_parts(bronze):
         j('sh' + nm, (s * 0.206, 0.014, 1.458), (0.064, 0.062))
         E.append((idx['chest_up'], idx['clav' + nm])); chain('clav' + nm, 'sh' + nm)
     # --- right arm raised, hand shading the eyes (figure's right = -X); fingers are a separate mesh
-    SH_R = (-0.206, 0.014, 1.458); EL_R = (-0.300, -0.222, 1.600); WR_R = tuple(WR_HAND)
+    SH_R = (-0.206, 0.014, 1.458); EL_R = (-0.306, -0.240, 1.612); WR_R = tuple(WR_HAND)
     j('uarmR', (-0.256, -0.104, 1.527), (0.049, 0.047))
     j('elbR', EL_R, (0.038, 0.038))
-    j('farmR', (-0.242, -0.232, 1.666), (0.046, 0.041))
+    j('farmR', (-0.247, -0.256, 1.684), (0.046, 0.041))
     j('wrR', WR_R, (0.029, 0.021))
     chain('shR', 'uarmR', 'elbR', 'farmR', 'wrR')
     # --- left arm lowered, forearm forward carrying the himation
@@ -363,13 +422,13 @@ def statue_parts(bronze):
     seg_ell(bm, SH_R, EL_R, 0.52, (0.010, -0.004, 0.018), 0.036, 0.090, 0.034)     # biceps (upper face)
     seg_ell(bm, SH_R, EL_R, 0.45, (-0.014, 0.012, -0.017), 0.035, 0.105, 0.033)    # triceps (under side)
     _ib = ((Vector(SH_R) - Vector(EL_R)).normalized() + (Vector(WR_R) - Vector(EL_R)).normalized()).normalized()
-    ell(bm, Vector(EL_R) - _ib * 0.026, (0.019, 0.019, 0.019))                     # olecranon (point of the elbow)
+    ell(bm, Vector(EL_R) - _ib * 0.020, (0.014, 0.014, 0.014))                     # olecranon (point of the elbow)
     seg_ell(bm, EL_R, WR_R, 0.28, (0.0, -0.010, 0.016), 0.044, 0.085, 0.036)       # brachioradialis
     seg_ell(bm, EL_R, WR_R, 0.40, (0.0, 0.012, -0.008), 0.036, 0.090, 0.030)       # flexors
     # lowered left arm
     seg_ell(bm, SH_L, EL_L, 0.50, (0.0, -0.014, 0.0), 0.038, 0.092, 0.035)
     seg_ell(bm, SH_L, EL_L, 0.45, (0.008, 0.018, 0.0), 0.035, 0.100, 0.033)
-    ell(bm, (0.250, 0.060, 1.160), (0.018, 0.018, 0.018))                             # left olecranon
+    ell(bm, (0.250, 0.055, 1.162), (0.014, 0.014, 0.014))                             # left olecranon
     # heroic-nude convention: small stylised genitals and a pubic-hair mass
     ell(bm, (0, -0.086, 0.958), (0.044, 0.016, 0.026), rot=(-10, 0, 0))               # pubic hair
     ell(bm, (0, -0.090, 0.890), (0.024, 0.022, 0.026))                                # scrotum
@@ -378,7 +437,7 @@ def statue_parts(bronze):
     muscles = W.bm_to_obj('ColossusMuscles', bm, bronze, smooth=True)
     torso = W.join([body, muscles], 'ColossusTorso')
     _remesh_smooth(torso, 0.0036, 10, 0.5, simple=True)
-    return [torso, make_head(bronze), make_hair(bronze), make_hand_R(bronze)]
+    return [torso] + make_head(bronze) + [make_hair(bronze), make_hand_R(bronze)]
 
 
 def _fillet_point(phi, z, lift):
@@ -406,28 +465,28 @@ def crown_parts(bronze):
     ring = [fp(2 * math.pi * k / 40, -0.02) for k in range(40)]
     W._tube(bm, ring + [ring[0]], [0.0085] * 41, 6)
     n_rays = 13
-    L = 0.105
-    w0 = 0.90 / SCALE
-    th = 0.009
+    L = 0.100                          # ~0.45 of the head height, as on the coins
+    w0 = 0.050                         # broad base: a short flat wedge, not a spike
+    th = 0.0045                        # blade half-thickness at the root
     hand_pts = [WR_HAND, KNUCK_HAND, KNUCK_HAND + (KNUCK_HAND - WR_HAND).normalized() * 0.08]
     for i in range(n_rays):
         ph = 2 * math.pi * (i + 0.5) / n_rays
         rootp = fp(ph, 0.0)
         hor = Vector((math.sin(ph), -math.cos(ph), 0))
-        up = 1.15 if math.cos(ph) > 0.6 else 1.0
+        up = 0.42 if math.cos(ph) > 0.5 else 0.55      # frontal rays inclined forward and outward
         d = (hor + Vector((0, 0, up))).normalized()
         tip = rootp + d * L
         if min(min((rootp + d * L * t - h).length for t in (0.3, 0.6, 1.0)) for h in hand_pts) < 0.03:
             continue
-        side = d.cross(Vector((0, 0, 1))).normalized() * (w0 / 2)
-        nrm = side.cross(d).normalized() * th
-        if nrm.dot(hor) < 0:
-            nrm = -nrm
-        rb = rootp - d * 0.03                                 # root buried in the locks
-        v = [bm.verts.new(p) for p in (rb + side, rb + nrm, rb - side, rb - nrm, tip)]
-        for a_ in range(4):
-            bm.faces.new((v[a_], v[(a_ + 1) % 4], v[4]))
-        bm.faces.new((v[3], v[2], v[1], v[0]))
+        tang = d.cross(Vector((0, 0, 1))).normalized()            # blade normal (the flat faces)
+        wv = tang.cross(d).normalized() * (w0 / 2)                # blade width: in the radial-vertical plane
+        tn = tang * th
+        rb = rootp - d * 0.025                                    # root set into the fillet / locks
+        v = [bm.verts.new(p) for p in (rb + wv + tn, rb - wv + tn, rb - wv - tn, rb + wv - tn,
+                                        tip + tn * 0.25, tip - tn * 0.25)]
+        bm.faces.new((v[0], v[1], v[4])); bm.faces.new((v[3], v[5], v[2]))
+        bm.faces.new((v[1], v[2], v[5], v[4])); bm.faces.new((v[0], v[4], v[5], v[3]))
+        bm.faces.new((v[0], v[3], v[2], v[1]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return W.bm_to_obj('ColossusCrown', bm, bronze)
 
@@ -530,7 +589,7 @@ def make_pedestal(marble, marble_dark):
 # scene build (filled in below)
 # ---------------------------------------------------------------------------
 
-def mat_bronze(name='Bronze', base='#C08A4E', hi='#E2B27A', recess='#6A4426', green='#4F7A5E',
+def mat_bronze(name='Bronze', base='#D0A26C', hi='#E2BA88', recess='#7A5232', green='#4F7A5E',
                green_amt=0.0, rough=0.25, seam_h=1.5 / SCALE, seam_w=0.08 / SCALE, ao_dist=0.9):
     """Polished warm bronze with: tonal variation, darkened recesses (ambient-occlusion driven, as oil
     and polishing residue collect in the folds), faint plate seams on a ~1.5 m grid and very slight
@@ -583,15 +642,27 @@ def mat_bronze(name='Bronze', base='#C08A4E', hi='#E2B27A', recess='#6A4426', gr
     L.new(sep.outputs['X'], ad.inputs[0]); L.new(sep.outputs['Y'], ad.inputs[1])
     mx = n.new('ShaderNodeMath'); mx.operation = 'MAXIMUM'
     L.new(lines(sep.outputs['Z']), mx.inputs[0]); L.new(lines(ad.outputs[0]), mx.inputs[1])
-    sm = n.new('ShaderNodeMath'); sm.operation = 'MULTIPLY'; sm.inputs[1].default_value = 0.16
+    sm = n.new('ShaderNodeMath'); sm.operation = 'MULTIPLY'; sm.inputs[1].default_value = 0.05
     L.new(mx.outputs[0], sm.inputs[0])
+    # the seams are mainly a BUMP: shallow grooves between the cast plates
+    bmp = n.new('ShaderNodeBump'); bmp.inputs['Strength'].default_value = 0.35
+    bmp.inputs['Distance'].default_value = 0.002
+    inv_s = n.new('ShaderNodeMath'); inv_s.operation = 'SUBTRACT'; inv_s.inputs[0].default_value = 1.0
+    L.new(mx.outputs[0], inv_s.inputs[1]); L.new(inv_s.outputs[0], bmp.inputs['Height'])
+    L.new(bmp.outputs['Normal'], p.inputs['Normal'])
     c3 = n.new('ShaderNodeMix'); c3.data_type = 'RGBA'
     L.new(sm.outputs[0], c3.inputs['Factor'])
     L.new(c2.outputs['Result'], c3.inputs['A']); c3.inputs['B'].default_value = W.hexc('#7A5230')
     L.new(c3.outputs['Result'], p.inputs['Base Color'])
     # roughness: polished on the broad planes, duller in recesses and streaks
-    r1 = n.new('ShaderNodeMath'); r1.operation = 'MULTIPLY_ADD'; r1.inputs[1].default_value = 0.25
-    r1.inputs[2].default_value = rough
+    # broad roughness variation (rough-0.07 .. rough+0.10: 0.18-0.35 for the statue)
+    nzr = n.new('ShaderNodeTexNoise'); nzr.inputs['Scale'].default_value = 1.4; nzr.inputs['Detail'].default_value = 2
+    L.new(co, nzr.inputs['Vector'])
+    rr_ = n.new('ShaderNodeMapRange'); rr_.inputs['From Min'].default_value = 0.3; rr_.inputs['From Max'].default_value = 0.7
+    rr_.inputs['To Min'].default_value = rough - 0.07; rr_.inputs['To Max'].default_value = rough + 0.10
+    L.new(nzr.outputs['Fac'], rr_.inputs['Value'])
+    r1 = n.new('ShaderNodeMath'); r1.operation = 'MULTIPLY_ADD'; r1.inputs[1].default_value = 0.22
+    L.new(rr_.outputs['Result'], r1.inputs[2])
     L.new(cav.outputs['Result'], r1.inputs[0])
     r2 = n.new('ShaderNodeMath'); r2.operation = 'MULTIPLY_ADD'; r2.inputs[1].default_value = 1.2
     L.new(gm2.outputs[0], r2.inputs[0]); L.new(r1.outputs[0], r2.inputs[2])
@@ -716,6 +787,34 @@ def _gable(bm, c, lx, ly, h, axis='X', mi=1, over=0.4):
         fs = [(1, 2, 5, 4), (3, 0, 4, 5), (0, 1, 4), (2, 3, 5), (0, 3, 2, 1)]
     for f in fs:
         bm.faces.new([vs[i] for i in f]).material_index = mi
+    # ridge tiles
+    if axis == 'X':
+        _cube(bm, (cx, cy, z + h + 0.08), (lx + 2 * over, 0.42, 0.30), mi)
+    else:
+        _cube(bm, (cx, cy, z + h + 0.08), (0.42, ly + 2 * over, 0.30), mi)
+
+
+def _openings(bm, lx, ly, h, rnd, faces=('x-', 'x+', 'y-', 'y+'), mi=3, hfloor=None):
+    """Dark doors and small window slits on the outer walls (sunk 4 m walls: ground at z=0)."""
+    for f in faces:
+        L = ly if f[0] == 'x' else lx
+        sgn = 1 if f[1] == '+' else -1
+        def put(u, z, w, hh):
+            if f[0] == 'x':
+                _cube(bm, (sgn * (lx / 2 + 0.04), u, z), (0.12, w, hh), mi)
+            else:
+                _cube(bm, (u, sgn * (ly / 2 + 0.04), z), (w, 0.12, hh), mi)
+        if rnd.random() < 0.6:
+            put(rnd.uniform(-L * 0.3, L * 0.3), 1.1, 1.3, 2.2)                     # door
+        nwin = int(L / 4.5)
+        zw = h - 1.5 if h > 5.5 else h - 1.3
+        for k in range(nwin):
+            if rnd.random() < 0.65:
+                put(-L / 2 + (k + 0.5) * L / nwin, zw, 0.45, 0.9)                 # window slit
+        if h > 7.0:
+            for k in range(nwin):
+                if rnd.random() < 0.4:
+                    put(-L / 2 + (k + 0.5) * L / nwin, 2.6, 0.35, 0.7)
 
 
 def _hip(bm, c, lx, ly, h, mi=1, over=0.4):
@@ -750,13 +849,16 @@ def make_house(name, mats, kind, lx, ly, h, seed):
         _cube(bm, (lx / 2 - 0.3, 0, -1.0), (0.6, ly - 2 * wd, 6.0), 0)
         _cube(bm, (wd / 2, 0, -1.9), (lx - wd, ly - 2 * wd, 4.0), 2)      # courtyard floor
         court_xy = (wd / 2, 0.0)
+        _openings(bm, lx, ly, min(hh), rnd, faces=('x-', 'y-', 'y+'))
     elif kind == 'flat':
         _cube(bm, (0, 0, (h - 4) / 2), (lx, ly, h + 4), 0)
         _cube(bm, (0, 0, h + 0.35), (lx - 1.0, ly - 1.0, 0.7), 2)
         _cube(bm, (lx * 0.25, ly * 0.2, h + 1.5), (lx * 0.4, ly * 0.45, 3.0), 0)
+        _openings(bm, lx, ly, h, rnd)
     else:  # 'hip'
         _cube(bm, (0, 0, (h - 4) / 2), (lx, ly, h + 4), 0)
         _hip(bm, (0, 0, h), lx, ly, min(lx, ly) / 2 * pitch)
+        _openings(bm, lx, ly, h, rnd)
     ob = W.bm_to_obj(name, bm, mats)
     if kind == 'court':
         ob['court'] = court_xy
@@ -1354,14 +1456,24 @@ def build(quality):
     _t('the town: Hipp')
     # ---------------- the town: Hippodamian grid (NNE-SSW) ----------------
     town = W.coll('Town')
-    ochre = W.mat('LimestoneWarm', '#CBB58D', rough=0.8, var=0.12, var_scale=0.2, dirt=0.2)
-    tmats = [[limestone, roof, court], [whitewash, roof, court], [ochre, roof, court]]
+    # wall finishes: coursed limestone, ochre wash, whitewash, unpainted rubble stone, pale plaster
+    ochre = W.mat('OchreWash', '#C9A574', rough=0.85, var=0.14, var_scale=0.25, var_color='#B88F5C', dirt=0.25)
+    stone_h = W.mat('HouseStone', '#B9A888', rough=0.85, var=0.15, var_scale=0.6, var_color='#A39272', dirt=0.25,
+                    courses=dict(h=0.45, w=0.02, depth=0.18, vjoint=0.9, block_var=0.10))
+    lime_c = W.mat('LimestoneCoursed', '#D6C6A2', rough=0.75, var=0.08, var_scale=0.3, var_color='#C8B48E', dirt=0.2,
+                   courses=dict(h=0.55, w=0.015, depth=0.12, vjoint=1.2, block_var=0.06))
+    plaster = W.mat('PlasterPink', '#DCC2A8', rough=0.85, var=0.08, var_scale=0.3, dirt=0.2)
+    opening = W.mat('Opening', '#1E1812', rough=0.9)
+    roof2 = W.mat('RoofTiles2', '#9A4E34', rough=0.7, var=0.25, var_scale=0.3, var_color='#B36646',
+                  courses=dict(h=0.40, w=0.06, depth=0.25))
+    walls = [lime_c, ochre, whitewash, stone_h, lime_c, plaster, stone_h, ochre]
     templates = []
-    for i in range(14):
-        kind = ['court', 'court', 'court', 'hip', 'flat'][i % 5]
-        lx = rnd.uniform(12, 18); ly = rnd.uniform(12, 17)
-        h = rnd.choice([4.2, 4.6, 6.5, 7.2])
-        t = make_house('HouseT%d' % i, tmats[i % 3], kind, lx, ly, h, i)
+    for i in range(24):
+        kind = ['court', 'court', 'court', 'hip', 'flat', 'court'][i % 6]
+        lx = rnd.uniform(11, 19); ly = rnd.uniform(11, 17)
+        h = rnd.choice([4.0, 4.6, 5.2, 6.5, 7.4, 8.6])           # one- and two-storey houses
+        t = make_house('HouseT%d' % i, [walls[i % len(walls)], roof if i % 3 else roof2, court, opening],
+                       kind, lx, ly, h, i)
         W.hide_template(t)
         templates.append(t)
     ga = math.radians(-18)                # grid axis: NNE
@@ -1429,8 +1541,15 @@ def build(quality):
                          (560, 330, 9, 13), (420, 640, 9, 12)]:
         W.box('MoleTower', (s, s, h + 2), (x, y, h / 2 - 1), ashlar, fort)
         W.box('MoleTowerTop', (s + 1.2, s + 1.2, 1.0), (x, y, h + 0.3), ashlar, fort)
-        W.merlons('MoleMerlons', s, 'X', h + 0.8, (x, y - s / 2 + 0.4, 0), ashlar, h=1.2, w=1.0, gap=0.9, depth=0.7,
-                  stepped=False, collection=fort)
+        for (ox, oy, axn) in ((0, -s / 2 + 0.4, 'X'), (0, s / 2 - 0.4, 'X'), (-s / 2 + 0.4, 0, 'Y'), (s / 2 - 0.4, 0, 'Y')):
+            W.merlons('MoleMerlons', s + 1.0, axn, h + 0.8, (x + ox, y + oy, 0), ashlar, h=1.3, w=1.0, gap=0.9,
+                      depth=0.7, stepped=False, collection=fort)
+        W.box('MoleTowerString', (s + 0.6, s + 0.6, 0.5), (x, y, h * 0.62), ashlar, fort)       # string course
+        for k in range(2):                                                                     # arrow slits
+            for (ox, oy, sx_, sy_) in ((0, -s / 2 - 0.05, 0.5, 0.2), (0, s / 2 + 0.05, 0.5, 0.2),
+                                       (-s / 2 - 0.05, 0, 0.2, 0.5), (s / 2 + 0.05, 0, 0.2, 0.5)):
+                W.box('MoleTowerSlit', (sx_, sy_, 1.6), (x + ox + (k - 0.5) * 3 * (sx_ > 0.3), y + oy + (k - 0.5) * 3 * (sy_ > 0.3),
+                      h * (0.40 + 0.38 * k)), opening, fort)
     # quays along the harbour fronts
     for (x0, y0, x1, y1) in [(300, 180, 300, 610), (330, -700, 340, -160), (340, -160, 540, -70)]:
         L = math.hypot(x1 - x0, y1 - y0); ang = math.atan2(y1 - y0, x1 - x0)
@@ -1576,7 +1695,7 @@ def make_shots():
     c2 = Vector((345, 372, 42.0)); f2 = (Vector((0, 0, 0)) - c2); f2.z = 0; f2.normalize()
     left2 = Vector((-f2.y, f2.x, 0))
     # harbour shot from the St Nicholas mole: statue on the left third, moored galleys in the foreground
-    c3 = Vector((577, 425, 7.0)); f3 = (Vector((0, 0, 0)) - c3); f3.z = 0; f3.normalize()
+    c3 = Vector((577, 425, 24.0)); f3 = (Vector((0, 0, 0)) - c3); f3.z = 0; f3.normalize()
     right3 = Vector((f3.y, -f3.x, 0))
     shots = [
         # 1: pre-dawn from inside the Mandraki: the trihemiolia rows out between the mole towers toward
@@ -1593,8 +1712,8 @@ def make_shots():
                            elev_end=1.29, frames=240,
                            fog=dict(dist=6000, color='#6E6E88', strength=0.35, maxf=0.6, start=300, sky_mix=0.3))),
         # 3: from the St Nicholas mole: moored galleys in the foreground, the statue above the town
-        W.Shot('harbour', 18, 7, [(0, tuple(c3), tuple(right3 * 62 + Vector((0, 0, 36))), 70),
-                                  (7, tuple(c3 + Vector((-4, -9, 5))), tuple(right3 * 62 + Vector((0, 0, 40))), 70)],
+        W.Shot('harbour', 18, 7, [(0, tuple(c3), tuple(right3 * 34 + Vector((0, 0, 54))), 120),
+                                  (7, tuple(c3 + Vector((-4, -9, 6))), tuple(right3 * 34 + Vector((0, 0, 57))), 120)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: scale: low among the pilgrims at the krepis, then a crane up and back until the statue
         #    fills the frame from the pedestal cornice to the crown
@@ -1602,9 +1721,9 @@ def make_shots():
                                  (5, local_dir(-16, 24, ZS + 8), local_dir(-2, 0, ZS + 24), 15),
                                  (11, local_dir(-20, 31, ZS + 20), (mid.x, mid.y, ZS + 31.5), 15)],
                setup=light(4.5, strength=5.5, kelvin=3400, sky=0.2, exposure=0.0, fog=FOG_DAY)),
-        # 5: 135 mm orbit around the crowned head (anastole, rays all round)
-        W.Shot('crown', 36, 6, [(0, local_dir(-25, 95, head.z - 3), tuple(head + Vector((0, 0, 1.5))), 135),
-                                (6, local_dir(5, 95, head.z - 3.5), tuple(head + Vector((0, 0, 1.5))), 135)],
+        # 5: 85 mm three-quarter orbit (statue's right side, slightly below): face profile, hand clear above the eyes
+        W.Shot('crown', 36, 6, [(0, local_dir(-46, 54, head.z - 3.0), tuple(head + Vector((0, 0, 0.3))), 85),
+                                (6, local_dir(-32, 52, head.z - 2.5), tuple(head + Vector((0, 0, 0.3))), 85)],
                setup=light(5.0, strength=5.5, kelvin=3500, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 6: pull-back & rise: statue, town and the acropolis on Monte Smith
         W.Shot('reveal', 42, 10, [(0, local_dir(8, 95, ZS + 28), tuple(mid), 35),
@@ -1613,7 +1732,7 @@ def make_shots():
         # 7: coda -- after the earthquake of c. 226 BCE: broken at the knees, lying where it fell. Dusk;
         #    a slow crane down onto the fallen body, the stumps still standing on the pedestal behind
         W.Shot('coda', 52, 8, [(0, local_dir(-72, 66, ZS + 28), local_dir(-8, 15, ZS + 7.5), 24),
-                               (8, local_dir(-66, 56, ZS + 14), local_dir(-8, 15, ZS + 9.5), 24)],
+                               (8, local_dir(-68, 60, ZS + 16), local_dir(-6, 17, ZS + 7.5), 22)],
                setup=light(2.5, az=295, strength=4.0, kelvin=2600, sky=0.12, exposure=0.6, show_ruin=True,
                            fog=dict(dist=5000, color='#8C7A78', strength=1.0, maxf=0.6, start=300))),
     ]

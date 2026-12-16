@@ -185,11 +185,10 @@ def build_statue(granite, name='KingStatue'):
     # torso (broad, tapered) with chest, shoulders and neck
     _hexa(bm_blk, 3.66, 5.32, (0.31, 0.5), (0.34, 0.8))
     for sy in (-1, 1):
-        W._ell(bm_org, (0.2, sy * 0.33, 4.85), (0.2, 0.3, 0.2), 12)                         # pectorals
         W._ell(bm_org, (0.0, sy * 0.8, 5.2), (0.3, 0.27, 0.27), 12)                         # shoulders
-        _hexa(bm_blk, 3.4, 5.2, (0.17, 0.15), (0.19, 0.17), (0.04, sy * 0.86), (0.0, sy * 0.86))   # arms
-        W._ell(bm_org, (0.06, sy * 0.86, 3.28), (0.2, 0.17, 0.21), 10)                      # fists
-        W._tube(bm_org, [(0.27, sy * 0.86, 3.28), (0.33, sy * 0.86, 3.28)], [0.07, 0.07], 8)  # emblematic staff end
+        _hexa(bm_blk, 3.4, 5.2, (0.17, 0.16), (0.19, 0.18), (0.04, sy * 0.66), (0.0, sy * 0.86))   # arms, carved against the body
+        W._ell(bm_org, (0.06, sy * 0.68, 3.28), (0.2, 0.17, 0.21), 10)                      # fists
+        W._tube(bm_org, [(0.27, sy * 0.68, 3.28), (0.33, sy * 0.68, 3.28)], [0.07, 0.07], 8)  # emblematic staff end
     W._tube(bm_org, [(0.0, 0, 5.25), (0.02, 0, 5.72)], [0.24, 0.21], 12)                    # neck
     # head and face
     W._ell(bm_org, (0.04, 0, 5.98), (0.32, 0.28, 0.4), 16)
@@ -205,8 +204,10 @@ def build_statue(granite, name='KingStatue'):
     _hexa(bm_blk, 5.15, 5.9, (0.1, 0.16), (0.12, 0.26), (-0.42, 0), (-0.38, 0))
     W._tube(bm_org, [(0.2, -0.33, 6.16), (0.3, 0, 6.18), (0.2, 0.33, 6.16)], [0.035, 0.035, 0.035], 6)
     W._tube(bm_org, [(0.3, 0, 6.18), (0.36, 0, 6.3), (0.33, 0, 6.38)], [0.05, 0.035, 0.025], 6)
+    for bmx in (bm_blk, bm_org):
+        bmesh.ops.recalc_face_normals(bmx, faces=bmx.faces[:])
     o1 = W.bm_to_obj(name + '_blk', bm_blk, granite)
-    bv = o1.modifiers.new('Bevel', 'BEVEL'); bv.width = 0.035; bv.segments = 2; bv.limit_method = 'ANGLE'
+    bv = o1.modifiers.new('Bevel', 'BEVEL'); bv.width = 0.07; bv.segments = 3; bv.limit_method = 'ANGLE'
     o2 = W.bm_to_obj(name + '_org', bm_org, granite, smooth=True)
     return W.join([o1, o2], name)
 
@@ -229,7 +230,7 @@ def build(quality):
     mudbrick = W.mat('Mudbrick', '#8A6A4A', rough=0.95, var=0.12, var_scale=0.3,
                      courses=dict(h=0.18, w=0.015, depth=0.15, vjoint=0.38))
     granite = W.mat('RedGranite', '#9C5A4E', rough=0.3, var=0.25, var_scale=40, var_color='#3E2C28')
-    statue_granite = W.mat('StatueGranite', '#A05A48', rough=0.3, spec=0.6, var=0.55, var_scale=14, var_color='#2A1E1C')
+    statue_granite = W.mat('StatueGranite', '#6A3128', rough=0.36, spec=0.3, var=0.5, var_scale=45, var_color='#221817')
     basalt = W.mat('Basalt', '#3A3A38', rough=0.4, var=0.1, var_scale=3)
     wall_l = W.mat('EnclosureWall', '#D8CDB6', rough=0.75, var=0.06, var_scale=0.1, dirt=0.2)
     ground = W.mat_ground('Plateau', ['#D2B286', '#BC9C6E', '#A48860'], scale=0.006, detail_scale=0.12,
@@ -607,7 +608,7 @@ def build(quality):
     bmesh.ops.create_circle(bm, cap_ends=True, segments=20, radius=1.0)
     for v in bm.verts:
         v.co.x *= 2.2; v.co.y *= 1.5
-    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(5.2, 0, 0.012)))
+    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(5.0, 0.4, 0.012)))
     # dust kicked up at the runners and under the crew: thin, low volumes that travel with the sledge
     dust = bpy.data.materials.new('Dust'); dust.use_nodes = True
     nt = dust.node_tree; nt.nodes.clear()
@@ -644,7 +645,7 @@ def build(quality):
 
     # 4 ropes x 12 men (a ~60 t granite colossus); men alternate sides of their rope, gripping hand on it
     ROPES = (-2.5, -0.85, 0.85, 2.5)
-    ROW0, ROWD = 5.9, 1.15
+    ROW0, ROWD = 8.0, 1.15
     k = 0
     grips = {r: [] for r in ROPES}
     for ri, ry in enumerate(ROPES):
@@ -682,7 +683,7 @@ def build(quality):
     W.hold(jar, wp, side='L', pose='front', rot=(1.9, 0, 0), offset=(0.0, -0.05, -0.05))
     wp.rotation_euler = (0, 0, heading + 0.5)
     bpy.context.view_layer.update()
-    wbase = L3(4.9, 0.45)
+    wbase = L3(4.7, 1.25)
     W.walk(wp, [tuple(wbase), tuple(wbase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22, arm_deg=6)
     wp.rotation_euler.z = heading + 0.5                      # half turned toward the camera side as he pours
     wp.location = wbase
@@ -706,7 +707,7 @@ def build(quality):
     staff = W.box('Staff', (0.035, 0.035, 1.9), (0, 0, 0), wood)
     W.link(staff, people)
     W.hold(staff, ov, side='L', pose='front', offset=(0, 0, 0.35))
-    obase = L3(12.5, 4.6)
+    obase = L3(6.8, 4.4)
     W.walk(ov, [tuple(obase), tuple(obase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22)
     # water-carriers with laden donkeys on the far side
     for i in range(3):
@@ -747,7 +748,9 @@ def build(quality):
             roll = W.box('Papyrus_roll', (0.05, 0.05, 0.3), (0, 0, 0), W.mat('PapRoll', '#E6D9A8', 0.8))
             W.link(roll, people)
             W.hold(roll, p, side='L', pose='front', rot=(1.57, 0, 0))
-        W.walk(p, [(-HALF - 22 - i * 1.7, HALF + 9.5 - (i % 2) * 1.1, 0.1), (-HALF + 10 - i * 1.7, HALF + 9.5 - (i % 2) * 1.1, 0.1)], speed=0.9)
+        d5 = Vector((1, -1, 0)).normalized(); q5 = Vector((1, 1, 0)).normalized()
+        a5 = Vector((-HALF - 19, HALF + 19, 0.1)) + d5 * (5.5 + i * 1.3) + q5 * (-1.6 + (i % 2) * 2.4 - i * 0.2)
+        W.walk(p, [tuple(a5), tuple(a5 + d5 * 9.0)], speed=0.85)
 
     # scattered figures at valley temple quay, temple court, plateau (static, distant), varied poses
     statics = []
@@ -781,6 +784,48 @@ def build(quality):
                 y = QY + random.choice([-1, 1]) * (QAY - QW * kq - random.uniform(2, QW - 2))
             z = -QSTEP * kq
         W.instance(random.choice(baked), (x, y, z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
+    # quarrymen: men swinging mauls / pounders over the half-cut blocks on the floor and at the faces,
+    # and three small gangs dragging blocks on sledges toward the ramp
+    qm = []
+    for i in range(3):
+        qp = W.make_person('Quarryman%d' % i, random.uniform(1.6, 1.7), skin=skins[i * 2], garment='kilt',
+                           cloth=whites[i], hair_style='cropped' if i else 'shaved', mats_cache=mc, collection=people,
+                           seed=500 + i, pose='raised' if i < 2 else 'arm_forward')
+        if i < 2:
+            W.set_pose(qp, 'raised', side='R')
+        qm.append(W.bake_person(qp, 'QuarrymanBaked%d' % i))
+    qp = W.make_person('QHauler', 1.66, skin=skins[1], garment='kilt', cloth=whites[2], hair_style='cropped',
+                       mats_cache=mc, collection=people, seed=510)
+    W.hold(None, qp, pose='pull', lean_deg=18)
+    qh = W.bake_person(qp, 'QHaulerBaked')
+    for o in qm + [qh]:
+        W.hide_template(o)
+    qrnd = random.Random(31)
+    for i in range(10):
+        for j in range(4):
+            if qrnd.random() < 0.45:
+                continue
+            W.instance(qrnd.choice(qm), (QX - fx + 4 + i * 2.3 + 1.1, QY - fy + 4 + j * 1.7 + 0.8, -QSTEP * 3),
+                       (0, 0, qrnd.uniform(0, 6.3)), 1.0, people)
+    for i in range(24):
+        kq = qrnd.randrange(0, 3)
+        x = QX + qrnd.uniform(-1, 1) * (QAX - QW * kq - 6)
+        y = QY + qrnd.choice([-1, 1]) * (QAY - QW * (kq + 1) + 1.2)
+        W.instance(qrnd.choice(qm), (x, y, -QSTEP * (kq + 1)), (0, 0, qrnd.uniform(0, 6.3)), 1.0, people)
+    for (x, y, rz) in [(66, -374.5, 0.4), (69, -373.5, 2.8), (72.5, -375, 1.6), (63, -376, 4.2)]:
+        W.instance(qrnd.choice(qm), (x, y, -QSTEP), (0, 0, rz), 1.0, people)
+    W.box('QCutNear', (2.0, 1.3, 1.1), (67.5, -373.0, -QSTEP + 0.55), blk_m)
+    for g, (gx0, gy0, gz0) in enumerate([(QX - 12, QY - 14, -QSTEP * 3), (QX + 10, QY + 12, -QSTEP * 3),
+                                         (QX - 70, QY + 44, -QSTEP * 1)]):
+        W.box('QSled', (2.6, 1.2, 0.25), (gx0, gy0, gz0 + 0.13), wood)
+        W.box('QSledBlock', (2.0, 1.1, 1.1), (gx0, gy0, gz0 + 0.8), blk_m)
+        for r in range(4):
+            for sd in (-1, 1):
+                W.instance(qh, (gx0 + 2.6 + r * 1.1, gy0 + sd * 0.45, gz0), (0, 0, math.pi / 2), 1.0, people)
+        bm = bmesh.new()
+        for sd in (-1, 1):
+            W._tube(bm, [(gx0 + 1.3, gy0 + sd * 0.3, gz0 + 0.4), (gx0 + 6.6, gy0 + sd * 0.3, gz0 + 1.0)], [0.03, 0.03], 5)
+        W.bm_to_obj('QRope', bm, rope, people)
 
     # cattle grazing on the harbour mound (shot 2)
     herd = W.coll('Cattle')
@@ -849,12 +894,11 @@ def build(quality):
     # looking back at the statue with the pyramid behind; slow lateral dolly with the crew
     hd3 = Vector((math.cos(HAUL_HEAD), math.sin(HAUL_HEAD), 0))
     S3 = Vector((HAUL_S0[0], HAUL_S0[1], HAUL_Z))
-    ca = HAUL_HEAD + math.radians(30)
-    C3a = S3 + Vector((math.cos(ca), math.sin(ca), 0)) * 24 + Vector((0, 0, 1.4))
-    v3 = (S3 - C3a); v3.z = 0; v3.normalize(); pv3 = Vector((-v3.y, v3.x, 0))
-    C3b = C3a + hd3 * D3 * 0.75 - pv3 * 3.5 + Vector((0, 0, 0.1))
-    A3a = S3 + hd3 * 1.5 + Vector((0, 0, 3.6))
-    A3b = S3 + hd3 * (D3 + 1.5) + Vector((0, 0, 3.7))
+    lt3 = Vector((-hd3.y, hd3.x, 0))
+    C3a = S3 + hd3 * 15.5 + lt3 * 8.0 + Vector((0, 0, 1.3))
+    C3b = S3 + hd3 * (15.5 + D3 * 0.85) + lt3 * 6.6 + Vector((0, 0, 1.4))
+    A3a = S3 + hd3 * 2.5 - lt3 * 0.6 + Vector((0, 0, 2.6))
+    A3b = S3 + hd3 * (D3 + 2.5) - lt3 * 0.6 + Vector((0, 0, 2.7))
     shots = [
         # 1: low over the flood: the stone barge rows downstream, sail struck; camera trucks 65 m
         #    for parallax, the pyramid on the left third of the horizon, ibis skein crossing close
@@ -867,15 +911,15 @@ def build(quality):
                setup=light(-0.45)),
         # 3: the statue transport: long-ish lens, camera tracks with the sledge; crew in the lower
         #    half, the pyramid whole behind them
-        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 28), (12, C3b, A3b, 28)], fstop=11.0, shake=0.008,
+        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 24), (12, C3b, A3b, 24)], fstop=11.0, shake=0.008,
                setup=light(-0.6)),
         # 4: aerial from the south over the terraced quarry (workers on the benches) to the pyramid
-        W.Shot('orbit', 30, 7, [(0, (200, -590, 70), (70, -200, 26), 24),
-                                (7, (-60, -575, 84), (20, -170, 30), 24)],
+        W.Shot('orbit', 30, 7, [(0, (78, -381, -2.6), (45, -250, 8), 22),
+                                (7, (62, -420, 26), (35, -220, 24), 22)],
                setup=light(-0.6)),
         # 5: ground level at the north face, looking up the 51.8 deg slope; priests for scale
         W.Shot('slope', 37, 8, [(0, (-HALF - 19, HALF + 19, 1.1), (-HALF + 15, HALF - 15, 9), 20),
-                                (8, (-HALF - 16, HALF + 16, 1.25), (-55, 55, 72), 20)], shake=0.006,
+                                (8, (-HALF - 17.5, HALF + 17.5, 1.2), (-75, 75, 40), 20)], shake=0.006,
                setup=light(-0.55)),
         # 6: closing: slow push and crane-down from the east into the pyramid's silhouette; the sun
         #    slips behind the pyramidion (contre-jour), causeway and temple in the foreground
