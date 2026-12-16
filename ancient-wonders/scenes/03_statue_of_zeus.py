@@ -873,15 +873,14 @@ def build_cella(M):
     # chiaroscuro key: warm lamplight thrown up at the face from low on the statue's right-front
     # (the south-gallery lamps, the Nike side), so the face is modelled half-lit / half in shadow
     hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.0
-    hk.energy = 900.0; hk.color = tuple(0.65 * c + 0.35 for c in W.blackbody_rgb(2500))
+    hk.energy = 650.0; hk.color = tuple(0.65 * c + 0.35 for c in W.blackbody_rgb(2500))
     hko = bpy.data.objects.new('HeadKey', hk); W.link(hko, col)
     head_c = U(0.0, 0, 0.79)
     hko.location = head_c + Vector((1.6, -4.9, -3.0))
     hko.rotation_euler = (head_c - hko.location).to_track_quat('-Z', 'Y').to_euler()
-    hk.spread = math.radians(20)          # a beam on the head and beard only: the ivory chest stays darker
     # a second, smaller beam from the same lamps picks out the Nike on the right hand
     nk = bpy.data.lights.new('NikeKey', 'AREA'); nk.shape = 'DISK'; nk.size = 0.6
-    nk.energy = 160.0; nk.color = hk.color; nk.spread = math.radians(24)
+    nk.energy = 90.0; nk.color = hk.color
     nko = bpy.data.objects.new('NikeKey', nk); W.link(nko, col)
     nike_c = U(0.31, -0.215, 0.42)
     nko.location = nike_c + Vector((1.8, -3.6, -0.6))

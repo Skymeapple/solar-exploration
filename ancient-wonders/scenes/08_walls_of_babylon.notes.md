@@ -1,11 +1,10 @@
 # 08 — Walls of Babylon & Ishtar Gate (c. 575 BCE): scene notes
 
 Scene: `scenes/08_walls_of_babylon.py`. Brief: `research/08_walls_of_babylon.md`.
-Final thumb contact sheet: `/tmp/claude-0/s/435046331946/scratchpad/r08final2/sheet.png`
-(stills at 15 % and 85 % of each shot).
+r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (shots 1,3,5,7), `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t5/sheet.png` (shots 2,3,5,6), `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t3/sheet.png` (shots 4–7). Final-quality frames: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/final/`.
 
 ## Key decisions
-- **Local frame and site rotation.** Everything is authored in a local frame: the gate passage is on x = 0, local +Y is the gate's facing, and the Nemetti-Enlil line is at y = 0. A root empty (`SiteRoot`) then rotates the whole site so the gate faces **NNE (bearing 20°)**, and the shot keys go through `T()`. Why: with the sun at az 97° / el 25° (≈ 08:00 in early April; my own calculation gives az ≈ 102° at 32.5° N), a facade facing due north receives *no* direct sun at all. The brief asks for light raking across the north facade, and that is physically impossible for a facade facing exactly north. A 20° skew gives a grazing ~13° incidence on the facade, and the gate still "faces north". This is a deliberate deviation; set `ROT_DEG = 0` to restore true north (the facade then sits entirely in skylight).
+- **Two frames; gate turned 8° off the grid (r2, director's decision).** The city grid (walls, streets, houses, Etemenanki, Esagila, the river) is true N–S in world coordinates. The gate complex and the walled lion street are authored in gate-local coordinates (passage on x = 0, facing +Y) and parented to `GateRoot`, which is turned `GATE_DEG = 8°` clockwise. `TG()` maps gate-local to world coordinates, and `gate_x()` gives the gate-local x of a world point. Inside the city, the street rejoins the grid just south of the main gate. With the sun at az 105° / el 30° (~08:30, Nisannu), the north facade (az ~8°) is in skylight only. The relief edges, the tower east faces and the west lion wall catch the sun.
 - **Lions are on the walled street *north* of (outside) the gate**, per the brief §2/§10 (lions belong to the Processional Way, dragons and aurochs to the gate). The task text said "down the Processional Way between lion reliefs toward the ziggurat". That is not possible here, because the lion stretch lies north of the gate and the ziggurat is south of it. So the hero sequence runs: approach between the lions → gate → through the passage → the street inside the city aimed at Etemenanki 960 m south (shot 6).
 - **Walls:** Nemetti-Enlil is 3.7 m thick and 11 m high, with 15 m towers. The military road is 7.2 m. Imgur-Enlil is 6.5 m thick and 14 m high, with 18 m towers. Towers come every 20 m, and the two walls' towers are offset. All walls carry stepped merlons (`W.merlons`, 1.2 m high, 0.92 m pitch). Walls are instanced 20 m bays in mud brick; the river front is baked brick. There is a 50 m moat with a baked-brick quay wall. The outer east-bank wall triangle is only a distant silhouette.
 - **Gates:** the forward gate is 30 m wide (towers 14.6 m + merlons ≈ 16 m; central block 12.8 + 1.2 = 14 m). Its arch is 4.5 m wide with a 10 m crown, cut with a boolean. The main gate is 44 m wide and 22.8–24 m high (≈ 25 m with merlons), with a 5 m × 12.5 m arch. A glazed court lies between the two gates. Both gates use deep-blue glazed brick (`#1F4FA0`, roughness 0.15, coat 0.4). The material has 8.8 × 34 cm courses with dark joints, per-brick tone jitter, and turquoise (`#2F6FB0`) patches.
@@ -40,25 +39,64 @@ Final thumb contact sheet: `/tmp/claude-0/s/435046331946/scratchpad/r08final2/sh
 - **Shot 6:** removed the camera shake. Per-shot sampling via `Shot.setup` (×3 spp, +0.35 EV). Hidden warm area lights stand in for the bounce from the sunlit paving inside both passages. The cedar leaves are lighter, with seven bronze bands and bronze studs on the passage face.
 - **Per-shot `setup`:** raises samples for shots 3/4/5/6 (still thumb resolution) and resets exposure/samples for the other shots.
 
+## r2 changes
+- **Frames.** The gate axis is rotated 8° from the city grid (it was a 20° whole-site rotation). The relief and wall glazes share one brick grid (`TexCoord.object = GateRoot`), so the relief joints line up with the wall joints.
+- **West bank.** A walled west-bank quarter (x −455 … −1050) now has:
+  - the Nemetti and Imgur lines on its north, west and south sides
+  - a west moat and a baked-brick river quay on the west bank
+  - a house grid
+  - the bridge, which now links the two banks
+
+  The south wall crosses the river with a water gap. It is visible in shots 1 and 7.
+- **Glaze.**
+  - Passage faces use their own material (`glaze_pass`: rough 0.36, coat 0.1, per-brick roughness jitter), so they no longer read as chrome.
+  - The PassageBounce lights are now `visible_glossy = False`.
+  - A specular-only glint light for the macro exists (`GlazeGlint`) but is OFF: at final quality it made visible halos on the bricks. Shot 5 instead gets +0.4 EV.
+  - The reliefs are sunk 1.6 cm, with a thinner outline (1.4 cm) and a lower crown cap.
+- **Mušḫuššu.** It has:
+  - a single cone horn swept back 30°
+  - a closed snout and a forked tongue
+  - lion forelegs and separate yellow-glazed three-toed talons
+  - a tail rising straight up to a small hook and barb
+- **Main gate.** There are eight registers up to ~16 m, a rosette band at 17.6 m, then two top registers at 19.2 and 21.15 m. The rows are no longer cut at mid-height by the forward gate's silhouette.
+- **People (new toolkit).**
+  - Crowds wear the `babylonian` fringed robe and shawl, with curled hair and square beards. Women wear head-shawls. Elites wear fillets (no polos).
+  - The king wears `babylonian_king` with a gold staff.
+  - Priests are shaven and in white.
+  - Soldiers wear helmets with a bronze point. They grip a spear with `hold()` and carry a round dish shield (shallow lathe dish, never a sphere), slung on the forearm with the boss outward.
+  - Musicians hold a frame drum, a lyre or double pipes. Standard-bearers carry poles.
+  - The palanquin bearers have shoulder poses.
+  - Marduk is a gilded statue in a deep-blue robe with 30 gold rosettes. He wears a horned tiara of stacked horn rings and holds the rod and ring.
+  - Crowds use 12 baked templates (including raised-arm, greeting and pointing poses) in irregular bands 2–4 deep (`crowd_band`): ±0.4 m jitter, ±40° yaw, clumps and gaps, and ~12 % children at 0.55–0.65 scale.
+  - The procession head starts at y = 95. Two toolkit donkeys (panniers and sacks) walk with `walk_quadruped` and are led along the military road.
+- **Nature.**
+  - Date palms use `season='flower'` (spathes) with offshoots. They are planted in rows 7–7.5 m apart, with a pomegranate (red bloom) and flowering-tamarisk understorey.
+  - ~70 green barley and ripening plots lie between the moat and the groves, and are excluded from the palm scatter. The banks are green.
+  - Reeds line the moats on both banks.
+  - Birds: an egret skein crosses the shot-2 crane, doves circle over the gate, egrets fly along the river, and ibis fly over the west bank.
+- **Fog** is set per shot. The aerials (1 and 7) use dist 6000 m / maxf 0.65 / start 200 m; the ground shots use 4200 / 0.6 / 150.
+- **Shots** are re-cut to 7/9/9/10/7/9/9 s. The closing shot is a rising crane over the procession and gate that reveals the city, not a pull-back. Lens and target fixes follow the cinema review (see the shot list).
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
-| 1 | aerial | 0–8 s | 24 mm | Push south at ~300 m over the palm groves and moat. Shows the double wall, blue gate and lion street, the Euphrates, and Etemenanki in haze. (Title card) |
-| 2 | military_road | 8–18 s | 35 mm | Dolly west down the 7.2 m road between the walls (2 m/s), cranes from 3 m up to 17.5 m. Towers tick past, and the crane clears the merlons to reveal the palm groves and the blue gate. (Antipater quote) |
-| 3 | lions | 18–28 s | 50 mm | Ground-level approach south along the lion street toward the dazzling gate. The procession comes toward camera, with lions and crowds at the frame edges. (Lions caption) |
-| 4 | gate_reveal | 28–38 s | 28 mm | Low in the procession; tilts up from the paving to the merlons, with the 25 m main gate rising behind. (Nebuchadnezzar paraphrase) |
-| 5 | glaze_macro | 38–46 s | 70→85 mm, f/2.8 | Push-in on a mušḫuššu head on the west tower, with raking light on the glazed relief and specular blue. (Glaze caption) |
-| 6 | through_arch | 46–54 s | 35 mm | Pushes through both arched passages past the open cedar doors into the sunlit city street, with Etemenanki framed on axis 960 m south. |
-| 7 | pullback | 54–60 s | 24 mm | Rising pull-back to ~250 m over the gate, palace and city toward the ziggurat in golden haze. (Herodotus quote / exaggeration caption) |
+| 1 | aerial | 0–7 s | 22 mm | Descends 100 m (430→330 m) over the date gardens toward the gate. Shows the double circuit, moat, lion street, Etemenanki, the Euphrates and the walled west bank, with a band of sky. |
+| 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol, donkeys and the chariot. An egret skein crosses as the crane clears the merlons. |
+| 3 | lions | 16–25 s | 55 mm | Slow dolly along the west lion frieze (sunlit), with crowds in front and the procession passing. The gate is off-frame. |
+| 4 | gate_reveal | 25–35 s | 28 mm | Low frontal approach in the forecourt; tilts up to the full facade, balanced on axis. The main gate's top registers rise above. |
+| 5 | glaze_macro | 35–42 s | 55→85 mm, f/2.8 | Starts on the whole mušḫuššu and ends on its head and horn on the right third, in soft skylight. |
+| 6 | through_arch | 42–51 s | 35 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis. |
+| 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and rises 46 m over the gates to reveal the city, palace, ziggurat and river. |
 
 ## Known weaknesses
-- **Gate orientation:** the 20° skew (see above) is a lighting compromise. A strict reviewer may flag that the gate is not exactly north-facing.
+- **North facade in skylight:** with the gate only 8° off north, the facade gets no direct morning sun. Shot 5 therefore shows soft sky sheen, not sun glints; the glint light was disabled because it made halos.
+- **Street geometry at the gate:** the gate-frame paving meets the grid-aligned city street at a small angle just south of the main gate. The Southern Palace's NE corner tucks into the main gate's west tower.
 - **Glaze reads lighter at grazing angles:** the glazed walls still read lighter and more cyan there because of the sky reflection. The street walls use a satin glaze (roughness 0.32), which is rougher than the brief's 0.12–0.2, to avoid smeared reflections.
 - **Passage fill is cheated:** the fill inside the gate passages comes from hidden area lights standing in for bounce light.
 - **Relief animals are still simplified:** they are skin-modifier forms. Lion manes have no modelled locks, the outline is uniform in width, and the dragon's scales are a shader bump rather than modelled scales.
 - **Gate plan is simplified:** the passages are straight barrel-vaulted cuts, without the real gate chambers, and the forward gate's flanking towers are plain blocks. The forecourt layout and the street walls' outer towers are conjectural.
-- **Figures are generic:** they are toolkit figures with no fringes or jewellery. Musicians' instruments are rough props, and spears are held at the side rather than gripped. Onlookers are static baked instances, and crowds are fairly uniform lines.
-- **Some animation is static:** the chariot horses do not move (they are parked). The Marduk statue is a generic gilded figure.
+- **Figures:** onlookers are static baked instances; the variety comes from 12 templates. Instruments and standards are rough props.
+- **Some animation is static:** the chariot horses do not move (they are parked). The chariot is a hand-built prop; the toolkit has no horse or chariot rig.
 - **City detail is coarse:** houses are grid-placed boxes, and the Southern Palace is schematic. The Hanging Gardens are deliberately omitted. The outer wall is only a silhouette.
-- **Build time:** ~80–100 s on this shared machine with load ~25, slightly above the 90 s target. The main costs are the ~60 rigged figures and 6k palm instances.
+- **Build time:** ~3.5 min on the shared machine, with peak RAM ~3.5 GB at thumb resolution. The main costs are ~15k palm instances, ~1.4k understorey trees and ~100 rigged figures.
 - **Toolkit:** I hit no toolkit bugs. Instances use negative X scale to mirror relief walking direction, which Cycles renders correctly.

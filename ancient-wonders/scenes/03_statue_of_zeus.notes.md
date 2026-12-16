@@ -147,7 +147,8 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 - **Ivory:** #B39878 (warm cream to honey, darker than the coordinator's (0.80, 0.68, 0.50) so it is never brighter than the gold). Roughness 0.35, warm SSS 0.12 with a small radius (6 / 3 / 1.5 mm), coat 0.06.
 - **Eyes:** the sclera is cream stone (#A08A6A) close to the ivory value, and the pupil dot is removed. The iris is now a wide warm-brown halo with a raised dark-brown core, which gives a soft edge. Gaze is 0.16 down, toward the worshipper.
 - **Light:**
-  - `HeadKey` is a low warm side key from the south-gallery lamps (the Nike side): 900 W disk, 2500 K mixed, below and to the side of the face, also visible in glossy so the gold catches it.
+  - `HeadKey` is a low warm side key from the south-gallery lamps (the Nike side): 650 W disk, 2500 K mixed, below and to the side of the face, also visible in glossy so the gold catches it. A small `NikeKey` (90 W) from the same direction picks out the Nike.
+  - Do not narrow the key with `spread`: Cycles renormalises the power into the beam, and that blew out the ivory chest.
   - `CeilingSkyBounce` 70 → 28 W and `CellaFill` 110 → 55 W, so the far half of the face falls into shadow. `PoolBounce` 350 → 180 W.
   - New `SIDE_EXPOSURE = -0.2` for shot 6 and for the end of shot 7.
 - **Arms:**

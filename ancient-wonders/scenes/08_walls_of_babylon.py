@@ -1234,7 +1234,7 @@ def build(quality):
     head = (hx, dg[1] + 0.08, hz)
     cam5 = (head[0] + 1.6, head[1] + 4.3, head[2] - 0.25)
     gd = bpy.data.lights.new('GlazeGlint', 'AREA'); gd.shape = 'DISK'; gd.size = 0.35
-    gd.energy = 4.0; gd.color = W.blackbody_rgb(5200)
+    gd.energy = 2.5; gd.color = W.blackbody_rgb(5200)
     glint = bpy.data.objects.new('GlazeGlint', gd); W.link(glint, arch)
     glint.location = (2 * head[0] - cam5[0], cam5[1], 2 * head[2] - cam5[2])
     tr = glint.location - Vector(head)
@@ -1323,7 +1323,7 @@ def build(quality):
     AIR = (6000, 0.65, 200)
     SETUP = {'aerial': setup_for(1.0, 0.0, AIR), 'closing_crane': setup_for(1.5, 0.0, AIR),
              'military_road': setup_for(1.0), 'lions': setup_for(2.5), 'gate_reveal': setup_for(2.5),
-             'through_arch': setup_for(3.0, 0.3), 'glaze_macro': setup_for(2.0, 0.0, glint_on=True)}
+             'through_arch': setup_for(3.0, 0.3), 'glaze_macro': setup_for(2.0, 0.4, glint_on=False)}
 
     def SH(name, start, dur, keys, **kw):
         return W.Shot(name, start, dur, keys, setup=SETUP[name], **kw)

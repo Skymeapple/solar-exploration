@@ -2,36 +2,36 @@
  {
   "name": "aerial",
   "start": 0,
-  "dur": 8
+  "dur": 7
  },
  {
   "name": "military_road",
-  "start": 8,
-  "dur": 10
+  "start": 7,
+  "dur": 9
  },
  {
   "name": "lions",
-  "start": 18,
-  "dur": 10
+  "start": 16,
+  "dur": 9
  },
  {
   "name": "gate_reveal",
-  "start": 28,
+  "start": 25,
   "dur": 10
  },
  {
   "name": "glaze_macro",
-  "start": 38,
-  "dur": 8
+  "start": 35,
+  "dur": 7
  },
  {
   "name": "through_arch",
-  "start": 46,
-  "dur": 8
+  "start": 42,
+  "dur": 9
  },
  {
-  "name": "pullback",
-  "start": 54,
-  "dur": 6
+  "name": "closing_crane",
+  "start": 51,
+  "dur": 9
  }
 ]
