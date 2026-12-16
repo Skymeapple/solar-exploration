@@ -36,7 +36,7 @@ export function buildRiver(scene, fog) {
         vec3 V = normalize(cameraPosition - vFogWorld); float dist = length(cameraPosition - vFogWorld);
         float fres = 0.025 + 0.975*pow(1.0 - max(dot(n,V),0.0), 5.0);
         vec2 ruv = vUvR.xy / vUvR.w + n.xz * 0.022 * clamp(80.0/dist, 0.2, 1.0);
-        vec4 rr = texture2D(tDiffuse, ruv); vec3 Rd = reflect(-V, n); Rd.y = abs(Rd.y); vec3 skyR = textureCube(tSky, Rd).rgb; vec3 refl = rr.rgb + skyR * (1.0 - rr.a);
+        vec4 rr = texture2D(tDiffuse, ruv); vec3 Rd = reflect(-V, n); Rd.y = abs(Rd.y); vec3 skyR = textureCube(tSky, Rd).rgb; float ra = smoothstep(0.25, 0.75, rr.a); vec3 refl = mix(skyR, rr.rgb / max(rr.a, 0.05), ra); // coverage-thresholded: no sky speckle through alpha-tested leaves
         // silty Euphrates body colour lit by sun & sky
         vec3 body = waterColor * (0.35 + 0.65*max(sunDir.y,0.0)) * (sunColor*0.9 + vec3(0.25,0.3,0.35));
         vec3 col = mix(body, refl, clamp(fres*0.95 + 0.06, 0.0, 1.0));

@@ -19,7 +19,7 @@ export function makeMaterials() {
   const ishtar = T.glazedTextures({ rows: ['bull', 'dragon'], ground: [30, 80, 148], seed: 21 });
   const lions = T.glazedTextures({ rows: ['lion', 'lion'], ground: [32, 84, 150], seed: 22 });
   const throne = T.glazedTextures({ rows: ['palmette', 'lion'], ground: [26, 66, 146], seed: 23 });
-  const plainGlaze = T.glazedTextures({ rows: [], seed: 24, band: false });
+  const plainGlaze = T.glazedTextures({ rows: [], seed: 24, band: false, ground: [40, 78, 130] });
   const M = {
     brick: triplanar(new THREE.MeshStandardMaterial({ map: brick.map, normalMap: brick.normalMap, roughness: 0.92 }), 0.25, 1.0),
     brickFar: triplanar(new THREE.MeshStandardMaterial({ map: brick.map, roughness: 0.92 }), 0.25),
@@ -27,10 +27,10 @@ export function makeMaterials() {
     mud: triplanar(new THREE.MeshStandardMaterial({ map: mud.map, normalMap: mud.normalMap, roughness: 0.97 }), 0.2, 0.8),
     paving: triplanar(new THREE.MeshStandardMaterial({ map: paving.map, normalMap: paving.normalMap, roughness: 0.9 }), 0.5, 0.8),
     soil: triplanar(new THREE.MeshStandardMaterial({ map: T.gardenGroundTexture({}), roughness: 1 }), 0.12),
-    ishtar: triplanar(new THREE.MeshStandardMaterial({ map: ishtar.map, normalMap: ishtar.normalMap, roughness: 0.32, metalness: 0.0 }), 1 / 8, 1.2),
-    lions: triplanar(new THREE.MeshStandardMaterial({ map: lions.map, normalMap: lions.normalMap, roughness: 0.32 }), 1 / 8, 1.2),
-    throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.32 }), 1 / 8, 1.2),
-    glaze: triplanar(new THREE.MeshStandardMaterial({ map: plainGlaze.map, roughness: 0.3 }), 1 / 8),
+    ishtar: triplanar(new THREE.MeshStandardMaterial({ map: ishtar.map, normalMap: ishtar.normalMap, roughness: 0.2, metalness: 0.0 }), 1 / 8, 1.2),
+    lions: triplanar(new THREE.MeshStandardMaterial({ map: lions.map, normalMap: lions.normalMap, roughness: 0.2 }), 1 / 8, 1.2),
+    throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.2 }), 1 / 8, 1.2),
+    glaze: triplanar(new THREE.MeshStandardMaterial({ map: plainGlaze.map, normalMap: plainGlaze.normalMap, roughness: 0.18 }), 1 / 8, 0.6),
     bitumen: new THREE.MeshStandardMaterial({ color: 0x2c2520, roughness: 0.35 }),
     timber: new THREE.MeshStandardMaterial({ color: 0x4e3826, roughness: 0.85 }),
     cedar: new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.7 }),

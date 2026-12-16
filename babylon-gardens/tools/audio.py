@@ -67,6 +67,18 @@ def peak(x, f0, Q):
     return lfilter(b, a, x)
 
 
+def rbj(kind, f0, gain_db, Q=0.707):
+    """RBJ cookbook biquad: 'peak' or 'hshelf'"""
+    A = 10 ** (gain_db / 40); w = 2 * np.pi * f0 / SR; al = np.sin(w) / (2 * Q); c = np.cos(w)
+    if kind == 'peak':
+        b = [1 + al * A, -2 * c, 1 - al * A]; a = [1 + al / A, -2 * c, 1 - al / A]
+    else:
+        sq = 2 * np.sqrt(A) * al
+        b = [A * ((A + 1) + (A - 1) * c + sq), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sq)]
+        a = [(A + 1) - (A - 1) * c + sq, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sq]
+    return np.array(b) / a[0], np.array(a) / a[0]
+
+
 def pan_gains(pan):
     pan = np.clip(pan, -1, 1)
     return np.cos((pan + 1) * np.pi / 4), np.sin((pan + 1) * np.pi / 4)
@@ -366,7 +378,7 @@ def cymbal(amp, seed, dur=2.4):
 lyre_notes, harp_notes, pipe_notes, drum_hits, cym_hits = [], [], [], [], []
 
 
-def lyre(t, deg, amp=0.5, ring=None, pan=-0.28, bright=0.5, beats=1.0):
+def lyre(t, deg, amp=0.5, ring=None, pan=-0.28, bright=0.6, beats=1.0):
     assert 0 <= deg <= 8, 'lyre stays within D3-E4 (9 strings)'
     lyre_notes.append(dict(t=q(t), deg=deg, amp=amp, ring=ring or max(1.6, beats + 1.2), pan=pan, bright=bright))
 
@@ -427,16 +439,18 @@ for t, ds in [(29, [4, 7]), (31, [5, 8]), (33, [3, 6]), (35, [4, 7])]:
 strum('lyre', [4, 8], 37.0, 0.5, ring=0.6)                    # suspended A-E
 # ---- s5 (37.5-48): tutti on D-A at the summit cut, then drum out, retuned (B-flat) phrase for the couple
 for t in (37.5, 39.5):
-    strum('harp', [-7, -3, 0], t, 0.6, spread=0.03, ring=3.0)
-    strum('lyre', [0, 4, 7], t, 0.55, ring=1.8)
+    strum('harp', [-7, -3, 0], t, 0.45, spread=0.03, ring=3.0)
+    strum('lyre', [0, 4, 7], t, 0.42, ring=1.8)
 strum('lyre', [4, 7], 40.5, 0.45, ring=1.0)
 phrase('pipe', 37.5, [(0, 0, 2, 'g'), (2, 4, 1, 'g'), (3, 3, .5), (3.5, 4, .5, 't')], 0)
-cym_hits.append((37.5, 0.7, 0.25))
+cym_hits.append((37.5, 0.7, 0.25, 0.03))                      # cymbal 30 ms after the strum: peaks don't stack
 # retuned phrase a (B-flat at 47.5 forms a pure fourth over F)
 phrase('lyre', 42.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1), (4, 2, .5), (4.5, 3, .5), (5, 4, .5), (5.5, 5, .5)], 0.46)
-phrase('pipe', 43.0, [(0, 4, 1.5, 'g'), (1.5, 1, .5), (2, 0, 2, 'g'), (4, 2, 1), (5, 5, 1, 'g')], 0)
-for t, ds, a in [(42, [-7, -3], .32), (44, [-4, 0], .32), (46, [-5, -2], .34)]:   # 46: F2-B-flat2 fourth
-    strum('harp', ds, t, a, spread=0.04)
+# B-flat is a structural melody note (44.5, 47.5); every B-flat stops by 48.0, where B natural returns
+phrase('pipe', 43.0, [(0, 4, 1.5, 'g'), (1.5, 5, .5), (2, 0, 2, 'g'), (4, 2, .5), (4.5, 5, .5, 'g')], 0)
+lyre_notes[-1]['ring'] = 0.45                                   # lyre B-flat3 at 47.5, damped before the join
+for t, ds, a, rg in [(42, [-5, -2], .34, 1.9), (44, [-4, 0], .32, 1.9), (46, [-5, -2], .34, 1.9)]:   # F2-B-flat2 fourths
+    strum('harp', ds, t, a, spread=0.04, ring=rg)
 # ---- s6 (48-60): B natural returns; harp low statement, final phrase lands on D-A at 55.5
 phrase('harp', 48.0, [(0, -3, 1), (1, -4, .5), (1.5, -5, .5), (2, -6, 1), (3, -7, 1)], 0.5)
 pipe_notes.append((48.0, 4, 1.0, 't'))
@@ -445,8 +459,11 @@ phrase('pipe', 52.0, [(0, 4, 1, 'g'), (1, 4, .5), (1.5, 1, 1.5), (3, 2, .5, 't')
 for d, i in [(-7, 0), (-3, 1), (0, 2), (4, 3)]:                 # final D-A dyad (harp + lyre), rolled 40 ms
     (harp if d < 0 else lyre)(55.5, d, amp=0.5, ring=4.5)
     (harp_notes if d < 0 else lyre_notes)[-1]['t'] = 55.5 + 0.04 * i
-cym_hits.append((55.5, 0.25, 0.0))
+cym_hits.append((55.5, 0.25, 0.0, 0.0))
 assert max(n['t'] for n in lyre_notes + harp_notes) <= 55.7 and max(p[0] for p in pipe_notes) <= 56.0
+assert len({p[0] for p in pipe_notes}) == len(pipe_notes), 'one pipe note per onset'
+assert all(n['t'] + n['ring'] <= 48.0 + 1e-6 for n in lyre_notes + harp_notes if n['deg'] % 7 == 5 and RETUNE_T[0] <= n['t'] < 48.0), \
+    'B-flat must stop before B natural returns at 48.0'
 
 # ---- frame drum: 2-beat work pulse (palm stroke + finger taps, varied per cell), not an iqa'
 rd = R('drum')
@@ -464,7 +481,7 @@ for t in np.arange(37.5, 41.5, 1.0):
     drum_hits.append((t, 'dum', 0.85))
     drum_hits.append((t + 0.5, 'tap', 0.4))
     if (t - 37.5) % 2 == 0:
-        drum_hits.append((t, 'slap', 0.5))
+        drum_hits.append((t + 0.5, 'slap', 0.5))                 # slap on the off-beat (38.0, 40.0), not on the strum
 for t, v in [(48.0, 0.5), (50.0, 0.4), (52.0, 0.3)]:                # farewell pulse, then silence
     drum_hits.append((t, 'dum', v))
 
@@ -505,6 +522,9 @@ drone_env = env_lin([(0, 0), (2.0, 0), (6.0, 0.55), (9, 0.6), (18.5, 0.6), (27.5
                      (43, 0.55), (48, 0.55), (56, 0.6), (60, 0.6)])
 pmel, pdr = double_pipe(pipe_notes, drone_env)
 place(mus['pipe'], pmel * 0.19, 0, 0.08)
+# s4: -3.5 dB at 450 Hz (Q 1) on the pipe, where its fundamentals pile up over the rising harp fifths
+_w = env_lin([(0, 0), (27.0, 0), (28.0, 1), (37.0, 1), (37.5, 0), (60, 0)])[None]
+mus['pipe'] = mus['pipe'] * (1 - _w) + lfilter(*rbj('peak', 450, -3.5, 1.0), mus['pipe'], axis=-1) * _w
 place(mus['drone'], pdr * 0.095, 0, 0.08)                          # drone pipe ~8 dB under the melody pipe
 
 for i, (t, kind, v) in enumerate(drum_hits):
@@ -517,20 +537,21 @@ _pk = np.abs(mus['drum']).max(0)
 _c = 10 ** (-6 / 20) * _pk.max()
 _g = minimum_filter1d(np.minimum(1, _c / np.maximum(_pk, 1e-12)), int(0.003 * SR))
 mus['drum'] *= uniform_filter1d(minimum_filter1d(_g, int(0.03 * SR)), int(0.003 * SR))[None]
-for i, (t, a, pn) in enumerate(cym_hits):
-    place(mus['cym'], cymbal(a, 4000 + i), q(t), pn)
+for i, (t, a, pn, dt) in enumerate(cym_hits):
+    place(mus['cym'], cymbal(a, 4000 + i), q(t) + dt, pn)
 
 # arc: per-shot music level (the peak lands on the summit cut) and the shaduf duck (-4.5 dB in s3)
 arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 1.0), (18.1, 1.3), (18.9, 1.0), (27.1, 1.0), (27.9, 0.95),
                (37.0, 1.05), (37.5, 1.38), (41.3, 1.3), (42.2, 1.05), (48, 1.0), (60, 1.0)])
-duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-4.5 / 20)), (27.4, 10 ** (-4.5 / 20)), (27.8, 1), (60, 1)])
+duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-2 / 20)), (27.4, 10 ** (-2 / 20)), (27.8, 1), (60, 1)])
 music_dry = sum(mus.values()) * (arc * duck)[None]
+music_dry = lfilter(*rbj('hshelf', 6000, 2.5, 0.707), music_dry, axis=-1)   # air: +2.5 dB above 6 kHz
 
 
 # ================================================================ reverbs
 def music_ir():
     """open terrace between brick walls: ERs at 11/17/23/31/43 ms, 20 ms predelay, band-dependent T60
-    (2.0 s <500 Hz, 1.6 s 0.5-3 kHz, 0.8 s >3 kHz)"""
+    (2.0 s <500 Hz, 1.6 s 0.5-3 kHz, 1.0 s >3 kHz)"""
     rng = R('irm')
     n = int(2.4 * SR)
     tt = np.arange(n) / SR
@@ -538,7 +559,7 @@ def music_ir():
     for ch in range(2):
         z = rng.standard_normal(n)
         tail = lp(z, 500, 4) * np.exp(-6.9 * tt / 2.0) + bp(z, 500, 3000, 3) * np.exp(-6.9 * tt / 1.6) \
-            + hp(z, 3000, 4) * np.exp(-6.9 * tt / 0.8)
+            + hp(z, 3000, 4) * np.exp(-6.9 * tt / 1.0)
         tail *= np.clip((tt - 0.02) / 0.03, 0, 1)
         ir[ch] = tail / np.sqrt(np.sum(tail ** 2))
         for k, (ms, g) in enumerate([(11, .55), (17, .45), (23, .4), (31, .32), (43, .26)]):
@@ -693,7 +714,7 @@ def project(shot, t, src):
     return x, y, z, float(np.linalg.norm(rel))
 
 
-def spatialise(buf, sig, t0, shot, src, amp_fn, lp_off=2000.0, events=None, tag=''):
+def spatialise(buf, sig, t0, shot, src, amp_fn, lp_off=2000.0, events=None, tag='', off_gain=0.25):
     """place a world-located event: pan from the camera's right vector, level from distance, off-screen
     sources at -12 dB and low-passed; parameters follow the moving camera every 50 ms"""
     n = len(sig)
@@ -702,12 +723,12 @@ def spatialise(buf, sig, t0, shot, src, amp_fn, lp_off=2000.0, events=None, tag=
     for t in ts:
         x, y, z, d = project(shot, t, src)
         inside = 1.0 if (z > 0 and abs(x) <= 1.0 and abs(y) <= 1.1) else 0.0
-        xs.append(np.clip(0.85 * x, -1, 1) if z > 0 else np.sign(x) or 1.0)
+        xs.append(np.clip(0.85 * x, -0.95, 0.95) if z > 0 else 0.95 * (np.sign(x) or 1.0))
         ins.append(inside); gs.append(amp_fn(d))
     tt = t0 + np.arange(n) / SR
     pan = np.interp(tt, ts, xs)
     inside = uniform_filter1d(np.interp(tt, ts, ins), int(0.1 * SR))
-    g = np.interp(tt, ts, gs) * (0.25 + 0.75 * inside)
+    g = np.interp(tt, ts, gs) * (off_gain + (1 - off_gain) * inside)
     s = sig * inside + lp(sig, lp_off, 2) * (1 - inside)
     place(buf, s, t0, pan, g)
     if events is not None:
@@ -756,7 +777,7 @@ def shaduf_list():
         off = r() * period
         pivot = np.array([(lo[0] + hi[0]) / 2 + 0.3, hi[1] - 0.45 + 3.1, lo[2] - 1.7])
         out.append(dict(k=k, period=period, off=off, pivot=pivot, lower=lo, upper=hi, pour_h=0.4,
-                        phases=dict(dip=(0.0, 0.12), lift=(0.12, 0.45), swing=(0.4, 0.6), pour=(0.6, 0.75), ret=(0.75, 0.98))))
+                        phases=dict(dip=(0.0, 0.12), lift=(0.12, 0.45), swing=(0.4, 0.6), pour=(0.622, 0.735), ret=(0.75, 0.98))))
     jf = os.path.join(HERE, 'shaduf_timing.json')
     if os.path.exists(jf):                       # contract from the geometry agent, if present: it wins
         J = json.load(open(jf))
@@ -791,8 +812,9 @@ def creak_sound(rng, D, rising=True, strength=1.0):
     imp = np.zeros(n); idx = np.nonzero(np.diff(np.floor(ph)) > 0)[0]
     imp[idx] = rng.uniform(0.4, 1.0, len(idx))
     exc = lfilter([1], [1, -0.6], imp) + 0.03 * rng.standard_normal(n) * vel
-    wood = 1.0 * peak(exc, 190 * rng.uniform(0.85, 1.15), 16) + 0.8 * peak(exc, 420 * rng.uniform(0.85, 1.15), 18) \
-        + 0.4 * peak(exc, 950 * rng.uniform(0.8, 1.2), 14) + 0.12 * peak(exc, 2100 * rng.uniform(0.85, 1.15), 10)
+    # broadband pivot friction: low-Q wooden resonances well above the music's register (pass 3)
+    wood = 1.0 * peak(exc, 380 * rng.uniform(0.75, 1.25), 5) + 0.8 * peak(exc, 850 * rng.uniform(0.75, 1.25), 6) \
+        + 0.5 * peak(exc, 1700 * rng.uniform(0.75, 1.25), 6)
     fs = rng.uniform(1300, 2200) * (1 + (0.12 * u if rising else -0.08 * u)) * (1 + 0.02 * noise1f(rng, n, (8, 25)))
     squeak_gate = np.clip(lp(imp, 40) * 30, 0, 1) * (rng.random() < 0.45) * np.clip(vel - 0.3, 0, 1)
     squeak = 0.25 * np.sin(2 * np.pi * np.cumsum(fs) / SR) * squeak_gate
@@ -819,7 +841,7 @@ def pour_sound(rng, D, fall):
     delay sqrt(2h/g), with an impact and Minnaert bubbles (600-2500 Hz, rising ~10 %)"""
     delay = np.sqrt(2 * fall / 9.81)
     n = int((D + delay + 0.4) * SR); tt = np.arange(n) / SR
-    flow = smoothstep(delay, delay + 0.12, tt) * (1 - smoothstep(delay + D * 0.55, delay + D + 0.1, tt))
+    flow = smoothstep(delay, delay + 0.08, tt) * (1 - smoothstep(delay + D * 0.35, delay + D * 0.7, tt))
     amf = rng.uniform(8, 20)
     am_ = 1 + 0.5 * np.sin(2 * np.pi * amf * tt + 3 * noise1f(rng, n, (3,))) + 0.3 * noise1f(rng, n, (20, 40))
     gush = bp(rng.standard_normal(n), 300, 4000) * am_.clip(0) * flow
@@ -846,6 +868,7 @@ def drips(rng, D):
 sfx = np.zeros((2, N))
 sfx_creak = np.zeros((2, N))
 EVENTS = []
+PLAN = []
 S3 = ('s3_shadufs', 18.5, 27.5)
 win0, win1 = S3[1] - XF[18.5] / 2, S3[2] + XF[27.5] / 2
 creak_amp = lambda d: 1.6 / max(1.0, d / 8)
@@ -859,21 +882,38 @@ for sh in shaduf_list():
         if T(1.0) < win0 - 1 or T(0.0) > win1:
             continue
         evs = [('lift', ph['lift'], sh['pivot'], lambda D: creak_sound(rs, D, True, 1.0), creak_amp),
-               ('swing', ph['swing'], sh['pivot'], lambda D: creak_sound(rs, D, True, 0.35), creak_amp),
-               ('return', ph['ret'], sh['pivot'], lambda D: creak_sound(rs, D, False, 0.6), creak_amp),
+               ('swing', ph['swing'], sh['pivot'], lambda D: creak_sound(rs, D, True, 0.15), creak_amp),
+               ('return', ph['ret'], sh['pivot'], lambda D: creak_sound(rs, D, False, 0.3), creak_amp),
                ('scoop', (ph['dip'][0] - 0.035, ph['dip'][1] - 0.02), sh['lower'], lambda D: scoop_sound(rs, D), water_amp),
                ('drips', (ph['lift'][0] + 0.02, ph['lift'][1]), sh['lower'], lambda D: drips(rs, D), water_amp)]
         for tag, (u0, u1), src, make, af in evs:
             t0, D = T(u0), (u1 - u0) * Pd
             if t0 + D < win0 or t0 > win1:
                 continue
-            spatialise(sfx_creak if tag in ('lift', 'swing', 'return') else sfx, make(D), t0, S3[0], src, af, events=EVENTS, tag=tag)
+            PLAN.append(dict(tag=tag, t0=t0, D=D, src=src, make=make, af=af))
         u0, u1 = ph['pour']
-        s, delay = pour_sound(rs, (u1 - u0) * Pd * 0.85, sh['pour_h'])
         if win0 - 1 < T(u0) < win1:
-            spatialise(sfx, s, T(u0) + 0.04 * Pd, S3[0], sh['upper'], water_amp, events=EVENTS, tag='pour')
+            s, delay = pour_sound(rs, (u1 - u0) * Pd, sh['pour_h'])
+            PLAN.append(dict(tag='pour', t0=T(u0), D=None, src=sh['upper'], make=(lambda s_: (lambda D: s_))(s), af=water_amp))
+# only the 2-3 nearest in-frame lifts sounding at a moment play at full level; the others drop 10 dB
+for ev in PLAN:
+    tm = ev['t0'] + (ev['D'] or 0.5) / 2
+    x, y, z, d = project(S3[0], tm, ev['src'])
+    ev['inframe'] = z > 0 and abs(x) <= 1.0 and abs(y) <= 1.1
+    ev['dist'] = d
+lifts = [e for e in PLAN if e['tag'] == 'lift']
+for e in lifts:
+    tm = e['t0'] + e['D'] / 2
+    rivals = [o for o in lifts if o is not e and o['inframe'] and o['t0'] <= tm <= o['t0'] + o['D'] and o['dist'] < e['dist']]
+    e['gain'] = 1.0 if (e['inframe'] and len(rivals) < 3) else 10 ** (-10 / 20)
+for ev in PLAN:
+    g = ev.get('gain', 1.0)
+    af = (lambda f, g: (lambda d: f(d) * g))(ev['af'], g)
+    spatialise(sfx_creak if ev['tag'] in ('lift', 'swing', 'return') else sfx, ev['make'](ev['D']), ev['t0'], S3[0], ev['src'], af,
+               events=EVENTS, tag=ev['tag'])
+    EVENTS[-1]['gain_db'] = round(20 * np.log10(g), 1)
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 4.0, 5.0
+G_CREAK, G_WATER = 1.6, 3.5
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
 
@@ -991,18 +1031,91 @@ for _ in range(70):                                     # sparrows in the garden
         place(B, sparrow(rng) * a, t + k * rng.uniform(0.15, 0.35), p)
 for t, p in [(38.5, -0.4), (41.0, 0.5), (44.2, -0.55), (47.3, 0.3), (50.2, -0.2)]:   # laughing doves on the summit
     place(B, laughing_dove(rng) * 0.08, t, p)
-for t, p in [(42.8, -0.6), (45.9, -0.6), (49.0, -0.5)]:                                 # hoopoe on the terrace
-    place(B, hoopoe(rng) * 0.07, t, p)
-for t, p, a in [(4.2, -0.5, 0.11), (25.6, -0.7, 0.035)]:                               # grey heron over the river
-    place(B, heron(rng) * a, t, p)
-for t, p in [(2.3, -0.65), (2.62, -0.65), (6.9, -0.3), (7.25, -0.3)]:                  # little egrets in s1
-    place(B, egret_croak(rng) * 0.05, t, p)
+# located calls are panned through the camera like the shadufs (positions from src via tools/fauna_dump.mjs)
+def load_fauna():
+    try:
+        out = subprocess.run(['node', os.path.join(HERE, 'fauna_dump.mjs')], cwd=ROOT, capture_output=True, text=True,
+                             timeout=60, check=True).stdout
+        return json.loads(out)
+    except Exception:
+        return {'waders': [], 'hoopoe': None}
+
+
+FAUNA = load_fauna()
+
+
+def shot_at(t):
+    for name, rows in CAMS.items():
+        if rows[0, 0] + 0.5 <= t < rows[-1, 0] - 0.5:
+            return name
+    return list(CAMS)[-1]
+
+
+def pick(kinds, t, prefer_in_frame=True):
+    cands = [np.array([w['x'], w['y'], w['z']]) for w in FAUNA['waders'] if w['kind'] in kinds]
+    if not cands:
+        return None
+    sh = shot_at(t)
+    scored = []
+    for c in cands:
+        x, y, z, d = project(sh, t, c)
+        inside = z > 0 and abs(x) <= 1 and abs(y) <= 1.1
+        scored.append(((0 if (inside or not prefer_in_frame) else 1), d, c))
+    return min(scored, key=lambda v: (v[0], v[1]))[2]
+
+
+def bird_call(sig, t, src, fallback_pan, off_gain=0.5, lp_off=2500.0, tag=''):
+    if src is None:
+        place(B, sig, t, fallback_pan)
+    else:
+        spatialise(B, sig, t, shot_at(t), src, lambda d: 1.0, lp_off=lp_off, events=BIRD_EVENTS, tag=tag, off_gain=off_gain)
+
+
+BIRD_EVENTS = []
+hoopoe_src = np.array(FAUNA['hoopoe']) if FAUNA.get('hoopoe') else None
+for t in (42.8, 45.9, 49.0):                                                             # hoopoe on the terrace
+    bird_call(hoopoe(rng) * 0.07, t, hoopoe_src, 0.95, off_gain=0.6, lp_off=2500, tag='hoopoe')
+heron_s1 = pick(('heron',), 4.2)
+heron_s3 = pick(('heron',), 25.6)
+for t, src, a in [(4.2, heron_s1, 0.11), (25.6, heron_s3, 0.035)]:                     # grey heron
+    bird_call(heron(rng) * a, t, src, 0.6, off_gain=0.5, lp_off=2000, tag='heron')
+for t in (2.3, 2.62, 6.9, 7.25):                                                         # little egrets in s1
+    bird_call(egret_croak(rng) * 0.05, t, pick(('little', 'great'), t), 0.4, tag='egret')
 for k in range(9):                                                                      # swallows over the farewell
     t = 48.6 + k * 1.05 + rng.uniform(-0.3, 0.3)
     s = swallow(rng) * rng.uniform(0.025, 0.05)
     p0 = rng.uniform(-0.9, 0.9); pan = np.linspace(p0, -p0 * rng.uniform(0.3, 1), len(s))
     place(B, s, t, pan)
 amb['birds'] = B
+
+
+def worker_call(rng, d, f0a, f0b):
+    """distant, unintelligible man's call: glottal pulses (f0 rising then falling) through moving vowel formants
+    (~700/1200/2600 Hz, 'ho-ay'), soft onset, falling end"""
+    n = int(d * SR); u = np.linspace(0, 1, n)
+    f0 = (f0a + (f0b - f0a) * np.sin(np.pi * np.minimum(1, u * 1.4)) - 25 * smoothstep(0.6, 1.0, u)) * (1 + 0.01 * noise1f(rng, n, (5, 12)))
+    ph = np.cumsum(f0) / SR
+    src_ = np.diff(np.floor(ph), prepend=0) * 1.0
+    src_ = lfilter([1], [1, -0.97], src_) - lfilter([1], [1, -0.97], src_).mean()   # glottal-ish tilt
+    src_ += 0.04 * rng.standard_normal(n)
+    out = np.zeros(n)
+    for fa, fb, Q, g in [(650, 560, 5, 1.0), (1050, 1700, 6, 0.6), (2500, 2600, 8, 0.25)]:
+        # formants glide from 'o' to 'e'; filtered in 4 blocks with interpolated centre
+        k = 6
+        for j in range(k):
+            i0, i1 = j * n // k, (j + 1) * n // k
+            fc = fa + (fb - fa) * smoothstep(0.35, 0.75, (i0 + i1) / 2 / n)
+            seg = peak(src_, fc, Q)[i0:i1]
+            out[i0:i1] += g * seg
+    out = lp(out, 3000) * np.minimum(1, u / 0.08) * np.minimum(1, (1 - u) / 0.3)
+    return out / (np.abs(out).max() + 1e-9)
+
+
+VOICES = np.zeros((2, N))
+rv = R('voices')
+for t, pan, (f0a, f0b), d in [(20.0, 0.3, (150, 180), 0.6), (24.0, -0.2, (140, 165), 0.5)]:
+    place(VOICES, worker_call(rv, d, f0a, f0b), q(t), pan)
+amb['voices'] = VOICES * 0.03
 
 ambience_dry = sum(amb.values())
 ambience = convolve(ambience_dry, amb_ir(), 0.25)
@@ -1012,6 +1125,7 @@ sfx_w = convolve(sfx, amb_ir(), 0.3)
 G_MUS, G_AMB, G_SFX = 1.0, 1.0, 1.0
 mix = G_MUS * music + G_AMB * ambience + G_SFX * sfx_w
 mix = hp(mix, 25, 2)
+mix_pre = mix
 fade = np.ones(N)
 fi = t_all < 0.5
 fade[fi] = np.sin(np.pi / 2 * t_all[fi] / 0.5) ** 2
@@ -1072,17 +1186,17 @@ for it in range(6):
     gl = 10 ** ((TARGET - lufs(y)) / 20)
     y = y * gl
     gain_total *= gl
-    lim = tp_gain(y, -1.6)
+    lim = tp_gain(y, -2.1)
     y = y * lim[None]
     gain_total *= lim
-    if abs(lufs(y) - TARGET) < 0.05 and true_peak(y) <= 10 ** (-1.5 / 20):
+    if abs(lufs(y) - TARGET) < 0.05 and true_peak(y) <= 10 ** (-2.0 / 20):
         break
 for _ in range(4):                                            # make sure the ceiling holds after the last pass
     tp = true_peak(y)
-    if tp <= 10 ** (-1.52 / 20):
+    if tp <= 10 ** (-2.02 / 20):
         break
-    y *= 10 ** (-1.52 / 20) / tp
-    gain_total *= 10 ** (-1.52 / 20) / tp
+    y *= 10 ** (-2.02 / 20) / tp
+    gain_total *= 10 ** (-2.02 / 20) / tp
 mix = y
 
 if os.environ.get('AUDIO_STEMS'):
@@ -1097,6 +1211,11 @@ if os.environ.get('AUDIO_STEMS'):
     for k, v in rows:
         print(f'  {k:10s}', ' '.join(f'{10 * np.log10(np.mean((v[:, int(a * SR):int(b * SR)] * gl) ** 2) + 1e-20):6.1f}'
                                       for a, b in [(0, 9), (9, 18.5), (18.5, 27.5), (27.5, 37.5), (37.5, 48), (48, 60)]))
+    print('bus peaks (dBFS x master gain) in climax windows:')
+    for w0, w1 in [(37.4, 37.8), (37.95, 38.2), (39.4, 39.7), (39.95, 40.2)]:
+        i, j = int(w0 * SR), int(w1 * SR)
+        print(f'  {w0}-{w1}: ' + ' '.join(f'{k} {20 * np.log10(np.abs(v[:, i:j] * gl).max() + 1e-12):.1f}' for k, v in rows if np.abs(v[:, i:j]).max() > 0)
+              + f' | music_wet {20 * np.log10(np.abs(music[:, i:j] * gl).max()):.1f} mix {20 * np.log10(np.abs(mix_pre[:, i:j] * gl).max()):.1f}')
     json.dump(dict(events=EVENTS, cam_src=CAM_SRC, lyre=lyre_notes, harp=harp_notes, pipe=pipe_notes,
                    drum=[(float(a), b, float(c)) for a, b, c in drum_hits]), open(os.path.join(d, 'events.json'), 'w'), default=float)
 

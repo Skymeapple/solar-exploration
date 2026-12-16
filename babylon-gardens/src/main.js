@@ -36,8 +36,19 @@ scene.fog = fog;
 
 /* ---------------- Sky & sun ---------------- */
 const sky = new Sky(); sky.scale.setScalar(4000); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+// blend the sky's horizon into the aerial-perspective fog colour (same formula as FOG_GLSL at infinity)
+function patchSkyHaze(mat) {
+  mat.uniforms.hazeCol = { value: fog.color }; mat.uniforms.hazeSunCol = G.fogSunColor; mat.uniforms.hazeSunDir = G.fogSunDir;
+  mat.fragmentShader = mat.fragmentShader.replace('uniform vec3 up;', 'uniform vec3 up; uniform vec3 hazeCol; uniform vec3 hazeSunCol; uniform vec3 hazeSunDir;')
+    .replace('gl_FragColor = vec4( retColor, 1.0 );', `float hzA = exp( -max( direction.y, 0.0 ) * 16.0 );
+      vec3 hzC = mix( hazeCol, hazeSunCol, pow( max( dot( direction, hazeSunDir ), 0.0 ), 6.0 ) * 0.85 ) * 1.05;
+      retColor = mix( retColor, hzC, hzA );
+      gl_FragColor = vec4( retColor, 1.0 );`);
+  mat.needsUpdate = true;
+}
+patchSkyHaze(sky.material);
 const su = sky.material.uniforms;
-su.turbidity.value = 9.5; su.rayleigh.value = 2.2; su.mieCoefficient.value = 0.012; su.mieDirectionalG.value = 0.9;
+su.turbidity.value = 9.5; su.rayleigh.value = 2.8; su.mieCoefficient.value = 0.012; su.mieDirectionalG.value = 0.9;
 const clouds = makeClouds(); scene.add(clouds);
 const sun = new THREE.DirectionalLight(0xffffff, 3.2); sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0001; sun.shadow.normalBias = 0.6; sun.shadow.radius = 2.5;
@@ -46,9 +57,9 @@ const hemi = new THREE.HemisphereLight(0xb8c4d8, 0x8a6a48, 0.05); scene.add(hemi
 const sunDir = new THREE.Vector3();
 
 // Late October, late afternoon at Babylon (32.5 N): sun low in the WSW, over the river.
-function sunAt(t) {
+function sunAt(t, azOverride) {
   const elev = THREE.MathUtils.degToRad(8.0 - t * 0.075); // sinks ~8 degrees over the minute (time-lapse)
-  const az = THREE.MathUtils.degToRad(247 + t * 0.05);    // azimuth from north, clockwise
+  const az = THREE.MathUtils.degToRad(azOverride ?? (247 + t * 0.05));    // azimuth from north, clockwise
   sunDir.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
   su.sunPosition.value.copy(sunDir);
   G.fogSunDir.value.copy(sunDir);
@@ -62,7 +73,7 @@ function sunAt(t) {
 /* ---------------- Environment map from the sky ---------------- */
 const pmrem = new THREE.PMREMGenerator(renderer);
 function updateEnv() {
-  const s2 = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(1000); s2.add(sk); const cl2 = makeClouds(); cl2.position.y = 3200; s2.add(cl2);
+  const s2 = new THREE.Scene(); const sk = new Sky(); patchSkyHaze(sk.material); sk.scale.setScalar(1000); s2.add(sk); const cl2 = makeClouds(); cl2.position.y = 3200; s2.add(cl2);
   for (const k of Object.keys(su)) if (sk.material.uniforms[k]) sk.material.uniforms[k].value = su[k].value.clone ? su[k].value.clone() : su[k].value;
   if (scene.environment) scene.environment.dispose();
   const crt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }); const cc = new THREE.CubeCamera(1, 3000, crt); cc.update(renderer, s2);
@@ -233,7 +244,7 @@ composer.addPass(grade);
 
 /* ---------------- Frame API ---------------- */
 finalizeMaterials(scene);
-let envBuilt = false;
+let envBuilt = '';
 function setTime(t) {
   G.uTime.value = t; grade.uniforms.uTime.value = t;
   for (const f of anim) f(t);
@@ -246,8 +257,9 @@ function frameShadow(target, radius) {
   sun.shadow.normalBias = 1.5 * (2 * radius / 4096); sun.shadow.bias = -0.5 * (2 * radius / 4096) / (3.2 * radius);
 }
 function render(view, t) {
-  sunAt(t);
-  if (!envBuilt) { updateEnv(); envBuilt = true; }
+  const envKey = (view.envKey ?? ('v' + Math.round(t))) + ':' + (view.sunAz ?? '');
+  if (envKey !== envBuilt) { sunAt(view.envT ?? t, view.sunAz); updateEnv(); envBuilt = envKey; }
+  sunAt(t, view.sunAz);
   setTime(t);
   camera.position.copy(view.pos); camera.up.set(0, 1, 0); camera.lookAt(view.target); sky.position.copy(view.pos);
   if (view.roll) camera.rotateZ(view.roll);
