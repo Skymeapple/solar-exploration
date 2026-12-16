@@ -844,9 +844,10 @@ def make_ruin(statue, ruin_mat):
     # lower legs standing on the pedestal
     shell(_cut(me, KN, nrm_k, True, 0.035, 1), 'RuinLegs', MW)
     o = Vector((OFF.x, OFF.y, 0))
-    core([((-0.063, 0.016, 0.06) + o, (-0.073, -0.014, KN) + o, (-0.073, -0.014, KN + 0.01) + o),
-          ((0.074, 0.000, 0.06) + o, (0.082, -0.040, KN - 0.02) + o, (0.082, -0.040, KN - 0.01) + o),
-          ((0.260, -0.014, 0.02) + o, (0.268, -0.040, KN + 0.04) + o, (0.268, -0.040, KN + 0.06) + o)],
+    V = lambda *t: Vector(t) + o
+    core([(V(-0.063, 0.016, 0.06), V(-0.073, -0.014, KN), V(-0.073, -0.014, KN + 0.01)),
+          (V(0.074, 0.000, 0.06), V(0.082, -0.040, KN - 0.02), V(0.082, -0.040, KN - 0.01)),
+          (V(0.260, -0.014, 0.02), V(0.268, -0.040, KN + 0.04), V(0.268, -0.040, KN + 0.06))],
          'RuinLegsCore', MW, 2)
     # fallen body: thighs + pelvis piece, and the torso piece, lying face down beyond the pedestal
     WB = 1.06
@@ -864,17 +865,17 @@ def make_ruin(statue, ruin_mat):
           Matrix.Diagonal((SCALE, SCALE, SCALE, 1)) @ Matrix.Rotation(math.radians(8), 4, 'Y') @
           Matrix.Rotation(math.radians(90), 4, 'X') @ Matrix.Translation(-k))
     shell(bm_th, 'RuinThighs', MB)
-    core([((-0.073, -0.014, KN + 0.02) + o, (-0.086, 0.006, WB) + o, (-0.073, -0.014, KN + 0.02) + o),
-          ((0.082, -0.040, KN + 0.02) + o, (0.086, 0.006, WB) + o, (0.082, -0.040, KN + 0.02) + o),
-          ((0, 0.01, 0.93) + o, (0, 0.0, WB) + o, (0, 0.0, WB) + o)], 'RuinThighCore', MB, 5)
+    core([(V(-0.073, -0.014, KN + 0.02), V(-0.086, 0.006, WB), V(-0.073, -0.014, KN + 0.02)),
+          (V(0.082, -0.040, KN + 0.02), V(0.086, 0.006, WB), V(0.082, -0.040, KN + 0.02)),
+          (V(0, 0.01, 0.93), V(0, 0.0, WB), V(0, 0.0, WB))], 'RuinThighCore', MB, 5)
     # torso: shifted on along the fall line by ~2 m and twisted a little, as if it rolled on impact
     piv = Vector((OFF.x, OFF.y, WB))
     MT = MB @ Matrix.Translation(piv + Vector((0.02, 0.0, 0.13))) @ Matrix.Rotation(math.radians(-14), 4, 'Z') @ \
         Matrix.Rotation(math.radians(6), 4, 'Y') @ Matrix.Translation(-piv)
     shell(bm_to, 'RuinTorso', MT)
-    core([((0, 0.01, WB) + o, (0, 0.012, 1.48) + o, (0, 0.0, WB) + o),
-          ((0, 0.012, 1.42) + o, (-0.2, 0.014, 1.456) + o, (0, 0.0, WB) + o),
-          ((0, 0.012, 1.42) + o, (0.2, 0.014, 1.456) + o, (0, 0.0, WB) + o)], 'RuinTorsoCore', MT, 6)
+    core([(V(0, 0.01, WB), V(0, 0.012, 1.48), V(0, 0.0, WB)),
+          (V(0, 0.012, 1.42), V(-0.2, 0.014, 1.456), V(0, 0.0, WB)),
+          (V(0, 0.012, 1.42), V(0.2, 0.014, 1.456), V(0, 0.0, WB))], 'RuinTorsoCore', MT, 6)
     # spilled stone blocks of the core and broken crown rays on the paving
     rnd = random.Random(9)
     rs = W.mat('RuinStone', '#A89C84', 0.85, var=0.15)
