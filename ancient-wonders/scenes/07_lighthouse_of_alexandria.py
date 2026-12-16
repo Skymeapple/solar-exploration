@@ -467,6 +467,16 @@ def build(quality):
                     mats=dict(herb=shrub_m, flower=lav_m), seed=5, collection=gd, cluster_sigma=5.0,
                     avoid_fn=lambda x, y: not ok_ground(x, y), kinds=('herb', 'herb', 'dry', 'halfa', 'dry'),
                     scale=(0.8, 1.6), name='Saltbush')
+    # the north-shore strip seen at ground level in shot 1
+    W.scatter_herbs(700, lambda r: (r.uniform(-330, -200), r.uniform(20, 82)), height_fn=height_fn,
+                    mats=dict(herb=shrub_m, flower=lav_m), seed=9, collection=gd, cluster_sigma=4.0,
+                    avoid_fn=lambda x, y: float(height_fn(np.array([x]), np.array([y]))[0]) < 1.4,
+                    kinds=('herb', 'herb', 'dry', 'halfa', 'dry'), scale=(0.8, 1.7), name='ShoreHerb')
+    for i in range(260):
+        x = rg.uniform(-330, -200); y = rg.uniform(20, 84)
+        h = float(height_fn(np.array([x]), np.array([y]))[0])
+        if h > 1.2:
+            W.instance(rg.choice(pebbles), (x, y, h - 0.05), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.4, 2.0), gd)
     track = W.mat('CartTrack', '#9C8A6A', 0.95, var=0.25, var_scale=0.8, var_color='#7E6E52', bump=0.4, bump_scale=3)
     for k in range(9):
         x = -122 - k * 6
@@ -512,7 +522,7 @@ def build(quality):
                         W.instance(tams[q % 2], (x + rv.uniform(-2.2, 2.2), y + rv.uniform(-2.2, 2.2), h - 0.1),
                                    (rv.uniform(-0.1, 0.1), rv.uniform(-0.1, 0.1), rv.uniform(0, 6.3)), rv.uniform(0.7, 1.0), veg)
     for (gx, gy, gh, gs) in W.S['gardens']:
-        for j in range(min(90, int(gs * gs / 260))):
+        for j in range(min(130, int(gs * gs / 200))):
             W.instance(rv.choice(palms + palms + [sycT]), (gx + rv.uniform(-gs / 2.3, gs / 2.3), gy + rv.uniform(-gs / 3, gs / 3), gh + 1.2),
                        (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.25), veg)
     for i in range(300):   # gardens and courtyards in the city
@@ -551,8 +561,8 @@ def build(quality):
     shots = [
         # 1 golden hour at ground level on the island's north shore: surf on the boulders, a fisherman, the
         # merchantman running east, the tower a white shaft 300 m off with the sun behind camera
-        W.Shot('shore', 0, 9, [(0, (-296.0, 74.0, 4.0), (-20, 30, 47), 28),
-                               (9, (-291.0, 74.6, 4.3), (-20, 30, 49), 28)],
+        W.Shot('shore', 0, 9, [(0, (-298.0, 79.0, 3.7), (-40, 45, 46), 28),
+                               (9, (-293.0, 79.4, 4.0), (-40, 45, 48), 28)],
                shake=0.015, setup=mk_setup('shore', elev=5.0, sun=4.4, kelvin=3500, sky=0.13, fog=(8000, 0.6, 400),
                                           exp=0.0, ocean=(-200, 300))),
         # 2 aerial reveal arc 400 m up, 1.5 km out to sea: island, Heptastadion, Great Harbour, city
@@ -571,12 +581,12 @@ def build(quality):
                                (9, (-84.6, -1.6, G + 5.3), (-99.5, -0.2, G + 3.5), 50)],
                fstop=5.6, shake=0.02,
                setup=mk_setup('ramp', elev=-1.2, sun=0.0, kelvin=2400, sky=0.6, tw=(0.3, '#E09060', '#7080B0', '#2A3B6E', 1.0),
-                              fog=(6000, 0.6, 300), exp=0.85, door_lamp=True)),
+                              fog=(6000, 0.6, 300), exp=0.85, door_lamp=True, fog_col='#8A7E96')),
         # 5 lantern orbit: the fire is lit, embers rise, bronze Zeus lit from below
         W.Shot('ignite', 37, 7, [(0, (9.0, 12.0, G + 97.6), (0, 0, G + 96.6), 35),
                                  (7, (46.0, 26.0, G + 101.5), (0, 0, G + 105.0), 30)],
                setup=mk_setup('ignite', elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
-                              fog=(5000, 0.6, 300), exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
+                              fog=(5000, 0.6, 300), fog_col='#4A5070', exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
                               lamps=0.4, glare=0.5, gulls=False, smoke=0.35)),
         # 6 HERO: from a ship far out at blue hour, the beacon over the dark sea; a 25 m truck slides the
         # near merchantman's mast past the tower
@@ -584,15 +594,15 @@ def build(quality):
                                  (7, (318.6, 3051.7, 3.5), (-93, 0, 53.5), 135)],
                shake=0.08,
                setup=mk_setup('beacon', elev=-5.5, sun=0.0, sky=0.4, tw=(0.95, '#9A7E98', '#3A4C86', '#141E40', 0.4, 0.16),
-                              fog=(7000, 0.6, 500), exp=1.0, fire=[(1, 1.0)], fire_gain=5.0, lamps=1.2,
-                              glare=1.0, ocean=(300, 2550), gulls=False, glow=1.0, glint=5.0e7, sea_rough=0.12)),
+                              fog=(7000, 0.6, 500), fog_col='#2A3358', exp=1.0, fire=[(1, 1.0)], fire_gain=11.0, lamps=1.2,
+                              glare=1.0, ocean=(300, 2550), gulls=False, glow=1.0, glint=3.0e7, sea_rough=0.12)),
         # 7 closing: a slow arc round the burning tower at 420 m, the harbour lamps and the sleeping city
         # behind it, night sky in the upper third
         W.Shot('night_arc', 51, 9, [(0, (297, 297, 135), (0, -120, 88), 28),
                                     (4.5, (373, 194, 132), (0, -120, 89), 28),
                                     (9, (414, 73, 130), (0, -120, 90), 28)],
                setup=mk_setup('night_arc', elev=-8.0, sun=0.0, sky=0.55, tw=(1.0, '#2A2C5A', '#18234A', '#080D20', 0.2),
-                              fog=(6000, 0.6, 400), exp=2.0, fire=[(1, 1.0)], fire_gain=2.5, lamps=1.6, glare=0.45,
+                              fog=(6000, 0.6, 400), fog_col='#141A34', exp=2.0, fire=[(1, 1.0)], fire_gain=6.0, lamps=1.6, glare=0.45,
                               gulls=False, glow=0.4, glint=2.0e6, ocean=(420, 300))),
     ]
     return shots
@@ -605,7 +615,7 @@ def build(quality):
 def mk_setup(name, elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(6000, 0.7, 300), exp=0.0,
              fire=None, lamps=0.0, glare=0.0, door_lamp=False, ocean=(250, 620), fire_gain=1.0,
              gulls=True, glow=0.0, glint=0.0, sea_rough=None, smoke=0.5, far=(5000.0, 14000.0), sky_mix=None,
-             sky_gain=None):
+             sky_gain=None, fog_col='#C8B8A0'):
     """Per-shot lighting. fog = (dist, maxf, start): sky-matched aerial perspective (set_fog's
     default sky_mix), so only the far distance hazes into the horizon colour behind it."""
     def _setup():
@@ -617,7 +627,7 @@ def mk_setup(name, elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(6000, 0.7, 30
             set_twilight(*tw)
         else:
             set_twilight(0.0, '#000000', '#000000', '#000000', 0.0)
-        W.set_fog(dist=fog[0], color='#C8B8A0', strength=1.0, maxf=fog[1], start=fog[2], far=far, sky_mix=sky_mix,
+        W.set_fog(dist=fog[0], color=fog_col, strength=1.0, maxf=fog[1], start=fog[2], far=far, sky_mix=sky_mix,
                   sky_gain=sky_gain)
         sc.view_settings.exposure = exp
         set_fire(fire or [(1, 0.0)], gain=fire_gain)
@@ -774,6 +784,7 @@ GLYPHS = {
     'Ε': (0.56, [[(0.56, 1), (0, 1), (0, 0), (0.56, 0)], [(0, 0.5), (0.42, 0.5)]]),
     'Ζ': (0.62, [[(0, 1), (0.62, 1)], [(0.31, 1), (0.31, 0)], [(0, 0), (0.62, 0)]]),
     'Θ': (0.7, [_arc(0.35, 0.55, 0.33, 0.42, 0, 360, 28), [(0.28, 0.55), (0.42, 0.55)]]),
+    'Η': (0.62, [[(0, 0), (0, 1)], [(0.62, 0), (0.62, 1)], [(0, 0.5), (0.62, 0.5)]]),
     'Ι': (0.08, [[(0.04, 0), (0.04, 1)]]),
     'Κ': (0.6, [[(0, 0), (0, 1)], [(0.58, 1), (0.02, 0.5), (0.6, 0)]]),
     'Λ': (0.72, [[(0, 0), (0.36, 1), (0.72, 0)]]),
@@ -1093,7 +1104,7 @@ def build_fire(bronze, granite):
     Ln.new(sub.outputs[0], mr.inputs['Value'])
     cr = n.new('ShaderNodeValToRGB')
     # 1800-2000 K wood fire: #FF8A2A on the outer tongues, only the densest core towards #FFB060
-    cr.color_ramp.elements[0].color = W.hexc('#E0661E'); cr.color_ramp.elements[1].color = W.hexc('#FFA048')
+    cr.color_ramp.elements[0].color = W.hexc('#C8400E'); cr.color_ramp.elements[1].color = W.hexc('#FFA048')
     e3 = cr.color_ramp.elements.new(0.45); e3.color = W.hexc('#FF8A2A')
     Ln.new(mr.outputs['Result'], cr.inputs['Fac'])
     em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 0.0
@@ -1102,7 +1113,7 @@ def build_fire(bronze, granite):
     ms = n.new('ShaderNodeMixShader')
     Ln.new(mr.outputs['Result'], ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
     W._finish_material(m, ms.outputs[0], fog=False)
-    W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 1.6
+    W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 0.7
     objs = []
     for i in range(9):
         h = random.uniform(2.0, 3.6) if i else 3.8
@@ -1321,8 +1332,8 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     gx, gy, gh = gx[okg][:200], gy[okg][:200], gh[okg][:200]
     gs = rg_.uniform(35, 80, len(gx))
     # Brucheion palace parks and the Paneion grove (Strabo 17.1.9-10): a few large planted parks
-    parks = np.array([(860, -1180, 150), (1220, -1370, 130), (480, -1700, 120), (-420, -1760, 130),
-                      (-160, -2180, 170), (950, -1760, 120)], float)
+    parks = np.array([(1150, -1790, 130), (1450, -1785, 120), (700, -1690, 130), (430, -1665, 120),
+                      (120, -1690, 130), (-250, -1690, 120), (-160, -2200, 170)], float)
     gx = np.concatenate([gx, parks[:, 0]]); gy = np.concatenate([gy, parks[:, 1]])
     gh = np.concatenate([gh, height_fn(parks[:, 0], parks[:, 1])]); gs = np.concatenate([gs, parks[:, 2]])
     from scipy.spatial import cKDTree as _T  # noqa
