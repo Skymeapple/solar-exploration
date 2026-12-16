@@ -43,7 +43,7 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
 | 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city. The tomb is mid-slope, with the city wall on the ridge. A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. |
 | 2 | crane | 8–17 s | 50 mm | Crane up from among the roofs south of the avenue. The Mausoleum rises above the town. |
 | 3 | propylon | 17–25 s | 24→28 mm | From the propylon floor into the court past visitors and mourners, tilting up to the podium (end target z 22). Exposure −1.0. |
-| 4 | frieze | 25–36 s | 85→80 mm, f/5.6 | Starts with the carved Amazonomachy in the lower half of the frame, dollies east along it, then cranes up (camera z 17.6 → 21.6) to reveal whole portrait statues, with faces, between the columns. Ledge-3 colossi kept below the band. One diffuse/glossy bounce and a 1.35× adaptive threshold in this shot only. |
+| 4 | frieze | 25–36 s | 85→60 mm, f/5.6 | Starts with the carved Amazonomachy in the lower half of the frame, dollies east along it, then cranes up (camera z 17.6 → 21.6) to reveal whole portrait statues, with faces, between the columns. Ledge-3 colossi kept below the band. One diffuse/glossy bounce and a 1.35× adaptive threshold in this shot only. |
 | 5 | orbit | 36–43 s | 35 mm | Orbit S→E at pteron height, radius about 60 m, targets at z 33 so the pyramid and quadriga stay in frame. Swallows circle the tomb. |
 | 6 | quadriga | 43–52 s | 50→70 mm | Rise on the line of the sun, swinging about 18° in azimuth. The standing quadriga is silhouetted (exposure −2.3, sky 0.06, sun disc intensity 1.0). The camera ends at z 35.5, so the legs clear the plinth edge. |
 | 7 | sunset | 52–60 s | 35 mm | Epilogue crane-down from the WSW at sunset (sun 5°, az 263°, 3000 K). The tomb sits on the lower-left third with its sunlit west faces, and the warm city spreads beyond. |
@@ -118,6 +118,12 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - end: about 170–177 s
 
   The bounce limits were already 4 total and 2 diffuse, so the setting the coordinator suggested would not reduce them. Shot 4 now uses 1 diffuse and 1 glossy bounce and a 1.35× adaptive threshold instead. An unloaded per-frame time could not be measured.
+
+## r2c changes (portrait statues and end of shot 4)
+- **Faces:** the painted eyes, lips, carved chin and the rest of the face additions are removed, so faces are plain marble. Statue hair paint is faded to #A38B72.
+- **Drapery:** dynast and charioteer drapery is now veined statue marble with a 20 % wash of the drape colour, plus a thin painted hem border at 75 %. There are no saturated full-robe colours.
+- **Poses:** no raised or waving arms. The portrait types are `chest` (right hand holding the mantle edge at the breast), `down` (both arms lowered, weight on one leg), `veiled` (hand gathering the veil at the breast) and `scepter`.
+- **Shot 4 end:** the crane stops at about 60 % of its former rise (camera z 20.0, target z 21.4) and the lens widens to 60 mm. The frieze sits in the lower third, with the statues as a rhythm between the columns.
 
 ## Known weaknesses
 - The statues are articulated toolkit figures, not sculpted. Faces are minimal (a nose wedge), hair is a painted cap, and a mantle reads as a slab from some angles. They hold up at mid distance and read as stiff in the 85 mm close-up.

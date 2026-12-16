@@ -694,6 +694,17 @@ def lion_statue(name, mat, mane_mat):
 DRAPE = ['#B8935C', '#A2513F', '#55719A', '#71805A', '#EAE3D6', '#C9A77A']
 
 
+def faded_marble(mats, col, f=0.2):
+    """Statue marble with only a faint (f = 15-25 %) wash of the drapery colour (cached)."""
+    key = ('faded', col, f)
+    if key not in mats['mc']:
+        a = W.hexc('#E8E0D2'); b = W.hexc(col)
+        c = tuple(a[i] * (1 - f) + b[i] * f for i in range(3)) + (1.0,)
+        mats['mc'][key] = add_veins(W.mat('Faded_%s_%d' % (col, int(f * 100)), c, rough=0.32, spec=0.5, var=0.06,
+                                          var_scale=3, bump=0.02, bump_scale=14), scale=0.6, color='#B0ABA2', amount=0.18)
+    return mats['mc'][key]
+
+
 def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, mantle=None):
     """Baked statue from an articulated figure: marble flesh, painted (muted) drapery.
     kind: dynast_m / dynast_f / greek / persian / hunter / rider / charioteer."""
@@ -725,20 +736,6 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
     else:  # hunter
         p = W.make_person(name, height, garment='tunic', cloth=drape, beard=rnd.random() < 0.5, **kw)
     s = height / 1.7
-    # carved face planes + polychromy (painted irises, brows, lips) so portraits are not blank at 85 mm
-    if 'eye_paint' not in mats:
-        mats['eye_paint'] = W.mat('EyePaint', '#5A4636', 0.5)
-        mats['lip_paint'] = W.mat('LipPaint', '#9A4A3C', 0.55)
-    bm = bmesh.new()
-    add_ball(bm, (0, -0.09 * s, 1.535 * s), 0.035 * s, (1.1, 0.6, 0.7), 1)                 # chin
-    fo = W.bm_to_obj(name + '_face', bm, marble, smooth=True); fo.parent = p
-    bm = bmesh.new()
-    for sx in (-1, 1):
-        add_ball(bm, (sx * 0.032 * s, -0.1 * s, 1.612 * s), 0.0085 * s, (1.3, 0.5, 0.75), 1)
-    ey = W.bm_to_obj(name + '_eyes', bm, mats['eye_paint'], smooth=True); ey.parent = p
-    bm = bmesh.new()
-    add_ball(bm, (0, -0.099 * s, 1.556 * s), 0.016 * s, (1.5, 0.5, 0.55), 1)
-    li = W.bm_to_obj(name + '_lips', bm, mats['lip_paint'], smooth=True); li.parent = p
     legL, legR, armL, armR = [bpy.data.objects[n] for n in p['limbs']]
     pose = pose or kind
     AP = W._arm_pose     # (root, side, shoulder euler, elbow euler); 'L' = anatomical right (free of the mantle)
@@ -768,8 +765,14 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
     elif pose == 'contra':
         AP(p, 'L', (-0.08, 0.06, 0), (-0.15, 0, 0)); AP(p, 'R', (-0.15, 0.04, 0), (-0.55, 0, 0))
         legL.rotation_euler = (-0.22, 0.04, 0); legR.rotation_euler = (0.1, 0, 0)
-    elif pose == 'veiled':
-        AP(p, 'L', (-0.55, -0.4, 0), (-1.75, 0, 0.3)); AP(p, 'R', (-0.1, 0.05, 0), (-0.45, 0, 0))
+    elif pose == 'veiled':      # hand gathers the veil/mantle edge at the breast
+        AP(p, 'L', (-0.3, -0.18, 0), (-1.95, 0, 0.3)); AP(p, 'R', (-0.05, 0.05, 0), (-0.25, 0, 0))
+    elif pose == 'chest':       # portrait type: right hand holding the mantle edge at the chest
+        AP(p, 'L', (-0.25, -0.12, 0), (-1.9, 0, 0.25)); AP(p, 'R', (-0.06, 0.05, 0), (-0.2, 0, 0))
+        legL.rotation_euler = (-0.15, 0.03, 0)
+    elif pose == 'down':        # both arms lowered, weight on one leg
+        AP(p, 'L', (-0.06, 0.05, 0), (-0.2, 0, 0)); AP(p, 'R', (-0.05, 0.05, 0), (-0.35, 0, 0))
+        legR.rotation_euler = (0.12, 0, 0)
     elif pose == 'scepter':
         AP(p, 'L', (-0.55, -0.3, 0), (-0.85, 0, 0)); AP(p, 'R', (-0.12, 0.08, 0), (-0.4, 0, 0))
         legR.rotation_euler = (0.16, 0, 0)
@@ -790,6 +793,11 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
         fo = W.bm_to_obj(name + '_folds', bm, mats['mc'][('cloth', drape)] if ('cloth', drape) in mats['mc'] else marble,
                          smooth=True)
         fo.parent = p
+        if kind in ('dynast_m', 'dynast_f') and drape != '#EAE3D6':   # thin painted border at the hem
+            bm = bmesh.new()
+            pts = [(math.sin(t_) * 0.225 * s, -math.cos(t_) * 0.18 * s, 0.1 * s) for t_ in np.linspace(0, 2 * math.pi, 33)]
+            W._tube(bm, pts, [0.011 * s] * len(pts), 5)
+            hb = W.bm_to_obj(name + '_hem', bm, faded_marble(mats, drape, 0.75), smooth=True); hb.parent = p
     ob = W.bake_person(p, name + '_baked')
     # stand the baked figure exactly on z = 0 (sole of the lowest foot), so it never floats on its pedestal
     zs = [v.co.z for v in ob.data.vertices]
@@ -800,6 +808,8 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
         nm = m.name
         if nm.startswith(('skin_', 'cloth_#EAE3D6', 'cloth2_#EAE3D6', 'hg_#E6', 'veil_#EAE3D6', 'sandal')):
             ob.data.materials[i] = marble
+        elif kind in ('dynast_m', 'dynast_f', 'charioteer') and nm.startswith(('cloth_', 'cloth2_', 'veil_')):
+            ob.data.materials[i] = faded_marble(mats, '#' + nm.split('#')[1][:6])
         elif nm.startswith('hair_'):
             ob.data.materials[i] = mats['hair_tint']     # painted hair on marble
     # Greek helmets: Attic crest ridge (painted red), front-to-back over the crown
@@ -1060,8 +1070,8 @@ def build_mausoleum(M):
             o.parent = qroot
 
     # ---- statues: portraits between the columns (~3 m) and colossal dynasts on ledge 3 ----
-    poses_m = ['orator', 'contra', 'greet', 'scepter', 'contra']
-    poses_f = ['veiled', 'contra', 'orator']
+    poses_m = ['chest', 'down', 'chest', 'scepter', 'down']   # dignified portrait types, no raised arms
+    poses_f = ['veiled', 'down', 'chest']
     dyn = []
     for i in range(6):
         dyn.append(statue_person('DynM%d' % i, 'dynast_m', 500 + i, M, pose=poses_m[i % 5], drape=DRAPE[i % 6]))
@@ -1731,7 +1741,7 @@ def build(quality):
     M['gold'] = W.mat('Gilding', '#D4AF37', rough=0.25, metal=1.0)
     M['bronze'] = W.mat('Bronze', '#8C6A3C', rough=0.35, metal=1.0)
     M['lion_mane'] = W.mat('LionMane', '#D8B9A2', rough=0.45, var=0.1, var_scale=8)
-    M['hair_tint'] = W.mat('HairTint', '#8E6A4A', rough=0.45, var=0.1, var_scale=12, var_color='#A07C58')
+    M['hair_tint'] = W.mat('HairTint', '#A38B72', rough=0.45, var=0.1, var_scale=12, var_color='#A07C58')
     M['relief_mats'] = relief_material()
     M['paints'] = {'#A8322A': W.mat('PaintRed', '#A8322A', 0.6), '#2E5A9A': W.mat('PaintBlue', '#2E5A9A', 0.6),
                    '#E6DFD2': M['statue'], '#EAE3D6': M['statue']}
@@ -1798,7 +1808,7 @@ def build(quality):
                                    (8, (38, -44, 1.7), (-5, 0, 22), 28)], setup=light('day', -1.0, fog=(7000, 0.6)), shake=0.01),
         W.Shot('frieze', 25, 11, [(0, (-20, -40, 17.6), (-9, -13.1, 19.8), 85),
                                   (5.0, (-8, -41, 18.4), (1, -13.1, 20.4), 85),
-                                  (11, (2, -43, 21.6), (9, -12.0, 22.1), 80)], fstop=5.6,
+                                  (11, (2, -43, 20.0), (9, -12.0, 21.4), 60)], fstop=5.6,
                setup=light('day', 0.0, fog=(8000, 0.5), frieze=True)),
         W.Shot('orbit', 36, 7, [(0, (20, -56, 27), (0, 0, 33), 35),
                                 (3.5, (52, -28, 28), (0, 0, 33), 35),
