@@ -7,8 +7,8 @@ Scene: `scenes/06_colossus_of_rhodes.py`. Final check sheet (thumb, stills at 0.
 - **Site.** Origin is the pedestal centre on a level terrace at z = 32 m, in the Helios temenos of the upper town. The terrace has stoas on its W and S sides, an altar, a propylon, cypresses and olives. Mandraki is about 450–600 m to the NE, below the statue. The statue is NOT on a mole and does not straddle anything.
 - **Statue (the hero).** It is 33 m to the crown and stands on a white marble pedestal. The plan changed from the brief's 12 m to **15 m** on coordinator review; the brief allows 6–18 m. The pedestal has stepped krepis, plinth, mouldings, a 10 × 10 m die and a cornice.
   - **Body.** Built with `W.skeleton_statue`: a dense skin graph for pelvis, abdomen, ribs, chest, clavicles, shoulders, arms, wrists, neck, thighs, knees, calves, heels, balls and toes. Muscle masses are added as ellipsoids aligned to the limb segments (pecs, deltoids, trapezius, lats, serratus, obliques, inguinal ridge, rectus abdominis, glutes, quads, vastus, hamstrings, calves, biceps, triceps, brachioradialis, sternocleidomastoid). Everything is fused by voxel remesh plus light smoothing, so there are no seams.
-  - **Head.** A separate, dense sculpted ellipsoid: straight "Greek" nose continuing the forehead, deep-set eyes, level mouth, strong chin, square jaw. Hair is centre-parted with wavy locks lofted as tubes over a scalp cap and fused. The right hand has separate fingers and a thumb.
-  - **Pose and crown.** Legs close together with light contrapposto. The right hand shades the eyes. The himation lies over the left forearm and falls in |sin| pipe folds to the plinth as the third support. The crown is a fillet with 9 rays over 150°, reduced to 0.52 × head height on review (the brief says 0.8).
+  - **Head.** A separate, dense sculpted ellipsoid: straight "Greek" nose continuing the forehead, deep-set eyes, level mouth, strong chin, square jaw. Hair (r2): Rhodian-coin anastole, see "r2 changes". The right hand has separate fingers and a thumb.
+  - **Pose and crown.** Legs close together with light contrapposto. The right hand shades the eyes. The himation lies over the left forearm and falls in |sin| pipe folds to the plinth as the third support. The crown (r2): a fillet buried in anastole hair, with 13 rays all round (360°) of about 0.47 head height.
 - **Bronze.** A custom material: #C08A4E to #E2B27A, metallic 1.0, roughness 0.25. It adds AO-driven dark recesses, faint plate seams on a 1.5 m grid, and very faint verdigris streaks in recesses only. The green was requested on review; the brief calls green an anachronism on a new statue, so it is kept very subtle. The ruin uses a darker, greener version.
 - **Light.** June sunrise at azimuth 60°.
   - Shot 1 is pre-dawn (sun at −1.2°).
@@ -29,23 +29,67 @@ Scene: `scenes/06_colossus_of_rhodes.py`. Final check sheet (thumb, stills at 0.
   - The body lies face-down where it fell forward, broken again at the waist. The torso has rolled about 2 m away, and both breaks expose the cores and bars. Core blocks lie spilled on the paving.
 - **Water.** The open sea is #1B5F6A with rippled bump and roughness 0.15. The harbour basins have their own finer-chop, blue-green water planes.
 
-## Shot list (60 s)
+## r2 changes
+Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scratchpad/r06_r2final/sheet.png`. The build takes about 40 s and the full stills render exits rc=0. Peak RSS is about 3.2 GB. `out/shots/06.json` was regenerated.
+
+**Director's decisions**
+- **Bronze.** The standing statue is polished warm bronze with `green_amt=0` and lighter recesses (#6A4426). Verdigris appears only on `BronzeWeathered`, the ruin's material in the coda. The crown rays have their own material at roughness 0.30 so their edges no longer clip.
+- **Crown, Rhodian coin type.** The new `make_hair` is a dense sphere mapped onto `hair_lift()`.
+  - The locks flow away from a parting point at the middle of the hairline. In front they spring up and part (the anastole). Over the temples they sweep back across the ears, and from the crown they fall to the nape.
+  - The locks overlap like shingles, each ending in a raised tip. The mass stands well clear of the skull, and the hairline is lowered so the hair covers the ears and frames the face.
+  - The fillet is buried in the hair. Thirteen diamond-section rays rise from the hair all round the head (360°), leaning outward and upward.
+
+**Fixes from the reviews**
+- **Hand (history, people, structure).** The hand is held flat, palm down, in front of the brow and a little above it, so it no longer rests on the fillet. The thumb and finger tube ends are capped.
+- **Anatomy (people).**
+  - Biceps and triceps are about 15% smaller, and both elbows have an olecranon bump.
+  - Stylised genitals and a pubic-hair mass were added, following the heroic-nude convention.
+  - Looped folds of the himation hang over the left forearm.
+- **Ruin (structure, cinema).** The fallen thighs are moved to 13 m (z = ZS + 1.5), clear of the krepis, and the spilled blocks start at 11.5 m. The altar moved off the fall line, which removes the white box from the coda.
+- **Shots (cinema).**
+  - Lengths now vary: 8/10/7/11/6/10/8 s.
+  - Shot 1 is no longer a lone boat centred on flat water. It is framed by the towers, with the ship on the right third.
+  - Shot 2 is at 150 mm with the statue on the right third. Shot 3 has the statue on the left third with galleys in front.
+  - Shot 4 is re-blocked as the scale shot, starting among the pilgrims and ending with the statue filling the frame.
+  - The coda is 8 s and closes on a crane down.
+- **Light and fog (light).**
+  - Fog is re-tuned to the new model: daytime `dist` 6500, `maxf` 0.6, far 6–20 km.
+  - Shot 2's fog is strength 0.35, #6E6E88, `sky_mix` 0.3, so the shadowed town no longer glows.
+  - Shot 1's exposure is now +0.5. Shot 4 is at 0 EV, and the marble albedo is #E6DCCB.
+- **Nature.**
+  - Pines use the new `pine` kind (*Pinus brutia*, far templates without cards): about 4,400 clustered on the hills, plus a clustered wood of about 1,500 on Monte Smith that excludes the temple terraces. Two hero pines with cards stand in the temenos.
+  - Courtyard trees (fig, olive or cypress) grow in about a fifth of the courtyard houses, and the open plots have more trees.
+  - Olives use translucency 0.15 and a greyer colour.
+  - Herb and grass ground cover is scattered in the grove beds and along the N and E temenos walls.
+  - Shrubs use the `multistem` kind.
+- **Birds.** Yellow-legged gulls come from `flock('gull')`: a circling flock at the statue's head, another over Mandraki, and a loose group crossing close to the shot-1 camera.
+- **People.** The figures use the new `make_person`:
+  - Citizens wear chiton and himation with `greek_short` hair, some bearded.
+  - Women wear a mantle and an open `head_shawl`.
+  - Travellers wear the new petasos or a kausia, and labourers wear the exomis with a pilos and cropped hair.
+  - Everyone has sandals and hands. Poses include pointing or raising an arm toward the statue, and the pilgrims are grouped and face it.
+  - Six walkers use `walk(knee=True, turn=True)` on three-point paths.
+- **Ships (structure).** Galleys have a higher gunwale, raised bulwark strakes and outrigger boxes.
+- **Build order.** Ships, people and birds are now built before the town and vegetation, because their joins and bakes re-evaluate the depsgraph and become slow (about 70 s extra) once about 15k instances exist. The timing prints are left in `build()`.
+
+## Shot list (60 s, r2)
 | # | Name | Time | Lens | Content |
 |---|------|------|------|---------|
-| 1 | predawn | 0–8 s | 24 mm | Low dolly over the waves NE of the town. A trihemiolia under brailed square sail crosses the dawn glow; merchantmen beyond; Carian coast on the horizon. |
-| 2 | sunrise | 8–17 s | 85 mm | Across Mandraki: the sun's first ray slides down the crown and statue while the town stays in shadow. |
-| 3 | harbour | 17–27 s | 60 mm | Crane rising over the Mandraki mole and tower. Galleys, merchantmen and ship sheds; the terraced town; the statue on its white base above. |
-| 4 | scale | 27–37 s | 18 mm | Worm's-eye: people at the plinth, tilting up past the toes and drapery to the shading hand. |
-| 5 | crown | 37–46 s | 135 mm | A 40° orbit around the crowned head against the sky. |
-| 6 | reveal | 46–55 s | 35 mm | Pull-back and rise from the statue over the temenos, the gridded town and Monte Smith. |
-| 7 | coda | 55–60 s | 22 mm | Dusk, after the earthquake: lower legs on the pedestal, the hollow body broken on the paving. |
+| 1 | predawn | 0–8 s | 30 mm | From inside Mandraki, between the two mole towers: a trihemiolia rows out (sail furled) toward the dawn glow over Caria; gulls cross near the lens. |
+| 2 | sunrise | 8–18 s | 150→165 mm | Across Mandraki: first light on the statue, which sits on the right third; the town below stays in the Carian mountains' shadow. |
+| 3 | harbour | 18–25 s | 70 mm | From the St Nicholas mole: moored galleys in the foreground, the terraced town, and the statue on the left third. |
+| 4 | scale | 25–36 s | 15 mm | Low among the pilgrims at the krepis, then crane up and back until the statue fills the frame. |
+| 5 | crown | 36–42 s | 135 mm | Orbit round the head: anastole hair, rays all round, the shading hand. |
+| 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
+| 7 | coda | 52–60 s | 24 mm | Dusk, after c. 226 BCE: a slow crane DOWN onto the fallen body, with the stumps on the pedestal behind (not a pull-back). |
 
 ## Known weaknesses
-- At thumb resolution the face still reads somewhat mask-like. Seen from the side, the rays look like thin fins.
+- At thumb resolution the face still reads somewhat mask-like. From the front, a ring of rays inevitably recalls the Statue of Liberty, and the anastole is partly hidden behind the shading hand in shot 5. From the front, the raised forearm can still read a little like a salute.
+- The coda's last frames crop the fallen head slightly at the bottom edge. Shot 3's statue is small in frame: it is a context shot.
 - Houses are plain boxes with no doors, windows or courtyard detail, and the town is uniform and very dense in the wide shots. Monte Smith reads as a low ridge.
 - Ships are adequate at mid distance but have simplified hulls, no crew and static oars.
 - Shot 3 opens on a fairly plain mole wall, and the near water still reflects strongly at grazing angles, as physics says it should.
 - The fallen body is placed by hand. A few interior iron bars may pass through the shell near the rims. The ruin's people are the same pilgrims as in the main scene, which is plausible: Pliny says people came to see it.
 - Plate seams barely show at thumb resolution.
-- The pedestal height (15 m) and crown-ray length (0.52 head) depart from the brief's suggested values (12 m, 0.8 head) on coordinator review. The verdigris streaks also come from review, against the brief's note.
+- The pedestal height (15 m) and crown-ray length (0.52 head) depart from the brief's suggested values (12 m, 0.8 head) on coordinator review. In r2 the verdigris was removed from the standing statue, as the director decided.
 - Toolkit: no bugs found; all helpers are local (`seg_ell`, `make_ship`, `mat_bronze`, `make_ruin`).

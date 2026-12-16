@@ -27,13 +27,16 @@ SLOPE = HEIGHT / HALF            # tan(51.84 deg)
 PYR_TIP_H = 1.5                  # pyramidion height
 WATER_Z = -39.3
 
-# haul road (shot 3): the statue is dragged east along y = HAUL_Y on the plateau south of the pyramid
-HAUL_Y = -860.0
-HAUL_X0 = -14.0                  # sledge centre at frame 1
+# haul road (shot 3): the statue is dragged out from the pyramid-side workshops toward the south-west,
+# 700 m from the pyramid, so a low front three-quarter camera looks back at it with the pyramid behind
+HAUL_S0 = (-431.0, -552.0)       # sledge centre at frame 1
+HAUL_HEAD = math.radians(216.0)  # travel direction (math angle, CCW from +X)
 HAUL_SPEED = 0.42                # m/s
 HAUL_Z = 0.4
 # quarry south-east of the pyramid (the main Khufu quarry)
 QX, QY = 60.0, -335.0
+QAX, QAY = 110.0, 65.0         # quarry pit half sizes
+QSTEP, QW = 4.3, 14.0          # bench height and width
 
 
 def height_fn(X, Y):
@@ -56,13 +59,14 @@ def height_fn(X, Y):
     z = z + fp * (mounds + dikes * W.smoothstep(900, 1100, X) + edge_bank)
     # harbour-town mound (raised bank with palms) at the edge of the She-Khufu basin
     z = z + fp * 3.6 * np.exp(-(((X - 1150) / 85.0) ** 2 + ((Y - 70) / 70.0) ** 2) ** 1.5)
-    # quarry: terraced cut south-east of the pyramid (worked faces in 3 benches, ~13 m deep)
-    rq = np.sqrt(((X - QX) / 115.0) ** 2 + ((Y - QY) / 70.0) ** 2)
-    q = np.clip((1.0 - rq) / 0.45, 0.0, 1.0) * 3.0
-    bench = np.floor(q) + W.smoothstep(0.86, 1.0, q - np.floor(q))
-    z = z - 4.3 * np.minimum(bench, 3.0)
+    # quarry pit (the terraced faces are explicit meshes; the terrain only makes room for them)
+    inset = np.minimum(QAX - np.abs(X - QX), QAY - np.abs(Y - QY))
+    z = z - 16.5 * W.smoothstep(0.5, 8.0, inset)
     # haul road: levelled strip for the statue transport
-    road = np.exp(-((Y - HAUL_Y) / 16.0) ** 2) * W.smoothstep(-420, -250, X) * W.smoothstep(420, 250, X)
+    hx, hy = math.cos(HAUL_HEAD), math.sin(HAUL_HEAD)
+    rx, ry = X - HAUL_S0[0], Y - HAUL_S0[1]
+    along = rx * hx + ry * hy; across = -rx * hy + ry * hx
+    road = np.exp(-(across / 22.0) ** 2) * W.smoothstep(-160, -90, along) * W.smoothstep(160, 90, along)
     z = z * (1 - road) + HAUL_Z * road
     # Mokattam hills on the far eastern horizon
     z = z + W.smoothstep(14000, 20000, X) * (120 + 60 * W.fbm(X, Y, 0.0004, 3, seed=8))
@@ -149,46 +153,62 @@ def sash(root, s, mat, name):
     return o
 
 
-def build_statue(granite, gilt):
-    """Red-granite striding king (Old Kingdom canon: left foot forward, fists clenched, kilt, white
-    crown, false beard, back pillar), ~4.3 m on its base. Returns one baked mesh (front = -Y)."""
-    H = 3.9
-    st = W.make_person('KingStatue', height=H, skin='#9C5A4E', garment='kilt', cloth='#9C5A4E',
-                       hair_style='shaved', hands=True, seed=7)
-    s = st['s']
-    W.set_pose(st, 'arms_down')
-    hipR = bpy.data.objects[st['limbs'][1]]          # +X pivot = anatomical LEFT leg -> forward
-    hipL = bpy.data.objects[st['limbs'][0]]
-    hipR.rotation_euler.x = -0.30
-    hipL.rotation_euler.x = 0.06
-    # white crown (hedjet)
-    prof = [(0.0, 0.0), (0.104, 0.0), (0.1, 0.05), (0.082, 0.17), (0.062, 0.27), (0.052, 0.32),
-            (0.06, 0.37), (0.046, 0.405), (0.0, 0.425)]
-    cr = W.lathe('KingCrown', [(r * s, z * s) for r, z in prof], 20, granite)
-    cr.location = (0, 0.012 * s, 1.6 * s); cr.parent = st
-    for c in st.users_collection:
-        if cr.name not in c.objects:
-            c.objects.link(cr)
-    # false beard
-    bd = W.box('KingBeard', (0.035 * s, 0.03 * s, 0.09 * s), (0, -0.075 * s, 1.47 * s), granite)
-    bd.parent = st
-    # base and back pillar
-    bs = W.box('KingBase', (0.62 * s, 1.0 * s, 0.16 * s), (0, -0.05 * s, -0.08 * s), granite)
-    bs.parent = st
-    bp = W.box('KingPillar', (0.3 * s, 0.1 * s, 1.36 * s), (0, 0.15 * s, 0.68 * s), granite)
-    bp.parent = st
-    for o in (bd, bs, bp):
-        for c in st.users_collection:
-            if o.name not in c.objects:
-                c.objects.link(o)
-    bpy.context.view_layer.update()
-    # lift so the base sits at z=0
-    st.location.z = 0.16 * s
-    ob = W.bake_person(st, 'KingStatueBaked')
-    for i in range(len(ob.data.materials)):
-        ob.data.materials[i] = granite
-    ob.scale = (1.22, 1.22, 1.0)          # stone canon: broad shoulders, arms carved against the body
-    return ob
+def _hexa(bm, z0, z1, b, t, cb=(0.0, 0.0), ct=(0.0, 0.0)):
+    """Tapered block: bottom half-sizes b=(hx, hy) centred cb at z0, top half-sizes t centred ct at z1."""
+    vs = []
+    for (z, (hx, hy), (cx, cy)) in ((z0, b, cb), (z1, t, ct)):
+        for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            vs.append(bm.verts.new((cx + sx * hx, cy + sy * hy, z)))
+    for f in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+        bm.faces.new([vs[i] for i in f])
+
+
+def build_statue(granite, name='KingStatue'):
+    """Polished red-granite striding king, Old Kingdom canon, carved as one stone block: base, back
+    pillar to the shoulders, left foot forward, arms fused to the sides with clenched fists, pleated
+    shendyt kilt with belt, broad shoulders, nemes head-cloth with lappets and uraeus, false beard,
+    face (brow, nose, lips). Front = +X, base bottom at z=0; ~6.5 m tall."""
+    bm_blk = bmesh.new()      # bevelled blocks (flat shaded)
+    bm_org = bmesh.new()      # organic parts (smooth)
+    Zb = 0.7
+    _hexa(bm_blk, 0.0, Zb, (1.4, 0.78), (1.4, 0.78), (0.42, 0), (0.42, 0))                # base
+    _hexa(bm_blk, Zb, 5.3, (0.26, 0.5), (0.24, 0.46), (-0.52, 0), (-0.5, 0))              # back pillar
+    # legs: left (+Y) striding forward, right vertical; feet
+    W._tube(bm_org, [(0.86, 0.27, Zb + 0.22), (0.5, 0.27, Zb + 1.55), (0.08, 0.27, 3.0)], [0.2, 0.27, 0.37], 12)
+    W._tube(bm_org, [(-0.04, -0.27, Zb + 0.22), (-0.04, -0.27, Zb + 1.55), (0.0, -0.27, 3.0)], [0.2, 0.27, 0.37], 12)
+    _hexa(bm_blk, Zb, Zb + 0.26, (0.45, 0.18), (0.38, 0.15), (1.02, 0.27), (0.98, 0.27))
+    _hexa(bm_blk, Zb, Zb + 0.26, (0.45, 0.18), (0.38, 0.15), (0.12, -0.27), (0.08, -0.27))
+    # kilt, belt and front tab
+    _hexa(bm_blk, 2.7, 3.62, (0.44, 0.6), (0.36, 0.52))
+    _hexa(bm_blk, 3.55, 3.72, (0.37, 0.53), (0.36, 0.52))
+    _hexa(bm_blk, 2.85, 3.6, (0.05, 0.22), (0.05, 0.12), (0.47, 0.02), (0.39, 0.02))
+    # torso (broad, tapered) with chest, shoulders and neck
+    _hexa(bm_blk, 3.66, 5.32, (0.31, 0.5), (0.34, 0.8))
+    for sy in (-1, 1):
+        W._ell(bm_org, (0.2, sy * 0.33, 4.85), (0.2, 0.3, 0.2), 12)                         # pectorals
+        W._ell(bm_org, (0.0, sy * 0.8, 5.2), (0.3, 0.27, 0.27), 12)                         # shoulders
+        _hexa(bm_blk, 3.4, 5.2, (0.17, 0.15), (0.19, 0.17), (0.04, sy * 0.86), (0.0, sy * 0.86))   # arms
+        W._ell(bm_org, (0.06, sy * 0.86, 3.28), (0.2, 0.17, 0.21), 10)                      # fists
+        W._tube(bm_org, [(0.27, sy * 0.86, 3.28), (0.33, sy * 0.86, 3.28)], [0.07, 0.07], 8)  # emblematic staff end
+    W._tube(bm_org, [(0.0, 0, 5.25), (0.02, 0, 5.72)], [0.24, 0.21], 12)                    # neck
+    # head and face
+    W._ell(bm_org, (0.04, 0, 5.98), (0.32, 0.28, 0.4), 16)
+    _hexa(bm_blk, 6.02, 6.1, (0.04, 0.22), (0.03, 0.2), (0.33, 0), (0.33, 0))              # brow ridge
+    _hexa(bm_blk, 5.86, 6.04, (0.07, 0.06), (0.025, 0.045), (0.36, 0), (0.36, 0))          # nose
+    _hexa(bm_blk, 5.76, 5.8, (0.03, 0.1), (0.03, 0.1), (0.34, 0), (0.34, 0))               # lips
+    _hexa(bm_blk, 5.28, 5.68, (0.06, 0.06), (0.07, 0.08), (0.36, 0), (0.3, 0))             # false beard
+    # nemes: cap, side wings over the shoulders, lappets, queue, brow band, uraeus
+    W._ell(bm_org, (-0.1, 0, 6.08), (0.39, 0.37, 0.38), 16)
+    _hexa(bm_blk, 5.45, 6.05, (0.2, 0.56), (0.16, 0.38), (-0.12, 0), (-0.08, 0))
+    for sy in (-1, 1):
+        _hexa(bm_blk, 4.85, 5.55, (0.05, 0.12), (0.05, 0.11), (0.2, sy * 0.43), (0.16, sy * 0.42))
+    _hexa(bm_blk, 5.15, 5.9, (0.1, 0.16), (0.12, 0.26), (-0.42, 0), (-0.38, 0))
+    W._tube(bm_org, [(0.2, -0.33, 6.16), (0.3, 0, 6.18), (0.2, 0.33, 6.16)], [0.035, 0.035, 0.035], 6)
+    W._tube(bm_org, [(0.3, 0, 6.18), (0.36, 0, 6.3), (0.33, 0, 6.38)], [0.05, 0.035, 0.025], 6)
+    o1 = W.bm_to_obj(name + '_blk', bm_blk, granite)
+    bv = o1.modifiers.new('Bevel', 'BEVEL'); bv.width = 0.035; bv.segments = 2; bv.limit_method = 'ANGLE'
+    o2 = W.bm_to_obj(name + '_org', bm_org, granite, smooth=True)
+    return W.join([o1, o2], name)
 
 
 def build(quality):
@@ -209,7 +229,7 @@ def build(quality):
     mudbrick = W.mat('Mudbrick', '#8A6A4A', rough=0.95, var=0.12, var_scale=0.3,
                      courses=dict(h=0.18, w=0.015, depth=0.15, vjoint=0.38))
     granite = W.mat('RedGranite', '#9C5A4E', rough=0.3, var=0.25, var_scale=40, var_color='#3E2C28')
-    statue_granite = W.mat('StatueGranite', '#9A5848', rough=0.22, spec=0.6, var=0.3, var_scale=60, var_color='#3A2A26')
+    statue_granite = W.mat('StatueGranite', '#A05A48', rough=0.3, spec=0.6, var=0.55, var_scale=14, var_color='#2A1E1C')
     basalt = W.mat('Basalt', '#3A3A38', rough=0.4, var=0.1, var_scale=3)
     wall_l = W.mat('EnclosureWall', '#D8CDB6', rough=0.75, var=0.06, var_scale=0.1, dirt=0.2)
     ground = W.mat_ground('Plateau', ['#D2B286', '#BC9C6E', '#A48860'], scale=0.006, detail_scale=0.12,
@@ -325,21 +345,48 @@ def build(quality):
             W.battered_box('MastabaE', 20, 32, 6, 76, (x, y, hz(x, y) - 0.3), mastaba)
             W.battered_box('MastabaE2', 20, 32, 6, 76, (x + 22, y, hz(x + 22, y) - 0.3), mastaba)
 
-    # quarry: spoil heaps, abandoned blocks and a ramp at the north lip
-    blk_m = W.mat('QuarryBlock', '#CDB48C', 0.85, var=0.12, var_scale=1.2)
-    for i in range(40):
-        a = rnd.uniform(0, 2 * math.pi); rr = rnd.uniform(0.15, 0.75)
-        x = QX + math.cos(a) * 115 * rr; y = QY + math.sin(a) * 70 * rr
-        W.box('QBlock', (rnd.uniform(1.2, 2.4), rnd.uniform(1.0, 1.8), rnd.uniform(0.8, 1.3)),
-              (x, y, hz(x, y) + 0.45), blk_m, rot=(0, 0, rnd.uniform(0, 3.14)))
-    for i in range(9):
+    # quarry: a rectangular terraced pit, three benches of fresh-cut faces with block joints, a floor
+    # being worked in a grid of half-cut blocks, spoil heaps on the rim, a ramp out at the north end
+    qface = W.mat('QuarryFace', '#E0CFAB', 0.8, var=0.1, var_scale=0.6, var_color='#B89E74',
+                  courses=dict(h=1.1, w=0.05, depth=0.25, vjoint=1.7, block_var=0.08), bump=0.2, bump_scale=4)
+    blk_m = W.mat('QuarryBlock', '#D8C59E', 0.85, var=0.12, var_scale=1.2)
+    for kq in range(3):
+        top = -QSTEP * kq + (0.15 if kq == 0 else 0.0)
+        ox_, oy_ = QAX - QW * kq, QAY - QW * kq
+        ix_, iy_ = ox_ - QW, oy_ - QW
+        hgt = top + 17.5
+        for sgn in (-1, 1):
+            W.box('QBench%d' % kq, (2 * ox_, QW, hgt), (QX, QY + sgn * (oy_ - QW / 2), top - hgt / 2), qface)
+            W.box('QBench%d' % kq, (QW, 2 * iy_, hgt), (QX + sgn * (ox_ - QW / 2), QY, top - hgt / 2), qface)
+    fx, fy = QAX - 3 * QW, QAY - 3 * QW
+    W.box('QFloor', (2 * fx, 2 * fy, 4.6), (QX, QY, -QSTEP * 3 - 2.3), qface)
+    # half-cut blocks in rows on the floor (channels between them), loose blocks on the benches
+    for i in range(10):
+        for j in range(4):
+            if rnd.random() < 0.25:
+                continue
+            W.box('QCut', (1.9, 1.3, 1.1), (QX - fx + 4 + i * 2.3, QY - fy + 4 + j * 1.7, -QSTEP * 3 + 0.55), blk_m)
+    for i in range(30):
+        kq = rnd.randrange(0, 3)
+        side = rnd.random()
+        if side < 0.5:
+            x = QX + rnd.uniform(-1, 1) * (QAX - QW * kq - 4); y = QY + rnd.choice([-1, 1]) * (QAY - QW * kq - rnd.uniform(3, 11))
+        else:
+            x = QX + rnd.choice([-1, 1]) * (QAX - QW * kq - rnd.uniform(3, 11)); y = QY + rnd.uniform(-1, 1) * (QAY - QW * kq - 4)
+        W.box('QBlock', (rnd.uniform(1.2, 2.2), rnd.uniform(1.0, 1.6), rnd.uniform(0.8, 1.2)),
+              (x, y, -QSTEP * kq + (0.15 if kq == 0 else 0) + 0.5), blk_m, rot=(0, 0, rnd.uniform(-0.3, 0.3)))
+    # ramp from the floor up the north end
+    ramp_len = 3 * QSTEP / math.tan(math.radians(13))
+    W.box('QRamp', (8.0, ramp_len, 2.0), (QX + 30, QY + QAY - ramp_len * math.cos(math.radians(13)) / 2, -QSTEP * 1.5 - 1.0),
+          W.mat('RampRubble', '#BFA57E', 0.95, var=0.15, var_scale=2), rot=(math.radians(13), 0, 0))
+    for i in range(12):
         a = rnd.uniform(0, 2 * math.pi)
-        x = QX + math.cos(a) * 150; y = QY + math.sin(a) * 100
+        x = QX + math.cos(a) * (QAX + 30); y = QY + math.sin(a) * (QAY + 28)
         if y > QY + 40:
             continue
         bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
         for v in bm.verts:
-            v.co.x *= rnd.uniform(14, 24); v.co.y *= rnd.uniform(10, 18); v.co.z *= rnd.uniform(3, 5)
+            v.co.x *= rnd.uniform(12, 20); v.co.y *= rnd.uniform(8, 14); v.co.z *= rnd.uniform(3, 5)
         W.bm_to_obj('Spoil', bm, ground, loc=(x, y, hz(x, y) - 1.0), smooth=True)
 
     # workers' town (Heit el-Ghurab) low mudbrick blocks to the SSE at the plateau foot
@@ -436,7 +483,8 @@ def build(quality):
     # ---------------- boats ----------------
     boats = W.coll('Boats')
     mc = {}
-    skins = ['#8D5A3B', '#6E4428', '#A86F4C', '#7A4E33']
+    skins = ['#8D5A3B', '#6E4428', '#A86F4C', '#7A4E33', '#5C3923', '#9A6A4A', '#B0805C', '#80553C', '#674030']
+    whites = ['#EDE8DA', '#E3DAC4', '#F3EFE4', '#D9CFB6', '#E8DEC6', '#CFC3A8']
     BL = 26.0
     barge = W.make_boat('StoneBarge', 'egypt_barge', BL, mats=dict(wood=wood, sail=linen, rope=rope), cargo='#E9E1CF',
                         sail=False, collection=boats)
@@ -462,36 +510,54 @@ def build(quality):
     stow = W.bm_to_obj('StowedMast', bm, wood, boats, smooth=True)
     stow.data.materials.append(linen)
     stow.parent = barge
-    # oars with rowers (rowers face aft, stroke ~2.4 s)
+    # oars with rowers (rowers face aft, stroke ~2.4 s). Oar sweep, blade dip, splash and the rower's
+    # body swing are all driven by the same phase-locked sine: handle x = +0.4 sin(phi); the rower leans
+    # toward the stern (catch) when the handle is aft, the blade is down only during the pull.
     STROKE = 2.4 * 24
-    oar_x = [9.6, 8.2, 6.8, -9.4]
+    wet_oar = W.mat('WetOar', '#4A3422', rough=0.18, spec=0.7)
+    foam = W.mat('Splash', '#D9D2C2', rough=0.4, translucent=0.3)
+    oar_x = [9.4, 7.9, 6.4, -8.6]
     for i, ox in enumerate(oar_x):
         for sd in (-1, 1):
             bm = bmesh.new()
-            a = 0.42
+            a = 0.22
             inb = Vector((0, -sd * 1.25 * math.cos(0.2), 1.25 * math.sin(0.2)))
-            outb = Vector((0, sd * 4.6 * math.cos(a), -4.6 * math.sin(a)))
-            W._tube(bm, [inb, outb], [0.04, 0.035], 6)
-            bdc = outb + Vector((0, sd * 0.25, -0.1))
+            outb = Vector((0, sd * 4.9 * math.cos(a), -4.9 * math.sin(a)))
+            W._tube(bm, [inb, outb], [0.075, 0.065], 8)
+            bdc = outb + Vector((0, sd * 0.45, -0.1))
             bmesh.ops.create_cube(bm, size=1.0, matrix=W.Matrix.Translation(bdc) @
-                                  W.Matrix.Rotation(-sd * a, 4, 'X') @ W.Matrix.Diagonal((0.32, 0.9, 0.04, 1)))
-            oar = W.bm_to_obj('Oar%d_%d' % (i, sd), bm, wood, boats, smooth=False)
+                                  W.Matrix.Rotation(-sd * a, 4, 'X') @ W.Matrix.Diagonal((0.42, 1.2, 0.06, 1)))
+            oar = W.bm_to_obj('Oar%d_%d' % (i, sd), bm, wet_oar, boats, smooth=False)
             oar.parent = barge
             oar.location = (ox, sd * beam * 0.44, gun_z)
             oar.rotation_euler = (0, 0, 0)
             oar.keyframe_insert('rotation_euler', frame=1)
-            ph = i * 0.25
+            ph = i * 0.35
             _sine_mod(oar, 'rotation_euler', 2, 0.32 * sd, STROKE, phase=ph)
-            _sine_mod(oar, 'rotation_euler', 0, 0.09 * sd, STROKE, phase=ph + math.pi / 2)
+            _sine_mod(oar, 'rotation_euler', 0, -0.12 * sd, STROKE, phase=ph + math.pi / 2)
+            # splash ring where the loom meets the water, pulsing while the blade is in
+            bm = bmesh.new()
+            bmesh.ops.create_circle(bm, cap_ends=True, segments=14, radius=0.7)
+            for v in bm.verts:
+                v.co.x *= 0.8
+            spl = W.bm_to_obj('Splash%d_%d' % (i, sd), bm, foam, boats, loc=(0, sd * 4.4, -gun_z + 0.03))
+            spl.parent = oar
+            spl.scale = (1, 1, 1)
+            for ax in (0, 1):
+                spl.keyframe_insert('scale', index=ax, frame=1)
+                for fc in W.fcurves_of(spl):
+                    if fc.data_path == 'scale' and fc.array_index == ax:
+                        fc.keyframe_points[0].co.y = 0.0
+                _sine_mod(spl, 'scale', ax, 0.75, STROKE, phase=ph + math.pi / 2, offset=0.75)
             rw = W.make_person('Rower%d_%d' % (i, sd), random.uniform(1.62, 1.72), skin=random.choice(skins),
-                               garment='kilt', cloth='#E8E2D2', hair_style=random.choice(['cropped', 'shaved']),
+                               garment='kilt', cloth=random.choice(whites), hair_style=random.choice(['cropped', 'shaved']),
                                mats_cache=mc, collection=boats, seed=600 + i * 2 + sd)
             W.hold(None, rw, pose='pull', lean_deg=14)
             rw.parent = barge
-            rw.location = (ox - 0.75, sd * (beam * 0.44 - 1.0), deck_z)
+            rw.location = (ox + 0.6, sd * (beam * 0.44 - 1.22), deck_z)
             rw.rotation_euler = (math.radians(14), 0, -math.pi / 2)
             rw.keyframe_insert('rotation_euler', index=0, frame=1)
-            _sine_mod(rw, 'rotation_euler', 0, math.radians(10), STROKE, phase=ph + math.pi)
+            _sine_mod(rw, 'rotation_euler', 0, math.radians(11), STROKE, phase=ph + math.pi)
     sm = W.make_person('Steersman', 1.7, skin='#6E4428', garment='kilt', hair_style='cropped', mats_cache=mc,
                        collection=boats, seed=640, pose='arm_forward')
     sm.parent = barge; sm.location = (-11.6, 0.6, deck_z + 0.35); sm.rotation_euler = (0, 0, math.pi / 2)
@@ -511,139 +577,161 @@ def build(quality):
     # ---------------- people ----------------
     people = W.coll('People')
     # ---- Shot 3: the statue transport ----
+    # Sledge frame: local +X = direction of travel, +Y = left of travel (the camera side).
+    hd = Vector((math.cos(HAUL_HEAD), math.sin(HAUL_HEAD), 0))
+    lt = Vector((-hd.y, hd.x, 0))
+    S0 = Vector((HAUL_S0[0], HAUL_S0[1], HAUL_Z))
+
+    def L3(lx, ly, lz=0.0):
+        return S0 + hd * lx + lt * ly + Vector((0, 0, lz))
     sled_root = bpy.data.objects.new('SledRoot', None); W.link(sled_root, people)
     sl_parts = []
-    for sy in (-0.8, 0.8):                                    # runners with upturned fronts
-        sl_parts.append(W.box('Runner', (5.2, 0.3, 0.32), (0, sy, 0.16), wood))
-        sl_parts.append(W.box('RunnerTip', (0.9, 0.3, 0.3), (2.85, sy, 0.38), wood, rot=(0, -0.55, 0)))
-    for k in range(6):
-        sl_parts.append(W.box('Crossbeam', (0.24, 2.0, 0.2), (-2.2 + k * 0.88, 0, 0.42), wood))
-    sl_parts.append(W.box('SledDeck', (3.0, 1.7, 0.08), (0, 0, 0.56), wood))
-    statue = build_statue(statue_granite, None)
-    statue.location = (0, 0, 0.6); statue.rotation_euler = (0, 0, math.pi / 2)
+    for sy in (-0.95, 0.95):                                  # runners with upturned fronts
+        sl_parts.append(W.box('Runner', (7.0, 0.36, 0.34), (0, sy, 0.17), wood, bevel=0.03))
+        sl_parts.append(W.box('RunnerTip', (1.0, 0.36, 0.32), (3.8, sy, 0.42), wood, rot=(0, -0.55, 0), bevel=0.03))
+    for k in range(8):
+        sl_parts.append(W.box('Crossbeam', (0.26, 2.45, 0.22), (-3.1 + k * 0.88, 0, 0.44), wood, bevel=0.02))
+    sl_parts.append(W.box('SledDeck', (3.4, 2.0, 0.08), (0.42, 0, 0.56), wood))
+    sl_parts.append(W.box('ToggleBar', (0.2, 2.6, 0.2), (3.45, 0, 0.45), wood))
+    statue = build_statue(statue_granite)
+    statue.location = (0, 0, 0.6)
     sl_parts.append(statue)
-    # lashings: ropes from the runner ends over the statue's base and legs
+    # lashings: ropes from the runners over the base, a padded band round the legs
     bm = bmesh.new()
-    for sx in (-1.25, 1.25):
-        for sy in (-1, 1):
-            W._tube(bm, [(sx, sy * 0.85, 0.35), (sx * 0.45, sy * 0.55, 1.15), (sx * 0.2, sy * 0.3, 1.6)], [0.035] * 3, 5)
-    W._tube(bm, [(0.95 * math.cos(a), 0.62 * math.sin(a), 1.2) for a in np.linspace(0, 2 * math.pi, 17)], [0.04] * 17, 5)
+    for sx in (-0.9, 0.5, 1.6):
+        W._tube(bm, [(sx, -1.0, 0.3), (sx, -0.8, 1.32), (sx, 0.8, 1.32), (sx, 1.0, 0.3)], [0.04] * 4, 5)
+    W._tube(bm, [(0.2 + 0.62 * math.cos(a), 0.68 * math.sin(a), 2.05) for a in np.linspace(0, 2 * math.pi, 17)], [0.05] * 17, 5)
     sl_parts.append(W.bm_to_obj('Lashing', bm, rope, people, smooth=True))
-    # wet patch in front of the runners (water is poured there continuously)
+    # wet strip in front of the runners (water is poured there continuously)
     bm = bmesh.new()
-    bmesh.ops.create_circle(bm, cap_ends=True, segments=16, radius=1.0)
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=20, radius=1.0)
     for v in bm.verts:
-        v.co.x *= 1.6; v.co.y *= 1.1
-    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(3.9, 0, 0.012)))
+        v.co.x *= 2.2; v.co.y *= 1.5
+    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(5.2, 0, 0.012)))
+    # dust kicked up at the runners and under the crew: thin, low volumes that travel with the sledge
+    dust = bpy.data.materials.new('Dust'); dust.use_nodes = True
+    nt = dust.node_tree; nt.nodes.clear()
+    vo = nt.nodes.new('ShaderNodeVolumePrincipled'); vo.inputs['Color'].default_value = W.hexc('#CDB08A')
+    vo.inputs['Density'].default_value = 0.35
+    ou = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(vo.outputs[0], ou.inputs['Volume'])
+    for (cx, cy, rx, ry_, rz, dens) in [(3.2, 0.95, 1.6, 0.8, 0.45, 1.0), (3.2, -0.95, 1.6, 0.8, 0.45, 1.0),
+                                       (-3.6, 0.0, 1.8, 1.6, 0.5, 0.6)]:
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+        for v in bm.verts:
+            v.co.x *= rx; v.co.y *= ry_; v.co.z *= rz
+        sl_parts.append(W.bm_to_obj('Dust', bm, dust, people, loc=(cx, cy, 0.15), smooth=True))
     for o in sl_parts:
         o.parent = sled_root
     T3 = 13 * 24
     D3 = HAUL_SPEED * T3 / 24
-    sled_root.location = (HAUL_X0, HAUL_Y, HAUL_Z); sled_root.keyframe_insert('location', frame=1)
-    sled_root.location = (HAUL_X0 + D3, HAUL_Y, HAUL_Z); sled_root.keyframe_insert('location', frame=1 + T3)
+    sled_root.rotation_euler = (0, 0, HAUL_HEAD)
+    sled_root.location = S0; sled_root.keyframe_insert('location', frame=1)
+    sled_root.location = S0 + hd * D3; sled_root.keyframe_insert('location', frame=1 + T3)
     W._linear_fcurves(sled_root)
-    hd = Vector((1, 0, 0))
-    heading = math.atan2(-hd.x, hd.y) + math.pi           # walk()'s heading for +X travel
+    heading = math.atan2(-hd.x, hd.y) + math.pi           # walk()'s heading for travel along hd
 
-    def place_walker(p, grip_world_rel, side, speed=HAUL_SPEED, stride=16):
-        """Set p so that its hand socket `side` sits at grip_world_rel (relative to sled frame-1 position)."""
+    def place_walker(p, lx, ly, side, speed=HAUL_SPEED, stride=22):
+        """Walk p along hd so that its hand socket `side` sits at sledge-local (lx, ly) at frame 1."""
         p.location = (0, 0, 0)
         p.rotation_euler = (p.get('lean', 0.0), 0, heading)
         bpy.context.view_layer.update()
         so = W.hand_socket(p, side).matrix_world.translation.copy()
         so.z = 0
-        base = Vector((HAUL_X0, HAUL_Y, HAUL_Z)) + grip_world_rel - so
+        base = L3(lx, ly) - so
         base.z = HAUL_Z
         W.walk(p, [tuple(base), tuple(base + hd * (D3 + 0.5))], speed=speed, stride_deg=stride, arm_deg=10)
         return base
 
-    # 4 ropes x 9 men, men alternate sides of their rope; the gripping hand is on the rope
-    ROPES = (-2.4, -0.8, 0.8, 2.4)
-    ROW0, ROWD = 4.4, 1.2
+    # 4 ropes x 12 men (a ~60 t granite colossus); men alternate sides of their rope, gripping hand on it
+    ROPES = (-2.5, -0.85, 0.85, 2.5)
+    ROW0, ROWD = 5.9, 1.15
     k = 0
     grips = {r: [] for r in ROPES}
     for ri, ry in enumerate(ROPES):
-        for row in range(9):
+        for row in range(12):
             left = (row + ri) % 2 == 0                         # man on the +Y (left-of-travel) side of the rope
             side = 'L' if left else 'R'                         # 'L' socket = anatomical right hand (-Y side)
             gx = ROW0 + row * ROWD + random.uniform(-0.12, 0.12)
-            p = W.make_person('Hauler%d' % k, height=random.uniform(1.6, 1.72), skin=random.choice(skins),
-                              garment=random.choice(['kilt', 'kilt', 'loincloth']), cloth='#EDE8DA',
+            p = W.make_person('Hauler%d' % k, height=random.uniform(1.58, 1.74), skin=random.choice(skins),
+                              garment=random.choice(['kilt', 'kilt', 'loincloth']), cloth=random.choice(whites),
                               hair_style=random.choice(['cropped', 'shaved', 'cropped']), mats_cache=mc,
                               collection=people, seed=k)
-            W.hold(None, p, pose='pull', lean_deg=random.uniform(14, 19))
+            W.hold(None, p, pose='pull', lean_deg=random.uniform(13, 20))
             p.rotation_euler.z = heading
             bpy.context.view_layer.update()
             so_z = W.hand_socket(p, side).matrix_world.translation.z
-            place_walker(p, Vector((gx, ry, 0)), side, stride=random.uniform(21, 24))
+            place_walker(p, gx, ry, side, stride=random.uniform(21, 24))
             grips[ry].append((gx, so_z))
             k += 1
     for ry in ROPES:
         g = sorted(grips[ry])
         hz_ = sum(z for _, z in g) / len(g)
-        pts_r = [Vector((2.6, ry * 0.6, 0.45)), Vector((g[0][0] - 0.8, ry, hz_ - 0.12))]
+        pts_r = [Vector((3.45, ry * 0.5, 0.45)), Vector((g[0][0] - 0.9, ry, hz_ - 0.12))]
         pts_r += [Vector((gx, ry, gz)) for gx, gz in g]
         pts_r.append(Vector((g[-1][0] + 0.5, ry, g[-1][1] - 0.05)))
         bm = bmesh.new()
-        W._tube(bm, pts_r, [0.028] * len(pts_r), 6)
+        W._tube(bm, pts_r, [0.032] * len(pts_r), 6)
         r_o = W.bm_to_obj('HaulRope%d' % int(ry * 10), bm, rope, people, smooth=True)
         r_o.parent = sled_root
-    # water-pourer walking just ahead of the runners, jar tipped, a stream to the sand
-    wp = W.make_person('WaterPourer', 1.66, skin='#7A4E33', garment='kilt', hair_style='cropped', mats_cache=mc,
-                       collection=people, seed=91)
-    jar = W.lathe('PourJar', [(0.0, 0.0), (0.09, 0.02), (0.15, 0.14), (0.14, 0.26), (0.07, 0.36), (0.055, 0.42),
-                              (0.065, 0.44)], 14, jar_m)
+    # water-pourer walking ahead of the runners on the camera side, jar tipped, a stream to the sand
+    wp = W.make_person('WaterPourer', 1.66, skin='#7A4E33', garment='kilt', cloth='#F1ECDF', hair_style='cropped',
+                       mats_cache=mc, collection=people, seed=91)
+    jar = W.lathe('PourJar', [(0.0, 0.0), (0.1, 0.02), (0.17, 0.15), (0.16, 0.29), (0.08, 0.4), (0.06, 0.46),
+                              (0.075, 0.49)], 14, jar_m)
     W.link(jar, people)
-    sock = W.hold(jar, wp, side='L', pose='front', rot=(1.9, 0, 0), offset=(0.0, -0.05, -0.05))
-    wp.rotation_euler = (0, 0, heading - 0.25)
+    W.hold(jar, wp, side='L', pose='front', rot=(1.9, 0, 0), offset=(0.0, -0.05, -0.05))
+    wp.rotation_euler = (0, 0, heading + 0.5)
     bpy.context.view_layer.update()
-    wbase = Vector((HAUL_X0 + 3.55, HAUL_Y, HAUL_Z))
+    wbase = L3(4.9, 0.45)
     W.walk(wp, [tuple(wbase), tuple(wbase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22, arm_deg=6)
-    wp.rotation_euler.z = heading - 0.35
-    # stream: from the jar mouth down to the wet patch, parented to the sledge (moves with it)
+    wp.rotation_euler.z = heading + 0.5                      # half turned toward the camera side as he pours
+    wp.location = wbase
     bpy.context.view_layer.update()
+    mouth = jar.matrix_world @ Vector((0, 0, 0.47))
+    gnd = mouth.copy(); gnd.z = HAUL_Z + 0.02
+    gnd += (mouth - wp.matrix_world.translation).normalized() * 0.0
     bm = bmesh.new()
-    W._tube(bm, [Vector((3.75, 0.2, 1.05)), Vector((3.95, 0.12, 0.6)), Vector((4.0, 0.08, 0.02))],
-            [0.025, 0.02, 0.03], 6)
+    W._tube(bm, [mouth, mouth.lerp(gnd, 0.5) + Vector((0, 0, 0.03)), gnd], [0.03, 0.025, 0.04], 6)
     st_o = W.bm_to_obj('PourStream', bm, water_pour, people, smooth=True)
     st_o.parent = sled_root
-    # time-caller standing on the sledge deck in front of the statue, arm raised, clapping the beat
-    tc = W.make_person('TimeCaller', 1.68, skin='#8D5A3B', garment='kilt', hair_style='cropped', mats_cache=mc,
-                       collection=people, seed=93, pose='raised')
-    tc.parent = sled_root; tc.location = (1.15, -0.35, 0.6); tc.rotation_euler = (0, 0, -math.pi / 2 + 0.4)
-    # overseer with staff on the near side, a scribe walking with him
+    st_o.matrix_parent_inverse = sled_root.matrix_world.inverted()
+    # time-caller on the front of the statue base, facing the crew, arm raised, beating the time
+    tc = W.make_person('TimeCaller', 1.7, skin='#8D5A3B', garment='kilt', cloth='#F4F0E4', hair_style='cropped',
+                       mats_cache=mc, collection=people, seed=93, pose='raised')
+    W.set_pose(tc, 'raised', side='R')
+    tc.parent = sled_root; tc.location = (1.55, 0.5, 1.3); tc.rotation_euler = (0, 0, math.pi / 2 - 0.35)
+    # overseer with staff on the near side, ahead
     ov = W.make_person('Overseer', 1.72, skin='#8D5A3B', garment='long_kilt', cloth='#F2EEE2', headgear='wig',
                        headgear_color='#14100C', collar_color='#3D8C8A', sandals=True, mats_cache=mc, collection=people, seed=92)
     staff = W.box('Staff', (0.035, 0.035, 1.9), (0, 0, 0), wood)
     W.link(staff, people)
     W.hold(staff, ov, side='L', pose='front', offset=(0, 0, 0.35))
-    obase = Vector((HAUL_X0 + 6.5, HAUL_Y - 4.6, HAUL_Z))
+    obase = L3(12.5, 4.6)
     W.walk(ov, [tuple(obase), tuple(obase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22)
-    # water-carriers with laden donkeys bringing jars, on the far side
+    # water-carriers with laden donkeys on the far side
     for i in range(3):
         dk = W.make_donkey('Donkey%d' % i, height=1.05 + 0.05 * i, load='panniers' if i != 1 else 'sacks',
                            collection=people, seed=70 + i)
-        x0 = HAUL_X0 + 5.0 + i * 3.4
-        W.walk_quadruped(dk, [(x0, HAUL_Y + 11.0 + 0.4 * i, HAUL_Z), (x0 + 9.0, HAUL_Y + 11.0 + 0.4 * i, HAUL_Z)],
-                         speed=0.62, end_frame=T3 + 10)
+        a3 = L3(-2.0 + i * 3.4, -6.5 - 0.4 * i); b3 = a3 + hd * 9.0
+        W.walk_quadruped(dk, [(a3.x, a3.y, HAUL_Z), (b3.x, b3.y, HAUL_Z)], speed=0.62, end_frame=T3 + 10)
     kp = W.make_person('DonkeyKeeper', 1.64, skin='#6E4428', garment='loincloth', hair_style='shaved', mats_cache=mc,
                        collection=people, seed=95)
     stick = W.box('Stick', (0.025, 0.025, 1.1), (0, 0, 0), wood); W.link(stick, people)
     W.hold(stick, kp, side='L', pose='carry', offset=(0, 0, -0.1), rot=(0.4, 0, 0))
-    kbase = Vector((HAUL_X0 + 3.2, HAUL_Y + 12.0, HAUL_Z))
+    kbase = L3(-3.5, -7.6)
     W.walk(kp, [tuple(kbase), tuple(kbase + hd * 9.0)], speed=0.62, stride_deg=20)
-    # a second gang resting / waiting beside the road further on (static)
+    # a relief gang waiting beside the road behind the sledge (static)
     rest_t = []
     for i in range(4):
         rp = W.make_person('RestT%d' % i, random.uniform(1.6, 1.7), skin=random.choice(skins), garment='kilt',
-                           hair_style=random.choice(['cropped', 'shaved']), mats_cache=mc, collection=people,
-                           seed=400 + i, pose=['hand_on_hip', 'arms_down', 'greet', 'arm_forward'][i])
+                           cloth=random.choice(whites), hair_style=random.choice(['cropped', 'shaved']), mats_cache=mc,
+                           collection=people, seed=400 + i, pose=['hand_on_hip', 'arms_down', 'greet', 'arm_forward'][i])
         rest_t.append(W.bake_person(rp, 'RestBaked%d' % i))
     for o in rest_t:
         W.hide_template(o)
-    for i in range(9):
-        x = HAUL_X0 + 26 + random.uniform(0, 14); y = HAUL_Y + random.choice([-1, 1]) * random.uniform(5, 9)
-        W.instance(random.choice(rest_t), (x, y, HAUL_Z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
+    for i in range(10):
+        q3 = L3(-random.uniform(8, 22), random.choice([-1, 1]) * random.uniform(5, 9))
+        W.instance(random.choice(rest_t), (q3.x, q3.y, HAUL_Z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
 
     # ---- Shot 5: officials and a lector priest walking along the north face pavement ----
     sash_m = W.mat('Sash', '#FAF8F2', 0.9)
@@ -659,7 +747,7 @@ def build(quality):
             roll = W.box('Papyrus_roll', (0.05, 0.05, 0.3), (0, 0, 0), W.mat('PapRoll', '#E6D9A8', 0.8))
             W.link(roll, people)
             W.hold(roll, p, side='L', pose='front', rot=(1.57, 0, 0))
-        W.walk(p, [(-HALF + 3 - i * 2.2, y0 + (i % 2) * 1.2, 0.1), (-HALF + 33 - i * 2.2, y0 + (i % 2) * 1.2, 0.1)], speed=0.9)
+        W.walk(p, [(-HALF - 22 - i * 1.7, HALF + 9.5 - (i % 2) * 1.1, 0.1), (-HALF + 10 - i * 1.7, HALF + 9.5 - (i % 2) * 1.1, 0.1)], speed=0.9)
 
     # scattered figures at valley temple quay, temple court, plateau (static, distant), varied poses
     statics = []
@@ -675,7 +763,7 @@ def build(quality):
     baked = [W.bake_person(s_, 'StaticPerson%d' % i) for i, s_ in enumerate(statics)]
     for b in baked:
         W.hide_template(b)
-    for i in range(80):
+    for i in range(100):
         if i < 30:
             x, y = 800 + random.uniform(-30, 45), -50 + random.uniform(-60, 60); z = -37.5
         elif i < 48:
@@ -685,7 +773,13 @@ def build(quality):
             x = tx + 24 + random.uniform(0, 150); y = (-9 * (x - tx - 22) / (330 - tx - 22)) + random.choice([-11, 11])
             z = hz(x, y)
         else:
-            x, y = QX + random.uniform(-80, 80), QY + random.uniform(-45, 45); z = hz(x, y)
+            kq = random.randrange(1, 4)
+            if kq == 3:
+                x, y = QX + random.uniform(-fx + 2, fx - 2), QY + random.uniform(-fy + 2, fy - 2)
+            else:
+                x = QX + random.uniform(-1, 1) * (QAX - QW * kq - 3)
+                y = QY + random.choice([-1, 1]) * (QAY - QW * kq - random.uniform(2, QW - 2))
+            z = -QSTEP * kq
         W.instance(random.choice(baked), (x, y, z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
 
     # cattle grazing on the harbour mound (shot 2)
@@ -711,7 +805,7 @@ def build(quality):
     # kites over the haul road
     for i in range(2):
         root, wings = W.make_bird('KiteH%d' % i, species='kite')
-        W.fly_circle(root, wings, (HAUL_X0 + 10 + 20 * i, HAUL_Y + 40), 30 + 10 * i, 45 + 12 * i, period_s=22,
+        W.fly_circle(root, wings, (HAUL_S0[0] + 20 * i, HAUL_S0[1] + 40), 30 + 10 * i, 45 + 12 * i, period_s=22,
                      phase=i * 2.0, glide=True, flap_hz=0.4)
 
     # ---------------- shots (60 s total) ----------------
@@ -725,7 +819,7 @@ def build(quality):
         return (c[0] + d * math.cos(math.radians(az)), c[1] + d * math.sin(math.radians(az)),
                 c[2] + d * math.tan(math.radians(pitch)))
     B1 = B0 + bdir * B_SPEED * 8
-    C1a = cam_from(B0, 156, 72, 6.5); C1b = cam_from(B1, 164, 58, 5.5)
+    C1a = cam_from(B0, 156, 56, 5.5); C1b = cam_from(B1, 164, 46, 5.0)
     A1a = aim_at(C1a, az_of(C1a, (0, 0)) - 8.5, -0.6); A1b = aim_at(C1b, az_of(C1b, (0, 0)) - 8.0, -0.9)
     # sacred ibis skein crossing ~50 m in front of the camera, flying north; Egyptian geese rafting
     cm = ((C1a[0] + C1b[0]) / 2, (C1a[1] + C1b[1]) / 2)
@@ -751,6 +845,16 @@ def build(quality):
     a6 = c6 + u6 * 68 + p6 * 4.6
     W.walk_quadruped(dk6, [(a6.x, a6.y), ((a6 + u6 * 18).x, (a6 + u6 * 18).y)], speed=1.05, height_fn=height_fn,
                      end_frame=15 * 24 + 5)
+    # shot 3: low front three-quarter, 30 deg off the rope axis on the left of the travel line,
+    # looking back at the statue with the pyramid behind; slow lateral dolly with the crew
+    hd3 = Vector((math.cos(HAUL_HEAD), math.sin(HAUL_HEAD), 0))
+    S3 = Vector((HAUL_S0[0], HAUL_S0[1], HAUL_Z))
+    ca = HAUL_HEAD + math.radians(30)
+    C3a = S3 + Vector((math.cos(ca), math.sin(ca), 0)) * 24 + Vector((0, 0, 1.4))
+    v3 = (S3 - C3a); v3.z = 0; v3.normalize(); pv3 = Vector((-v3.y, v3.x, 0))
+    C3b = C3a + hd3 * D3 * 0.75 - pv3 * 3.5 + Vector((0, 0, 0.1))
+    A3a = S3 + hd3 * 1.5 + Vector((0, 0, 3.6))
+    A3b = S3 + hd3 * (D3 + 1.5) + Vector((0, 0, 3.7))
     shots = [
         # 1: low over the flood: the stone barge rows downstream, sail struck; camera trucks 65 m
         #    for parallax, the pyramid on the left third of the horizon, ibis skein crossing close
@@ -763,17 +867,15 @@ def build(quality):
                setup=light(-0.45)),
         # 3: the statue transport: long-ish lens, camera tracks with the sledge; crew in the lower
         #    half, the pyramid whole behind them
-        W.Shot('haulers', 18, 12, [(0, (HAUL_X0 + 3.0, HAUL_Y - 25.0, HAUL_Z + 1.55), (HAUL_X0 + 3.4, HAUL_Y, HAUL_Z + 2.5), 45),
-                                   (12, (HAUL_X0 + 3.0 + D3 * 0.85, HAUL_Y - 24.0, HAUL_Z + 1.6),
-                                    (HAUL_X0 + 3.4 + D3 * 0.9, HAUL_Y, HAUL_Z + 2.55), 45)],
-               fstop=11.0, shake=0.01, setup=light(-0.7)),
-        # 4: wide orbit over the quarry around the SE corner: queens' pyramids, mortuary temple
-        W.Shot('orbit', 30, 7, [(0, (430, -360, 62), (35, -80, 40), 24),
-                                (7, (230, -520, 85), (30, -90, 42), 24)],
+        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 28), (12, C3b, A3b, 28)], fstop=11.0, shake=0.008,
+               setup=light(-0.6)),
+        # 4: aerial from the south over the terraced quarry (workers on the benches) to the pyramid
+        W.Shot('orbit', 30, 7, [(0, (200, -590, 70), (70, -200, 26), 24),
+                                (7, (-60, -575, 84), (20, -170, 30), 24)],
                setup=light(-0.6)),
         # 5: ground level at the north face, looking up the 51.8 deg slope; priests for scale
-        W.Shot('slope', 37, 8, [(0, (-HALF - 13, HALF + 16, 1.6), (-60, 61, 30), 18),
-                                (8, (-HALF - 18, HALF + 10, 1.65), (-62, 57, 33), 18)], fstop=11, shake=0.01,
+        W.Shot('slope', 37, 8, [(0, (-HALF - 19, HALF + 19, 1.1), (-HALF + 15, HALF - 15, 9), 20),
+                                (8, (-HALF - 16, HALF + 16, 1.25), (-55, 55, 72), 20)], shake=0.006,
                setup=light(-0.55)),
         # 6: closing: slow push and crane-down from the east into the pyramid's silhouette; the sun
         #    slips behind the pyramidion (contre-jour), causeway and temple in the foreground

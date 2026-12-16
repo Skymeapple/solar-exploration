@@ -1344,7 +1344,7 @@ def build(quality):
     stoa('StoaW', -66, -60, -66, 60, ZS, 10, 7.0, limestone, roof, sanct)
     stoa('StoaS', 60, -66, -60, -66, ZS, 10, 7.0, limestone, roof, sanct)
     # altar of Helios in front of the statue
-    ax_, ay_, _ = local_dir(-30, 40, 0)       # off the line along which the statue later fell
+    ax_, ay_, _ = local_dir(28, 40, 0)       # off the line along which the statue later fell
     W.box('Altar', (8, 4, 1.6), (ax_, ay_, ZS + 0.8), marble, sanct, rot=(0, 0, ROT))
     W.box('AltarTop', (8.6, 4.6, 0.3), (ax_, ay_, ZS + 1.75), marble, sanct, rot=(0, 0, ROT))
     # propylon (gateway) on the east side, with steps down into the town
@@ -1612,8 +1612,8 @@ def make_shots():
                setup=light(6.0, strength=5.5, kelvin=3600, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 7: coda -- after the earthquake of c. 226 BCE: broken at the knees, lying where it fell. Dusk;
         #    a slow crane down onto the fallen body, the stumps still standing on the pedestal behind
-        W.Shot('coda', 52, 8, [(0, local_dir(-72, 66, ZS + 28), local_dir(-8, 15, ZS + 6), 24),
-                               (8, local_dir(-66, 56, ZS + 14), local_dir(-8, 15, ZS + 8), 24)],
+        W.Shot('coda', 52, 8, [(0, local_dir(-72, 66, ZS + 28), local_dir(-8, 15, ZS + 7.5), 24),
+                               (8, local_dir(-66, 56, ZS + 14), local_dir(-8, 15, ZS + 9.5), 24)],
                setup=light(2.5, az=295, strength=4.0, kelvin=2600, sky=0.12, exposure=0.6, show_ruin=True,
                            fog=dict(dist=5000, color='#8C7A78', strength=1.0, maxf=0.6, start=300))),
     ]

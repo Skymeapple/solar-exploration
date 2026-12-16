@@ -1330,8 +1330,8 @@ def build_nike(M, col, loc, rot_z, scale_h=2.0):
     # body: torso and bare arms (the right arm lifts the wreath toward Zeus)
     J = [('pelvis', (0, 0, 0.95), (0.1, 0.14)), ('waist', (0, 0, 1.08), (0.08, 0.11)), ('chest', (0.005, 0, 1.25), (0.092, 0.128)),
          ('neckb', (0.0, 0, 1.41), (0.05, 0.065)), ('neck', (0.014, 0, 1.49), 0.041),
-         ('shR', (-0.005, -0.162, 1.372), 0.045), ('elR', (0.15, -0.19, 1.36), 0.035), ('wrR', (0.3, -0.135, 1.5), 0.025),
-         ('haR', (0.345, -0.12, 1.545), 0.024),
+         ('shR', (-0.005, -0.162, 1.372), 0.045), ('elR', (0.14, -0.22, 1.35), 0.037), ('wrR', (0.28, -0.25, 1.5), 0.027),
+         ('haR', (0.32, -0.252, 1.545), 0.025),
          ('shL', (-0.005, 0.162, 1.372), 0.045), ('elL', (0.04, 0.215, 1.135), 0.035), ('wrL', (0.13, 0.215, 0.96), 0.025),
          ('haL', (0.16, 0.205, 0.9), 0.024)]
     nm = [j[0] for j in J]
@@ -1429,7 +1429,7 @@ def build_nike(M, col, loc, rot_z, scale_h=2.0):
                          0.1 + 0.055 * r, 0.06, 0.012)
     own(wa.obj('Nike_wings', gold, smooth=True, coll=col))
     # the wreath she lifts toward Zeus, and the taenia hanging from her left hand
-    hand = Vector((0.345, -0.12, 1.545))
+    hand = Vector((0.32, -0.252, 1.545))
     up = Vector((-0.45, 0, 1)).normalized()
     side = Vector((0, 1, 0))
     nrm = side.cross(up).normalized()
@@ -1699,7 +1699,7 @@ def build_zeus(M, col):
     mo = loft('Zeus_himation_shoulder', rings, drape, solid=0.1, coll=col)
     ss = mo.modifiers.new('sub', 'SUBSURF'); ss.levels = 1; ss.render_levels = 1
     # ---- Nike on the right palm, turned to Zeus, lifting a wreath to him ----
-    build_nike(M, col, U(0.345, -0.288, 0.414), math.radians(200))
+    build_nike(M, col, U(0.345, -0.288, 0.414), math.radians(220))
 
     # ---- sceptre with eagle (left hand) ----
     hx, hy = U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y
@@ -1820,19 +1820,20 @@ def build_vegetation(M):
     col = W.coll('Vegetation')
     bark = M['bark']
     plane_l = W.mat_leaf('PlaneLeaf', '#556B2C', var_color='#6F8236')
-    olive_l = W.mat_leaf('OliveLeaf', '#7C8463', var_color='#9AA07E')
-    poplar_l = W.mat_leaf('PoplarLeaf', '#7A8A5A', var_color='#B8C2A2')
-    pine_l = W.mat_leaf('PineLeaf', '#3B4A28', var_color='#4E5C30')
+    olive_l = W.mat_leaf('OliveLeaf', '#7C8463', var_color='#9AA07E', under_color='#B9BCA4')
+    poplar_l = W.mat_leaf('WhitePoplarLeaf', '#71834F', var_color='#8A9A66', translucency=0.45, under_color='#C8CEC0')
+    pine_l = W.mat_leaf('PineNeedle', '#56692E', var_color='#6E7E3C')
     cyp_l = W.mat_leaf('CypLeaf', '#2F3D22', var_color='#3E4C2A')
     olean_l = W.mat_leaf('OleanderLeaf', '#4E6A30', var_color='#C7708A')
     planes = [W.make_tree('Plane%d' % i, height=random.uniform(16, 20), crown_r=7.5, kind='broadleaf', seed=60 + i, mats=(M['plane_bark'], plane_l), trunk_r=0.55, clumps=18) for i in range(3)]
     olives = [W.make_tree('WildOlive%d' % i, height=random.uniform(5.5, 7), crown_r=3.6, kind='olive', seed=70 + i, mats=(bark, olive_l), trunk_r=0.3) for i in range(3)]
-    poplars = [W.make_tree('Poplar%d' % i, height=random.uniform(15, 19), crown_r=2.8, kind='poplar', seed=80 + i, mats=(M['poplar_bark'], poplar_l), trunk_r=0.35) for i in range(2)]
-    pines = [W.make_tree('AleppoPine%d' % i, height=random.uniform(10, 14), crown_r=4.5, kind='broadleaf', seed=90 + i, mats=(bark, pine_l), trunk_r=0.35, clumps=10, crown_flat=0.55) for i in range(3)]
+    poplars = [W.make_tree('WhitePoplar%d' % i, height=random.uniform(15, 19), crown_r=5.5, kind='white_poplar', seed=80 + i, mats=(M['poplar_bark'], poplar_l), trunk_r=0.45) for i in range(2)]
+    pines = [W.make_tree('AleppoPine%d' % i, height=random.uniform(10, 14), crown_r=4.5, kind='pine', seed=90 + i, mats=(bark, pine_l), trunk_r=0.35) for i in range(3)]
     cyps = [W.make_tree('Cypress%d' % i, height=random.uniform(11, 14), crown_r=1.6, kind='cypress', seed=95 + i, mats=(bark, cyp_l)) for i in range(2)]
-    oleanders = [W.make_tree('Oleander%d' % i, height=2.6, crown_r=1.8, kind='broadleaf', seed=99 + i, mats=(bark, olean_l), trunk_r=0.08, clumps=8) for i in range(2)]
+    oleanders = [W.make_tree('Oleander%d' % i, height=2.8, crown_r=1.9, kind='multistem', seed=99 + i, mats=(bark, olean_l, W.mat_leaf('OleanderBloom', '#E08AA8')), trunk_r=0.08, bloom='#E08AA8') for i in range(2)]
+    olives_far = [W.make_tree('GroveOlive%d' % i, height=random.uniform(5, 6.5), crown_r=3.2, kind='olive', seed=74 + i, mats=(bark, olive_l), trunk_r=0.28, card_density=0.4) for i in range(2)]
     reeds = [W.make_reeds('Reeds%d' % i, n=80, radius=2.4, height=2.6, mat=W.mat_leaf('Reed', '#8A8A4A', var_color='#B0A060'), seed=110 + i) for i in range(2)]
-    for o in planes + olives + poplars + pines + cyps + oleanders + reeds:
+    for o in planes + olives + poplars + pines + cyps + oleanders + reeds + olives_far:
         W.hide_template(o)
 
     def avoid(x, y):
@@ -1871,8 +1872,9 @@ def build_vegetation(M):
         x = r.uniform(-1500, 1500)
         yc = -420 + 45 * math.sin(x / 320.0) + 20 * math.sin(x / 97.0)
         return x, yc + r.choice([-1, 1]) * r.uniform(45, 90)
-    W.scatter(planes + poplars * 2 + oleanders * 2, 520, alph, height_fn, seed=7, scale=(0.7, 1.2), collection=col)
-    W.scatter(reeds, 260, alph, height_fn, seed=8, scale=(0.8, 1.3), collection=col)
+    W.scatter(planes + poplars * 2 + oleanders * 2, 760, alph, height_fn, seed=7, scale=(0.7, 1.2), collection=col,
+              mode='cluster', cluster_sigma=14.0)
+    W.scatter(reeds, 420, alph, height_fn, seed=8, scale=(0.8, 1.3), collection=col, mode='cluster', cluster_sigma=8.0)
     # Kronos hill: Aleppo pine with some cypress
     def kronos(r):
         a = r.uniform(0, 2 * math.pi); rr = 140 * math.sqrt(r.uniform(0.0, 1))
@@ -1882,8 +1884,25 @@ def build_vegetation(M):
     # olive groves and scattered oaks in the valley
     def valley(r):
         return r.uniform(-1200, 1400), r.uniform(-360, 900)
-    W.scatter(olives * 4 + planes + pines, 2400, valley, height_fn, seed=10, scale=(0.8, 1.2), collection=col,
-              avoid_fn=lambda x, y: (-90 < x < 120 and -70 < y < 170) or (150 < x < 400 and 80 < y < 155))
+    vav = lambda x, y: (-90 < x < 120 and -70 < y < 170) or (150 < x < 400 and 80 < y < 155) or abs(y + 420 + 45 * math.sin(x / 320.0)) < 110
+    W.scatter(planes + pines + olives, 500, valley, height_fn, seed=10, scale=(0.8, 1.2), collection=col, avoid_fn=vav,
+              mode='cluster', cluster_sigma=25.0)
+    # olive groves in field blocks, planted in rows
+    rb = random.Random(31)
+    blocks = [(rb.uniform(-1100, 1300), rb.uniform(-300, 850), rb.uniform(90, 220), rb.uniform(70, 180)) for _ in range(14)]
+    def grove(r):
+        bx, by, bw, bh = r.choice(blocks)
+        return bx + r.uniform(-bw / 2, bw / 2), by + r.uniform(-bh / 2, bh / 2)
+    W.scatter(olives_far * 3 + olives, 2600, grove, height_fn, seed=12, scale=(0.85, 1.1), collection=col, avoid_fn=vav,
+              mode='rows', row_spacing=9.0, row_dir=18.0, row_jitter=0.12, row_gap=0.08)
+    # August ground cover: dry grass and herb clumps round the Altis and the east forecourt
+    def gc(r):
+        return r.uniform(-75, 105), r.uniform(-55, 125)
+    W.scatter_herbs(900, gc, height_fn, seed=21, collection=col, mode='cluster', cluster_sigma=5.0,
+                    avoid_fn=lambda x, y: (abs(x) < HX + 4 and abs(y) < HY + 4) or (30 < x < 100 and abs(y) < 9)
+                    or (x - 50) ** 2 + (y - 44) ** 2 < 18 ** 2,
+                    kinds=('dry', 'dry', 'tuft', 'halfa', 'herb'), grass_height=0.4)
+
     def south(r):
         return r.uniform(-2500, 2500), r.uniform(-1600, -700)
     W.scatter(pines * 2 + olives, 900, south, height_fn, seed=11, scale=(0.9, 1.3), collection=col)
@@ -1896,21 +1915,25 @@ def build_people(M):
     cloths = ['#D9CDB0', '#D9CDB0', '#9E3B2E', '#D9A23A', '#3E5C8A', '#6B4A2E', '#D9CDB0']
     rnd = random.Random(7)
 
-    def pilgrim(name, seed, kind='pilgrim'):
+    def pilgrim(name, seed, kind='pilgrim', pose=None):
         r = random.Random(seed)
+        if pose is None:
+            pose = r.choice([None, None, 'arm_forward', 'hand_on_hip', 'greet'])
         if kind == 'hellanodikes':
             return W.make_person(name, r.uniform(1.66, 1.76), skin=r.choice(skins), garment='chiton', cloth='#D9CDB0',
                                  cloak_color='#5A2346', beard=True, headgear='fillet', headgear_color='#D9CDB0',
-                                 mats_cache=mc, collection=col, seed=seed)
+                                 hair_style='greek_short', sandals=True, pose=pose, mats_cache=mc, collection=col, seed=seed)
         if kind == 'priest':
             return W.make_person(name, r.uniform(1.66, 1.74), skin=r.choice(skins), garment='robe', cloth='#ECE6D6',
-                                 beard=True, headgear='fillet', headgear_color='#5E7A3A', mats_cache=mc, collection=col, seed=seed)
+                                 beard=True, headgear='fillet', headgear_color='#5E7A3A', hair_style='long', sandals=True,
+                                 pose=pose, mats_cache=mc, collection=col, seed=seed)
         g = r.choice(['chiton', 'chiton', 'himation', 'tunic'])
         c = r.choice(cloths)
         return W.make_person(name, r.uniform(1.6, 1.76), skin=r.choice(skins), garment=g, cloth=c,
                              cloth2=r.choice(cloths) if g == 'himation' else None,
                              cloak_color=r.choice(cloths) if (g == 'chiton' and r.random() < 0.5) else None,
                              beard=r.random() < 0.8, hair=r.choice(['#1A1410', '#2A1C12', '#3A2A1C']),
+                             hair_style='greek_short', sandals=r.random() < 0.7, pose=pose,
                              headgear=r.choice([None, None, None, 'petasos', 'fillet']), headgear_color='#8A6A3A',
                              belt_color='#6B4A2E' if r.random() < 0.4 else None, mats_cache=mc, collection=col, seed=seed)
     # walkers on the ramp and the east forecourt (shot 2)
@@ -1931,6 +1954,9 @@ def build_people(M):
     # static crowds outside (baked & instanced)
     statics = [W.bake_person(pilgrim('Stat%d' % i, 200 + i, 'hellanodikes' if i == 0 else ('priest' if i == 1 else 'pilgrim')),
                              'StaticPilgrim%d' % i) for i in range(9)]
+    prayers = [W.bake_person(pilgrim('Pray%d' % i, 260 + i, pose='raised'), 'PrayingPilgrim%d' % i) for i in range(2)]
+    for s_ in prayers:
+        W.hide_template(s_)
     for s in statics:
         W.hide_template(s)
     for i in range(110):
@@ -1952,13 +1978,17 @@ def build_people(M):
     W.instance(statics[1], (-2.95, 1.9, SZ), (0, 0, math.radians(60)), 1.0, col)
     ph = [W.bake_person(W.make_person('Phaidryntes%d' % i, 1.7, skin='#A87850', garment='tunic', cloth='#ECE6D6', beard=i == 0,
                                       belt_color='#6B4A2E', mats_cache=mc, collection=col, seed=300 + i), 'PhaidBaked%d' % i) for i in range(2)]
-    for p_, (x, y, r) in zip(ph, [(POOL_X1 + 0.5, -2.5, -60), (-1.0, POOL_Y + 0.45, 0)]):
+    for p_, (x, y, r) in zip(ph, [(0.8, -POOL_Y - 0.45, 180), (-1.0, POOL_Y + 0.45, 0)]):
         p_.location = (x, y, SZ); p_.rotation_euler = (0, 0, math.radians(r))
-    vess = Acc(); vess.uvs((POOL_X1 + 0.3, -2.1, SZ + 0.85), (0.14, 0.14, 0.18), u=12, v=8)
+    vess = Acc(); vess.uvs((1.25, -POOL_Y - 0.55, SZ + 0.18), (0.14, 0.14, 0.18), u=12, v=8)
     vess.obj('OilJug', M['terracotta_paint'], smooth=True, coll=col)
-    for (x, y, r, k) in [(5.0, 4.9, -100, 2), (9.4, -2.7, -80, 3), (9.6, 0.4, -95, 4), (2.0, 5.4, -110, 5),
-                         (-6.5, 5.0, -150, 6), (11.5, -4.8, -70, 7), (4.6, -5.2, -60, 8)]:
+    for (x, y, r, k) in [(9.4, -2.7, -80, 3), (9.6, 0.4, -95, 4), (-6.5, 5.0, -150, 6), (11.5, -4.8, -70, 7),
+                         (4.6, -5.2, -60, 8)]:
         W.instance(statics[k], (x, y, SZ), (0, 0, math.radians(r)), 1.0, col)
+    # pilgrims praying with raised hands in the north aisle (foreground of the closing shot)
+    for (x, y, r, k) in [(3.9, 4.75, -70, 0), (2.7, 5.35, -66, 1), (4.9, 5.75, -74, 1)]:
+        W.instance(prayers[k], (x, y, SZ), (0, 0, math.radians(r)), 1.0, col)
+    W.instance(statics[5], (1.6, 4.6, SZ), (0, 0, math.radians(-75)), 1.0, col)
 
 
 # ----------------------------------------------------------------------------
@@ -2093,7 +2123,7 @@ def build(quality):
     head = UH(0.02, 0, 0.80)
     nike = U(0.38, -0.29, 0.43) + Vector((0, 0, 1.1))
     eagle_p = Vector((U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y, SZ + 11.7))
-    nike_face = Vector((-6.87, -2.18, SZ + 10.55))
+    nike_face = Vector((-6.84, -2.21, SZ + 10.55))
     zeus_eye = UH(0.1, 0, 0.81)
     shots = [
         # 1: valley establishing - descending drone from over the Alpheios toward the Altis (kite crosses)
@@ -2115,11 +2145,11 @@ def build(quality):
                                   (11, (1.9, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 0.5), 24)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 6: detail - 85 mm from the south gallery, lateral dolly; rack focus from the Nike's wreath to the face
-        W.Shot('detail', 44, 7, [(0, (-3.4, -5.9, Z + 9.4), tuple(nike_face.lerp(zeus_eye, 0.3) - Vector((0, 0, 0.25))), 85),
-                                 (7, (-5.8, -5.9, Z + 9.8), tuple(nike_face.lerp(zeus_eye, 0.72) - Vector((0, 0, 0.2))), 85)],
+        W.Shot('detail', 44, 7, [(0, (-5.6, -3.8, Z + 10.0), tuple(nike_face.lerp(zeus_eye, 0.3)), 85),
+                                 (7, (-6.45, -3.65, Z + 10.12), tuple(nike_face.lerp(zeus_eye, 0.55)), 85)],
                fstop=2.8,
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
-                                  focus=[(1, nike_face), (30, nike_face), (110, zeus_eye), (168, zeus_eye)])),
+                                  focus=[(1, nike_face), (36, nike_face), (120, zeus_eye), (168, zeus_eye)])),
         # 7: closing - from the north aisle behind praying pilgrims, slow crane up to the god between the columns
         W.Shot('aisle', 51, 9, [(0, (6.6, 5.25, Z + 1.55), (-8.5, 0.0, Z + 6.4), 32),
                                 (9, (5.0, 5.0, Z + 3.3), (-8.5, 0.0, Z + 9.0), 32)],

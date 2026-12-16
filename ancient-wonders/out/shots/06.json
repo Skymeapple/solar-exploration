@@ -7,31 +7,31 @@
  {
   "name": "sunrise",
   "start": 8,
-  "dur": 9
+  "dur": 10
  },
  {
   "name": "harbour",
-  "start": 17,
-  "dur": 10
+  "start": 18,
+  "dur": 7
  },
  {
   "name": "scale",
-  "start": 27,
-  "dur": 10
+  "start": 25,
+  "dur": 11
  },
  {
   "name": "crown",
-  "start": 37,
-  "dur": 9
+  "start": 36,
+  "dur": 6
  },
  {
   "name": "reveal",
-  "start": 46,
-  "dur": 9
+  "start": 42,
+  "dur": 10
  },
  {
   "name": "coda",
-  "start": 55,
-  "dur": 5
+  "start": 52,
+  "dur": 8
  }
 ]
