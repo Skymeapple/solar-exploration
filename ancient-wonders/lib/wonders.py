@@ -1264,17 +1264,71 @@ def _skin_obj(name, verts, edges, radii, mat, subdiv=1, collection=None):
     return ob
 
 
-GARMENTS = ('kilt', 'long_kilt', 'chiton', 'himation', 'robe', 'sheath', 'loincloth', 'tunic')
+GARMENTS = ('kilt', 'long_kilt', 'chiton', 'himation', 'robe', 'sheath', 'loincloth', 'tunic', 'exomis', 'babylonian')
+HEADGEAR = ('cap', 'polos', 'petasos', 'pilos', 'kausia', 'tiara_persian', 'babylonian_king', 'wig', 'helmet', 'fillet')
+HAIR_STYLES = ('shaved', 'cropped', 'long', 'curled_babylonian', 'greek_short')
+POSES = ('arms_down', 'arm_forward', 'hand_on_hip', 'raised', 'greet')
+HOLD_POSES = ('carry', 'front', 'shoulder', 'raised', 'pull')
+
+# Limb naming: the toolkit's 'L' limbs sit at -X and 'R' limbs at +X. Figures face -Y, so 'L' is
+# anatomically the figure's RIGHT side (kept for backward compatibility). Garments that are
+# asymmetric (mantle, exomis, shawl) follow the anatomical convention: they go over the figure's
+# left shoulder (+X, the 'R' pivot side) and leave its right arm (-X, 'L' pivot) free.
+
+
+def _ell(bm, c, r, segs=10, rot=None):
+    """Ellipsoid into bm: centre c, radii r (already scaled), optional 4x4 rotation."""
+    m = Matrix.Translation(Vector(c))
+    if rot is not None:
+        m = m @ rot
+    m = m @ Matrix.Diagonal((r[0], r[1], r[2], 1.0))
+    bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=max(4, segs // 2 + 1), radius=1.0, matrix=m)
+
+
+def _body_r(z, fw=1.0, hipw=1.0):
+    """Approximate torso/skirt half-widths (rx, ry) at unscaled height z, used to wrap garments."""
+    tab = [(0.0, 0.22, 0.17), (0.3, 0.205, 0.165), (0.6, 0.185, 0.145), (0.93, 0.158 * hipw, 0.12),
+           (1.08, 0.138, 0.105), (1.3, 0.16 * fw + 0.012, 0.118), (1.43, 0.2 * fw, 0.112), (1.5, 0.085, 0.08)]
+    if z <= tab[0][0]:
+        return tab[0][1], tab[0][2]
+    for (z0, a0, b0), (z1, a1, b1) in zip(tab, tab[1:]):
+        if z <= z1:
+            t = (z - z0) / (z1 - z0)
+            return a0 + (a1 - a0) * t, b0 + (b1 - b0) * t
+    return tab[-1][1], tab[-1][2]
 
 
 def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8DA', cloth2=None,
                 hair='#1A1410', headgear=None, headgear_color=None, female=False, mats_cache=None,
-                collection=None, beard=False, seed=0, cloak_color=None, collar_color=None, belt_color=None):
-    """Articulated figure (front = -Y). Returns a root empty; children: body mesh(es) and
-    four limb pivots (hips, shoulders) so walk() can swing them.
+                collection=None, beard=None, seed=0, cloak_color=None, collar_color=None, belt_color=None,
+                hair_style=None, sandals=False, pose=None, hands=True, head_shawl=None,
+                shawl_color=None, fringe_color=None, sandal_color='#3A2A1C'):
+    """Articulated figure (front = -Y). Returns a root empty; children: body meshes and limb pivots.
 
-    garment: kilt | loincloth | long_kilt | sheath | chiton | tunic | himation | robe
-    headgear: None | cap | polos | petasos | wig | helmet | fillet
+    Hierarchy: root -> hip pivots (name_hipPL/R; thigh) -> knee pivots (name_kneeL/R; shin, foot, sandal)
+               root -> shoulder pivots (name_shPL/R; upper arm) -> elbow pivots (name_elbowL/R; forearm,
+               mitten hand name_handL/R, hand socket empty name_hand_socketL/R).
+    root['limbs'] = [hipL, hipR, shL, shR] pivot names (unchanged order); root['knees'], root['elbows'],
+    root['sockets'] hold the new pivot names. 'L' = -X (see the note above GARMENTS).
+
+    garment: kilt | loincloth | long_kilt | sheath | chiton | tunic | himation | robe |
+             exomis (Greek labourer's tunic pinned on the left shoulder; right shoulder and chest bare) |
+             babylonian (long fringed robe with short sleeves, wrapped fringed shawl, belt;
+                         shawl_color / fringe_color / belt_color customise it)
+    cloth2 / cloak_color (or garment='himation'): a mantle wrapped diagonally over the left shoulder,
+             under the right arm, round the hips to the calves.
+    headgear: None | cap | petasos (low crown + wide brim) | pilos (felt cone) | kausia (Macedonian
+              flat beret) | tiara_persian (tall soft cap with lappets) | babylonian_king (tall tapering
+              cap, dome top, back ribbons) | fillet (headband) | wig | helmet |
+              polos (tall cylindrical crown: for GODDESSES / cult images, not priests)
+    head_shawl: colour -> open head-shawl over crown and back, falling to the shoulders, face open.
+    hair_style: None (default dome; women get a back mass) | shaved | cropped | long |
+                curled_babylonian (shoulder length, curled ends; men also get a long square beard
+                unless beard=False) | greek_short (short curls; beard=True adds a curly beard)
+    sandals: True -> dark 1 cm sole with ankle strap ring. hands: mitten hands (default True).
+    pose: None/'arms_down' | 'arm_forward' | 'hand_on_hip' | 'raised' | 'greet' (static pose, set
+          before bake_person, using the 'L' arm = anatomical right; set_pose(root, pose, side) for the
+          other arm; walk() replaces these arm poses with its swing).
     """
     rnd = random.Random(seed)
     s = height / 1.7
@@ -1288,9 +1342,16 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     m_cloth = M('cloth', cloth, 0.92, var=0.07, var_scale=25, translucent=0.08)
     m_hair = M('hair', hair, 0.55, bump=0.3, bump_scale=200)
     root = bpy.data.objects.new(name, None); link(root, collection)
+    root['s'] = s
     parts = []
     fw = 0.86 if female else 1.0           # shoulder-width factor
     hipw = 1.08 if female else 1.0
+    if hair_style is None and garment == 'babylonian':
+        hair_style = 'curled_babylonian'
+    def add(bm, mt, suffix, smooth=True, parent=None):
+        o = bm_to_obj(name + suffix, bm, mt, collection, smooth=smooth)
+        o.parent = parent or root; parts.append(o)
+        return o
     # --- torso graph (skin modifier, branching) ---
     J = {
         'pelvis': (0, 0, 0.93), 'waist': (0, 0.005, 1.08), 'chest': (0, 0.0, 1.27), 'neckb': (0, 0.01, 1.44),
@@ -1315,21 +1376,68 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     bmn = bmesh.new()
     bmesh.ops.create_cone(bmn, segments=4, radius1=0.016 * s, radius2=0.004 * s, depth=0.04 * s,
                           matrix=Matrix.Translation((0, -0.098 * s, 1.595 * s)) @ Matrix.Rotation(math.radians(80), 4, 'X'))
-    no = bm_to_obj(name + '_nose', bmn, m_skin, collection, smooth=True); no.parent = root; parts.append(no)
-    # hair
+    add(bmn, m_skin, '_nose')
+    # --- hair ---
+    hs = hair_style
     bmh = bmesh.new()
-    bmesh.ops.create_uvsphere(bmh, u_segments=14, v_segments=8, radius=0.098 * s,
-                              matrix=Matrix.Translation((0, 0.014 * s, 1.632 * s)) @ Matrix.Diagonal((0.98, 1.08, 0.9, 1)))
-    if female:
-        bmesh.ops.create_uvsphere(bmh, u_segments=10, v_segments=6, radius=0.085 * s,
-                                  matrix=Matrix.Translation((0, 0.06 * s, 1.5 * s)) @ Matrix.Diagonal((1.15, 0.7, 1.7, 1)))
-    hr = bm_to_obj(name + '_hair', bmh, m_hair, collection, smooth=True)
-    hr.parent = root; parts.append(hr)
-    if beard:
+    def dome(scl=1.0, dz=0.0):
+        bmesh.ops.create_uvsphere(bmh, u_segments=14, v_segments=8, radius=0.098 * s * scl,
+                                  matrix=Matrix.Translation((0, 0.014 * s, (1.632 + dz) * s)) @ Matrix.Diagonal((0.98, 1.08, 0.9, 1)))
+    if hs is None:
+        dome()
+        if female:
+            bmesh.ops.create_uvsphere(bmh, u_segments=10, v_segments=6, radius=0.085 * s,
+                                      matrix=Matrix.Translation((0, 0.06 * s, 1.5 * s)) @ Matrix.Diagonal((1.15, 0.7, 1.7, 1)))
+    elif hs == 'cropped':
+        dome(0.95, 0.01)
+    elif hs == 'long':
+        dome()
+        _ell(bmh, (0, 0.062 * s, 1.47 * s), (0.1 * s, 0.062 * s, 0.2 * s), 12)
+        for side in (-1, 1):   # locks falling in front of the shoulders
+            _ell(bmh, (side * 0.085 * s, 0.03 * s, 1.47 * s), (0.03 * s, 0.04 * s, 0.13 * s), 8)
+    elif hs == 'curled_babylonian':
+        dome()
+        _ell(bmh, (0, 0.045 * s, 1.5 * s), (0.105 * s, 0.085 * s, 0.115 * s), 12)
+        for k in range(7):                                   # curled ends along the nape
+            a = math.pi * (0.15 + 0.7 * k / 6)
+            _ell(bmh, (0.1 * math.cos(a) * s, (0.05 + 0.05 * math.sin(a)) * s, 1.39 * s), (0.03 * s,) * 3, 8)
+    elif hs == 'greek_short':
+        dome(0.97, 0.005)
+        for row, el in enumerate((0.15, 0.55, 0.95)[:1 if headgear in ('petasos', 'pilos', 'kausia', 'helmet', 'cap',
+                                                                       'tiara_persian', 'babylonian_king', 'wig', 'polos') else 3]):
+            n = (16, 13, 7)[row]
+            for k in range(n):
+                az = 2 * math.pi * (k + 0.5 * row) / n
+                if row == 0 and math.cos(az) > 0.45:        # keep the forehead clear
+                    continue
+                c = (0.096 * math.cos(el) * math.sin(az) * s, (0.014 - 0.106 * math.cos(el) * math.cos(az)) * s,
+                     (1.632 + 0.005 + 0.088 * math.sin(el)) * s)
+                _ell(bmh, c, (0.024 * s,) * 3, 6)
+    elif hs != 'shaved':
+        raise ValueError('unknown hair_style %r' % hs)
+    if len(bmh.verts):
+        add(bmh, m_hair, '_hair')
+    else:
+        bmh.free()
+    want_beard = beard if beard is not None else False
+    if hs == 'curled_babylonian' and not female and beard is not False:
+        bmb = bmesh.new()                                   # long square beard with curled rows
+        _ell(bmb, (0, -0.07 * s, 1.45 * s), (0.068 * s, 0.045 * s, 0.11 * s), 12)
+        for r_, zz in ((0, 1.37), (1, 1.41)):
+            for k in range(4 - r_):
+                _ell(bmb, ((-0.054 + 0.036 * k + 0.018 * r_) * s, (-0.085 + 0.01 * r_) * s, zz * s), (0.021 * s,) * 3, 8)
+        add(bmb, m_hair, '_beard')
+    elif want_beard:
         bmb = bmesh.new()
         bmesh.ops.create_uvsphere(bmb, u_segments=10, v_segments=6, radius=0.06 * s,
                                   matrix=Matrix.Translation((0, -0.05 * s, 1.52 * s)) @ Matrix.Diagonal((1.05, 0.75, 1.25, 1)))
-        bo = bm_to_obj(name + '_beard', bmb, m_hair, collection, smooth=True); bo.parent = root; parts.append(bo)
+        if hs == 'greek_short':
+            for k in range(7):
+                a = math.pi * (0.1 + 0.8 * k / 6)
+                _ell(bmb, (0.058 * math.cos(a) * s, (-0.045 - 0.03 * math.sin(a)) * s, (1.49 + 0.02 * abs(math.cos(a))) * s),
+                     (0.02 * s,) * 3, 6)
+        add(bmb, m_hair, '_beard')
+    # --- headgear ---
     if headgear:
         hc = M('hg', headgear_color or (hair if headgear == 'wig' else cloth), 0.75)
         bmg = bmesh.new()
@@ -1337,28 +1445,66 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         if headgear == 'cap':
             bmesh.ops.create_cone(bmg, segments=14, radius1=0.103 * s, radius2=0.09 * s, depth=0.08 * s,
                                   matrix=Matrix.Translation((0, 0.01 * s, hz + 0.07 * s)), cap_ends=True)
-        elif headgear == 'polos':
+        elif headgear == 'polos':      # goddess's crown (Artemis Ephesia, Hera): not for priests or elites
             bmesh.ops.create_cone(bmg, segments=14, radius1=0.102 * s, radius2=0.11 * s, depth=0.15 * s,
                                   matrix=Matrix.Translation((0, 0.01 * s, hz + 0.1 * s)), cap_ends=True)
         elif headgear == 'fillet':
             bmesh.ops.create_cone(bmg, segments=16, radius1=0.104 * s, radius2=0.104 * s, depth=0.02 * s,
                                   matrix=Matrix.Translation((0, 0.012 * s, hz + 0.04 * s)), cap_ends=False)
-        elif headgear == 'petasos':
-            bmesh.ops.create_cone(bmg, segments=18, radius1=0.22 * s, radius2=0.08 * s, depth=0.07 * s,
-                                  matrix=Matrix.Translation((0, 0.01 * s, hz + 0.08 * s)), cap_ends=True)
+        elif headgear == 'petasos':    # low rounded crown + wide flat, slightly drooping brim
+            zb = hz + 0.078 * s
+            _ell(bmg, (0, 0.012 * s, zb), (0.1 * s, 0.108 * s, 0.062 * s), 16)
+            bmesh.ops.create_cone(bmg, segments=24, radius1=0.205 * s, radius2=0.095 * s, depth=0.018 * s,
+                                  matrix=Matrix.Translation((0, 0.012 * s, zb - 0.004 * s)), cap_ends=True)
+        elif headgear == 'pilos':      # Greek felt cone
+            bmesh.ops.create_cone(bmg, segments=16, radius1=0.103 * s, radius2=0.03 * s, depth=0.2 * s,
+                                  matrix=Matrix.Translation((0, 0.012 * s, hz + 0.165 * s)), cap_ends=True)
+            _ell(bmg, (0, 0.012 * s, hz + 0.265 * s), (0.032 * s, 0.032 * s, 0.022 * s), 8)
+        elif headgear == 'kausia':     # Macedonian flat beret: head band + broad flat top
+            bmesh.ops.create_cone(bmg, segments=18, radius1=0.103 * s, radius2=0.106 * s, depth=0.045 * s,
+                                  matrix=Matrix.Translation((0, 0.012 * s, hz + 0.075 * s)), cap_ends=True)
+            _ell(bmg, (0, 0.016 * s, hz + 0.11 * s), (0.145 * s, 0.15 * s, 0.042 * s), 18)
+        elif headgear == 'tiara_persian':   # tall soft cap, tip bent forward, cheek and neck lappets
+            rings = []
+            prof = [(0.06, 0.106, 0.0), (0.14, 0.104, 0.0), (0.22, 0.098, -0.008), (0.28, 0.086, -0.025),
+                    (0.32, 0.066, -0.045), (0.345, 0.04, -0.062), (0.355, 0.012, -0.072)]
+            for zz, rr, yy in prof:
+                rings.append([bmg.verts.new((rr * math.cos(2 * math.pi * k / 16) * s,
+                                             (0.012 + yy + rr * 1.05 * math.sin(2 * math.pi * k / 16)) * s, hz + zz * s))
+                              for k in range(16)])
+            for a, b in zip(rings, rings[1:]):
+                for k in range(16):
+                    bmg.faces.new((a[k], a[(k + 1) % 16], b[(k + 1) % 16], b[k]))
+            bmg.faces.new(list(reversed(rings[-1])))
+            for side in (-1, 1):
+                bmesh.ops.create_cube(bmg, size=1, matrix=Matrix.Translation((side * 0.1 * s, -0.005 * s, hz - 0.03 * s)) @
+                                      Matrix.Diagonal((0.014 * s, 0.06 * s, 0.2 * s, 1)))
+            bmesh.ops.create_cube(bmg, size=1, matrix=Matrix.Translation((0, 0.105 * s, hz - 0.06 * s)) @
+                                  Matrix.Rotation(-0.12, 4, 'X') @ Matrix.Diagonal((0.15 * s, 0.014 * s, 0.22 * s, 1)))
+        elif headgear == 'babylonian_king':  # Nabonidus stelae: tall tapering cap, dome top, back ribbons
+            bmesh.ops.create_cone(bmg, segments=18, radius1=0.106 * s, radius2=0.086 * s, depth=0.22 * s,
+                                  matrix=Matrix.Translation((0, 0.012 * s, hz + 0.17 * s)), cap_ends=True)
+            _ell(bmg, (0, 0.012 * s, hz + 0.28 * s), (0.086 * s, 0.086 * s, 0.05 * s), 16)
+            bmesh.ops.create_cone(bmg, segments=18, radius1=0.11 * s, radius2=0.11 * s, depth=0.025 * s,
+                                  matrix=Matrix.Translation((0, 0.012 * s, hz + 0.075 * s)), cap_ends=True)
+            for side in (-1, 1):
+                bmesh.ops.create_cube(bmg, size=1, matrix=Matrix.Translation((side * 0.022 * s, 0.128 * s, hz - 0.12 * s)) @
+                                      Matrix.Rotation(-0.06, 4, 'X') @ Matrix.Diagonal((0.032 * s, 0.008 * s, 0.4 * s, 1)))
         elif headgear == 'wig':   # Egyptian short wig: slightly bouffant, covers ears
             bmesh.ops.create_uvsphere(bmg, u_segments=14, v_segments=8, radius=0.112 * s,
                                       matrix=Matrix.Translation((0, 0.025 * s, hz + 0.02 * s)) @ Matrix.Diagonal((1.08, 1.05, 1.0, 1)))
         elif headgear == 'helmet':
             bmesh.ops.create_uvsphere(bmg, u_segments=14, v_segments=8, radius=0.108 * s,
                                       matrix=Matrix.Translation((0, 0.01 * s, hz + 0.04 * s)) @ Matrix.Diagonal((1, 1.05, 1.15, 1)))
-        hg = bm_to_obj(name + '_hg', bmg, hc, collection, smooth=True); hg.parent = root; parts.append(hg)
+        else:
+            raise ValueError('unknown headgear %r' % headgear)
+        add(bmg, hc, '_hg')
     if collar_color:
         cc = M('collar', collar_color, 0.35, spec=0.6, var=0.2, var_scale=200)
         bmc = bmesh.new()
         bmesh.ops.create_cone(bmc, segments=20, radius1=0.17 * fw * s, radius2=0.06 * s, depth=0.07 * s,
                               matrix=Matrix.Translation((0, 0.0, 1.42 * s)), cap_ends=False)
-        co_ = bm_to_obj(name + '_collar', bmc, cc, collection, smooth=True); co_.parent = root; parts.append(co_)
+        add(bmc, cc, '_collar')
 
     def shell(profile, mt, wob=0.03, rot=(0, 0, 0)):
         """profile: list of (z, rx, ry, y_offset) from top to bottom; open tube with slight folds."""
@@ -1384,6 +1530,43 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         o.rotation_euler = rot
         o.parent = root; parts.append(o)
         return o
+
+    def wrap(top, bot, nr, mt, ease=0.012, wob=0.03, extra=None, skip=None, segs=28, thick=0.008, suffix='_g'):
+        """Profile-ring garment whose ring heights vary with theta (cos(theta)=+1 at +X = figure's left).
+        top/bot: theta -> unscaled z of the upper/lower edge; rings interpolate between them and hug
+        the body radius at each vertex height. extra(theta, z) -> (drx, dry); skip(theta, z) -> drop face."""
+        bmg = bmesh.new(); rings = []
+        ph = rnd.random() * 6
+        for j in range(nr):
+            t = j / (nr - 1); ring = []
+            for k in range(segs):
+                th = 2 * math.pi * k / segs
+                z = top(th) * (1 - t) + bot(th) * t
+                rx, ry = _body_r(z, fw, hipw)
+                rx += ease; ry += ease
+                if extra:
+                    dx, dy = extra(th, z); rx += dx; ry += dy
+                fold = 1 + wob * t * math.sin(th * 7 + ph) + 0.5 * wob * t * math.sin(th * 13 + ph * 2)
+                ring.append(bmg.verts.new((math.cos(th) * rx * fold * s, math.sin(th) * ry * fold * s, z * s)))
+            rings.append(ring)
+        for i in range(nr - 1):
+            for k in range(segs):
+                q = (rings[i][k], rings[i][(k + 1) % segs], rings[i + 1][(k + 1) % segs], rings[i + 1][k])
+                if skip:
+                    thm = 2 * math.pi * (k + 0.5) / segs
+                    zm = sum(v.co.z for v in q) / 4 / s
+                    if skip(thm, zm):
+                        continue
+                bmg.faces.new(q)
+        o = add(bmg, mt, suffix)
+        sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = thick * s
+        return o
+
+    def fringe_ring(bm, pts, length, w=0.012):
+        for c, th in pts:
+            bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(Vector(c) * s) @ Matrix.Rotation(th, 4, 'Z') @
+                                  Matrix.Diagonal((w * s, 0.01 * s, length * s, 1)))
+
     sw = 0.2 * fw
     full_top = [(1.47, 0.08, 0.075), (1.43, sw, 0.11), (1.3, 0.16 * fw + 0.01, 0.115), (1.08, 0.135, 0.1)]
     if garment == 'kilt':          # Egyptian shendyt: waist to knee, slight front flare
@@ -1394,71 +1577,333 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         shell([(1.1, 0.125, 0.095), (0.95, 0.155, 0.12), (0.6, 0.175, 0.145, -0.02), (0.22, 0.19, 0.16, -0.03)], m_cloth)
     elif garment == 'sheath':      # Egyptian women's sheath dress with straps
         shell([(1.36, 0.135, 0.105), (1.25, 0.14, 0.11), (1.08, 0.12, 0.095), (0.92, 0.15 * hipw, 0.11), (0.5, 0.15, 0.12), (0.1, 0.15, 0.12)], m_cloth, wob=0.015)
-    elif garment in ('chiton', 'tunic', 'himation', 'robe'):
-        bot = {'chiton': 0.08, 'tunic': 0.55, 'himation': 0.08, 'robe': 0.06}[garment]
+    elif garment == 'exomis':
+        # pinned on the left shoulder (+X); the top edge runs diagonally under the right arm (-X),
+        # leaving the right shoulder and that side of the chest bare. Belted, knee length.
+        def ex_extra(th, z):
+            c = (1.0 - smoothstep(0.2, 0.75, math.cos(th))) * smoothstep(1.0, 1.2, z)   # hug the chest, not the +X shoulder
+            return -0.035 * c, -0.014 * c
+        wrap(lambda th: 1.32 + 0.13 * math.cos(th), lambda th: 0.56, 8, m_cloth, ease=0.014, wob=0.04, extra=ex_extra)
+        bmp = bmesh.new()
+        _ell(bmp, (0.12 * fw * s, -0.07 * s, 1.43 * s), (0.016 * s,) * 3, 8)
+        add(bmp, M('pin', '#8A6A3A', 0.35, metal=0.8), '_pin')
+        bc = M('belt', belt_color or '#6A4E34', 0.6)
+        shell([(1.1, 0.158, 0.122), (1.06, 0.158, 0.122)], bc, wob=0.0)
+    elif garment in ('chiton', 'tunic', 'himation', 'robe', 'babylonian'):
+        bot = {'chiton': 0.08, 'tunic': 0.55, 'himation': 0.08, 'robe': 0.06, 'babylonian': 0.05}[garment]
         prof = full_top + [(0.93, 0.155 * hipw, 0.115), (0.6, 0.18, 0.14)]
         if bot < 0.55:
             prof += [(0.3, 0.2, 0.16), (bot, 0.22, 0.17)]
         else:
             prof[-1] = (0.55, 0.18, 0.14)
         shell(prof, m_cloth)
-        if belt_color:
+        if garment == 'babylonian':
+            shc = shawl_color or ('#8E2F25' if cloth.upper() == '#C79A3A' else '#C79A3A')
+            frc = fringe_color or '#C79A3A'
+            m_sh = M('shawl', shc, 0.88, var=0.08, var_scale=25)
+            m_fr = M('fringe', frc, 0.6)
+            # wide flat shawl wound diagonally from the left shoulder (+X) to the right hip (-X)
+            wrap(lambda th: 1.33 + 0.15 * math.cos(th), lambda th: 1.13 + 0.15 * math.cos(th), 4, m_sh,
+                 ease=0.03, wob=0.02, thick=0.012, suffix='_shawl')
+            bmf = bmesh.new()
+            pts = []
+            for k in range(56):
+                th = 2 * math.pi * k / 56
+                z = 1.13 + 0.15 * math.cos(th) - 0.028
+                rx, ry = _body_r(z + 0.035, fw, hipw)
+                pts.append(((math.cos(th) * (rx + 0.04), math.sin(th) * (ry + 0.04), z), th))
+            fringe_ring(bmf, pts, 0.05, 0.008)
+            pts = []
+            for k in range(64):
+                th = 2 * math.pi * k / 64
+                pts.append(((0.226 * math.cos(th), 0.175 * math.sin(th), 0.075), th))
+            fringe_ring(bmf, pts, 0.055, 0.011)
+            add(bmf, m_fr, '_fringe', smooth=False)
+            bc = M('belt', belt_color or frc, 0.6)
+            shell([(1.11, 0.15, 0.115), (1.05, 0.15, 0.115)], bc, wob=0.0)
+        elif belt_color:
             bc = M('belt', belt_color, 0.6)
             shell([(1.1, 0.14, 0.105), (1.06, 0.14, 0.105)], bc, wob=0.0)
-        if garment == 'himation' or cloth2 or cloak_color:
-            c2 = M('cloth2', cloth2 or cloak_color or cloth, 0.92, var=0.08, var_scale=20, translucent=0.05)
-            # mantle wrapped diagonally: over the left shoulder, around the body to the shins
-            o = shell([(1.45, 0.1, 0.09), (1.38, sw + 0.03, 0.135), (1.1, 0.17, 0.13), (0.8, 0.2, 0.155), (0.45, 0.215, 0.17)], c2, wob=0.05,
-                      rot=(0.0, math.radians(-9), math.radians(rnd.uniform(-10, 10))))
-    # --- limbs (pivots so walk() can swing them) ---
-    limbs = {}
+    if garment == 'himation' or cloth2 or cloak_color:
+        c2 = M('cloth2', cloth2 or cloak_color or cloth, 0.92, var=0.08, var_scale=20, translucent=0.05)
+        # mantle wrapped diagonally: upper edge over the left shoulder (+X) and under the right arm (-X),
+        # round the hips, hem at the calves; the left upper arm is enveloped. No object rotation.
+        def m_extra(th, z):
+            c = max(0.0, math.cos(th))
+            k = smoothstep(0.95, 1.2, z) * (1.0 - smoothstep(1.4, 1.47, z))
+            return 0.085 * c * c * k, 0.02 * c * k
+        wrap(lambda th: 1.3 + 0.165 * math.cos(th) + 0.02 * math.sin(th), lambda th: 0.4 + 0.06 * math.cos(th), 10, c2,
+             ease=0.032, wob=0.05, extra=m_extra, thick=0.01, suffix='_mantle')
+    if head_shawl:
+        m_hs = M('veil', head_shawl, 0.88, var=0.06, var_scale=25, translucent=0.08)
+        bmv = bmesh.new()
+        U = 28
+        rows = []
+        for j in range(7):                       # dome over the crown, down to the ears
+            psi = 1.7 * j / 6
+            rows.append((0.12 * math.sin(psi), 0.13 * math.sin(psi), 1.622 + 0.118 * math.cos(psi)))
+        rows += [(0.15, 0.145, 1.5), (0.205, 0.16, 1.43), (0.245, 0.17, 1.36)]
+        grid = []
+        for rx, ry, z in rows:
+            grid.append([bmv.verts.new((rx * math.sin(2 * math.pi * k / U) * s,
+                                        (0.016 - ry * math.cos(2 * math.pi * k / U)) * s, z * s)) for k in range(U)])
+        for a, b in zip(grid, grid[1:]):
+            for k in range(U):
+                q = (a[k], a[(k + 1) % U], b[(k + 1) % U], b[k])
+                phi = 2 * math.pi * (k + 0.5) / U
+                zm = sum(v.co.z for v in q) / 4 / s
+                if math.cos(phi) > 0.62 and zm < 1.665:   # face opening (front = -Y)
+                    continue
+                bmv.faces.new(q)
+        bmesh.ops.remove_doubles(bmv, verts=bmv.verts, dist=1e-5 * s)
+        o = add(bmv, m_hs, '_headshawl')
+        sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.008 * s
+    # --- limbs: hip -> knee and shoulder -> elbow pivots ---
+    limbs = {}; knees = {}; elbows = {}; sockets = {}
+    m_sandal = M('sandal', sandal_color, 0.7) if sandals else None
     for side in (-1, 1):
         sd = 'L' if side < 0 else 'R'
         piv = bpy.data.objects.new(name + '_hipP' + sd, None); link(piv, collection)
         piv.parent = root; piv.location = (side * 0.085 * hipw * s, 0, 0.9 * s)
-        lv = [(0, 0, 0), (0, -0.005 * s, -0.43 * s), (0, 0.01 * s, -0.83 * s), (0, -0.11 * s, -0.875 * s)]
-        lg = _skin_obj(name + '_leg' + sd, lv, [(0, 1), (1, 2), (2, 3)],
-                       [(0.075 * s, 0.08 * s), (0.048 * s, 0.05 * s), (0.034 * s, 0.036 * s), (0.04 * s, 0.022 * s)],
-                       m_skin, 1, collection)
-        lg.parent = piv
-        limbs['leg' + sd] = piv
+        th_ = _skin_obj(name + '_leg' + sd, [(0, 0, 0), (0, -0.005 * s, -0.43 * s), (0, -0.006 * s, -0.475 * s)],
+                        [(0, 1), (1, 2)], [(0.075 * s, 0.08 * s), (0.049 * s, 0.051 * s), (0.045 * s, 0.047 * s)],
+                        m_skin, 1, collection)
+        th_.parent = piv
+        kn = bpy.data.objects.new(name + '_knee' + sd, None); link(kn, collection)
+        kn.parent = piv; kn.location = (0, -0.005 * s, -0.43 * s)
+        sv = [(0, 0, 0.045 * s), (0, 0.006 * s, -0.2 * s), (0, 0.015 * s, -0.4 * s), (0, -0.04 * s, -0.442 * s),
+              (0, -0.105 * s, -0.447 * s), (0, 0.032 * s, -0.44 * s)]
+        sh_ = _skin_obj(name + '_shin' + sd, sv, [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)],
+                        [(0.048 * s, 0.05 * s), (0.044 * s, 0.047 * s), (0.032 * s, 0.034 * s), (0.036 * s, 0.022 * s),
+                         (0.036 * s, 0.016 * s), (0.026 * s, 0.024 * s)], m_skin, 1, collection)
+        sh_.parent = kn
+        if sandals:
+            bms = bmesh.new()
+            bmesh.ops.create_cube(bms, size=1, matrix=Matrix.Translation((0, -0.035 * s, -0.465 * s)) @
+                                  Matrix.Diagonal((0.08 * s, 0.215 * s, 0.011 * s, 1)))
+            bmesh.ops.create_cone(bms, segments=12, radius1=0.037 * s, radius2=0.035 * s, depth=0.014 * s,
+                                  matrix=Matrix.Translation((0, 0.014 * s, -0.405 * s)), cap_ends=False)
+            bmesh.ops.create_cone(bms, segments=12, radius1=0.042 * s, radius2=0.042 * s, depth=0.012 * s,
+                                  matrix=Matrix.Translation((0, -0.07 * s, -0.447 * s)) @ Matrix.Rotation(math.pi / 2, 4, 'X') @
+                                  Matrix.Diagonal((1.0, 0.7, 1.0, 1)), cap_ends=False)
+            add(bms, m_sandal, '_sandal' + sd, smooth=False, parent=kn)
+        limbs['leg' + sd] = piv; knees[sd] = kn
         piv2 = bpy.data.objects.new(name + '_shP' + sd, None); link(piv2, collection)
         piv2.parent = root; piv2.location = (side * 0.185 * fw * s, 0.01 * s, 1.415 * s)
-        av = [(0, 0, 0), (side * 0.025 * s, 0.01 * s, -0.29 * s), (side * 0.02 * s, -0.04 * s, -0.53 * s), (side * 0.015 * s, -0.05 * s, -0.62 * s)]
         sleeve = garment == 'robe'
-        ar = _skin_obj(name + '_arm' + sd, av, [(0, 1), (1, 2), (2, 3)],
-                       [(0.05 * s, 0.05 * s), (0.036 * s, 0.036 * s), (0.028 * s, 0.03 * s), (0.034 * s, 0.016 * s)],
+        ua = _skin_obj(name + '_arm' + sd, [(0, 0, 0), (side * 0.025 * s, 0.01 * s, -0.29 * s), (side * 0.028 * s, 0.011 * s, -0.33 * s)],
+                       [(0, 1), (1, 2)], [(0.05 * s, 0.05 * s), (0.037 * s, 0.037 * s), (0.034 * s, 0.034 * s)],
                        m_cloth if sleeve else m_skin, 1, collection)
-        ar.parent = piv2
-        limbs['arm' + sd] = piv2
+        ua.parent = piv2
+        el = bpy.data.objects.new(name + '_elbow' + sd, None); link(el, collection)
+        el.parent = piv2; el.location = (side * 0.025 * s, 0.01 * s, -0.29 * s)
+        fa = _skin_obj(name + '_farm' + sd, [(-side * 0.003 * s, -0.001 * s, 0.04 * s), (-side * 0.005 * s, -0.05 * s, -0.24 * s),
+                                             (-side * 0.006 * s, -0.056 * s, -0.272 * s)],
+                       [(0, 1), (1, 2)], [(0.036 * s, 0.036 * s), (0.026 * s, 0.028 * s), (0.024 * s, 0.026 * s)],
+                       m_cloth if sleeve else m_skin, 1, collection)
+        fa.parent = el
+        if garment == 'babylonian':      # short sleeves
+            bsl = bmesh.new()
+            bmesh.ops.create_cone(bsl, segments=12, radius1=0.056 * s, radius2=0.062 * s, depth=0.2 * s,
+                                  matrix=Matrix.Translation((side * 0.012 * s, 0.006 * s, -0.11 * s)), cap_ends=False)
+            o = add(bsl, m_cloth, '_sleeve' + sd, parent=piv2)
+            o.modifiers.new('sol', 'SOLIDIFY').thickness = 0.006 * s
+        if hands:
+            bmk = bmesh.new()      # mitten: flattened ellipsoid, palm facing the thigh, thumb nub in front
+            _ell(bmk, (-side * 0.007 * s, -0.057 * s, -0.297 * s), (0.021 * s, 0.04 * s, 0.06 * s), 12,
+                 Matrix.Rotation(-0.12, 4, 'X'))
+            _ell(bmk, (-side * 0.012 * s, -0.093 * s, -0.272 * s), (0.014 * s, 0.014 * s, 0.03 * s), 8,
+                 Matrix.Rotation(-0.55, 4, 'X'))
+            add(bmk, m_skin, '_hand' + sd, parent=el)
+        so = bpy.data.objects.new(name + '_hand_socket' + sd, None); link(so, collection)
+        so.parent = el; so.location = (-side * 0.004 * s, -0.058 * s, -0.3 * s)
+        so.empty_display_size = 0.05 * s
+        limbs['arm' + sd] = piv2; elbows[sd] = el; sockets[sd] = so
     root['limbs'] = [limbs['legL'].name, limbs['legR'].name, limbs['armL'].name, limbs['armR'].name]
+    root['knees'] = [knees['L'].name, knees['R'].name]
+    root['elbows'] = [elbows['L'].name, elbows['R'].name]
+    root['sockets'] = [sockets['L'].name, sockets['R'].name]
+    if pose and pose != 'arms_down':
+        set_pose(root, pose)
     return root
 
 
-def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_deg=18, idle=False):
-    """Keyframe root along polyline at walking speed; limbs swing (sin modifiers)."""
+def _side_idx(side):
+    if side in ('L', 'l', -1, 'left'):
+        return 0
+    if side in ('R', 'r', 1, 'right'):
+        return 1
+    raise ValueError('side must be L or R, got %r' % (side,))
+
+
+def _arm_objs(root, side):
+    i = _side_idx(side)
+    arm = bpy.data.objects[root['limbs'][2 + i]]
+    el = bpy.data.objects[root['elbows'][i]] if 'elbows' in root else None
+    return arm, el
+
+
+def _clear_rot_anim(ob):
+    if ob.animation_data and ob.animation_data.action:
+        fcs = fcurves_of(ob)
+        for fc in [fc for fc in fcs if fc.data_path == 'rotation_euler']:
+            fcs.remove(fc)
+
+
+def _arm_pose(root, side, arm_rot, elbow_rot, hold_tag=None):
+    """Static arm pose; sgn mirrors y/z so poses are symmetric. Removes any walk swing on that arm."""
+    sgn = -1 if _side_idx(side) == 0 else 1
+    arm, el = _arm_objs(root, side)
+    _clear_rot_anim(arm)
+    arm.rotation_euler = (arm_rot[0], arm_rot[1] * sgn, arm_rot[2] * sgn)
+    if el is not None:
+        _clear_rot_anim(el)
+        el.rotation_euler = (elbow_rot[0], elbow_rot[1] * sgn, elbow_rot[2] * sgn)
+    if hold_tag:
+        arm['hold_pose'] = hold_tag
+
+
+# arm pivot euler, elbow euler, for the +X ('R') arm; mirrored for 'L'.  Negative X = forward.
+_POSE_ARMS = {
+    'arm_forward': ((-1.05, -0.08, 0.0), (-0.4, 0.0, 0.0)),
+    'hand_on_hip': ((0.25, -0.85, 0.0), (0.0, 1.75, 0.0)),
+    'raised': ((-2.75, -0.18, 0.0), (-0.15, 0.0, 0.0)),
+    'greet': ((-0.8, -0.35, 0.0), (-1.7, 0.0, 0.25)),
+}
+_HOLD_ARMS = {
+    'carry': ((0.0, -0.06, 0.0), (-0.15, 0.0, 0.0)),
+    'front': ((-0.3, -0.12, 0.0), (-1.3, 0.0, 0.0)),
+    'shoulder': ((-0.65, -0.4, 0.0), (-2.25, 0.0, 0.0)),
+    'raised': ((-2.75, -0.15, 0.0), (-0.15, 0.0, 0.0)),
+    'pull': ((-0.95, 0.04, 0.0), (-0.3, 0.0, 0.0)),
+}
+
+
+def set_pose(root, pose, side='L'):
+    """Static pose for crowds (call before bake_person). pose: arms_down | arm_forward | hand_on_hip |
+    raised | greet. side picks the active arm for one-armed poses (default 'L' = -X pivot = the
+    figure's anatomical RIGHT hand, which stays free of the mantle)."""
+    if pose in (None, 'arms_down'):
+        for sd in ('L', 'R'):
+            _arm_pose(root, sd, (0, 0, 0), (-0.1, 0, 0))
+        return root
+    if pose not in _POSE_ARMS:
+        raise ValueError('unknown pose %r' % pose)
+    a, e = _POSE_ARMS[pose]
+    _arm_pose(root, side, a, e)
+    other = 'L' if _side_idx(side) == 1 else 'R'
+    if pose == 'hand_on_hip':
+        _arm_pose(root, other, (-0.05, 0.0, 0.0), (-0.2, 0, 0))
+    elif pose == 'greet':
+        _arm_pose(root, other, (-0.05, 0.03, 0.0), (-0.25, 0, 0))
+    return root
+
+
+def hand_socket(person_root, side='L'):
+    """Empty at the hand of arm 'L' (-X) or 'R' (+X), parented through the elbow to the arm pivot,
+    so it follows walk() swing and poses. Parent carried props to it (or use hold())."""
+    i = _side_idx(side)
+    if 'sockets' in person_root:
+        return bpy.data.objects[person_root['sockets'][i]]
+    s = person_root.get('s', 1.0)        # legacy figure without sockets: add one at the old hand tip
+    arm = bpy.data.objects[person_root['limbs'][2 + i]]
+    so = bpy.data.objects.new(person_root.name + '_hand_socket' + 'LR'[i], None)
+    for c in person_root.users_collection:
+        c.objects.link(so)
+    sgn = -1 if i == 0 else 1
+    so.parent = arm; so.location = (sgn * 0.012 * s, -0.05 * s, -0.6 * s)
+    return so
+
+
+def hold(prop, person_root, side='L', pose='carry', offset=(0, 0, 0), rot=(0, 0, 0), lean_deg=12.0):
+    """Put prop in the hand: parent it to hand_socket(person_root, side) and set a static arm pose on
+    that arm (overriding walk()'s swing there, whether walk() ran before or after). side: 'L' (default,
+    -X pivot, the figure's anatomical right hand) or 'R'.
+    pose: carry (arm down, e.g. jug by the handle) | front (forearm forward: spear, shield, tray) |
+          shoulder (hand up by the shoulder: bundle, pole) | raised (arm overhead) |
+          pull (BOTH arms forward-down and the root leans forward lean_deg: rope haulers).
+    For 'shoulder' the hand is just in front of the shoulder at ~1.49*s; offset=(0, 0.15, 0.05) puts a
+    bundle's centre on the shoulder. The prop's origin is the grip point; it keeps its own orientation relative to the figure's
+    (un-leaned) frame at the time of the call, then follows the hand. offset (root frame, m) and
+    rot (euler) adjust it. prop may be None (pose only). Returns the socket."""
+    if pose not in _HOLD_ARMS:
+        raise ValueError('unknown hold pose %r' % pose)
+    a, e = _HOLD_ARMS[pose]
+    sides = ('L', 'R') if pose == 'pull' else (side,)
+    for sd in sides:
+        _arm_pose(person_root, sd, a, e, hold_tag=pose)
+    if pose == 'pull':
+        person_root['lean'] = math.radians(lean_deg)
+        person_root.rotation_euler.x = math.radians(lean_deg)
+    sock = hand_socket(person_root, side)
+    if prop is not None:
+        bpy.context.view_layer.update()
+        lean = person_root.get('lean', 0.0)
+        rw = person_root.matrix_world.to_3x3().normalized() @ Matrix.Rotation(-lean, 3, 'X')
+        sc = prop.matrix_world.to_scale()
+        desired = (Matrix.Translation(sock.matrix_world.translation) @ rw.to_4x4() @ Matrix.Translation(offset) @
+                   Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((sc[0], sc[1], sc[2], 1.0)))
+        prop.parent = sock
+        prop.matrix_parent_inverse = Matrix.Identity(4)
+        prop.matrix_basis = sock.matrix_world.inverted() @ desired
+    return sock
+
+
+def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_deg=18, idle=False,
+         seed=None, knee=True, turn=False):
+    """Keyframe root along polyline at walking speed; limbs swing (sin modifiers).
+
+    Knees flex (two FNGENERATORs at 1x and 2x the stride frequency, phase-locked to that leg's hip
+    swing) so the swinging leg bends and the stance leg stays nearly straight; knee=False disables.
+    The per-limb phase jitter is seeded (seed, default derived from the root name), so renders are
+    reproducible. turn=True also keys the heading at every corner of the path (default: the figure
+    faces along the first segment only). Arms posed by hold() keep their pose."""
+    import zlib
+    rng = random.Random(seed if seed is not None else zlib.crc32(root.name.encode()))
     pts = [Vector(p) for p in path_pts]
+    lean = root.get('lean', 0.0)
     f = start_frame
     root.location = pts[0]
     root.keyframe_insert('location', frame=f)
+    seg_f = [f]
     for i in range(1, len(pts)):
         d = (pts[i] - pts[i - 1]).length
         f += d / max(speed, 1e-3) * fps
         root.location = pts[i]
         root.keyframe_insert('location', frame=f)
+        seg_f.append(f)
     if len(pts) > 1:
         dv = pts[1] - pts[0]
-        root.rotation_euler = (0, 0, math.atan2(-dv.x, dv.y) + math.pi)
+        root.rotation_euler = (lean, 0, math.atan2(-dv.x, dv.y) + math.pi)
+    if turn and len(pts) > 2:
+        prev = None
+        for i in range(len(pts) - 1):
+            dv = pts[i + 1] - pts[i]
+            h = math.atan2(-dv.x, dv.y) + math.pi
+            if prev is not None:
+                while h - prev > math.pi: h -= 2 * math.pi
+                while h - prev < -math.pi: h += 2 * math.pi
+            fa, fb = seg_f[i], seg_f[i + 1]
+            tr = min(12, (fb - fa) / 3)
+            root.rotation_euler = (lean, 0, h)
+            root.keyframe_insert('rotation_euler', index=2, frame=fa + (tr if i else 0))
+            root.keyframe_insert('rotation_euler', index=2, frame=fb - tr)
+            prev = h
     for fc in fcurves_of(root):
-        for kp in fc.keyframe_points:
-            kp.interpolation = 'LINEAR'
+        if fc.data_path == 'location':
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'LINEAR'
     # limb swing
     if idle:
         stride_deg *= 0.0; arm_deg *= 0.15
     freq = speed / (0.75 * 1.0) / fps * 2 * math.pi * 0.5  # radians per frame (step ~0.75 m)
     names = root['limbs']
+    knees = list(root['knees']) if 'knees' in root else []
     for i, nm in enumerate(names):
         ob = bpy.data.objects[nm]
+        off = (0 if i in (0, 3) else math.pi) + rng.random() * 0.2
+        if i >= 2 and 'hold_pose' in ob:
+            continue
         ob.rotation_euler = (0, 0, 0)
         ob.keyframe_insert('rotation_euler', index=0, frame=1)
         for fc in fcurves_of(ob):
@@ -1468,8 +1913,25 @@ def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_de
                 amp = math.radians(stride_deg if i < 2 else arm_deg)
                 md.amplitude = amp
                 md.phase_multiplier = freq
-                md.phase_offset = (0 if i in (0, 3) else math.pi) + random.random() * 0.2
+                md.phase_offset = off
                 md.use_additive = True
+        if i < 2 and knee and knees and stride_deg > 0:
+            # hip = A sin(x), x = freq*frame + off; the leg swings forward while cos(x) < 0 (x ~ pi).
+            # knee = c0 - B1 cos(x) + B2 cos(2x): ~38 deg mid-swing, ~5 deg mid-stance, ~0 at heel strike.
+            k = stride_deg / 24.0
+            kn = bpy.data.objects[knees[i]]
+            kn.rotation_euler = (0, 0, 0)
+            kn.keyframe_insert('rotation_euler', index=0, frame=1)
+            for fc in fcurves_of(kn):
+                if fc.data_path == 'rotation_euler' and fc.array_index == 0:
+                    m1 = fc.modifiers.new('FNGENERATOR'); m1.function_type = 'SIN'
+                    m1.amplitude = math.radians(15 * k); m1.phase_multiplier = freq
+                    m1.phase_offset = off - math.pi / 2; m1.value_offset = math.radians(13 * k)
+                    m1.use_additive = True
+                    m2 = fc.modifiers.new('FNGENERATOR'); m2.function_type = 'SIN'
+                    m2.amplitude = math.radians(10 * k); m2.phase_multiplier = 2 * freq
+                    m2.phase_offset = 2 * off + math.pi / 2
+                    m2.use_additive = True
     return root
 
 
@@ -1489,7 +1951,7 @@ def person_instance(template_root, loc, rot_z=0.0, collection=None):
 
 
 def bake_person(root, name=None):
-    """Freeze a figure into a single mesh object (fast to instance in crowds)."""
+    """Freeze a figure (and any held props) into a single mesh object (fast to instance in crowds)."""
     objs = []
     def walk_tree(o):
         for ch in o.children:
