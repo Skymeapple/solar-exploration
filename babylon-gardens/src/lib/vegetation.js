@@ -113,7 +113,7 @@ function leafMat(key, texOpts, foliageOpts = {}, matOpts = {}, trans = 0.3) {
 const barkMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [92, 76, 60], seed: 77, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.95 }); triplanar(mm, 1.5, 1.0); foliage(mm, { amp: 0.25, flutter: 0, transl: 0, keepNormals: false }); return mm; })()); })();
 
 // old grapevine stock: grey-brown, exfoliating in long shaggy strips (static: it is tied to the arbour post, no wind)
-const stockMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [74, 64, 54], seed: 79, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.97 }); triplanar(mm, 3.0, 1.6); return mm; })()); })();
+const stockMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [74, 64, 54], seed: 79, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.97 }); triplanar(mm, 6.0, 1.0); return mm; })()); })();
 const smoothstepJS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // autumn: list of [share of instances, rgb multiplier] (per-instance leaf tint); stems: extra leaning stems from the base
@@ -439,7 +439,8 @@ export function pergolaVines(rects) {
     // An old trained vine: one gnarled, shaggy grey-brown trunk rooted in the paving joint just outboard of the post's
     // limestone base, tied up the post's outer corner (on its west side, which the s5 lens sees), rising nearly
     // straight with a slight sinuous wobble; only its top ~15 % twists half a turn over the rail onto the beams.
-    // Posts: 0.22 m square at |z| 2.9 on 0.5 m bases, so the stock (|z| 3.04-3.23) stays outboard of the royal path.
+    // Posts: 0.22 m square at |z| 2.9 on 0.5 m bases, so the stock (|z| 3.04-3.32) stays outboard of the royal path;
+    // its foot rises from a kerbed soil pit (architecture.js, centred |z| 3.40) just outboard of the post base.
     const gs = [];
     for (const st of stocks) {
       const sg = st.z < 0 ? -1 : 1, sx = -1, ph = st.ph, H = st.y1 - st.y0, zc = Math.abs(st.z);
@@ -447,7 +448,7 @@ export function pergolaVines(rects) {
       for (let i = 0; i <= 14; i++) {
         const u = i / 14; const y = st.y0 + u * H * 0.92;
         const k = smoothstepJS(0.0, 0.2, u); // foot beside the base, leaning in to the post corner above the base
-        const xo = sx * (0.12 + 0.01 * k) + 0.02 * Math.sin(u * 7 + ph), zo = (zc + 0.33 - 0.19 * k) + 0.015 * Math.cos(u * 5 + ph);
+        const xo = sx * (0.12 + 0.01 * k) + 0.02 * Math.sin(u * 7 + ph), zo = (zc + 0.42 - 0.28 * k) + 0.015 * Math.cos(u * 5 + ph);
         pts.push(new V3(st.x + xo, y, sg * zo));
       }
       // crown: half a turn up over the rail top and along the beam
@@ -460,7 +461,7 @@ export function pergolaVines(rects) {
         const u = uvA.getX(i), v = uvA.getY(i); curve.getPointAt(Math.min(1, u), c); const yL = u * len; // metres along the stock
         // 0.05 m at the foot tapering to 0.026, a 0.05 m root flare over the lowest 0.12 m, knots and shaggy ridges
         let rad = 0.05 - 0.024 * Math.min(1, u / 0.85) + 0.05 * Math.pow(Math.max(0, 1 - yL / 0.12), 2);
-        rad *= 1 + 0.1 * Math.sin(yL * 9 + ph) * Math.sin(yL * 3.7) + 0.09 * Math.sin(v * 6.28 * 3 + yL * 2.5 + ph) + 0.05 * Math.sin(v * 6.28 * 7 - yL * 6);
+        rad *= 1 + 0.1 * Math.sin(yL * 9 + ph) * Math.sin(yL * 3.7) + 0.09 * Math.sin(v * 6.28 * 3 + yL * 2.5 + ph) + 0.05 * Math.sin(v * 6.28 * 7 - yL * 6) + 0.16 * Math.max(0, Math.sin(v * 6.28 * 7 + 0.4 * Math.sin(yL * 1.3 + ph))) - 0.06;
         p.setXYZ(i, c.x + (p.getX(i) - c.x) * rad, c.y + (p.getY(i) - c.y) * rad, c.z + (p.getZ(i) - c.z) * rad);
       }
       tg.computeVertexNormals(); gs.push(tg);

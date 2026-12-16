@@ -317,6 +317,35 @@ export function palmFrondTexture({ size = 512, seed = 51 } = {}) {
   return cardTex(c, 0.4);
 }
 
+export function palmLogTexture({ size = 256, seed = 63 } = {}) {
+  // a dressed date-palm log (kiosk post, cf. BM 124939): the leaf bases are trimmed off, leaving close, slightly
+  // wavy horizontal scar rings over coarse vertical fibre; dark brown so the posts still read as silhouettes
+  const c = canvas(size, size), ctx = c.getContext('2d'); const r = mulberry32(seed);
+  const hc = canvas(size, size), hx = hc.getContext('2d');
+  ctx.fillStyle = 'rgb(86,66,46)'; ctx.fillRect(0, 0, size, size); hx.fillStyle = '#909090'; hx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 900; i++) { const x = r() * size, y = r() * size, l = 6 + r() * 30, v = (r() - 0.5) * 40; ctx.strokeStyle = `rgba(${86 + v | 0},${66 + v * 0.8 | 0},${46 + v * 0.6 | 0},0.6)`; ctx.lineWidth = 1 + r(); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (r() - 0.5) * 2, y + l); ctx.stroke(); }
+  const NR = 12, dy = size / NR;
+  for (let k = 0; k < NR; k++) { const y0 = k * dy + (r() - 0.5) * 3;
+    for (let x = 0; x <= size; x += 4) { const y = y0 + 2.5 * Math.sin(x / size * 6.283 * 2 + k); ctx.fillStyle = 'rgba(34,24,16,0.85)'; ctx.fillRect(x, y, 4, 2.5); ctx.fillStyle = 'rgba(140,112,82,0.45)'; ctx.fillRect(x, y + 2.5, 4, 1.5);
+      hx.fillStyle = '#303030'; hx.fillRect(x, y, 4, 2.5); hx.fillStyle = '#c0c0c0'; hx.fillRect(x, y + 2.5, 4, 2); } }
+  grainify(ctx, size, size, 12, seed, 0.04);
+  const t = tex(c); t.userData.normalMap = heightToNormal(hc, 2.5); return t;
+}
+
+export function squarePaverTextures({ base = [178, 150, 110], joint = [74, 62, 50], n = 6, seed = 15, size = 1024 } = {}) {
+  // square baked-brick pavers (~33 cm, cf. the Processional Way's brick bed) in stack bond, bedded and jointed in bitumen
+  const r = mulberry32(seed); const c = canvas(size, size), ctx = c.getContext('2d'); const hc = canvas(size, size), hx = hc.getContext('2d');
+  ctx.fillStyle = `rgb(${joint})`; ctx.fillRect(0, 0, size, size); hx.fillStyle = '#202020'; hx.fillRect(0, 0, size, size);
+  const w = size / n, g = 3;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const v = (r() - 0.5) * 14, warm = (r() - 0.5) * 8, burnt = r() < 0.03 ? -22 : 0; // baked brick of one firing: low tile-to-tile variation
+    ctx.fillStyle = `rgb(${clamp(base[0] + v + warm + burnt)},${clamp(base[1] + v + burnt)},${clamp(base[2] + v - warm + burnt * 0.8)})`; ctx.fillRect(i * w + g, j * w + g, w - 2 * g, w - 2 * g);
+    hx.fillStyle = `rgb(${190 + r() * 50 | 0},200,200)`; hx.fillRect(i * w + g, j * w + g, w - 2 * g, w - 2 * g);
+    if (r() < 0.05) { ctx.strokeStyle = 'rgba(80,60,40,0.3)'; ctx.lineWidth = 2; ctx.strokeRect(i * w + w * 0.3, j * w + w * 0.3, w * 0.4, w * 0.4); } } // stamped brick
+  grainify(ctx, size, size, 20, seed, 0.02);
+  for (let i = 0; i < 40; i++) { const x = r() * size, y = r() * size, rad = 20 + r() * 90; const gg = ctx.createRadialGradient(x, y, 0, x, y, rad); gg.addColorStop(0, 'rgba(60,45,30,0.10)'); gg.addColorStop(1, 'rgba(60,45,30,0)'); ctx.fillStyle = gg; ctx.fillRect(x - rad, y - rad, 2 * rad, 2 * rad); } // wear
+  return { map: tex(c), normalMap: heightToNormal(hc, 3.0) };
+}
+
 export function palmTrunkTexture({ size = 256 } = {}) {
   // persistent leaf-base 'boots' in a diamond lattice: interlocking rhombs on half-offset rows, each lit on its upper
   // face and shadowed where the cut petiole stands proud at the lower edge, with dark fibrous gaps between

@@ -20,6 +20,8 @@ export function makeMaterials() {
   const lions = T.glazedTextures({ rows: ['lion', 'lion'], ground: [32, 84, 150], seed: 22 });
   const throne = T.glazedTextures({ rows: ['palmette', 'lion'], ground: [26, 66, 146], seed: 23, joints: true });
   const lime = T.plasterTextures({ base: [214, 202, 178], seed: 6 });
+  const pavers = T.squarePaverTextures({});
+  const palmLog = T.palmLogTexture({}); palmLog.repeat.set(1, 4);
   const plainGlaze = T.glazedTextures({ rows: [], seed: 24, band: false, ground: [40, 78, 130] });
   const M = {
     brick: triplanar(new THREE.MeshStandardMaterial({ map: brick.map, normalMap: brick.normalMap, roughness: 0.92 }), 0.25, 1.0),
@@ -38,7 +40,13 @@ export function makeMaterials() {
     cedar: new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.7 }),
     roof: triplanar(new THREE.MeshStandardMaterial({ map: mud.map, roughness: 1, color: 0xc8b49a }), 0.2),
     gold: new THREE.MeshStandardMaterial({ color: 0xd4a640, roughness: 0.3, metalness: 1 }),
+    // summit walk: square pavers in stack bond (the lower walks keep the small running-bond brick)
+    pavingSq: triplanar(new THREE.MeshStandardMaterial({ map: pavers.map, normalMap: pavers.normalMap, roughness: 0.88 }), 0.5, 0.8),
+    // pavilion posts: dressed palm logs (UV-mapped cylinders: rings run round the shaft, 4 repeats up a 4.6 m post)
+    palmPost: new THREE.MeshStandardMaterial({ map: palmLog, normalMap: palmLog.userData.normalMap, color: 0xb09a88, roughness: 0.92 }),
   };
+  M.palmPost.normalMap.wrapS = M.palmPost.normalMap.wrapT = THREE.RepeatWrapping; M.palmPost.normalMap.repeat.set(1, 4);
+  M.pavingSq.color.setRGB(1.08, 1.0, 0.92);
   M.paving.color.setRGB(1.06, 1.0, 0.94); // pass-6 lighting: summit paving in shade read olive under the cool shadow grade
   for (const k of ['ishtar', 'lions', 'throne', 'glaze']) M[k].userData.envExplicit = 0.9; // glazes reflect the sky, not the brown ground disc
   return M;
@@ -91,6 +99,7 @@ function splitRun(a, b, gaps) {
 // galleries (royal lodgings) between buttress strips; stair on the axis; chutes on solid piers at z = CASCADE_Z.
 export function buildGardens(M) {
   const grp = new THREE.Group(); grp.name = 'gardens';
+  const pavingSq = [];
   const walls = [], galleries = [], slabs = [], soil = [], paving = [], merl = [], steps = [], bitumen = [], kerbs = [], stone = [], glz = [];
   const H = 5, P = L.PARAPET, D = 3, PT = 0.7, ZH = 60;
   const notchGaps = [[0, L.STAIR_W / 2], ...L.CASCADE_Z.map((c) => [c, 1.0])];
@@ -136,7 +145,7 @@ export function buildGardens(M) {
     walls.push(box(t.xw + D, t.y1 - 0.9, -ZH + 1.5, t.xw + D + 3.2, t.y1 - 0.85, ZH - 1.5)); // room ceilings
     // roof slab (stone beams + reeds/bitumen/brick/lead build-up)
     slabs.push(box(t.xw + D - 0.01, t.y1 - 0.9, -ZH + 1.5, xEnd, t.y1, ZH - 1.5));
-    paving.push(box(t.xw + PT, t.y1, -ZH + PT, xEnd + (nx ? 0.5 : -1.5), t.y1 + L.WALK, ZH - PT));
+    (nx ? paving : pavingSq).push(box(t.xw + PT, t.y1, -ZH + PT, xEnd + (nx ? 0.5 : -1.5), t.y1 + L.WALK, ZH - PT)); // summit (no tier above): square pavers
     // raised planting beds (soil ~1 m over the slab), brick kerbs
     for (const [x0, z0, x1, z1] of L.bedRects(t.i)) {
       soil.push(box(x0, t.y1 + L.WALK - 0.05, z0, x1, t.y1 + L.SOIL_TOP, z1));
@@ -164,6 +173,7 @@ export function buildGardens(M) {
   grp.add(mesh(bitumen, M.bitumen, { name: 'bitumen-bands', cast: false }));
   grp.add(mesh(soil, M.soil, { name: 'soil', cast: false }));
   grp.add(mesh(paving.concat(steps), M.paving, { name: 'paving' }));
+  if (pavingSq.length) grp.add(mesh(pavingSq, M.pavingSq, { name: 'summit-paving' }));
   grp.add(crenellations(merl, M.brick, 0.8));
   return grp;
 }
@@ -171,7 +181,7 @@ export function buildGardens(M) {
 /* ---------- royal pavilion + vine pergola on the summit terrace ---------- */
 export function buildPavilion(M) {
   const grp = new THREE.Group(); const t = L.TIERS[4]; const y = t.y1 + L.WALK;
-  const cols = [], bases = [], roof = [], beams = [], wall = [], dark = [], glz = [];
+  const cols = [], bases = [], roof = [], beams = [], wall = [], dark = [], glz = [], runner = [];
   // garden kiosk (cf. Ashurbanipal relief BM 124939): dark palm-trunk posts on low bitumen-black stone
   // bases carrying palm-log beams and a reed-and-clay roof, against a brick wall with a glazed doorway.
   const { x0: px0, x1: px1, z0: pz0, z1: pz1 } = L.PAVILION; const ph = 4.6;
@@ -186,7 +196,9 @@ export function buildPavilion(M) {
     bases.push(new THREE.CylinderGeometry(0.42, 0.46, 0.25, 12).translate(x, y + 0.125, z));
   }
   for (const z of [pz0, pz1]) beams.push(box(px0 - 0.9, y + ph + 0.25, z - 0.25, px1 + 0.4, y + ph + 0.65, z + 0.25));
-  for (const x of [px0, pmx, px1]) beams.push(box(x - 0.25, y + ph + 0.25, pz0 - 0.25, x + 0.25, y + ph + 0.65, pz1 + 0.25)); // cedar girders
+  for (const x of [px0, pmx]) beams.push(box(x - 0.25, y + ph + 0.25, pz0 - 0.25, x + 0.25, y + ph + 0.65, pz1 + 0.25)); // cedar girders (the back row bears on the wall)
+  // limestone runner on the royal axis from the arbour to the pavilion (Berossus: 'stone terraces'); 8 mm proud of the pavers
+  runner.push(box(17, y, -1.2, px0 - 0.2, y + 0.008, 1.2));
   for (let z = pz0 - 1.1; z <= pz1 + 1.11; z += 0.9) beams.push(new THREE.CylinderGeometry(0.13, 0.13, px1 - px0 + 1.4, 7).rotateZ(Math.PI / 2).translate((px0 + px1) / 2 - 0.2, y + ph + 0.8, z)); // palm-log rafters, into the back wall
   roof.push(box(px0 - 1.1, y + ph + 0.93, pz0 - 1.3, px1 + 0.5, y + ph + 1.18, pz1 + 1.3));
   // back wall with rebated doorway & glazed surround
@@ -203,6 +215,7 @@ export function buildPavilion(M) {
   for (const sg of [-1, 1]) leaves.push(new THREE.BoxGeometry(0.08, 3.3, 1.75).translate(0, 1.65, -sg * 0.875).rotateY(-sg * 70 * Math.PI / 180).translate(wx1 + 0.06, y + 0.02, sg * 1.86)); // pivot on the inner face, swung into the chamber
   grp.add(mesh(cols, M.palmPost || M.timber, { name: 'pav-cols' }));
   grp.add(mesh(bases, M.limestone, { name: 'pav-bases' }));
+  { const rm = M.limestone.clone(); rm.color = new THREE.Color(0xf4c894); rm.roughness = 0.97; if (M.limestone.onBeforeCompile) { rm.onBeforeCompile = M.limestone.onBeforeCompile; rm.customProgramCacheKey = () => 'runner-stone'; } grp.add(mesh(runner, rm, { name: 'royal-runner', cast: false })); } // worn, warm limestone: the polished-white version read as a cold strip in shade
   grp.add(mesh(beams, M.timber, { name: 'pav-beams' }));
   grp.add(mesh(roof, M.roof, { name: 'pav-roof' }));
   grp.add(mesh(wall, M.brick, { name: 'pav-back' }));
@@ -212,7 +225,7 @@ export function buildPavilion(M) {
   grp.add(crenellations([[wx0 + 0.5, pz0 - 1.3, wx0 + 0.5, pz1 + 1.3, wTop]], M.brick, 0.6));
   // pergolas (vine walks) on tier 1 and summit
   // vine arbours: two on tier 1 (in the beds) and the royal walk on the summit axis (Garden Party relief)
-  const posts = [], rails = [], postBases = []; const vineSpots = [];
+  const posts = [], rails = [], postBases = []; const vineSpots = []; const kerbs = [], pits = [];
   for (const z0 of [-48, 30]) {
     const tt = L.TIERS[1], yy = tt.y1 + L.SOIL_TOP, xs = [tt.xw + 6, tt.xw + 10], z1 = z0 + 18;
     for (let z = z0; z <= z1; z += 3) for (const x of xs) posts.push(box(x - 0.12, yy, z - 0.12, x + 0.12, yy + 2.8, z + 0.12));
@@ -222,13 +235,14 @@ export function buildPavilion(M) {
   }
   { // summit arbour over the royal walk, x 17..31, posts at z = +-2.9 on the paving
     const yy = t.y1 + L.WALK, x0 = 20, x1 = 31, zs = [-2.9, 2.9];
-    for (let x = x0; x <= x1 + 0.01; x += 3.5) for (const z of zs) { posts.push(box(x - 0.11, yy + 0.25, z - 0.11, x + 0.11, yy + 3.3, z + 0.11)); postBases.push(box(x - 0.25, yy, z - 0.25, x + 0.25, yy + 0.25, z + 0.25)); }
+    for (let x = x0; x <= x1 + 0.01; x += 3.5) for (const z of zs) { const sz = Math.sign(z), px = x - 0.12, pz = sz * 3.40; /* vine pit: 0.4 m of soil in a 4 cm brick kerb, clear of the 0.5 m post base */ kerbs.push(box(px - 0.24, yy, pz - 0.24, px + 0.24, yy + 0.07, pz - 0.2), box(px - 0.24, yy, pz + 0.2, px + 0.24, yy + 0.07, pz + 0.24), box(px - 0.24, yy, pz - 0.2, px - 0.2, yy + 0.07, pz + 0.2), box(px + 0.2, yy, pz - 0.2, px + 0.24, yy + 0.07, pz + 0.2)); pits.push(box(px - 0.2, yy, pz - 0.2, px + 0.2, yy + 0.03, pz + 0.2)); posts.push(box(x - 0.11, yy + 0.25, z - 0.11, x + 0.11, yy + 3.3, z + 0.11)); postBases.push(box(x - 0.25, yy, z - 0.25, x + 0.25, yy + 0.25, z + 0.25)); }
     for (const z of zs) rails.push(box(x0, yy + 3.3, z - 0.1, x1, yy + 3.5, z + 0.1));
     for (let x = x0; x <= x1 + 0.01; x += 0.9) rails.push(box(x - 0.05, yy + 3.5, zs[0] - 0.4, x + 0.05, yy + 3.6, zs[1] + 0.4));
     vineSpots.push({ x0, x1, z0: zs[0], z1: zs[1], y: yy + 3.6, axis: 'x' });
   }
   grp.add(mesh(posts.concat(rails), M.timber, { name: 'pergola' }));
   grp.add(mesh(postBases, M.limestone, { name: 'arbour-bases' }));
+  grp.add(mesh(kerbs, M.brick, { name: 'vine-kerbs' })); grp.add(mesh(pits, M.soil, { name: 'vine-pits', cast: false }));
   return { grp, vineSpots };
 }
 
@@ -269,11 +283,11 @@ export function buildPalace(M) {
   glaze.push(box(200, 0.5, 25.2, 252, 19.5, 26.1));
   merl.push([200, 26, 252, 26, 20]);
   // palace service range south of the garden (stores, kitchens), between the river wall and the palace's south-west corner
-  const svc = [], svcBit = [];
+  const svc = [], svcBit = [], slits = [];
   { const r = mulberry32(55); let x = -70;
     while (x < 60) { const w = Math.min(60 - x, 14 + r() * 10), h = 9 + r() * 2.2;
       inner.push(box(x, 0, 64, x + w, h, 92)); merl.push([x, 64, x + w, 64, h], [x, 92, x + w, 92, h]);
-      if (x === -70) { merl.push([x, 64, x, 92, h]); for (let z = 65.5; z < 92; z += 3.5) inner.push(box(x - 0.25, 1.3, z - 0.3, x, h, z + 0.3)); svc.push(box(x - 0.35, 0.5, 64, x, 1.3, 92)); svcBit.push(box(x - 0.2, 0, 64, x, 0.5, 92)); }
+      if (x === -70) { merl.push([x, 64, x, 92, h]); for (let z = 65.5; z < 92; z += 3.5) inner.push(box(x - 0.25, 1.3, z - 0.3, x, h, z + 0.3)); svc.push(box(x - 0.35, 0.5, 64, x, 1.3, 92)); svcBit.push(box(x - 0.2, 0, 64, x, 0.5, 92)); inner.push(box(x - 0.45, h - 1.2, 64, x, h - 0.9, 92)); for (let z = 65.5 + 1.75; z < 90.5; z += 3.5) slits.push(box(x - 0.02, 6, z - 0.25, x + 0.01, 7.2, z + 0.25)); }
       for (let z = x + 1.5; z < x + w - 0.5; z += 3.5) inner.push(box(z - 0.3, 1.3, 63.75, z + 0.3, h, 64));
       svc.push(box(x, 0.5, 63.65, x + w, 1.3, 64)); svcBit.push(box(x, 0, 63.8, x + w, 0.5, 64));
       if (r() < 0.6) inner.push(box(x + 3, h, 70 + r() * 8, x + 8, h + 2.6, 82));
@@ -282,6 +296,7 @@ export function buildPalace(M) {
   grp.add(mesh(walls, M.brick, { name: 'palace-walls' }));
   grp.add(mesh(inner, M.mud, { name: 'palace-inner' }));
   grp.add(mesh(svc, M.limestone, { name: 'service-socle' })); grp.add(mesh(svcBit, M.bitumen, { name: 'service-bitumen', cast: false }));
+  grp.add(mesh(slits, new THREE.MeshStandardMaterial({ color: 0x1a140f, roughness: 1 }), { name: 'service-slits', cast: false, recv: false }));
   grp.add(mesh(glaze, M.throne, { name: 'throne-facade' }));
   grp.add(mesh(wells, M.gallery, { name: 'palace-wells', cast: false }));
   grp.add(crenellations(merl, M.brick, 1.0));

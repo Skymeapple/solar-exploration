@@ -12,7 +12,7 @@ export const SHOTS = [
   { name: 's4_cascades', t0: 27.5, t1: 37.5, shadowRadius: 120, shadowCenter: [-30, 10, -20], exposure: 1.2,
     keys: [{ pos: [-79, 6, -47], target: [-56, 6, -21], fov: 40 }, { pos: [-71, 15, -49], target: [-40, 14, -21], fov: 40 }, { pos: [-59, 31, -51], target: [-6, 24, -16], fov: 40 }] },
   // reverse angle from the pavilion door, over the party's backs, west down the arbour into the low sun
-  { name: 's5a_reverse', t0: 37.5, t1: 42, shadowRadius: 50, shadowCenter: [30, 25, 0], exposure: 0.92, bloomThreshold: 0.96, sunAz: 260, dof: { aperture: 0.00005, maxblur: 0.004 },
+  { name: 's5a_reverse', t0: 37.5, t1: 42, shadowRadius: 50, shadowCenter: [30, 25, 0], exposure: 0.92, bloomThreshold: 0.96, sunAz: 260, dof: { aperture: 0.00007, maxblur: 0.004 }, /* aperture 0.00007: softens the stippled backlit cypress edges */
     keys: [{ pos: [44.0, 27.4, -0.2], target: [22, 26.8, 0.2], fov: 34 }, { pos: [43.5, 27.3, -0.15], target: [22, 26.8, 0.2], fov: 33 }, { pos: [43.0, 27.2, -0.1], target: [22, 26.8, 0.2], fov: 32 }] },
   { name: 's5_summit', t0: 42, t1: 48, shadowRadius: 50, shadowCenter: [26, 25, 0], exposure: 1.5, sunAz: 260, dof: { aperture: 0.00006, maxblur: 0.004 },
     keys: [{ pos: [14.2, 26.6, -1.2], target: [30.6, 26.9, 0.2], fov: 20 }, { pos: [15.35, 26.6, -0.85], target: [30.3, 26.88, 0.2], fov: 20.5 }, { pos: [16.5, 26.6, -0.5], target: [30, 26.85, 0.2], fov: 21 }] },
