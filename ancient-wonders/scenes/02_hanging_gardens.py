@@ -6,8 +6,15 @@ step up from the Euphrates river wall (W) to the Southern Palace (E), on the pal
 W/NW riverfront (Reade's placement). Mid-April, ~1 h before sunset: sun elev 12 deg,
 azimuth 280 deg (WNW); dusk pull-back at elev 5 deg.
 
-Lifting machinery: chain-of-pots (bucket chain) in an enclosed shaft at the SW corner,
-with a windlass house over it, and shadufs at river level. NO Archimedes screw.
+Lifting machinery (r2, director's decision): a RELAY OF SHADUFS climbs the W faces. River
+shadufs fill a cistern on the quay ledge; a culvert and channel feed a basin at the foot of the
+gardens; on every tier one shaduf lifts to a landing built against the arcade pier and a second
+lifts over the parapet into a basin on the terrace above, whose channel feeds the next relay and
+finally the header tank on the top terrace. The shaduf is the only lifting device securely
+attested in Neo-Babylonian/Assyrian art. NO Archimedes screw, NO chain-of-pots.
+West bank (r2): the inner city straddles the river (Herodotus 1.180): a walled western quarter
+with a quay wall, the Imgur-Enlil continued west and a stone-pier bridge ~46 m S of Etemenanki
+(as in film 08).
 Roofing of the galleries: shallow segmental brick vaults behind round-arched arcades
 (Strabo's vaults), soil ~1.6 m deep on top, plain baked brick (#C4A06A) with dark
 bitumen joints; glazed brick only on the Ishtar Gate, throne room and ziggurat shrine.
@@ -44,7 +51,10 @@ GATE = (300.0, 222.0)       # Ishtar Gate (on the inner wall line)
 INNER_WALL_Y = 222.0
 STAIR_X = (18.5, 21.5)
 WALK_X = 20.0                # N-S walk on the top terrace, leading to the stair head
-SHAFT = (-58.4, -55.3)      # shaft cell (x and y range, SW corner of tier 0)
+WEST_QUAY_X = -236.0       # river face of the west-bank quay wall (inner city, western quarter)
+WEST_WALL_X = -1050.0      # west wall of the western quarter
+CITY_S = -1250.0           # south wall line
+BRIDGE_Y = -946.0          # stone-pier bridge, ~46 m S of Etemenanki's centre (as in 08)
 
 
 def xw(i):
@@ -78,7 +88,7 @@ def height_fn(X, Y):
     flat = 0.25 * W.fbm(X, Y, 0.01, 3, seed=2) + 0.5 * W.fbm(X, Y, 0.0015, 3, seed=3) * W.smoothstep(1500, 3000, np.abs(X) + np.abs(Y))
     z = bed + (9.0 + flat) * bank
     # inside the river wall the city ground is level
-    city = (X > RIVER_WALL_X + 1.0) & (np.abs(Y) < 1250)
+    city = ((X > RIVER_WALL_X + 1.0) | ((X < WEST_QUAY_X - 6.0) & (X > WEST_WALL_X - 8.0) & (Y > CITY_S - 8.0) & (Y < INNER_WALL_Y + 12.0))) & (np.abs(Y) < 1250)
     z = np.where(city, np.maximum(z, 0.0) * 0 + 0.0 + 0.05 * W.fbm(X, Y, 0.05, 2, seed=5), z)
     return z
 
@@ -219,23 +229,17 @@ def build_terraces():
         faces.append(('N', i, cn, y_s, x_w, EAST))
         faces.append(('S', i, cs_, -y_s, x_w, EAST))
         # core
-        if i == 0:
-            add_box('brick', SHAFT[1], EAST, -gy, gy, z0, z0 + H)          # core
-            add_box('brick', x_w + T, x_w + INSET, gy, y_s - T, z0, z0 + H)  # NW corner block
-            add_box('brick', -55.3, -54.9, -y_s + T, -gy, z0, z0 + H)      # S gallery end wall (shaft side)
-        else:
-            add_box('brick', x_w + INSET, EAST, -gy, gy, z0, z0 + H)
-            add_box('brick', x_w + T, x_w + INSET, gy, y_s - T, z0, z0 + H)
-            add_box('brick', x_w + T, x_w + INSET, -y_s + T, -gy, z0, z0 + H)
+        add_box('brick', x_w + INSET, EAST, -gy, gy, z0, z0 + H)
+        add_box('brick', x_w + T, x_w + INSET, gy, y_s - T, z0, z0 + H)
+        add_box('brick', x_w + T, x_w + INSET, -y_s + T, -gy, z0, z0 + H)
         # soil strips (top of this tier not covered by the next one)
         zt = z0 + H
         if i < NT - 1:
             xn, yn = xw(i + 1), ys(i + 1)
             ylo = -(y_s - PARA_T)
-            wy0 = -53.6 if i == 0 else ylo
-            sw = (x_w + PARA_T, xn, wy0, y_s - PARA_T, zt)
+            sw = (x_w + PARA_T, xn, ylo, y_s - PARA_T, zt)
             sn = (xn, EAST, yn, y_s - PARA_T, zt)
-            ss = ((-53.6 if i == 0 else xn), EAST, ylo, -yn, zt)
+            ss = (xn, EAST, ylo, -yn, zt)
             for (a, b, c, d, z) in (sw, sn, ss):
                 add_box('soil', a, b, c, d, z - 0.35, z + 0.04)
             strips.append(dict(tier=i, side='W', rect=sw, back=('x', xn)))
@@ -247,18 +251,6 @@ def build_terraces():
             strips.append(dict(tier=i, side='T', rect=r, back=None))
     # podium plinth / pavement around the foot
     add_box('pave', -HALF - 3, EAST, -HALF - 3, HALF + 3, -0.3, 0.06)
-    # windlass house over the bucket-chain shaft (SW corner of tier 0)
-    hx0, hx1 = -60.0, -53.4
-    zb, zh = TH - 0.4, TH + 4.0
-    add_box('brick', hx0, hx1, hx0, hx0 + 0.8, zb, zh)
-    add_box('brick', hx0, hx0 + 0.8, hx0, hx1, zb, zh)
-    add_box('brick', hx0, hx1, hx1 - 0.8, hx1, zb, zh)
-    add_box('brick', hx1 - 0.8, hx1, hx0, hx0 + 2.0, zb, zh)              # E wall with door
-    add_box('brick', hx1 - 0.8, hx1, hx0 + 3.8, hx1, zb, zh)
-    add_box('brick', hx1 - 0.8, hx1, hx0 + 2.0, hx0 + 3.8, zh - 1.2, zh)
-    add_box('beam', hx0 - 0.3, hx1 + 0.3, hx0 - 0.3, hx1 + 0.3, zh, zh + 0.35)
-    W.merlons('HutMerlonsS', hx1 - hx0, 'X', zh + 0.35, ((hx0 + hx1) / 2, hx0 + 0.3, 0), MATS['brick'], h=1.1, w=0.7, gap=0.6, depth=0.6)
-    W.merlons('HutMerlonsW', hx1 - hx0, 'Y', zh + 0.35, (hx0 + 0.3, (hx0 + hx1) / 2, 0), MATS['brick'], h=1.1, w=0.7, gap=0.6, depth=0.6)
     # monumental stair on the S flank (Strabo), climbing the set-backs to the top terrace
     slope = TH / SET_NS
     y_start = -HALF - SET_NS
@@ -280,7 +272,7 @@ def build_terraces():
         bm.faces.new(f0); bm.faces.new(list(reversed(f1)))
         for k in range(4):
             bm.faces.new((f0[k], f0[(k + 1) % 4], f1[(k + 1) % 4], f1[k]))
-    # header tank on the top terrace (SW) and the second windlass house beside it
+    # header tank on the top terrace (SW), filled by the last shaduf of the relay
     tx0, ty0 = xw(NT - 1) + 2.0, -ys(NT - 1) + 2.0
     zt = ztop(NT - 1)
     add_box('brick', tx0, tx0 + 7, ty0, ty0 + 0.6, zt, zt + 1.2)
@@ -288,10 +280,6 @@ def build_terraces():
     add_box('brick', tx0, tx0 + 0.6, ty0, ty0 + 5, zt, zt + 1.2)
     add_box('brick', tx0 + 6.4, tx0 + 7, ty0, ty0 + 5, zt, zt + 1.2)
     add_box('bitumen', tx0 + 0.6, tx0 + 6.4, ty0 + 0.6, ty0 + 4.4, zt, zt + 0.3)
-    hx = tx0 + 8.0
-    add_box('brick', hx, hx + 5, ty0, ty0 + 5, zt, zt + 3.6)
-    add_box('beam', hx - 0.3, hx + 5.3, ty0 - 0.3, ty0 + 5.3, zt + 3.6, zt + 3.9)
-    add_box('dark', hx - 0.05, hx + 0.3, ty0 + 1.8, ty0 + 3.2, zt, zt + 2.2)   # doorway (shadowed)
     return strips, faces, (tx0, ty0, zt)
 
 
@@ -318,7 +306,7 @@ def make_blob_cluster(name, n, spread, height, r_rng, mat, seed, flat=0.6, sub=2
     return ob
 
 
-def make_drape(name, width, length, mats, seed):
+def make_drape(name, width, length, mats, seed, shape='leaf'):
     """Vine / caper curtain hanging from z=0 down; spread along local X, thin in Y (outward = -Y)."""
     rnd = random.Random(seed)
     bm = bmesh.new()
@@ -344,7 +332,7 @@ def make_drape(name, width, length, mats, seed):
     tex = bpy.data.textures.new(name + '_tx', 'CLOUDS'); tex.noise_scale = 0.25
     d.texture = tex; d.strength = 0.22
     W.apply_modifiers(ob)
-    ob = leafify(ob, leaf, int(width * length * 110), 0.15, seed + 7)
+    ob = leafify(ob, leaf, int(width * length * 110), 0.15 if shape != 'lobed' else 0.13, seed + 7, shape=shape, droop=0.6)
     if flower is not None:
         bm2 = bmesh.new()
         for k in range(int(width * 4)):
@@ -355,42 +343,9 @@ def make_drape(name, width, length, mats, seed):
     return ob
 
 
-def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False, lobed=False):
-    """Cover the leaf-material surfaces of a template with individual leaf cards (reads up close)."""
-    rnd = random.Random(seed)
-    me = ob.data
-    idx = [i for i, m in enumerate(me.materials) if m == leaf_mat]
-    polys = [(Vector(p.center), Vector(p.normal), p.area) for p in me.polygons if p.material_index in idx]
-    if not polys:
-        return ob
-    cum = np.cumsum([a for _, _, a in polys])
-    bm = bmesh.new()
-    for k in range(n):
-        c, nrm, _ = polys[int(np.searchsorted(cum, rnd.random() * cum[-1]))]
-        if nrm.length < 1e-6:
-            continue
-        t = nrm.orthogonal().normalized()
-        t = Matrix.Rotation(rnd.uniform(0, 6.283), 3, nrm) @ t
-        t = (t + nrm * rnd.uniform(-0.5, 0.7) + Vector((0, 0, -0.35))).normalized()
-        b = nrm.cross(t).normalized()
-        L = size * rnd.uniform(0.7, 1.3); Wd = L * elong
-        o = c + nrm * size * rnd.uniform(-0.3, 1.0) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * size * 0.5
-        if lobed:   # grape-like palmate leaf: 5 lobes with sinuses
-            pts = [o]
-            for j, (ang, rr) in enumerate([(-1.25, 0.55), (-0.95, 0.38), (-0.7, 0.85), (-0.35, 0.55), (0.0, 1.0),
-                                           (0.35, 0.55), (0.7, 0.85), (0.95, 0.38), (1.25, 0.55)]):
-                pts.append(o + (t * math.cos(ang) + b * math.sin(ang)) * L * rr)
-        else:
-            pts = [o, o + t * L * 0.3 + b * Wd * 0.5, o + t * L * 0.72 + b * Wd * 0.38, o + t * L,
-                   o + t * L * 0.72 - b * Wd * 0.38, o + t * L * 0.3 - b * Wd * 0.5]
-        bm.faces.new([bm.verts.new(q) for q in pts])
-    nm = ob.name
-    lo = W.bm_to_obj(nm + '_lv', bm, leaf_mat)
-    if only:
-        bpy.data.objects.remove(ob, do_unlink=True)
-        lo.name = nm
-        return lo
-    return W.join([ob, lo], nm)
+def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False, lobed=False, **kw):
+    """Leaf cards on the leaf-material faces (toolkit version: rounded cordate lobes, droop, shapes)."""
+    return W.leafify(ob, leaf_mat, n, size, seed, elong=elong, out=out, only=only, lobed=lobed, **kw)
 
 
 def add_flowers(tree, name, mat, n, centre_z, rad, rz, seed, size=0.12):
@@ -415,92 +370,42 @@ def _ellipsoid(bm, c, r, segs=12):
                               matrix=Matrix.Translation(c) @ Matrix.Diagonal((r[0], r[1], r[2], 1)))
 
 
-def dress_babylonian(root, name, height, mc, kind, hair='#17110D', shawl='#C79A3A', fringe='#C79A3A', veil=None):
-    """Neo-Babylonian details on a toolkit figure: shoulder-length hair with curled ends, long square beard,
-    a fringed shawl wrapped diagonally over the left shoulder, and a fringed hem."""
-    s = height / 1.7
-    def M(key, col, rough=0.85):
-        k = (key, col)
-        if k not in mc:
-            mc[k] = W.mat('%s_%s' % (key, col), col, rough=rough, var=0.08, var_scale=25)
-        return mc[k]
-    parts = []
-    bm = bmesh.new()
-    _ellipsoid(bm, Vector((0, 0.045, 1.5)) * s, Vector((0.105, 0.085, 0.115)) * s)
-    for k in range(7):                                   # curled ends along the nape
-        a = math.pi * (0.15 + 0.7 * k / 6)
-        _ellipsoid(bm, Vector((0.1 * math.cos(a), 0.05 + 0.05 * math.sin(a), 1.39)) * s, Vector((0.03, 0.03, 0.03)) * s, 8)
-    if kind == 'man':
-        _ellipsoid(bm, Vector((0, -0.07, 1.45)) * s, Vector((0.066, 0.042, 0.105)) * s)
-        for k in range(3):                               # curled rows at the beard tip
-            _ellipsoid(bm, Vector((-0.04 + k * 0.04, -0.08, 1.355)) * s, Vector((0.022, 0.022, 0.022)) * s, 8)
-    o = W.bm_to_obj(name + '_hairB', bm, M('hairB', hair, 0.6), smooth=True); parts.append(o)
-    if veil:
-        bm = bmesh.new()
-        _ellipsoid(bm, Vector((0, 0.03, 1.56)) * s, Vector((0.122, 0.125, 0.135)) * s)
-        _ellipsoid(bm, Vector((0, 0.07, 1.36)) * s, Vector((0.15, 0.085, 0.22)) * s)
-        parts.append(W.bm_to_obj(name + '_veil', bm, M('veil', veil), smooth=True))
-    if kind in ('man', 'woman'):
-        # diagonal shawl: band from the left shoulder to the right hip
-        bm = bmesh.new()
-        tilt = math.radians(38)
-        pts = []
-        for k in range(25):
-            th = 2 * math.pi * k / 24
-            x, y = 0.205 * math.cos(th), 0.15 * math.sin(th)
-            pts.append(Vector((x * math.cos(tilt), y, x * math.sin(tilt) + 1.2)) * s)
-        W._tube(bm, pts, [0.05 * s] * len(pts), 8)
-        parts.append(W.bm_to_obj(name + '_shawl', bm, M('shawl', shawl), smooth=True))
-        # fringes: tassels along the shawl's lower edge and around the hem
-        bm = bmesh.new()
-        for k in range(26):
-            th = math.pi * (0.55 + 0.9 * k / 25)
-            x, y = 0.215 * math.cos(th), 0.16 * math.sin(th)
-            c = Vector((x * math.cos(tilt), y, x * math.sin(tilt) + 1.2 - 0.07)) * s
-            bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(c) @ Matrix.Diagonal((0.012 * s, 0.012 * s, 0.07 * s, 1)))
-        for k in range(44):
-            th = 2 * math.pi * k / 44
-            c = Vector((0.226 * math.cos(th), 0.175 * math.sin(th), 0.1)) * s
-            bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(c) @ Matrix.Rotation(th, 4, 'Z') @
-                                  Matrix.Diagonal((0.018 * s, 0.012 * s, 0.09 * s, 1)))
-        parts.append(W.bm_to_obj(name + '_fringe', bm, M('fringe', fringe, 0.6)))
-    for o in parts:
-        for c in list(o.users_collection):
-            c.objects.unlink(o)
-        for c in root.users_collection:
-            c.objects.link(o)
-        o.parent = root
-    return root
+COURT_CLOTH = ['#8E2F25', '#2E3F6E', '#D8CCAE', '#6E5A2E', '#9C6B2E']
 
 
-def person(name, mc, coll, kind='gardener', seed=0, female=False):
+def person(name, mc, coll, kind='gardener', seed=0, pose=None):
+    """Neo-Babylonian figures from the toolkit: long fringed robe + wrapped fringed shawl + belt
+    (garment='babylonian'), shoulder-length curled hair and square beard, fillet; women with an open
+    head-shawl (face visible); labourers in a short kilt or tunic, bare feet."""
     rnd = random.Random(seed)
     sk = rnd.choice(SKINS)
     if kind == 'courtier':
-        cl = rnd.choice(['#8E2F25', '#2E3F6E', '#D8CCAE'])
-        r = W.make_person(name, 1.72, skin=sk, garment='robe', cloth=cl, belt_color='#C79A3A', headgear='fillet',
-                          headgear_color=rnd.choice(['#E8E1CC', '#C9A23A']), beard=False, hair='#17110D',
-                          collar_color='#B8862E', mats_cache=mc, collection=coll, seed=seed)
-        sh = {'#8E2F25': '#C79A3A', '#2E3F6E': '#8E2F25', '#D8CCAE': '#2E3F6E'}[cl]
-        return dress_babylonian(r, name, 1.72, mc, 'man', shawl=sh, fringe=rnd.choice(['#C79A3A', '#D8CCAE']))
+        cl = rnd.choice(COURT_CLOTH)
+        sh = rnd.choice([c for c in COURT_CLOTH if c != cl])
+        return W.make_person(name, rnd.uniform(1.68, 1.76), skin=sk, garment='babylonian', cloth=cl,
+                             shawl_color=sh, fringe_color=rnd.choice(['#C79A3A', '#D8CCAE', '#8E2F25']),
+                             belt_color=rnd.choice(['#5A3A22', '#8E2F25', '#C79A3A']),
+                             hair_style='curled_babylonian', headgear='fillet',
+                             headgear_color=rnd.choice(['#C9A23A', '#8E2F25', '#E8E1CC']), hair='#17110D',
+                             sandals=True, pose=pose, mats_cache=mc, collection=coll, seed=seed)
     if kind == 'lady':
-        cl = rnd.choice(['#2E3F6E', '#8E2F25', '#C79A3A'])
-        r = W.make_person(name, 1.6, skin=sk, garment='robe', cloth=cl, female=True, belt_color='#8E2F25',
-                          headgear='fillet', headgear_color='#C9A23A', collar_color='#9E3A2A', mats_cache=mc,
-                          collection=coll, seed=seed)
-        return dress_babylonian(r, name, 1.6, mc, 'woman', shawl='#8E2F25' if cl != '#8E2F25' else '#2E3F6E',
-                                fringe='#C79A3A', veil='#E3DAC2')
+        cl = rnd.choice(['#2E3F6E', '#8E2F25', '#C79A3A', '#D8CCAE', '#5E6E3A'])
+        return W.make_person(name, rnd.uniform(1.56, 1.64), skin=sk, garment='babylonian', cloth=cl, female=True,
+                             shawl_color=rnd.choice(['#8E2F25', '#2E3F6E', '#E3DAC2']),
+                             fringe_color='#C79A3A', belt_color='#8E2F25', hair_style='long',
+                             head_shawl=rnd.choice(['#E3DAC2', '#C9B48A', '#8E2F25']), sandals=True, pose=pose,
+                             mats_cache=mc, collection=coll, seed=seed)
     if kind == 'lifter':
-        r = W.make_person(name, rnd.uniform(1.62, 1.72), skin=rnd.choice(SKINS[2:]), garment='kilt',
-                          cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#BDAE8A']), beard=rnd.random() < 0.6,
-                          hair='#17110D', mats_cache=mc, collection=coll, seed=seed)
-        return r
+        return W.make_person(name, rnd.uniform(1.62, 1.72), skin=rnd.choice(SKINS[2:]), garment='kilt',
+                             cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#BDAE8A']), beard=rnd.random() < 0.6,
+                             hair_style=rnd.choice(['long', 'cropped', 'curled_babylonian']), hair='#17110D',
+                             pose=pose, mats_cache=mc, collection=coll, seed=seed)
     h = rnd.uniform(1.62, 1.72)
-    r = W.make_person(name, h, skin=sk, garment='tunic',
-                      cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#E0D6BC']), belt_color='#7A5A3A',
-                      headgear=rnd.choice([None, 'cap', 'fillet']), headgear_color='#BDAE8A', beard=False,
-                      hair='#17110D', mats_cache=mc, collection=coll, seed=seed)
-    return dress_babylonian(r, name, h, mc, 'worker')
+    return W.make_person(name, h, skin=sk, garment=rnd.choice(['tunic', 'tunic', 'kilt']),
+                         cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#E0D6BC', '#B9A27A']), belt_color='#7A5A3A',
+                         headgear=rnd.choice([None, None, 'fillet']), headgear_color='#BDAE8A',
+                         beard=rnd.random() < 0.7, hair_style=rnd.choice(['long', 'curled_babylonian', 'cropped']),
+                         hair='#17110D', pose=pose, mats_cache=mc, collection=coll, seed=seed)
 
 
 def set_z_track(root, z):
@@ -525,6 +430,38 @@ def drift(ob, p0, p1, frames=24 * 12):
     ob.location = p0; ob.keyframe_insert('location', frame=1)
     ob.location = p1; ob.keyframe_insert('location', frame=1 + frames)
     W._linear_fcurves(ob)
+
+
+def shaduf(name, x, y, z_base, post_h, L, Ls, rope, dirx, c_deg, amp_deg, period, phase, coll, mats):
+    """Shaduf: A-frame posts (along Y) with a swinging pole in the X-Z plane.
+
+    Long arm (length L) points to +X if dirx > 0 else -X; the pole's elevation swings around c_deg
+    (degrees, negative = long end down) by +-amp_deg. The rope and bucket hang from an empty at the
+    pole tip that counter-rotates, so they stay PLUMB whatever the pole angle. Returns the pivot."""
+    wood, rope_m, mud, bitumen = mats
+    zp = z_base + post_h
+    for dy in (-0.7, 0.7):
+        add_box('wood', x - 0.11, x + 0.11, y + dy - 0.11, y + dy + 0.11, z_base, zp + 0.12)
+    add_box('wood', x - 0.09, x + 0.09, y - 0.85, y + 0.85, zp + 0.06, zp + 0.24)
+    piv = bpy.data.objects.new(name + 'Piv', None); W.link(piv, coll)
+    piv.location = (x, y, zp)
+    piv.rotation_euler = (0, math.radians(-c_deg), 0 if dirx > 0 else math.pi)
+    bmp = bmesh.new()
+    W._tube(bmp, [(L, 0, 0), (L * 0.5, 0, 0.02), (-Ls, 0, 0)], [0.045, 0.06, 0.075], 6)
+    pole = W.bm_to_obj(name + 'Pole', bmp, wood, coll); pole.parent = piv
+    cw = W.lathe(name + 'Weight', [(0.0, -0.32), (0.28, -0.24), (0.33, 0.0), (0.24, 0.22), (0.0, 0.28)], 10, mud, coll)
+    cw.parent = piv; cw.location = (-Ls + 0.2, 0, -0.12)
+    tip = bpy.data.objects.new(name + 'Tip', None); W.link(tip, coll)
+    tip.parent = piv; tip.location = (L, 0, 0); tip.rotation_euler = (0, math.radians(c_deg), 0)
+    bmr = bmesh.new(); W._tube(bmr, [(0, 0, 0), (0, 0, -rope)], [0.014, 0.014], 4)
+    rp = W.bm_to_obj(name + 'Rope', bmr, rope_m, coll); rp.parent = tip
+    bk = W.lathe(name + 'Bucket', [(0.0, -0.45), (0.16, -0.43), (0.21, -0.25), (0.2, -0.04), (0.17, 0.0)], 10, bitumen, coll)
+    bk.parent = tip; bk.location = (0, 0, -rope)
+    bmh = bmesh.new(); W._tube(bmh, [(-0.17, 0, -rope), (0, 0, -rope + 0.18), (0.17, 0, -rope)], [0.01] * 3, 4)
+    hd = W.bm_to_obj(name + 'Handle', bmh, rope_m, coll); hd.parent = tip
+    sine_rot(piv, 1, math.radians(amp_deg), period, phase=phase)
+    sine_rot(tip, 1, -math.radians(amp_deg), period, phase=phase)
+    return piv
 
 
 MATS = {}

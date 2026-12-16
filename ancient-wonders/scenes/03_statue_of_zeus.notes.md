@@ -61,9 +61,9 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
   - Inside: entrants silhouetted in the door, a priest by the base for scale, two phaidryntai tending the oil (one with a jug), and awed pilgrims in the aisles.
 - **Birds:** a black kite and swallows.
 - **Rendering:**
-  - Interior shots use their `setup` to set exposure (+1.2) and 2× thumb spp.
-  - Interior shots also clamp indirect light (1.5) and blur glossy (2.0). This removed the denoiser blotches caused by lamp-on-gold fireflies.
-  - Shot 3 keys exposure from 0.3 up to the interior value, so the eye adapts as it crosses the threshold.
+  - Interior shots use their `setup` to set exposure (+0.6), 2× thumb spp and the per-shot fog.
+  - Interior shots also clamp indirect light (1.5), with glossy blur 1.0 so the gold keeps its small lamp highlights.
+  - Shot 3 keys exposure from −0.1 up to the interior value, so the eye adapts as it crosses the threshold.
   - Exterior exposure is −0.25.
   - Round-2 grade: lamps use a desaturated 2100 K tint (60 % blackbody plus 40 % white). The door fill is neutral 5600 K daylight. A faint blue `CeilingSkyBounce` area light (22 × 6 m) sits under the beams. A hidden 5200 K `HeadKey` disk light lights the face from high on the door side. All of these fills are invisible to the camera.
   - Shot 6 runs 0.55 EV below the other interior shots because the ivory is close to the lens there.
@@ -77,17 +77,21 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 ## Shot list (60 s)
 | # | Name | Start–end | Lens | Content |
 |---|---|---|---|---|
-| 1 | valley | 0–9 s | 24 mm | Drone descent from 118 m over the Alpheios bank toward the Altis: Kronos hill, the temple, the Heraion, the treasuries and the Bouleuterion |
-| 2 | east_front | 9–18 s | 35 mm | Dolly up the axis behind pilgrims on the ramp, tilting up to the east pediment, the Nike acroterion and the gold shield |
-| 3 | threshold | 18–26 s | 28 mm | Push from the pronaos through the bronze doors as exposure adapts; the god appears at the end of the nave, with entrants and the sun shaft |
-| 4 | pool | 26–36 s | 35 mm | Low over the kerb: the oil mirrors the gilded base relief and the lamps (phaidryntes beside it); then crane and tilt to the lap and torso |
-| 5 | reveal | 36–46 s | 18 mm | Eye height at the pool corner: tilt from the footstool, gold sandals and toes (priest for scale) up the drapery, ending on a centred heroic low angle on the axis with the face visible |
-| 6 | detail | 46–54 s | 50 mm, f/5.6 | Slow lateral dolly from the south gallery: head and upper torso in three-quarter view, Nike on the right palm in the foreground, eagle sceptre at right |
-| 7 | pullback | 54–60 s | 30 mm | Reverse dolly to the door; the statue fills the cella between the two-storey colonnades |
+| 1 | valley | 0–8 s | 24 mm | Drone descent from 118 m over the Alpheios toward the Altis: Kronos hill pines, olive groves in rows, the temple, the Heraion, treasuries and the Bouleuterion. A black kite crosses at about 50 m. |
+| 2 | east_front | 8–17 s | 35 mm | Dolly up the axis behind pilgrims on the ramp, tilting to the east pediment, the Nike acroterion and the gilt cauldrons. Swallows cross. |
+| 3 | threshold | 17–24 s | 28 mm | Push through the bronze doors as exposure adapts (−0.1 → +0.6). The god appears at the end of the nave, with the Nike's wings seen from behind. |
+| 4 | pool | 24–33 s | 35 mm | Low lateral move (Z+1.2) along the east kerb. The oil fills the lower third and mirrors the base relief, lions and lamps. |
+| 5 | reveal | 33–44 s | 22→24 mm | Starts on the gold sandals and toes on the footstool, then pulls back over the pool to a centred heroic low angle with the face visible. |
+| 6 | detail | 44–51 s | 85 mm f/2.8 | From the south colonnade at gallery height, a short lateral dolly. Rack focus from the Nike's profile and the wreath she lifts to Zeus, onto his face as it emerges from behind her. |
+| 7 | closing | 51–60 s | 28 mm | Diagonal from the north-east pool corner behind pilgrims praying with raised hands. A slow crane over the oil up to the face in three-quarter view, framed by the north colonnade (not a pull-back). |
 
 ## Known weaknesses
-- **Face:** ivory, and the features are readable, but it is stylised rather than Pheidian. The face is long, the nose is strong, and the beard is a cluster of ellipsoids rather than carved locks. In shot 6 the Nike (2 m) and the eagle are still crude.
-- **Torso and arms:** the torso is a smooth skin-modifier form. The pectorals were sunk almost flush to stop them reading as breasts, so the chest has little definition. The arm muscles are added ellipsoids. The fingers are tubes, readable at mid distance but not at close range.
+- **Face:** it now follows the Elean-coin type, but it is still a displaced ellipsoid with a stylised mask-like finish.
+  - At 85 mm the inlaid eyes read as staring.
+  - The gold beard and hair are voxel-fused lock tubes, so they look somewhat molten and lumpy rather than carved.
+- **Body:** the remeshed torso reads as a smooth mannequin, with only soft muscle masses. The arms are thick. Each foot is a skin-modifier tube ending in separate toes; it is readable but not anatomical.
+- **Nike:** the body is slim and the face is small and generic. At the 85 mm distance this is fine. In wide shots she reads mainly as gold wings.
+- **Footstool lions:** they are better (mane, muzzle, paws), but still small gold forms in the wide shots.
 - **Missing decoration:**
   - The Pelops/Oinomaos and Lapith/Centaur pediment figures are generic skin figures with muted painted drapery.
   - The 12 Herakles metopes inside the porches are not modelled.
@@ -99,3 +103,42 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 - **Toolkit (not changed):**
   - `W.mat(..., dirt=..., courses=...)` uses object-local Z, so a scene-local `mat_zband` using world position was written for the wall dado.
   - Boxes built with `W.box` are centred, so stucco "dirt" is only approximate on them.
+
+## r2 changes (round-2 review)
+- **Face (people/history blocker):**
+  - New `HeadFrame`: a single displaced head mesh after film 06's method, tuned to the Hadrianic Elean coin type.
+  - The face is narrower. It has a straight brow–nose line, a forehead swelling, deep sockets with heavy upper lids, and a calm level mouth.
+  - The eyes are inlaid stone in almond openings with iris and pupil, gazing slightly down.
+  - Hair is parted, with locks rolling back from a lower hairline, locks over the temples, and long locks falling behind the neck to the shoulders (fused by voxel remesh).
+  - The full beard is in five tiers of curling locks over a core mass. The roots are sunk into the jaw (no seam), and the lips are left free under a drooping moustache.
+  - The olive wreath has 68 green-enamel lanceolate leaves on a gold band, with ties at the back.
+- **Nike (structure blocker, director):**
+  - `build_nike` builds a real 2 m figure parented to one root, so nothing floats.
+  - She has ivory flesh, a gold peplos with deep folds, bust and knee, an overfold, and gold hair with a knot and a wreath. Her feet and gold soles stand on the palm.
+  - Her wings are feathered: a bone, three rows of coverts, secondaries and nine primaries, rooted on the shoulder blades.
+  - She turns toward Zeus and lifts a wreath to him; a red taenia hangs from her other hand.
+- **Gold sandals (Paus. 5.11.1):** foot-shaped gold soles on the footstool, with instep, toe and ankle straps, a heel strap and a boss. The toes are separate, with nail flats.
+- **Anatomy:** added trapezius, lats, serratus and sternomastoids, and fixed the pectorals. The skin body and muscle masses are fused by a voxel remesh plus smoothing. The hands stay crisp (subsurf) with separated fingers.
+- **Footstool lions:** a new couchant lion with a mane, muzzle, ears, paws and tail, 1.3 m long, lying beside the footstool.
+- **Light:**
+  - `INT_EXPOSURE` 1.2 → 0.6. `CellaFill` and `CeilingSkyBounce` halved. `PoolBounce` 900 → 350 W. `HeadKey` 50 W, higher and to the side.
+  - `blur_glossy` 1.0 (clamp indirect 1.5).
+  - Ivory is now #EADBB8 with SSS 0.15; gold is #E8B85A, roughness 0.2.
+  - Himation inlays are larger and denser, tinted blue, green and dark cream; there are no white specks.
+- **Cinema:**
+  - New shot lengths: 8/9/7/9/11/7/9 s.
+  - Shot 4 is now a low lateral move on the reflection.
+  - Shot 5's end is pulled back to a 24 mm centred low angle.
+  - Shot 6 is an 85 mm rack focus from the Nike to the head, with a keyed focus empty in the shot setup.
+  - Shot 7 is a new 9 s diagonal crane closing behind praying pilgrims.
+  - Shot 2 ends 1 m lower.
+- **Fog:** per-shot `set_fog` in the shot setup. Valley: dist 5000, maxf 0.6. Facade and interior: dist 8000, maxf 0.5. All start at 250–300 m.
+- **Nature:**
+  - New toolkit tree kinds with leaf cards: white poplar (`white_poplar`, silver undersides), Aleppo pine (`pine`), oleander (`multistem`, pink bloom).
+  - Valley olives are planted in rows in field blocks.
+  - The riverbank is denser and clustered, with reed beds.
+  - Dry-grass and herb ground cover is scattered round the Altis.
+  - A kite crosses shot 1 at about 50 m, and swallows cross shot 2.
+- **People:** Greek short hair, sandals and pose variants. A pilgrim group prays with raised hands (Greek prayer gesture) in the closing shot. The phaidryntes was moved off the pool-shot path.
+- **Not done:** the west pediment poses are unchanged (they already use fight/centaur poses), and there is no relief-composition helper (toolkit request).
+
