@@ -12,6 +12,7 @@ import * as A from './lib/architecture.js';
 import * as V from './lib/vegetation.js';
 import * as W from './lib/water.js';
 import * as Life from './lib/life.js';
+import { addContactShadow } from './lib/people.js';
 import * as Fauna from './lib/fauna.js';
 import { buildPlanting } from './lib/planting.js';
 import * as L from './lib/layout.js';
@@ -229,7 +230,7 @@ anim.push((t) => { const z = Math.min(56, -1 + Math.max(0, t) * 0.95); donk.g.po
 for (const z of [-5.5, 5.5]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 95 + z }, -73.5, 0.1, z, -Math.PI / 2); anim.push((t) => g.stand(t)); }
 // soft contact shadows under the royal party and the other summit figures: in the s5 front shot the sun is behind
 // the camera, so their cast shadows fall out of view and the figures would float on the paving
-people.filter((p) => Math.abs(p.g.position.y - yTop) < 0.01).forEach((p) => Life.addContactShadow(p));
+people.filter((p) => Math.abs(p.g.position.y - yTop) < 0.01).forEach((p) => addContactShadow(p));
 window.__people = people; window.__shadufs = shadufs;
 // wildlife (fauna.js): doves, swallows, egret line in s1; waders on the low-water mud bar; pelicans; coracles
 scene.add(Fauna.makeMudbar());
