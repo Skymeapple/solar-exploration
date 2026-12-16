@@ -1,0 +1,37 @@
+[
+ {
+  "name": "harbour",
+  "start": 0,
+  "dur": 9
+ },
+ {
+  "name": "crane",
+  "start": 9,
+  "dur": 9
+ },
+ {
+  "name": "propylon",
+  "start": 18,
+  "dur": 9
+ },
+ {
+  "name": "frieze",
+  "start": 27,
+  "dur": 10
+ },
+ {
+  "name": "orbit",
+  "start": 37,
+  "dur": 9
+ },
+ {
+  "name": "quadriga",
+  "start": 46,
+  "dur": 9
+ },
+ {
+  "name": "pullback",
+  "start": 55,
+  "dur": 5
+ }
+]
