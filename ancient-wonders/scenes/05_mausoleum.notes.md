@@ -9,8 +9,8 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - **Podium:** three courses with statue ledges at 3.2 / 9.0 / 14.8 m. Each setback is 0.95 m, and every course has a very slight taper.
     - Lower ledge: life-size hunt with riders on horses, hunters and a boar.
     - Middle ledge: heroic (2.4 m) battle of Greeks against Persians/Carians.
-    - Top ledge: colossal (2.75–3.2 m) dynasts in chiton or chiton-plus-mantle, in 5 stances (orator, contrapposto, greeting, sceptre, veiled woman), with varied heights and rotations.
-  - **Statue finish:** marble flesh, with muted painted drapery (ochre, madder red, blue, green, or undyed). Carved vertical folds run down the long garments.
+    - Top ledge: colossal (2.75–3.2 m) dynasts (2.6–2.95 m on ledge 3) in chiton plus mantle, in 4 quiet stances (hand at the breast, arms lowered, sceptre, veiled woman), all in contrapposto, with varied heights and rotations.
+  - **Statue finish:** plain marble faces and flesh; drapery is veined marble with a faint (20 %) wash of ochre, madder red, blue or green and a thin painted hem border; hair faintly tinted. Carved vertical folds run down the long garments.
   - **Friezes:**
     - Centauromachy: on the base course at z 1.35–2.25.
     - Amazonomachy: at the podium crown at z 18.2–19.1, directly under the pteron, on a deep Egyptian-blue ground. The figures are rounded solids standing 2–12 cm proud of the ground, in an even 2.4 m rhythm of groups: duels, mounted Amazons, fallen warriors.
@@ -19,8 +19,8 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - **Roof:** a 24-step pyramid (`rect_pyramid` with steps = 24, 0.29 m risers, about 7 m in all). Crouching lions line the roof-base terrace, alternately facing along the edge with their heads turned outward.
   - **Quadriga:**
     - Built on a 7.6 × 7.3 m plinth. Group top is about 45 m.
-    - Four horses at 1.5× life size, built with `W.skeleton_statue`. The outer trace horses rear and the yoke horses step forward with one foreleg raised. They have gilt collars and bridles.
-    - The chariot has bronze spoked wheels and gilt reins.
+    - Four horses at 1.5× life size, built with `W.skeleton_statue`, standing abreast; one horse lifts a foreleg. Bronze bridles (r2; see r3 for the leg anatomy).
+    - The chariot has bronze spoked wheels and bronze reins.
     - Two figures stand in the chariot. The coordinator asked for "Mausolus and Artemisia per tradition". The brief warns that this identification is disproven, so they are modelled as a generic charioteer and a draped woman, and the notes and captions should present the names only as tradition.
     - The group faces ESE, toward the propylon and the harbour. This keeps the four horses legible as a staggered row in the backlit shot 6.
 - **Precinct:** 242 × 105 m paved terrace. The green-tuff wall follows the terrain and acts as a retaining wall on the downhill (south) side. The east propylon has Ionic porches, a pediment and a 13-step stair down to a forecourt on the avenue. A small altar stands west of the tomb.
@@ -31,22 +31,22 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - The temple of Ares is on the hill to the north.
   - The palace is on the Zephyrion promontory to the SE, about 0.8 km away, with the "secret" harbour east of it. Salmakis spring and the Aphrodite temple are on the western horn.
   - Kos is a long mountainous island 15–25 km to the S–SW.
-- **Flora:** olive (city gardens and terraced groves), Italian cypress (including rows inside the precinct), stone pine (umbrella form), Turkish pine, fig, oleander at the Salmakis spring, and dense maquis on dry golden hills. No palms, agave or citrus.
+- **Flora:** olive (city gardens and terraced groves), Italian cypress (including rows inside the precinct), stone pine (umbrella form), Turkish pine, fig, pomegranate in house gardens, tamarisk and oleander on the shore, oleander at the Salmakis spring, dense maquis on dry golden hills, and dry grass/herb tufts on the verges. No palms, agave or citrus.
 - **People:** Carians and Greeks in chiton and himation using the brief's dye palette. There are veiled women, mourners in dark garments near the west altar, and Persian-influenced dress (sleeved kandys-like robe, soft cap, purple and woad). Walkers move through the precinct and along the avenue, with static crowds in the agora, on the stair and in the court. Gulls fly over the harbour and swallows around the tomb.
 - **Light:** sun at 22° elevation, azimuth 260°, 4500 K, shared by sky and sun lamp. Each shot's `setup()` re-applies the light and sets a per-shot exposure: shot 3 −1.0 (into the sun) and shot 6 −0.9 (silhouette).
   - Shot 7 is a deliberate **time-compressed epilogue at sunset**: sun at 2.5° elevation, azimuth 266°, 2900 K, warm haze. The real September sunset azimuth is about 276°. The value was nudged so the sun, the sea horizon and the tomb share the frame.
 - **Build performance.** Build is about 25–30 s. Statues, people and joined templates are created before the thousands of instances, because every `bake_person`/`join` evaluates the depsgraph. City and flora sampling is vectorised with numpy. Peak memory is about 2.6 GB.
 
-## Shot list (60 s, r2)
+## Shot list (60 s, r3)
 | # | Name | Time | Lens | Description |
 |---|---|---|---|---|
-| 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city. The tomb is mid-slope, with the city wall on the ridge. A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. |
-| 2 | crane | 8–17 s | 50 mm | Crane up from among the roofs south of the avenue. The Mausoleum rises above the town. |
-| 3 | propylon | 17–25 s | 24→28 mm | From the propylon floor into the court past visitors and mourners, tilting up to the podium (end target z 22). Exposure −1.0. |
-| 4 | frieze | 25–36 s | 85→60 mm, f/5.6 | Starts with the carved Amazonomachy in the lower half of the frame, dollies east along it, then cranes up (camera z 17.6 → 21.6) to reveal whole portrait statues, with faces, between the columns. Ledge-3 colossi kept below the band. One diffuse/glossy bounce and a 1.35× adaptive threshold in this shot only. |
-| 5 | orbit | 36–43 s | 35 mm | Orbit S→E at pteron height, radius about 60 m, targets at z 33 so the pyramid and quadriga stay in frame. Swallows circle the tomb. |
-| 6 | quadriga | 43–52 s | 50→70 mm | Rise on the line of the sun, swinging about 18° in azimuth. The standing quadriga is silhouetted (exposure −2.3, sky 0.06, sun disc intensity 1.0). The camera ends at z 35.5, so the legs clear the plinth edge. |
-| 7 | sunset | 52–60 s | 35 mm | Epilogue crane-down from the WSW at sunset (sun 5°, az 263°, 3000 K). The tomb sits on the lower-left third with its sunlit west faces, and the warm city spreads beyond. |
+| 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city (camera (−420,−1450,150) → (−175,−580,72), target rising to the tomb at z 45). A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. |
+| 2 | avenue | 8–17 s | 35 mm | Street level on the praecinctio avenue east of the precinct, looking west (az 279° → 283°), camera (190,−64) → (160,−67), eye height 1.7 → 4.5 m above the ground: walkers ahead on the avenue, the tomb rising over the precinct wall on the right third. Ground level, a wide lens and a new axis after the aerial 50 mm shot 1, so the cut motivates itself. |
+| 3 | propylon | 17–25 s | 24→26→24 mm | From the propylon floor into the court past visitors and mourners, ending in the court at (50,−46,1.7) looking up to the podium (target z 21). Exposure −1.0. |
+| 4 | frieze | 25–36 s | 85→60 mm, f/5.6 | Starts with the carved Amazonomachy in the lower half of the frame, dollies east along it, then cranes up (camera z 17.6 → 20.0) to reveal whole portrait statues between the columns. One diffuse/glossy bounce and a 1.35× adaptive threshold in this shot only. |
+| 5 | orbit | 36–43 s | 28 mm | Orbit S→E at pteron height, targets at z 30 so the pyramid and quadriga stay in frame. Swallows circle the tomb. Exposure −0.3. |
+| 6 | quadriga | 43–52 s | 50→70 mm | Rise on the line of the sun. The quadriga is silhouetted (exposure −2.3). End target z 44. |
+| 7 | sunset | 52–60 s | 28 mm | Epilogue at sunset (sun 5°, az 263°, 3000 K): crane down and in from the WSW hillside, (−170,−148,62) → (−86,−76,10). The move ends low, about 113 m from the tomb, so the whole tomb sits left of centre and the quadriga stands above the ridge line against the dusk sky. |
 
 ## r2 changes
 - **Quadriga** (director's decision):
@@ -62,7 +62,7 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
 - **Statues:**
   - Poses use the elbows via `W._arm_pose`, with the active arm on the mantle-free side; greet is now arm.x −1.9.
   - Dynasts have long hair and sandals. Veiled women wear a head-shawl.
-  - The mantle "board" (cloth2) was removed from the dynasts.
+  - The mantle "board" (cloth2) was removed from the dynasts (restored in r3, see below).
   - Hair is painted brown on marble.
   - Greek helmets have a red Attic crest ridge, and spears are bronze.
 - **People:**
@@ -124,6 +124,29 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
 - **Drapery:** dynast and charioteer drapery is now veined statue marble with a 20 % wash of the drape colour, plus a thin painted hem border at 75 %. There are no saturated full-robe colours.
 - **Poses:** no raised or waving arms. The portrait types are `chest` (right hand holding the mantle edge at the breast), `down` (both arms lowered, weight on one leg), `veiled` (hand gathering the veil at the breast) and `scepter`.
 - **Shot 4 end:** the crane stops at about 60 % of its former rise (camera z 20.0, target z 21.4) and the lens widens to 60 mm. The frieze sits in the lower third, with the statues as a rhythm between the columns.
+
+## r3 changes
+- **Quadriga horse legs rebuilt** (`horse_statue`):
+  - Forelegs: forearm → knee (carpus, a visible bulge about 0.53 m above the ground at life size) → slim cannon → fetlock ball → sloping pastern → hoof. The knee bends forward only (pose 1 lifts one foreleg with the carpus flexed, hoof tucked back).
+  - Hind legs: thigh → stifle (forward) → gaskin sloping back → hock (pointing backward, with a point-of-hock ball) → cannon raked slightly forward → fetlock → pastern → hoof. So the hock bends the opposite way to the knee, as in a real horse.
+  - Cannons and pasterns are slimmer than the forearm and gaskin (radius 0.034–0.036 against 0.11/0.085 at life size), so the joints read in silhouette. Hooves are truncated cones joined to the leg mesh. A muzzle joint is added to the head.
+- **Dynast statues:**
+  - Mantles are back (`cloth2`), in the faded drapery marble, on all dynasts except the veiled woman (whose veil is her mantle).
+  - Contrapposto: the left (weight) leg is straight under the body, the right (free) leg is set forward with a bent knee (0.3 rad). After baking, `contrapposto()` shifts the pelvis over the weight leg, tilts the hip and shoulder lines in opposite directions and turns the head 10°.
+  - Chest pose re-angled so the hand rests on the breast rather than flaring out.
+  - Spears (greek/persian/hunter) are vertical tubes through the hand, not floating.
+  - The charioteer wears long hair with a fillet and is raised 0.15 m to stand on the chariot floor.
+- **Shots:** shot 2 replaced (crane among roofs → street-level avenue, see shot list), shot 7 re-framed to end on the tomb plus quadriga against the sky, shot 3 end re-aimed, shots 5 and 6 targets adjusted. Durations unchanged (8/9/8/11/7/9/8 = 60 s). Every animated element (walkers, flocks) is keyed in shot-local frames.
+- **People:** mourners in dark chitons with dark mantles, head-shawls on about half of the women. Ten extra walkers on the avenue in front of the shot-2 camera.
+- **Nature:**
+  - Far trees (city and hill samples, olive groves) use card-less templates with a full crown core, so olives and pines read as evergreen at distance instead of twig skeletons. Hill tree count 2500 → 3200, city trees 1500 → 2200.
+  - Gardens: about 260 clusters of 3–6 fig, pomegranate (red fruit) and olive trees in the gaps between houses.
+  - Harbour edge: about 700 tamarisk and oleander along the shore, 3–15 m inland.
+  - Ground: a dark maquis mask (#4A4F32, roughly half coverage in patches of tens of metres, from one fractal noise) fades in on the ground above z 15–35 m, mixed over the ground ramp before the slope-rock blend.
+  - The stone pine that blocked the shot-2 camera on the avenue was moved off the axis; the stone pines just outside the precinct use the card-less template.
+  - Ground cover: 1,400 dry-grass/halfa/herb tufts on the avenue verges and 900 on the open hillside below the shot-7 camera (`scatter_herbs`).
+  - Livestock is still missing: the toolkit has no sheep or goat.
+- **Cost (r3):** build about 60 s, which includes the extra tree templates and the herbs. Peak RSS is 3.1 GB for a full preview still pass and 2.8 GB for a final-quality shot-4 frame. One final-quality frame of shot 4 (end) took 56 s at load average 5–6 on 4 cores.
 
 ## Known weaknesses
 - The statues are articulated toolkit figures, not sculpted. Faces are minimal (a nose wedge), hair is a painted cap, and a mantle reads as a slab from some angles. They hold up at mid distance and read as stiff in the 85 mm close-up.

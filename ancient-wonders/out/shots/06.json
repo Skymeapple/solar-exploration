@@ -7,17 +7,17 @@
  {
   "name": "sunrise",
   "start": 8,
-  "dur": 10
+  "dur": 7
  },
  {
   "name": "harbour",
-  "start": 18,
+  "start": 15,
   "dur": 7
  },
  {
   "name": "scale",
-  "start": 25,
-  "dur": 11
+  "start": 22,
+  "dur": 14
  },
  {
   "name": "crown",

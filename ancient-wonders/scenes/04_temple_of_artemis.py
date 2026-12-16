@@ -699,11 +699,12 @@ def worshipper(name, mc, seed, coll=None, role='lay', pose=None):
     return p
 
 
-def flame_mat(name='Flame', strength=3.0, alpha_gain=1.0):
+def flame_mat(name='Flame', strength=3.0, alpha_gain=1.0, col_span=0.3):
     """Film 07 approach: lathe tongues; 4D noise minus height -> #9A2A08..#FF8A2A..#FFB45A emission,
     transparent where the noise falls off (soft ragged edges, no hard cones).
     alpha_gain > 1 makes the tongue opaque further out than its colour ramp, so the dark-red #8A2406 rim is
-    drawn at full alpha and the silhouette holds against sunlit marble (r3 light review)."""
+    drawn at full alpha and the silhouette holds against sunlit marble (r3 light review). col_span > 0.3
+    spreads the red -> orange -> yellow gradient over the whole tongue instead of a flat pale interior."""
     m = W._new_mat(name)
     nt = m.node_tree; n = nt.nodes; Ln = nt.links
     tc = n.new('ShaderNodeTexCoord')
@@ -718,10 +719,13 @@ def flame_mat(name='Flame', strength=3.0, alpha_gain=1.0):
     Ln.new(nz.outputs['Fac'], sub.inputs[0]); Ln.new(hgt.outputs['Result'], sub.inputs[1])
     mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.05; mr.inputs['From Max'].default_value = 0.3
     Ln.new(sub.outputs[0], mr.inputs['Value'])
+    mc_ = n.new('ShaderNodeMapRange'); mc_.inputs['From Min'].default_value = 0.05
+    mc_.inputs['From Max'].default_value = col_span
+    Ln.new(sub.outputs[0], mc_.inputs['Value'])
     cr = n.new('ShaderNodeValToRGB')
     cr.color_ramp.elements[0].color = W.hexc('#8A2406'); cr.color_ramp.elements[1].color = W.hexc('#FFA848')
     e3 = cr.color_ramp.elements.new(0.45); e3.color = W.hexc('#F26A16')
-    Ln.new(mr.outputs['Result'], cr.inputs['Fac'])
+    Ln.new(mc_.outputs['Result'], cr.inputs['Fac'])
     em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = strength
     m['emit_node'] = em.name
     Ln.new(cr.outputs['Color'], em.inputs['Color'])
@@ -1001,11 +1005,11 @@ def build(quality):
     L_.new(sz_.outputs['Z'], hm_.inputs['Value'])
     pn_ = n_.new('ShaderNodeTexNoise'); pn_.inputs['Scale'].default_value = 0.015; pn_.inputs['Detail'].default_value = 5
     L_.new(tc_.outputs['Object'], pn_.inputs['Vector'])
-    pm_ = n_.new('ShaderNodeMapRange'); pm_.inputs['From Min'].default_value = 0.4; pm_.inputs['From Max'].default_value = 0.56
+    pm_ = n_.new('ShaderNodeMapRange'); pm_.inputs['From Min'].default_value = 0.36; pm_.inputs['From Max'].default_value = 0.5
     L_.new(pn_.outputs['Fac'], pm_.inputs['Value'])
     mk_ = n_.new('ShaderNodeMath'); mk_.operation = 'MULTIPLY'
     L_.new(hm_.outputs['Result'], mk_.inputs[0]); L_.new(pm_.outputs['Result'], mk_.inputs[1])
-    W._mix_into_colors(ground, mk_.outputs[0], '#3A4226', fac_scale=0.85)
+    W._mix_into_colors(ground, mk_.outputs[0], '#3A4226', fac_scale=0.9)
     temenos = W.mat('TemenosEarth', '#B4A27C', rough=0.9, var=0.15, var_scale=0.08, var_color='#9C8E68', bump=0.2, bump_scale=2)
     water = W.mat_water('Lagoon', color='#3E5E60', rough=0.05, wave_scale=0.25, wave_strength=0.18, anim_speed=0.01)
     reed_m = W.mat_leaf('Reed', '#6C7A3A', 0.35, var_color='#8A8A4A')     # Phragmites is still green in September
@@ -1028,9 +1032,11 @@ def build(quality):
 
     # ---------------- people, props, animals, birds (before the large instancing) ----------------
     build_life(S, dict(mc=mc, gold=gold, statue_gold=statue_gold))
-    flame = flame_mat('Flame', 2.6, alpha_gain=2.2)            # outer tongues: dark-red rim at full alpha
+    # r3: outer tongues opaque out to the dark-red rim, gradient spread over the whole tongue; a brighter core.
+    # Tested against sunlit marble (r04_firetest): 2.6 with the old narrow ramp read as pale peach under AgX
+    flame = flame_mat('Flame', 1.8, alpha_gain=2.4, col_span=0.75)
     S['flame_emit'] = flame.node_tree.nodes[flame['emit_node']]
-    flame_core = flame_mat('FlameCore', 5.0, alpha_gain=1.6)   # hot core: brighter, stays saturated orange
+    flame_core = flame_mat('FlameCore', 4.0, alpha_gain=1.8, col_span=0.75)
     S['flame_core_emit'] = flame_core.node_tree.nodes[flame_core['emit_node']]
 
     # ---------------- crepidoma (13 steps) ----------------
@@ -1756,6 +1762,14 @@ def build(quality):
         pp = hc_ + hv_ * along + hp_ * side
         x, y = pp.x, pp.y
         W.instance(tpl, (x, y, max(WL, hz(x, y)) - 0.15), (0, 0, rz_), sc_r, veg)
+    # the clump shot 2 opens on, sharp at ~6.5 m, 23 deg left of the facade axis (outside its view cone):
+    # the camera pans right off it onto the temple while racking focus
+    cam2 = hc_ + hp_ * HERO_SIDE
+    for k, (al, la, sc_r) in enumerate(((6.0, -2.6, 0.55), (9.5, -5.2, 0.7))):
+        pp = cam2 + hv_ * al + hp_ * la
+        W.instance(reeds[k], (pp.x, pp.y, max(WL, hz(pp.x, pp.y)) - 0.15), (0, 0, 1.3 * k), sc_r, veg)
+        if k == 0:
+            S['hero_clump'] = Vector((pp.x, pp.y, 0.0))
     S['hero'] = hero
 
     # ground cover (grass tufts, herbs) where the cameras are close to the ground
@@ -1871,8 +1885,8 @@ def build(quality):
         S['court_fill'].hide_render = True
         S['wall_sun'].hide_render = True
         S['fire_light'].energy = 5000
-        S['flame_emit'].inputs['Strength'].default_value = 2.6
-        S['flame_core_emit'].inputs['Strength'].default_value = 5.0
+        S['flame_emit'].inputs['Strength'].default_value = 1.8
+        S['flame_core_emit'].inputs['Strength'].default_value = 4.0
         bpy.context.scene.view_settings.exposure = 0.0
 
     def lagoon_setup():
@@ -1907,8 +1921,8 @@ def build(quality):
         S['court_fill'].hide_render = True
         S['wall_sun'].hide_render = True
         S['fire_light'].energy = 4000
-        S['flame_emit'].inputs['Strength'].default_value = 1.3
-        S['flame_core_emit'].inputs['Strength'].default_value = 2.4
+        S['flame_emit'].inputs['Strength'].default_value = 1.2
+        S['flame_core_emit'].inputs['Strength'].default_value = 2.6
         bpy.context.scene.view_settings.exposure = 0.45      # r3: +0.3 EV, the plain was near-black
 
     # ---------------- shots (60 s: 8 / 7 / 10 / 6 / 11 / 9 / 9) ----------------
@@ -1917,18 +1931,32 @@ def build(quality):
     tdir = (Vector((-30.0, 0.0, 15.0)) - Vector((hcx, hcy, hcz)))
     side_ = Vector((tdir.y, -tdir.x, 0)).normalized() * HERO_SIDE   # stems frame the edges, not the facade
     hcx, hcy = hcx + side_.x, hcy + side_.y
-    near = Vector((hcx, hcy, hcz)) + tdir.normalized() * 6.5
+    hcl = S['hero_clump']
+    near = Vector((hcl.x, hcl.y, hcz + 0.1))          # open sharp on the left-hand reed clump, then pan + rack
+    # pan + rack keys: the view angle eases from the clump to the facade while the focus distance grows
+    # geometrically (a straight-line target lerp would whip-pan in the first few frames)
+    far_t = Vector((-30.0, 0.0, 14.5))
+    c0 = Vector((hcx, hcy, hcz))
+    d0 = near - c0; d1 = far_t - c0
+    a0 = math.atan2(d0.y, d0.x); a1 = math.atan2(d1.y, d1.x)
+    e0 = math.atan2(d0.z, d0.xy.length); e1 = math.atan2(d1.z, d1.xy.length)
+    reed_keys = [(0, c0.to_tuple(), near.to_tuple(), 85)]
+    for tk in (1.8, 2.5, 3.2, 3.9, 4.6, 5.3, 6.0):
+        u = (tk - 1.8) / 4.2; u = u * u * (3 - 2 * u)
+        aa = a0 + (a1 - a0) * u; ee = e0 + (e1 - e0) * u
+        dd = math.exp(math.log(d0.length) + (math.log(d1.length) - math.log(d0.length)) * u)
+        cc = c0 + Vector((0.3, 0.1, 0.05)) * (tk / 6.0)
+        tg = cc + Vector((math.cos(aa) * math.cos(ee), math.sin(aa) * math.cos(ee), math.sin(ee))) * dd
+        reed_keys.append((tk, cc.to_tuple(), tg.to_tuple(), 85))
+    reed_keys.append((7.0, (hcx + 0.35, hcy + 0.12, hcz + 0.05), far_t.to_tuple(), 85))
     shots = [
         # 1: low over the lagoon past a raft of ducks, egrets crossing; rising toward the distant temple
         W.Shot('lagoon', 0, 8, [(0, (-1640, -500, 4.0), (-40, 0, 14), 40),
                                 (8, (-1400, -420, 58), (-40, 0, 6), 70)], setup=lagoon_setup),
-        # 2: reeds, tame deer graze, egrets wade; rack focus from the reeds to the temple (85 mm f/2.8)
-        W.Shot('reeds', 8, 7, [(0, (hcx, hcy, hcz), near.to_tuple(), 85),
-                               (1.8, (hcx, hcy, hcz), near.to_tuple(), 85),
-                               (6.0, (hcx + 0.3, hcy + 0.1, hcz + 0.05), (-30.0, 0.0, 14.5), 85),
-                               (7.0, (hcx + 0.35, hcy + 0.12, hcz + 0.05), (-30.0, 0.0, 14.5), 85)], fstop=2.8, setup=day),
+        # 2: reeds, tame deer graze, egrets wade; pan off a sharp reed clump onto the temple, racking focus (85 mm f/2.8)
+        W.Shot('reeds', 8, 7, reed_keys, fstop=2.8, setup=day),
         # 3: the bull led in to the altar fire; crane up, the swing to the facade completes by t=6.5
-        W.Shot('altar', 15, 10, [(0, (ALTAR_X - 20, 4.0, 2.2), (ALTAR_X + 2.2, -1.0, 3.0), 28),
+        W.Shot('altar', 15, 10, [(0, (ALTAR_X - 20, 4.0, 2.2), (ALTAR_X, -5.5, 2.6), 28),
                                  (3, (ALTAR_X - 16, 10, 12), (ALTAR_X + 3, 0, 4), 28),
                                  (6.5, (ALTAR_X - 13, 20, 15.5), (-58, 2, 10), 28),
                                  (10, (ALTAR_X - 2, 31, 18), (-56, 2, 12), 28)], setup=day),
@@ -1940,7 +1968,7 @@ def build(quality):
                                   (11, (-53.4, -8.3, Z0 + 1.7), (-20, -9.4, Z0 + 3.2), 18)], shake=0.006, setup=forest_setup),
         # 6: through the great door into the daylit open sekos, the cult statue in its naiskos
         W.Shot('sekos', 42, 9, [(0, (-33.5, -0.6, Z0 + 1.7), (sx0, 0, Z0 + 5.5), 40),
-                                (9, (0.5, -0.4, Z0 + 2.0), (sx0, 0, Z0 + 5.4), 40)], shake=0.004, setup=sekos),
+                                (9, (-5.0, -0.4, Z0 + 2.0), (sx0, 0, Z0 + 6.0), 40)], shake=0.004, setup=sekos),
         # 7: dusk crane-DOWN over the altar court, the fire coming into the foreground before the glowing facade
         W.Shot('dusk', 51, 9, [(0, (-178, 40, 44), (-60, 0, 16), 35),
                                (9, (-170, 26, 16.0), (-60, 0, 13.5), 35)], setup=dusk),

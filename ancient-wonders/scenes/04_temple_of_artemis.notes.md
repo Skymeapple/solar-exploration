@@ -48,14 +48,14 @@
   - The sekos is hypaethral: the roof has an opening over the open court, following the brief's recommendation.
   - The peristyle has a cedar-beam ceiling over blue-painted panels.
   - The great door is 6.4 × 13 m with bronze leaves standing open.
-- **Cult statue.** A naiskos with four small Ionic columns stands at the east end of the court. It holds Artemis Ephesia (about 2 m), carved in dark wood. Her attributes:
+- **Cult statue.** A naiskos with four small Ionic columns stands at the east end of the court. It holds Artemis Ephesia, carved in dark wood: a 2.1 m model scaled 1.4 to about 2.9 m (r3), the size of the Roman marble copies. Her attributes:
   - a mural crown (polos ringed with crenellated towers) and a gilded disc nimbus;
   - forearms extended, with wool fillets hanging from the hands;
   - four rows of amber ovoid pendants on the chest;
   - a gilded pectoral;
   - a sheath-like ependytes with framed gold panels of animal protomes and bees;
   - two small gilded deer, one on each side.
-- **Altar.** A U-shaped court 25 × 40 m, open to the west. The colonnade is made of the temple column scaled to 0.24. The altar table stands on a 6-step base with a fire (emissive cones plus a point light).
+- **Altar.** A U-shaped court 25 × 40 m, open to the west. The colonnade is made of the temple column scaled to (0.36, 0.36, 0.24), about 1:9 (r3). The altar table stands on a 6-step base with a fire (emissive cones plus a point light).
 - **Landscape.**
   - Flat Cayster marsh with pools and reed beds, and a meandering river channel to the north.
   - The lagoon coast lies about 1.4–1.9 km west.
@@ -64,9 +64,9 @@
   - The Lysimachan city occupies the saddle, with houses, a stoa and a city wall.
   - Distant ranges close the view to the north and east.
 - **Flora.** Oriental plane, white poplar, cypress, olive, tamarisk, pine, stone pine and maquis, plus common reed with plumes (r2). None of the brief's anachronisms appear.
-- **Fauna.** Tame sacred fallow deer (a buck and does) grazing about 100 m from the altar, egrets, circling storks, a garlanded sacrificial bull, and a few honeybees (too small to read at thumb size).
+- **Fauna.** Tame sacred fallow deer (a buck and does) grazing about 100 m from the altar, egrets, a late pair of storks circling high, a garlanded sacrificial bull, and a few honeybees (too small to read at thumb size).
 - **People.**
-  - About 34 animated walkers in coloured chitons and himatia; most women wear head shawls.
+  - About 34 animated walkers in chitons and himatia, about 65 % undyed wool and linen, the rest in muted madder, woad, weld and walnut dyes; most women wear head shawls.
   - The procession follows the sacred way, passes the altar court, climbs the steps and enters the pronaos. The toolkit `walk(turn=True)` turns them at the corners.
   - The Megabyzos (purple-red robe, Persian tiara, gilded staff) and Melissai in white with gold fillets stand at the altar.
   - Static crowds stand at the altar, on the steps and in the pronaos. Two kosmeteirai stand before the statue.
@@ -76,13 +76,13 @@
 ## Shot list (60 s total: 8 / 7 / 10 / 6 / 11 / 9 / 9)
 | # | Time | Name | Description |
 |---|---|---|---|
-| 1 | 0–8 s | lagoon | Starts 4 m over the open Kaystros lagoon, past a raft of mallards and a reed bed, with a skein of egrets crossing. Rises to 58 m toward the distant temple, Ayasoluk behind. 40 mm constant. |
-| 2 | 8–15 s | reeds | Reed bed (green culms, strap leaves, purple plumes) by the hero pool, egrets wading, tame sacred fallow deer grazing ~55–60 m out. Rack focus (85 mm, f/2.8) from the reeds to the sunlit west facade, which sits in a clear lane between the stems. |
-| 3 | 15–25 s | altar | Behind the crowd at the altar: the white bull with gilded horns and garland is led in, with two aulos players ahead of it, toward the Megabyzos and Melissai at the fire. Cranes up; the target settles on the facade by t=6.5 s. 28 mm. |
+| 1 | 0–8 s | lagoon | Starts 4 m over the open Kaystros lagoon, past a raft of mallards and a reed bed, with a skein of egrets crossing. Rises to 58 m toward the distant temple, Ayasoluk behind. 40 → 70 mm. |
+| 2 | 8–15 s | reeds | Opens sharp on a green reed clump (purple-brown plumes) 23° left of the temple, then pans right onto the sunlit west facade while racking focus (85 mm, f/2.8). Egrets wade in the hero pool and tame sacred fallow deer graze ~55–60 m out. No reed clump reaches into the facade's view cone. |
+| 3 | 15–25 s | altar | Behind the crowd at the altar: the white bull with gilded horns, garland and halter is led in on two lead ropes by two attendants, with two aulos players (pipes at the lips) ahead of it, toward the Megabyzos and Melissai at the fire. Cranes up (12 m by t=3 s); the target settles on the facade by t=6.5 s. 28 mm. |
 | 4 | 25–31 s | drums | Slow lateral dolly along the sculpted pedestals and drums of the west front. 40 mm, f/5.6, lens shift 0.24, raking golden light. |
-| 5 | 31–42 s | forest | Walking into the forest of columns between the double front rows. A level 20→18 mm camera with lens shift rising from 0.12 to 0.55 reveals the volute capitals and the cedar ceiling. |
-| 6 | 42–51 s | sekos | Dolly from the pronaos through the great bronze door (opened ~85°) into the daylit hypaethral court, ending at x=-6 on Artemis Ephesia in her naiskos. 40 mm constant. |
-| 7 | 51–60 s | dusk | Closing crane DOWN (not a pull-back) over the altar court at dusk: from 44 m high to 10 m, the altar fire entering the foreground before the glowing facade. 35 mm constant. |
+| 5 | 31–42 s | forest | Walking into the forest of columns between the double front rows. A level 20→18 mm camera with lens shift rising from 0.12 to 0.55, and the end target raised 2 m, reveals the volute capitals and the cedar ceiling. |
+| 6 | 42–51 s | sekos | Dolly from the pronaos through the great bronze door (opened ~85°) into the daylit hypaethral court, ending at x=-5 (target Z0+6.0) on Artemis Ephesia in her naiskos. 40 mm constant. |
+| 7 | 51–60 s | dusk | Closing crane DOWN (not a pull-back) over the altar court at dusk: from 44 m high to 16 m (target z 13.5), the altar fire entering the foreground before the glowing facade. 35 mm constant. |
 
 ## Known weaknesses
 - Columns converge slightly in perspective in shots 2, 3 and 7. These are tilted conventional shots, so the convergence is natural; only shots 4 and 5 use lens shift.
@@ -104,7 +104,7 @@
   - Painted colours: drapery, warm skin, two mantle colours, dark hair, blue-grey ground.
 - **Marble.** Subtle diagonal wave-texture veining (kept faint on the walls), sss 0.08 for warm translucency, dirt in the crevices. Mouldings keep their red and blue paint.
 - **People (new toolkit).**
-  - Worshippers wear Greek short hair and sandals. Women get head shawls; men wear himation, chiton or exomis, some with petasos or pilos.
+  - Worshippers wear Greek short hair and sandals. Women get head shawls; men wear himation, chiton or exomis, some with petasos or pilos. (r3: exomis now for attendants only.)
   - The Megabyzos wears a Persian tiara (not a polos) and carries a gold staff via `hold`.
   - Melissai wear fillets.
   - The procession uses `walk(knee=True, turn=True)`, and the local `walk_turning` was removed.
@@ -126,14 +126,14 @@
   - Grass and herb ground cover is placed near the shot-2 and altar-court cameras.
   - The sanctuary is excluded from all scatters, and no grove trees stand within 45 m of the dusk crane path.
 - **Light.**
-  - Altar and lamp fires use the film-07 lathe-tongue material: 4D-noise cut-out with a #8A2406 → #F26A16 → #FFA848 gradient and animated flicker. Strength is 2.6 by day and 1.3 at dusk.
+  - Altar and lamp fires use the film-07 lathe-tongue material: 4D-noise cut-out with a #8A2406 → #F26A16 → #FFA848 gradient and animated flicker. Strength is 2.6 by day and 1.3 at dusk. (r3: lamps are now unlit; the altar fire is retuned, see r3.)
   - The altar point light is now 5000 W by day and 4000 W at dusk.
-  - The sekos uses exposure 0.3, a 220 W StatueKey, and a warm reflector card that is invisible to the camera and seen only in glossy, for the gold. The door leaves are opened to ~85° for a broader sun shaft.
+  - The sekos uses exposure 0.3, a 220 W StatueKey, and a warm reflector card that is invisible to the camera and seen only in glossy, for the gold. The door leaves are opened to ~85° for a broader sun shaft. (r3: 320 W frontal-high, card 10.)
 - **Fog.** Retuned for sky-matched fog. Day: dist 7000, maxf 0.6, start 400. Lagoon aerial: dist 8000, maxf 0.62, start 700. Dusk: dist 5000, maxf 0.75.
 - **Cinema.**
   - Shot lengths now vary, and the closing shot is a 9 s crane-down rather than a pull-back.
   - Shot 1 starts low over the water with birds.
-  - In shot 2 the camera moved 0.4 m and the reed lane was widened.
+  - In shot 2 the camera moved 0.4 m and the reed lane was widened. (r3: now 1.2 m plus a cone cull, see r3.)
   - Shot 3 has a t=6.5 s key on the facade.
   - Shot 4 has a slower dolly (11 m in 6 s).
   - Shot 5 ends with shift 0.55 and a lowered end target.
@@ -159,3 +159,63 @@
 - The sekos `Haze` volume is removed. It cost about 75 CPU-s per frame and was practically invisible.
 - Day and dusk setups use 1 glossy bounce and 6 transparent bounces.
 - Result: shot 4 went from 390 to about 200 CPU-s per frame, about 50 s on 4 free cores, with a pixel-identical look (mean absolute difference 1.8/255). Peak RSS is 2.7 GB.
+
+## r3 changes (round-2 reviews)
+Every item below was checked in preview stills (paths in the r3 report).
+- **The bull is led (people, priority 1).**
+  - A rope halter (noseband ring) is parented to the bull's head.
+  - The two `BullLeader`s are now attendants in the exomis. Each walks slightly ahead of the head, 0.85 m to its side, with the inner hand in the `front` pose.
+  - A lead rope runs from each hand socket to a ring on the halter, using the film-07 Stretch-To method: a unit tube parented to `hand_socket`, with a STRETCH_TO constraint to an empty on `Bull_head`.
+  - Measured at local frames 1, 120 and 239, the rope is 0.64–0.65 m, from hand height 1.29 m down to the ring at 1.12–1.15 m.
+- **Altar fire (light, priority 2).**
+  - `flame_mat` has two new parameters. `alpha_gain` makes the tongue opaque out to the dark-red #8A2406 rim, so the silhouette holds. `col_span` spreads the red → #F26A16 → #FFA848 gradient over the whole tongue instead of a flat interior.
+  - The fire is now 9 outer tongues and 3 core tongues. Outer tongues use strength 1.8, alpha gain 2.4. The core (`FlameCore`) uses strength 4.0, alpha gain 1.8. Dusk values are 1.2 and 2.6.
+  - I tested this in a side-by-side test against sunlit marble. The old 2.6 with the narrow ramp read as pale peach under AgX. Raising the strength made it paler; the saturated orange came from spreading the gradient.
+- **Shot 2 stems (cinema, priority 3).**
+  - The camera offset across the reed lane is now `HERO_SIDE` = 1.2 m.
+  - Hero reed clumps whose 2.4 m footprint reaches into an 8° cone around the facade axis are culled.
+  - Because that left nothing sharp at the start, the shot now opens on a deliberate clump 23° to the left, 6.5 m away. It then pans right onto the facade while racking focus. The view angle eases smoothly and the focus distance grows geometrically; the target keys are generated every 0.7 s.
+- **Shot 6 statue (cinema/light, priority 4).**
+  - The statue is enlarged 1.4×, to about 2.9 m on its 1.1 m base. This matches the size of the Roman copies; the 2 m doll read as a toy in an 18 m court.
+  - The camera ends at x=-5, looking at Z0+6.0, so the whole naiskos with its pediment fills most of the frame height (x=0.5 clipped the pediment).
+  - `GoldReflector` emission is now 10 (was 4). StatueKey is 320 W, moved frontal-high to (sx0-2.4, -0.4, base+3.6).
+  - The four lampstands are now **unlit** bronze stands (history): no flames and no lamp lights.
+- **Drums and pedestals (history/people).**
+  - Drum figures now form three overlapping pairs (centre spacing 0.46 m, about 25 % overlap). The second figure of each pair is carved behind the first, at 0.72 of the relief depth.
+  - Figures with |facing| ≥ 0.9 get a body narrowed to 0.74 (three-quarter turn). That gives 2–3 per drum.
+  - Thanatos' wings are large high-relief masses (0.21 × 0.58, depth 0.118, feathered) rising behind the shoulders.
+  - Each pedestal face is now a group: a frontal nude Hermes or winged Thanatos at the centre, flanked by two draped figures turned three-quarter toward him, overlapping him from behind.
+  - There is still no seated type.
+- **People.**
+  - Aulos players hold the pipes at the lips. The arm uses a local `MOUTH_ARM` pose applied with the toolkit's `_arm_pose`, and each pipe runs from the mouth through the fingering hand, so the pair splays into a V.
+  - The exomis is only worn by the bull attendants; lay men wear the himation or chiton.
+  - Crowd colours are about 65 % undyed; the dyed ones are muted.
+- **Nature.**
+  - The meadow is tinted September buff and olive (#8C8650 / #6A6C3C / #A4966A); the wet margins stay green.
+  - The hill ground has a dark maquis mask (#3A4226): patchy noise above about 8 m.
+  - Reeds are green: `Reed` #6C7A3A, with the purple-brown plumes kept.
+  - Reed-bed belts: 2500 instances along `wet_edge` in 160 clusters.
+  - Tamarisk: 2400 at sigma 30. Poplar and plane belts: 1400 at sigma 32.
+  - Hills: 16 000 card-less far instances (MaquisFar and PineFar, plus cypress) replace the 2600 card trees.
+  - Storks: 2, circling at 120 m (r 50).
+  - The build now has about 27 400 objects and takes about 136 s. Peak RSS is 1.5 GB for the build and 3.4 GB in a preview render.
+- **Structure.**
+  - A 0.6 m marble fascia now closes the hypaethral opening. It runs along both long sides, and along both short sides following the 14° slope. The tile sheets no longer end knife-edged.
+  - The altar-court columns are thickened, as listed above.
+- **Cinema and light.**
+  - Shot 1 ends at 70 mm.
+  - Shot 3 reaches z 12 by its t=3 key, and its opening target moved toward the bull.
+  - Shot 5's end target is raised 2 m (Z0+3.2).
+  - Shot 7 ends at z 16 with the target at z 13.5. Dusk exposure is +0.3 EV (0.45).
+- **Shot-local animation check.** Every shot renders local frames 1..dur×24, and every animation starts at frame 1:
+  - The bull, leaders and pipers arrive at about frame 226, inside shot 3's 240 frames.
+  - The procession walkers have more than 22 m of route left (more than 26 s), so they move through every shot.
+  - The egret V in shot 1 lasts 192 frames, and the dusk duck V in shot 7 lasts 216 frames.
+  - Bees last 216 frames.
+  - Grazing deer and circling flocks run to frame 1440 or later.
+  - The flame flicker is cyclic.
+  - The shift keys for shots 4 and 5 use local frames.
+- **Not done here:**
+  - The subtitle date lives in `post/make_text.py` / `post/text.json` (outside this scene).
+  - Hair balls are a toolkit issue.
+  - A `mouth` entry in `_HOLD_ARMS` would let other films reuse the aulos pose.

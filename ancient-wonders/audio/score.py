@@ -109,7 +109,7 @@ CFG = {
                cue='soft', voice='female', reverb=(2.0, 0.22), melody_delay_bars=1,
                amb={'*': dict(wind=0.08, cicadas=0.1, gulls=0.06),
                     'harbour': dict(water=0.12, gulls=0.12),
-                    'crane': dict(water=0.06, crowd=0.04),
+                    'avenue': dict(crowd=0.1, steps=0.06, cicadas=0.12),
                     'propylon': dict(crowd=0.06, chisel=0.04),
                     'frieze': dict(chisel=0.0, wind=0.06),
                     'orbit': dict(wind=0.12),
