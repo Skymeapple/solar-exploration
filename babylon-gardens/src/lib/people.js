@@ -212,7 +212,7 @@ export function makePerson(opts = {}) {
   head.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.14, 10).translate(0, -0.03, 0.005), skin));
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 14), skin); skull.scale.set(0.9, 1.08, 1); skull.position.y = 0.1; head.add(skull);
   // jaw tessellated finely enough that its intersection with the skull leaves no jagged seam on the chin
-  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 14), skin); jaw.scale.set(0.92, 0.75, 0.9); jaw.position.set(0, 0.045, 0.025); head.add(jaw);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 14), skin); jaw.scale.set(0.92, 0.75, 0.9); jaw.position.set(0, 0.04, 0.025); head.add(jaw);
   // soft, slightly beaked nose (a faceted cone shaded its underside black and read as a muzzle)
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skin); nose.scale.set(0.8, 1.15, 1.25); nose.position.set(0, 0.088, 0.1); head.add(nose);
   for (const s of [-1, 1]) {
@@ -399,6 +399,7 @@ export function makePerson(opts = {}) {
     // short curtain lip at the rear rim, trailing back away from the king (a tall vertical flap read as a hanging
     // panel or sign beside his head); canopy cloth with the valance's red trim and fringe along its lower edge
     const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.26).translate(0, -0.13, 0), new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { q: 1.3 }), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.17, -0.45); flap.rotation.x = 0.55; top.add(flap);
+    flap.visible = false; // even trailing, from the s5 camera the flap still read as a box under the rim: the domed canopy with its tassel valance is the parasol
     g.add(parasol); parasol.userData = { pole, top, flap };
     rigParasol(parasol, new V3(0.0, 0.58, 0.27), new V3(opts.parasolOffset ?? 0.45, 2.46, opts.parasolAhead ?? 0.78));
   }
@@ -472,7 +473,7 @@ export function makePerson(opts = {}) {
     for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; const pet = new THREE.Mesh(pg, lot); pet.position.set(0, 0.2, 0); pet.rotation.set(0.62, a, 0, 'YXZ'); flower.add(pet); } // petals splayed outward
     const bud = new THREE.Mesh(petalGeo(0.013, 0.055), lot); bud.position.y = 0.2; flower.add(bud);
     flower.scale.setScalar(1.6); flower.position.set(0, -ARM_B, 0); aR.el.add(flower);
-    hold.R = new V3(-0.06, 1.3, 0.3);
+    hold.R = new V3(-0.05, 1.1, 0.32); // blossom (0.3 m up the stem) sits at the upper chest
   }
   let bowl = null;
   if (opts.prop === 'bowl') { bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std(0xb08a40, 0.35, { metalness: 0.7, side: THREE.DoubleSide })); bowl.position.set(0, 1.04, 0.3); g.add(bowl); }
@@ -518,7 +519,7 @@ export function makePerson(opts = {}) {
       for (const { st, a, k } of whisk.userData.strands) { const d = 0.4 + 0.12 * Math.sin(2 * Math.PI * 0.9 * tt + k) - 0.3 * fl * Math.sin(a); st.rotation.set(0.15 + d * Math.cos(a), 0, d * Math.sin(a)); }
     }
     if (flower) { g.updateMatrixWorld(true); const qe = new THREE.Quaternion(); aR.el.getWorldQuaternion(qe); const qg = new THREE.Quaternion(); g.getWorldQuaternion(qg);
-      flower.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(0.05, 1, 0.35).normalize().applyQuaternion(qg).applyQuaternion(qe.invert())); }
+      flower.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(0.05, 1, 0.5).normalize().applyQuaternion(qg).applyQuaternion(qe.invert())); }
     if ((type === 'queen' || type === 'woman') && !hold.Lu && !hold.L) { // left forearm folded at the waist
       const sw = 0.02 * Math.sin((rig.clock || 0) * 1.3); solveArm(aL, toUpper(new V3(0.02, 1.02 + sw, 0.16)), POLE_L); }
     if (instr) { const h = instr.userData.hands(rig.clock || 0); solveArm(aL, toUpper(h.L), POLE_L); solveArm(aR, toUpper(h.R), POLE_R); }
@@ -615,6 +616,22 @@ function rigParasol(par, B, C) {
   u.hL = B.clone().addScaledVector(dn, 0.44 * L); u.hR = B.clone().addScaledVector(dn, 0.28 * L);
 }
 
+/* ------------------------------------------------------------------ contact shadow */
+// Soft dark radial decal on the ground under a figure (child of rig.g, so it follows the walk), for figures lit
+// from behind the camera whose cast shadow falls out of view. Horizontal, 1 cm above the ground, no depth write.
+let contactMat = null;
+export function addContactShadow(rig, radius = 0.42, opacity = 0.32) {
+  if (!contactMat) {
+    const tex = canvasTex('contact', 64, 64, (ctx, S) => { const gr = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.clearRect(0, 0, S, S); ctx.fillStyle = gr; ctx.fillRect(0, 0, S, S); });
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    contactMat = new THREE.MeshBasicMaterial({ map: tex, color: 0x000000, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  const sc = rig.g.scale.x || 1;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * radius / sc, 2 * radius / sc).rotateX(-Math.PI / 2), contactMat);
+  m.position.y = 0.01 / sc; m.castShadow = m.receiveShadow = false; m.renderOrder = 1; m.name = 'contact-shadow'; rig.g.add(m); return m;
+}
+
 /* ------------------------------------------------------------------ walking along paths */
 // walker(rig, path, speed, t0, loop, opts) -> fn(t)
 //   opts.start: time the walk starts (rig stands before), opts.ease: ease-in seconds (smoothstep speed ramp)
@@ -687,8 +704,10 @@ export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
   if (!river) { // mud-brick step for the operator built against the tank rim, two treads down to the platform
     // (the top tread runs over the rim to the tank lining; the bucket dips just west of it)
     const mud = new THREE.MeshStandardMaterial({ map: mudTex(), roughness: 0.97 }); const x1 = lower.x + 2.3;
-    // treads run 0.8 m west of the operator and a fourth low tread is added, so the step reads as a stair
-    for (const [z0, z1, hh] of [[-2.8, -2.45, STEP_H / 6], [-2.45, -2.1, STEP_H / 3], [-2.1, -1.75, STEP_H * 2 / 3], [-1.75, -0.92, STEP_H]]) {
+    // treads run 0.8 m west of the operator; on the north side (facing the s3 camera) every riser is halved by a
+    // half-height block, so the flight rises in even 1/6 steps and reads as a stair, not a pedestal
+    const flight = [[-2.8, -2.59, 1], [-2.59, -2.38, 2], [-2.38, -2.17, 3], [-2.17, -1.96, 4], [-1.96, -1.75, 5]].map(([a, b, k]) => [a, b, STEP_H * k / 6]);
+    for (const [z0, z1, hh] of [...flight, [-1.75, -0.92, STEP_H]]) {
       const x0 = stand.x - (z1 > -1.0 ? 0.45 : 0.8);
       const st = new THREE.Mesh(boxUV(new THREE.BoxGeometry(x1 - x0, hh, z1 - z0), x1 - x0, hh, z1 - z0, 0.5), mud); st.position.set((x0 + x1) / 2, lowPlat + hh / 2, lower.z + (z0 + z1) / 2); st.castShadow = st.receiveShadow = true; grp.add(st);
     }

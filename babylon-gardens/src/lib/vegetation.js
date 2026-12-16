@@ -89,15 +89,20 @@ function transmit(m, k = 0.3) {
   const prev = m.onBeforeCompile; const key = m.customProgramCacheKey.bind(m);
   m.onBeforeCompile = (sh) => {
     prev(sh); sh.uniforms.uTransK = { value: k };
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTransK;').replace('#include <fog_fragment>', `
+    // fruit painted into the leaf cards is opaque: red-dominant texels (pomegranate, r-g ~0.3 in linear) get no
+    // transmission, so in contre-jour (s5a) they silhouette as dark garnet beads instead of glowing scarlet. Autumn-yellow
+    // leaves (r-g < 0.15) keep it; quince ochre is about half masked. Applied to the foliage() back-light term too.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTransK;\nfloat fruitKeep( vec3 c ) { return 1.0 - 0.9 * smoothstep( 0.18, 0.32, c.r - c.g ); }')
+      .replace('gl_FragColor.rgb += diffuseColor.rgb * fogSunColor * uTransl', 'gl_FragColor.rgb += diffuseColor.rgb * fogSunColor * fruitKeep( diffuseColor.rgb ) * uTransl')
+      .replace('#include <fog_fragment>', `
       #ifdef USE_FOG
       { vec3 Lv = normalize( ( viewMatrix * vec4( fogSunDir, 0.0 ) ).xyz );
         float back = max( dot( -normalize( normal ), Lv ), 0.0 );
-        gl_FragColor.rgb += diffuseColor.rgb * fogSunColor * uTransK * ( 0.35 + 0.65 * back ); }
+        gl_FragColor.rgb += diffuseColor.rgb * fogSunColor * uTransK * ( 0.35 + 0.65 * back ) * fruitKeep( diffuseColor.rgb ); }
       #endif
       #include <fog_fragment>`);
   };
-  m.customProgramCacheKey = () => key() + `_tr${k}`; return m;
+  m.customProgramCacheKey = () => key() + `_tr${k}_fm`; return m;
 }
 function leafMat(key, texOpts, foliageOpts = {}, matOpts = {}, trans = 0.3) {
   if (MATS[key]) return MATS[key];
@@ -106,6 +111,10 @@ function leafMat(key, texOpts, foliageOpts = {}, matOpts = {}, trans = 0.3) {
   foliage(m, foliageOpts); if (trans) transmit(m, trans); MATS[key] = m; return m;
 }
 const barkMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [92, 76, 60], seed: 77, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.95 }); triplanar(mm, 1.5, 1.0); foliage(mm, { amp: 0.25, flutter: 0, transl: 0, keepNormals: false }); return mm; })()); })();
+
+// old grapevine stock: grey-brown, exfoliating in long shaggy strips (static: it is tied to the arbour post, no wind)
+const stockMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [104, 92, 78], seed: 79, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.97 }); triplanar(mm, 3.0, 1.6); return mm; })()); })();
+const smoothstepJS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // autumn: list of [share of instances, rgb multiplier] (per-instance leaf tint); stems: extra leaning stems from the base
 export const SPECIES = {
@@ -119,7 +128,7 @@ export const SPECIES = {
   // tamarisk: feathery glaucous grey-green with pale pink plumes at the twig tips on part of the instances
   tamarisk: { shape: 'irregular', R: 2.6, H: 3.6, trunk: 1.0, cards: 260, card: 1.3, upBias: 0.1, hang: 0.5, tex: { type: 'needle', seed: 42, col: [142, 152, 132], density: 1100, len: 8, lw: 1.2 }, fol: { amp: 0.35, flutter: 0.05, transl: 0.2 }, stems: 3, tilt: 0.1,
     bloom: { frac: 0.6, cards: 40, card: 1.0, tex: { type: 'needle', seed: 46, col: [236, 170, 190], density: 500, len: 4, lw: 1.3 } } },
-  cypress: { shape: 'spindle', R: 1.25, H: 11, trunk: 0.6, cards: 520, card: 1.3, tex: { type: 'needle', seed: 43, col: [36, 56, 36], density: 1300, len: 7 }, fol: { amp: 0.18, flutter: 0.02, transl: 0.12 }, core: 0.45, trans: 0.45, tilt: 0.015 },
+  cypress: { shape: 'spindle', R: 1.25, H: 11, trunk: 0.6, cards: 520, card: 1.3, tex: { type: 'needle', seed: 43, col: [36, 56, 36], density: 1300, len: 7 }, fol: { amp: 0.18, flutter: 0.02, transl: 0.12 }, core: 0.45, trans: 0.45, tilt: 0.015, mat: { alphaTest: 0.4 } }, // alphaTest 0.4: less edge 'hair' against bright sky
   juniper: { shape: 'cone', R: 1.6, H: 5.0, trunk: 0.4, cards: 300, card: 1.0, tex: { type: 'needle', seed: 47, col: [46, 64, 52], density: 1300, len: 5 }, fol: { amp: 0.2, flutter: 0.02, transl: 0.12 }, core: 0.3, trans: 0.45, tilt: 0.04 },
   cedar: { shape: 'tiered', R: 5.0, H: 10, trunk: 3.0, cards: 750, card: 2.0, plates: 0.8, tex: { type: 'needle', seed: 44, col: [44, 66, 58], density: 1500, len: 6 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.15 }, trans: 0.45 },
   // Aleppo / Calabrian pine (Zagros import): irregular, open, conical-to-rounded, yellow-green
@@ -190,7 +199,7 @@ export function plant(name, spots, { castShadow = true, tint = null } = {}) {
   const grp = new THREE.Group(); grp.name = name;
   const r = mulberry32(spots.length * 31 + name.length);
   const mats = {
-    leaves: leafMat(name, s.tex, s.fol, {}, s.trans ?? 0.3),
+    leaves: leafMat(name, s.tex, s.fol, s.mat || {}, s.trans ?? 0.3),
     trunk: barkMat(),
     core: parts.core ? (() => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.075, 0.11, 0.065), roughness: 1 }); foliage(m, { amp: s.fol.amp, flutter: 0, transl: 0, keepNormals: false }); return transmit(m, 0.3); })() : null,
     bloom: s.bloom ? leafMat(name + '_bloom', s.bloom.tex, { ...s.fol, transl: 0.5 }) : null,
@@ -264,7 +273,7 @@ function buildPalm(variant, lod = 0) {
     const cA = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const t = p.getY(i) / H; const k = t < 0.4 ? 0.72 + 0.28 * (t / 0.4) : 1; cA[i * 3] = k * (t < 0.4 ? 0.97 : 1); cA[i * 3 + 1] = k; cA[i * 3 + 2] = k * (t < 0.4 ? 1.02 : 1); }
     trunk.setAttribute('color', new THREE.BufferAttribute(cA, 3));
   }
-  const uvA = trunk.attributes.uv; for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 2, uvA.getY(i) * H / 1.2);
+  const uvA = trunk.attributes.uv; for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 2, uvA.getY(i) * H / 1.6); // one 10-row lattice tile per 1.6 m: boots ~16 cm apart
   // fronds
   const pos = [], nor = [], uv = [], col = [], idx = [];
   const NF = lod > 1 ? 9 : lod ? 16 : 26 + (variant % 3) * 3; // lod 2: very cheap far orchard palms
@@ -323,7 +332,7 @@ export function palms(spots, { castShadow = true, lod = 0, cull = false } = {}) 
     const frondMap = T.palmFrondTexture({}); const bark = T.palmTrunkTexture({});
     PALM = {
       frondMat: foliage(new THREE.MeshStandardMaterial({ map: frondMap, vertexColors: true, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7 }), { amp: 0.1, flutter: 0.08, transl: 0.6 }),
-      trunkMat: foliage(new THREE.MeshStandardMaterial({ map: bark, normalMap: bark.userData.normalMap, normalScale: new THREE.Vector2(2.0, 2.0), roughness: 0.95, vertexColors: true }), { amp: 0.06, flutter: 0, transl: 0, keepNormals: false }),
+      trunkMat: foliage(new THREE.MeshStandardMaterial({ map: bark, normalMap: bark.userData.normalMap, normalScale: new THREE.Vector2(2.5, 2.5), roughness: 0.95, vertexColors: true }), { amp: 0.06, flutter: 0, transl: 0, keepNormals: false }),
       fruitMat: foliage(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), { amp: 0.06, flutter: 0, transl: 0.15, keepNormals: false }),
     };
   }
@@ -409,9 +418,10 @@ export function pergolaVines(rects) {
       // inner leafy fringes along the beams, just inboard of the posts: shoots trailing 0.5-1.2 m below the roof, so the
       // vine reads from the walk (low lens) and against the low sun (reverse shot). Ripe bunches hang among them.
       for (let x = xa + 0.45; x <= xb - 0.45; x += step) for (const z of [s.z0 + 0.3, s.z1 - 0.3]) {
-        if (r() > 0.7) continue; const hx = x + (r() - 0.5) * 0.35, len = 0.5 + r() * 0.7;
-        hangs.push({ x: hx, y: s.y - 0.02, z, ry: z < 0 ? Math.PI : 0, len, kind: 'grape', w: 0.42 + r() * 0.3 });
-        if (r() < 0.35) fruit.push(new V3(hx + (r() - 0.5) * 0.5, s.y - 0.22 - r() * 0.25, z + (z < 0 ? 0.12 : -0.12)));
+        if (r() > 0.7) continue; const hx = x + (r() - 0.5) * 0.35, len = 0.5 + r() * 0.7; const bunch = r() < 0.5;
+        // a fringe carrying a bunch is widened (0.8-1.0 m) so the bunch hangs inside the leaves, not bare below the beam
+        hangs.push({ x: hx, y: s.y - 0.02, z, ry: z < 0 ? Math.PI : 0, len: bunch ? Math.max(len, 0.75) : len, kind: 'grape', w: bunch ? 0.8 + r() * 0.2 : 0.42 + r() * 0.3 });
+        if (bunch) fruit.push(new V3(hx + (r() - 0.5) * 0.3, s.y - 0.12, z + (z < 0 ? 0.16 : -0.16)));
       }
       // a twisted grape stock up each post (trained arbour vine, cf. the Ashurbanipal 'Garden Party' relief), with a
       // leafy shoot down the inner face of the post
@@ -426,20 +436,36 @@ export function pergolaVines(rects) {
     }
   }
   if (stocks.length) {
+    // An old trained vine: one gnarled, shaggy grey-brown trunk rooted in the paving joint just outboard of the post's
+    // limestone base, tied up the post's outer corner (on its west side, which the s5 lens sees), rising nearly
+    // straight with a slight sinuous wobble; only its top ~15 % twists half a turn over the rail onto the beams.
+    // Posts: 0.22 m square at |z| 2.9 on 0.5 m bases, so the stock (|z| 3.04-3.23) stays outboard of the royal path.
     const gs = [];
     for (const st of stocks) {
-      const pts = []; const H = st.y1 - st.y0;
-      for (let i = 0; i <= 16; i++) { const u = i / 16; const a = st.ph + u * Math.PI * 2.4; const rr = 0.125 + 0.012 * Math.sin(u * 17); pts.push(new V3(st.x + Math.cos(a) * rr, st.y0 + u * H, st.z + Math.sin(a) * rr)); }
-      // the stock leans out over the top of the post onto the beams
-      pts.push(new V3(st.x + 0.1, st.y1 + 0.2, st.z * 0.92));
-      const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 1, 5, false);
-      const p = tg.attributes.position, uvA = tg.attributes.uv; const c = new V3();
-      // taper 0.07 -> 0.04 m: rebuild each ring about its curve point
+      const sg = st.z < 0 ? -1 : 1, sx = -1, ph = st.ph, H = st.y1 - st.y0, zc = Math.abs(st.z);
+      const pts = [];
+      for (let i = 0; i <= 14; i++) {
+        const u = i / 14; const y = st.y0 + u * H * 0.92;
+        const k = smoothstepJS(0.0, 0.2, u); // foot beside the base, leaning in to the post corner above the base
+        const xo = sx * (0.12 + 0.01 * k) + 0.02 * Math.sin(u * 7 + ph), zo = (zc + 0.33 - 0.19 * k) + 0.015 * Math.cos(u * 5 + ph);
+        pts.push(new V3(st.x + xo, y, sg * zo));
+      }
+      // crown: half a turn up over the rail top and along the beam
+      pts.push(new V3(st.x + sx * 0.2, st.y1 + 0.12, sg * (zc + 0.12)), new V3(st.x + sx * 0.32, st.y1 + 0.28, sg * zc),
+        new V3(st.x + sx * 0.6, st.y1 + 0.33, sg * (zc - 0.08)), new V3(st.x + sx * 0.95, st.y1 + 0.32, sg * (zc - 0.05)));
       const curve = new THREE.CatmullRomCurve3(pts);
-      for (let i = 0; i < p.count; i++) { const u = uvA.getX(i); curve.getPointAt(Math.min(1, u), c); const rad = 0.045 - 0.017 * u + 0.005 * Math.sin(u * 40); p.setXYZ(i, c.x + (p.getX(i) - c.x) * rad, c.y + (p.getY(i) - c.y) * rad, c.z + (p.getZ(i) - c.z) * rad); }
+      const tg = new THREE.TubeGeometry(curve, 56, 1, 7, false);
+      const p = tg.attributes.position, uvA = tg.attributes.uv; const c = new V3(); const len = curve.getLength();
+      for (let i = 0; i < p.count; i++) {
+        const u = uvA.getX(i), v = uvA.getY(i); curve.getPointAt(Math.min(1, u), c); const yL = u * len; // metres along the stock
+        // 0.05 m at the foot tapering to 0.026, a 0.05 m root flare over the lowest 0.12 m, knots and shaggy ridges
+        let rad = 0.05 - 0.024 * Math.min(1, u / 0.85) + 0.05 * Math.pow(Math.max(0, 1 - yL / 0.12), 2);
+        rad *= 1 + 0.1 * Math.sin(yL * 9 + ph) * Math.sin(yL * 3.7) + 0.09 * Math.sin(v * 6.28 * 3 + yL * 2.5 + ph) + 0.05 * Math.sin(v * 6.28 * 7 - yL * 6);
+        p.setXYZ(i, c.x + (p.getX(i) - c.x) * rad, c.y + (p.getY(i) - c.y) * rad, c.z + (p.getZ(i) - c.z) * rad);
+      }
       tg.computeVertexNormals(); gs.push(tg);
     }
-    const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ color: 0x5e4a38, roughness: 0.95 })); m.castShadow = true; m.receiveShadow = true; m.name = 'vine-stocks'; grp.add(m);
+    const m = new THREE.Mesh(mergeGeometries(gs), stockMat()); m.castShadow = true; m.receiveShadow = true; m.name = 'vine-stocks'; grp.add(m);
   }
   if (pts.length) {
     const g = new THREE.BufferGeometry(); const parts = [];
@@ -449,12 +475,20 @@ export function pergolaVines(rects) {
   }
   if (hangs.length) grp.add(vines(hangs));
   if (fruit.length) {
-    const gs = []; const dg = new THREE.OctahedronGeometry(1, 0);
+    // ripe bunches: ~30 round berries in a tapering cone (0.09 m at the shoulder to 0.02 m over 0.25 m), dusty
+    // blue-black bloom (matte, not glossy)
+    const gs = []; const dg = new THREE.IcosahedronGeometry(1, 1);
     for (const f of fruit) {
-      gs.push(colored(branchCyl(f, f.clone().add(new V3(0, -0.12, 0)), 0.01, 0.008, 3), C(0x5a4a2a), 0, r));
-      for (let k = 0; k < 16; k++) { const u = r(); const b = r() * 6.28; const rad = 0.07 * (1 - u * 0.7); const g = dg.clone(); g.scale(0.022, 0.024, 0.022); g.translate(f.x + Math.cos(b) * rad, f.y - 0.12 - u * 0.2, f.z + Math.sin(b) * rad); gs.push(colored(g, C(r() < 0.8 ? 0x3a2236 : 0x5e3a50), 0.2, r)); }
+      gs.push(colored(branchCyl(f, f.clone().add(new V3(0, -0.06, 0)), 0.008, 0.007, 3), C(0x5a4a2a), 0, r));
+      const lean = (r() - 0.5) * 0.04;
+      for (let k = 0; k < 30; k++) {
+        const u = Math.pow(r(), 0.85); const b = r() * 6.28; const rad = (0.02 + 0.07 * Math.pow(1 - u, 1.2)) * Math.sqrt(0.35 + 0.65 * r());
+        const g = dg.clone(); const br = 0.017 + r() * 0.005; g.scale(br, br * 1.08, br);
+        g.translate(f.x + Math.cos(b) * rad + lean * u, f.y - 0.08 - u * 0.25, f.z + Math.sin(b) * rad);
+        gs.push(colored(g, C(r() < 0.75 ? 0x3e2c40 : 0x5a4460), 0.25, r));
+      }
     }
-    const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 })); m.castShadow = false; grp.add(m);
+    const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })); m.castShadow = false; m.name = 'grape-bunches'; grp.add(m);
   }
   return grp;
 }

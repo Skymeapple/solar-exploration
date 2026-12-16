@@ -147,17 +147,42 @@ export function makeBirds() {
     const pos = (t) => { const a = t * w + ph; return new V3(cx + Math.cos(a) * R + Math.sin(a * 2.3) * 3, y + Math.sin(a * 1.7) * (low ? 0.8 : 3), cz + Math.sin(a * 1.3) * R); };
     swallows.push({ col: r() < 0.5 ? 0x1e2230 : 0x262a36, ph: r() * 9, rate: 0.9 + r() * 0.2, fn: (t) => { const p = pos(t); return { p, dir: pos(t + 0.04).sub(p), flap: Math.sin(t * 1.9 + ph) > 0.3 ? 0.1 : 1, bias: 0.1 }; } });
   }
+  // three crossing high over the summit grove in the s5a reverse shot (37.5-42 s, camera at x ~44 looking west into the
+  // sun): dark silhouettes against the glowing sky, a pair at ~38.8-39.6 s and a single bird at ~41 s. One-shot swoops,
+  // hidden outside their window (no wrap).
+  for (const [T0, x, y, dz, dur] of [[38.1, 27.5, 30.7, 1, 2.6], [38.45, 29.0, 30.1, 1, 2.5], [40.0, 26.0, 31.2, -1, 2.4]]) {
+    const A = new V3(x + 2.5, y + 0.9, -dz * 15), B = new V3(x - 3, y + 0.5, dz * 15), Cc = new V3(x - 1, y - 1.0, dz * 1.5);
+    const ph = T0 * 2.7; // fixed phases: no extra draws from r(), so every later bird keeps its pass-4 timing
+    swallows.push({ col: 0x1e2230, ph: T0 * 1.3, rate: 1, fn: (t) => { const u = (t - T0) / dur; if (u < 0 || u > 1) return { hidden: true }; const p = bez(A, Cc, B, u); return { p, dir: bez(A, Cc, B, Math.min(1, u + 0.02)).sub(p), flap: Math.sin(t * 2.3 + ph) > 0.2 ? 0.1 : 1, bias: 0.1 }; } });
+  }
   parts.push(flock('swallow', swallows, 40));
 
   /* --- house sparrows hopping at the summit bed edges --- */
   {
-    const g = new THREE.SphereGeometry(1, 7, 5); g.scale(0.04, 0.045, 0.075); g.translate(0, 0.06, 0);
-    const h = new THREE.SphereGeometry(0.032, 6, 4).translate(0, 0.1, 0.06); const tl = new THREE.BoxGeometry(0.03, 0.01, 0.06).translate(0, 0.07, -0.09);
-    const geo = mergeGeometries([g, h, tl].map((x) => { const n = x.toNonIndexed(); n.deleteAttribute('uv'); return n; }));
+    // Passer domesticus (male-type plumage, ~15 cm): body tilted nose-up with a cocked tail, head forward on the breast,
+    // conical bill, grey crown, black bib, pale cheeks, dark-streaked chestnut folded wings with a buff wing-bar.
+    // Vertex colours multiply the per-bird instance colour (as birdGeo does), so each part keeps its own tint.
+    const tc = (x, c) => { const n = x.toNonIndexed(); n.deleteAttribute('uv'); const a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c[0]; a[i + 1] = c[1]; a[i + 2] = c[2]; } n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
+    const tilt = (x) => x.rotateX(-0.25).translate(0, 0.012, 0); // nose up 0.25 rad about the body centre
+    const g = new THREE.SphereGeometry(1, 8, 6); g.scale(0.038, 0.04, 0.07); g.translate(0, 0.06, 0); tilt(g);
+    const belly = new THREE.SphereGeometry(1, 7, 5); belly.scale(0.033, 0.03, 0.055); belly.translate(0, 0.048, 0.008); tilt(belly);
+    const tl = new THREE.BoxGeometry(0.03, 0.008, 0.065).translate(0, 0.066, -0.095); tilt(tl);
+    const sp = [tc(g, [0.92, 0.78, 0.64]), tc(belly, [1.2, 1.22, 1.24]), tc(tl, [0.62, 0.54, 0.48])]; // brown mantle, grey-white underparts
+    sp.push(tc(new THREE.SphereGeometry(0.03, 8, 6).translate(0, 0.09, 0.062), [0.95, 0.82, 0.7])); // head (chestnut nape)
+    sp.push(tc(new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.45).scale(0.031, 0.022, 0.028).translate(0, 0.1, 0.066), [0.95, 0.98, 1.08])); // grey crown cap
+    sp.push(tc(new THREE.BoxGeometry(0.028, 0.03, 0.012).translate(0, 0.07, 0.088), [0.16, 0.14, 0.14])); // black bib
+    for (const sx of [-1, 1]) {
+      sp.push(tc(new THREE.BoxGeometry(0.006, 0.018, 0.022).translate(sx * 0.025, 0.086, 0.07), [1.3, 1.28, 1.25])); // pale cheek
+      sp.push(tc(new THREE.BoxGeometry(0.012, 0.03, 0.07).rotateX(-0.25).translate(sx * 0.035, 0.07, -0.01), [0.62, 0.44, 0.32])); // folded wing (dark-streaked chestnut)
+      sp.push(tc(new THREE.BoxGeometry(0.013, 0.006, 0.05).rotateX(-0.25).translate(sx * 0.0352, 0.078, 0.0), [1.5, 1.38, 1.15])); // buff wing-bar
+      sp.push(tc(new THREE.CylinderGeometry(0.0035, 0.0035, 0.03, 4).translate(sx * 0.012, 0.015, 0.0), [0.75, 0.6, 0.52])); // legs
+    }
+    sp.push(tc(new THREE.ConeGeometry(0.011, 0.024, 4).rotateX(Math.PI / 2).translate(0, 0.087, 0.098), [0.45, 0.42, 0.4])); // bill
+    const geo = mergeGeometries(sp);
     // three on the walk inside the s5 lens (|z| 3-4.5, outboard of the arbour posts), the rest on the bed edges
     const spots = [[23.8, -3.4, 1], [26.6, -4.1, 1], [27.3, 3.3, 1], [19.3, 6.3], [20.1, 5.7], [22.7, -5.8], [23.3, -6.4], [27.4, 5.9], [17.4, -6.1]];
-    const im = new THREE.InstancedMesh(geo, std(0xffffff, 0.9), spots.length); const c = new THREE.Color();
-    spots.forEach((_, i) => im.setColorAt(i, c.set(i % 3 ? 0x6a4c32 : 0x7a5a3e)));
+    const im = new THREE.InstancedMesh(geo, std(0xffffff, 0.95, { vertexColors: true }), spots.length); const c = new THREE.Color();
+    spots.forEach((_, i) => im.setColorAt(i, c.set(i % 3 ? 0x7a6a5a : 0x6e5a48))); // greyer, so the warm s5 key does not push them orange
     im.castShadow = true; im.frustumCulled = false; grp.add(im); const d = new THREE.Object3D(); const ph = spots.map(() => r() * 10);
     parts.push({ grp: new THREE.Group(), update: (t) => {
       spots.forEach(([x, z, onWalk], i) => { const u = (t + ph[i]) % 2.3; const hop = u < 0.25 ? Math.sin(u / 0.25 * Math.PI) * 0.08 : 0; const n = Math.floor((t + ph[i]) / 2.3);
@@ -167,7 +192,7 @@ export function makeBirds() {
   }
   /* --- a hoopoe probing the soil beside the walk --- */
   {
-    const hp = new THREE.Group(); const buff = std(0x8c6650, 0.9), blk = std(0x1c1a18, 0.8), wht = std(0xe8e0d0, 0.8);
+    const hp = new THREE.Group(); const buff = std(0x725446, 1.0), blk = std(0x1c1a18, 0.8), wht = std(0xe8e0d0, 0.8), blk2 = std(0x2a2420, 0.9);
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), buff); body.scale.set(0.85, 0.85, 1.5); body.position.y = 0.12; hp.add(body);
     // bold zebra barring across the folded wings and lower back: five alternating bands wrapping over the back
     for (let k = 0; k < 5; k++) for (const sx of [-1, 0, 1]) {
@@ -176,7 +201,14 @@ export function makeBirds() {
     }
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.12), blk); tail.position.set(0, 0.13, -0.17); hp.add(tail);
     const tband = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.014, 0.022), wht); tband.position.set(0, 0.13, -0.17); hp.add(tband); // white tail band
-    const head = new THREE.Group(); head.position.set(0, 0.18, 0.08); hp.add(head);
+    // short dark legs (with a toe each) under the belly: the body (lifted 0.025) now stands on them instead of hovering
+    // legless over the paving
+    for (const o of hp.children) o.position.y += 0.025;
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.09, 4), blk2); leg.position.set(sx * 0.02, 0.045, 0.01); leg.rotation.x = 0.12; hp.add(leg);
+      const toe = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.004, 0.03), blk2); toe.position.set(sx * 0.02, 0.002, 0.018); hp.add(toe);
+    }
+    const head = new THREE.Group(); head.position.set(0, 0.18 + 0.025, 0.08); hp.add(head);
     head.add(new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), buff));
     // long decurved bill: two cone segments, the outer one bent further down
     const bill = new THREE.Group(); bill.position.set(0, -0.01, 0.035); head.add(bill);
@@ -199,7 +231,7 @@ export function makeMudbar() {
   const cl = MUDBAR.map(([x, z]) => new V3(x, 0, z)); const curve = new THREE.CatmullRomCurve3(cl, false, 'centripetal');
   const NS = 90, NW = 18; const pos = [], col = [], idx = [];
   // Euphrates low-water silt: grey-buff when dry, dark grey-brown at the wet margin (not green-slate)
-  const wet = new THREE.Color(0x64543e), mud = new THREE.Color(0x84704e), silt = new THREE.Color(0xb09468), c = new THREE.Color();
+  const wet = new THREE.Color(0x64543e), mud = new THREE.Color(0x84704e), silt = new THREE.Color(0xb8986a), c = new THREE.Color();
   const hw = (u) => { const f = u * (MUDBAR_W.length - 1); const i = Math.min(MUDBAR_W.length - 2, Math.floor(f)); return MUDBAR_W[i] + (MUDBAR_W[i + 1] - MUDBAR_W[i]) * (f - i); };
   for (let i = 0; i <= NS; i++) {
     const u = i / NS; const p = curve.getPoint(u); const tg = curve.getTangent(u); const nrm = new V3(-tg.z, 0, tg.x).normalize();
@@ -217,7 +249,9 @@ export function makeMudbar() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
   // the near-horizontal bar is lit mostly by the blue sky (the sun is only ~6 deg up), so it read slate: warm albedo plus a
   // faint warm bounce term (light thrown back off the sunlit quay and water) keep it buff
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x1c1208 });
+  // a damped sky-env response (envExplicit, wired in main.js) so the blue sky reflection no longer greens it to olive-khaki
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x1c1208, envMapIntensity: 0.4 });
+  mat.userData.envExplicit = 0.4;
   const bar = new THREE.Mesh(g, mat); bar.receiveShadow = true; grp.add(bar);
   // silt shelves at the foot of both quays (irregular width, sloping under the water)
   const shelf = (x0, dir, z0, z1, seed) => {

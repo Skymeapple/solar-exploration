@@ -14,8 +14,8 @@ MUSIC (pass 2)
   Pythagorean apotome (2187/2048, 114 c). It returns to B natural in s6. The tuning is not named on screen.
 - Texture: CBS 10996 string pairs (fifths 1-5, 2-6, 3-7, fourths 5-1', 6-2', ...) as block-and-strum dyads.
   No triads, no arpeggios, no Arabic iqa' on the drum. Double pipe = melody pipe + D3 drone pipe on one
-  breath, ornamented (grace notes, trills), no vibrato. Low statements go to the vertical harp; the lyre
-  stays within D3-E4 (a 9-string range).
+  breath, ornamented (grace notes, trills), no vibrato. Low statements go to the vertical harp, which keeps to
+  A2-A3 (the 8-string prop on screen); the lyre stays within D3-E4 (a 9-string range).
 - One beat grid: 60 BPM, every onset goes through q(t) (eighth = 0.5 s); all cuts fall on it.
 - Arc: s1 open dyads | s2 phrase a, lyre + harp dyads | s3 work song (lyre call / pipe answer, frame drum,
   music ducked under the shadufs) | s4 phrase b on the pipe over rising harp fifths, suspended E-A |
@@ -23,9 +23,12 @@ MUSIC (pass 2)
   s6 harp low statement, return of B natural, cadence on a D-A dyad at 55.5 s, then drone + reverb only.
 AMBIENCE: river (moving level + lapping), cascade trickles with bubbles, palm rustle, birds (house sparrow,
 laughing dove, grey heron, little egret, hoopoe, barn swallow), and shadufs synced and panned from the real
-camera basis (src/camera.js via tools/camera_dump.mjs), with creaks, scoop, drips and pour into the basin.
-MASTER: -16 LUFS integrated (BS.1770-4), 4x-oversampled look-ahead limiter at -1.5 dBTP, cos^2 fade
-57.8-60 s, TPDF dither to 16 bit.
+camera basis (src/camera.js via tools/camera_dump.mjs), with creaks, scoop, drips and pour into the basin;
+two workers' calls in s3 (distance gain, 2.4 kHz low-pass, wetter reflections; the effects dip under them) and a
+distant donkey bray in s4 (~31 s, left).
+MASTER: -16 LUFS integrated (BS.1770-4), 4x-oversampled look-ahead limiter at -2.1 dBTP, cos^2 fade
+57.8-60 s, TPDF dither to 16 bit. Build gates (exit 1, nothing written): |LUFS + 16| > 0.2, true peak > -1.5 dBTP,
+s3 (19-27 s) effects less than 2 dB under the music.
 """
 import json, os, re, subprocess, sys, wave, zlib
 import numpy as np
@@ -387,7 +390,11 @@ def lyre(t, deg, amp=0.5, ring=None, pan=-0.28, bright=0.6, beats=1.0):
     lyre_notes.append(dict(t=q(t), deg=deg, amp=amp, ring=ring or max(1.6, beats + 1.2), pan=pan, bright=bright))
 
 
+HARP_RANGE = (-3, 4)    # the on-screen harp (people.js) has 8 strings, ~0.84 m longest: A2..A3 (pass-4 NF-4)
+
+
 def harp(t, deg, amp=0.4, ring=4.0, pan=0.32):
+    assert HARP_RANGE[0] <= deg <= HARP_RANGE[1], 'harp stays within A2-A3 (8 strings, the prop on screen)'
     harp_notes.append(dict(t=q(t), deg=deg, amp=amp, ring=ring, pan=pan))
 
 
@@ -409,10 +416,11 @@ def phrase(inst, t0, seq, amp, **kw):
             pipe_notes.append((q(t0 + b), deg, bl, orn[0] if orn else ''))
 
 
-# degrees: 0 D3, 1 E3, 2 F3, 3 G3, 4 A3, 5 B3 (B-flat in s5), 6 C4, 7 D4, 8 E4; harp uses deg-7 for D2...
+# degrees: 0 D3, 1 E3, 2 F3, 3 G3, 4 A3, 5 B3 (B-flat in s5), 6 C4, 7 D4, 8 E4; harp uses deg-7 for the low octave
+# (8-string harp: -3 A2 .. 4 A3; dyads that went below A2 are inverted, fifth <-> fourth, same string pair)
 # ---- s1 (0-9): open CBS dyads over the river; the drone pipe breathes in
 strum('lyre', [0, 4], 1.0, 0.42, ring=3.5)        # D-A  (fifth, pair 1-5)
-harp(1.0, -7, amp=0.25, ring=7.5)                 # soft D2 pedal: the drone pipe only enters at 20.5
+harp(1.0, -3, amp=0.25, ring=7.5)                 # soft A2 pedal (the harp's lowest string): the drone pipe only enters at 20.5
 strum('lyre', [4, 7], 3.0, 0.38, ring=3.0)        # A-D' (fourth, pair 5-1')
 strum('lyre', [0, 4], 5.0, 0.32, ring=3.0)
 strum('lyre', [3, 7], 6.5, 0.36, ring=2.5)        # G-D' (fourth)
@@ -421,13 +429,13 @@ lyre(8.0, 4, amp=0.34, ring=2.0)
 PHRASE_A = [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1), (4, 2, 1), (5, 4, .5), (5.5, 3, .5), (6, 4, 1), (7, 3, 1)]
 phrase('lyre', 9.0, PHRASE_A, 0.5)
 strum('lyre', [0, 4], 9.0, 0.3, ring=2.0)
-for t, ds, a in [(9, [-7, -3], .38), (11, [-5, -1], .36), (13, [-7, -3], .4), (15, [-4, 0], .42), (17, [-3, 1], .46)]:
+for t, ds, a in [(9, [-3, 0], .38), (11, [-1, 2], .36), (13, [-3, 0], .4), (15, [0, 3], .42), (17, [-3, 1], .46)]:
     strum('harp', ds, t, a, spread=0.03)
 lyre(17.0, 4, amp=0.5, beats=1)
 strum('lyre', [3, 7], 18.0, 0.44, ring=1.5)
 # ---- s3 (18.5-27.5): work song, lyre call / pipe answer over the frame drum (music ducked for the shadufs)
 phrase('lyre', 19.0, [(0, 0, .5), (.5, 2, .5), (1, 3, 1)], 0.52)
-harp(19.0, -7, amp=0.2, ring=2.5)                 # D2 pedal bridging to the drone's entry
+harp(19.0, -3, amp=0.2, ring=2.5)                 # A2 pedal bridging to the drone's entry
 strum('lyre', [0, 4], 19.0, 0.3, ring=1.5)
 phrase('pipe', 21.0, [(0, 4, .5, 'g'), (.5, 3, .5), (1, 2, .5), (1.5, 1, .5)], 0)
 strum('lyre', [3, 7], 23.0, 0.2, ring=1.5)                     # the call at 23.0 is a worker's (pass-3 fix 3)
@@ -437,14 +445,14 @@ PHRASE_B = [(0, 4, 1, 'g'), (1, 6, .5), (1.5, 5, .5), (2, 4, 1), (3, 3, 1), (4, 
             (6, 7, 1.5, 'g'), (7.5, 6, .5), (8, 5, .5, 't'), (8.5, 4, .5)]
 phrase('pipe', 28.0, PHRASE_B, 0)
 pipe_notes.append((37.0, 1, 0.5, ''))                         # E: suspension
-for t, ds, a in [(28, [-7, -3], .42), (30, [-6, -2], .44), (32, [-5, -1], .46), (34, [-4, 0], .5), (36, [-3, 1], .55)]:
+for t, ds, a in [(28, [-3, 0], .42), (30, [-2, 1], .44), (32, [-1, 2], .46), (34, [0, 3], .5), (36, [-3, 1], .55)]:
     strum('harp', ds, t, a, spread=0.03)
 for t, ds in [(29, [4, 7]), (31, [5, 8]), (33, [3, 6]), (35, [4, 7])]:
     strum('lyre', ds, t, 0.36, ring=1.6)
 strum('lyre', [4, 8], 37.0, 0.5, ring=0.6)                    # suspended A-E
 # ---- s5 (37.5-48): tutti on D-A at the summit cut, then drum out, retuned (B-flat) phrase for the couple
 for t in (37.5, 39.5):
-    strum('harp', [-7, -3, 0], t, 0.37, spread=0.045, ring=3.0)    # wider sweep: attacks don't stack on one sample
+    strum('harp', [-3, 0], t, 0.37, spread=0.045, ring=3.0)      # A2-D3 (was D2-A2-D3; the lyre carries A3)    # wider sweep: attacks don't stack on one sample
     strum('lyre', [0, 4, 7], t + 0.5, 0.32, spread=0.045, ring=1.8)   # lyre answers on the 'and': peaks don't stack
 strum('lyre', [4, 7], 41.0, 0.45, ring=1.0)
 phrase('pipe', 37.5, [(0, 0, 2, 'g'), (2, 4, 1, 'g'), (3, 3, .5), (3.5, 4, .5, 't')], 0)
@@ -454,16 +462,16 @@ phrase('lyre', 42.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1),
 # B-flat is a structural melody note (44.5, 47.5); every B-flat stops by 48.0, where B natural returns
 phrase('pipe', 43.0, [(0, 4, 1.5, 'g'), (1.5, 5, .5), (2, 0, 2, 'g'), (4, 2, .5), (4.5, 5, .5, 'g')], 0)
 lyre_notes[-1]['ring'] = 0.45                                   # lyre B-flat3 at 47.5, damped before the join
-for t, ds, a, rg in [(42, [-5, -2], .34, 1.9), (44, [-4, 0], .32, 1.9), (46, [-5, -2], .34, 1.9)]:   # F2-B-flat2 fourths
-    strum('harp', ds, t, a, spread=0.04, ring=rg)
+for t, ds, a, rg in [(42, [-2, 2], .31, 1.9), (44, [-3, 0], .26, 1.9), (46, [-2, 2], .31, 1.9)]:   # B-flat2-F3 fifths (pair 3-7 of the F2-B-flat2 fourth)
+    strum('harp', ds, t, a, spread=0.055, ring=rg)
 # ---- s6 (48-60): B natural returns; harp low statement, final phrase lands on D-A at 55.5
-phrase('harp', 48.0, [(0, -3, 1), (1, -4, .5), (1.5, -5, .5), (2, -6, 1), (3, -7, 1)], 0.5)
+phrase('harp', 48.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1)], 0.45)   # A3-D3 descent on the harp's own octave
 pipe_notes.append((48.0, 4, 1.0, 't'))
 phrase('lyre', 51.0, [(0, 2, .5), (.5, 3, .5), (1, 4, .5), (1.5, 5, .5), (2, 4, .5), (2.5, 1, 1.5), (4, 2, .5)], 0.48)
 phrase('pipe', 52.0, [(0, 4, 1, 'g'), (1, 4, .5), (1.5, 1, 1.5), (3, 2, .5, 't'), (3.5, 0, 1.0)], 0)
-for d, i in [(-7, 0), (-3, 1), (0, 2), (4, 3)]:                 # final D-A dyad (harp + lyre), rolled 40 ms
-    (harp if d < 0 else lyre)(55.5, d, amp=0.5, ring=4.5)
-    (harp_notes if d < 0 else lyre_notes)[-1]['t'] = 55.5 + 0.04 * i
+for d, i, hp_ in [(-3, 0, True), (0, 1, True), (0, 2, False), (4, 3, False)]:  # final D-A dyad (harp A2-D3 + lyre D3-A3), rolled 40 ms
+    (harp if hp_ else lyre)(55.5, d, amp=0.5, ring=4.5)
+    (harp_notes if hp_ else lyre_notes)[-1]['t'] = 55.5 + 0.04 * i
 cym_hits.append((55.5, 0.25, 0.0, 0.0))
 assert max(n['t'] for n in lyre_notes + harp_notes) <= 55.7 and max(p[0] for p in pipe_notes) <= 56.0
 assert len({p[0] for p in pipe_notes}) == len(pipe_notes), 'one pipe note per onset'
@@ -482,6 +490,9 @@ for c in range(19, 37, 2):
             kind = 'dum' if (off == 1.0 and s4 and rd.random() < 0.5) else 'tap'
             drum_hits.append((c + off, kind, (0.45 if kind == 'dum' else 0.32) * (1.15 if s4 else 1.0)))
 drum_hits = [h for h in drum_hits if h[0] < 36.75] + [(36.0, 'slap', 0.6), (36.5, 'tap', 0.4)]
+# pass-4 NF-2: the random cell hits at 36.0 / 36.5 doubled the written slap and tap (0-8 ms flams): drop the random ones
+# (h[0] < 35.9). Each hit keeps its pass-4 seed (3000 + position) so the timbre and timing of every other hit is unchanged.
+_DRUM_DROP = {i for i, h in enumerate(drum_hits[:-2]) if h[0] >= 35.9}
 for t in np.arange(37.5, 41.5, 1.0):
     drum_hits.append((t, 'dum', 0.7 if (t - 37.5) % 2 == 0 else 0.85))   # lighter on the strum downbeats
     if (t - 37.5) % 2 == 1:
@@ -491,6 +502,9 @@ for t in np.arange(37.5, 41.5, 1.0):
 drum_hits.append((42.0, 'dum', 0.45))                            # lands the 42.0 hard cut with the harp strum
 for t, v in [(48.0, 0.5), (50.0, 0.4)]:                # farewell pulse, then silence (52.0 hit dropped, pass-3 fix 4)
     drum_hits.append((t, 'dum', v))
+DRUM_SEEDS = [3000 + i for i in range(len(drum_hits)) if i not in _DRUM_DROP]
+drum_hits = [h for i, h in enumerate(drum_hits) if i not in _DRUM_DROP]
+assert len({round(q(t), 3) for t, *_ in drum_hits}) == len(drum_hits), 'duplicate drum onsets (flams)'
 
 # ================================================================ render music
 # ---- camera (real basis) for synced panning (also places the s5 musicians)
@@ -663,10 +677,10 @@ place(mus['pipe'], pmel * 0.19, 0, 0.0)          # centred: score, not the on-sc
 mus['pipe'] = lfilter(*rbj('peak', 460, -4.0, 0.9), mus['pipe'], axis=-1)
 place(mus['drone'], pdr * 0.095, 0, 0.0)                          # drone pipe ~8 dB under the melody pipe
 
-for i, (t, kind, v) in enumerate(drum_hits):
-    rh = np.random.default_rng(3000 + i)
+for (t, kind, v), sd in zip(drum_hits, DRUM_SEEDS):
+    rh = np.random.default_rng(sd)
     tq = q(t) + rh.uniform(-0.004, 0.004)                         # +-4 ms human timing, on the master grid
-    place(mus['drum'], frame_drum(kind, v * 10 ** (rh.uniform(-2, 2) / 20), 3000 + i), tq, 0.0)
+    place(mus['drum'], frame_drum(kind, v * 10 ** (rh.uniform(-2, 2) / 20), sd), tq, 0.0)
 mus['drum'] = hp(mus['drum'], 55, 2)
 # drum bus peak control (fast look-ahead, ~6 dB on the hardest slaps) so the master limiter stays light
 _pk = np.abs(mus['drum']).max(0)
@@ -1039,7 +1053,8 @@ for ev in PLAN:
                events=EVENTS, tag=ev['tag'])
     EVENTS[-1]['gain_db'] = round(20 * np.log10(g), 1)
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 3.6, 2.6
+G_CREAK, G_WATER = 2.45, 1.9         # pass-4 NF-1 (was 3.6, 2.6): the s3 effects sit ~3.4 dB under the work song again;
+                                     # creaks trimmed more than the water (the creaks fill the frames between the phrases)
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
 SFX_GR = peak_ctrl(sfx, 10 ** (-3 / 20) * np.abs(sfx).max())     # tame the one or two pour impacts that hit the master
@@ -1210,7 +1225,7 @@ amb['birds'] = B
 
 def worker_call(rng, d, f0a, f0b):
     """distant, unintelligible man's call: glottal pulses (f0 rising then falling) through moving vowel formants
-    (~700/1200/2600 Hz, 'ho-ay'), soft onset, falling end"""
+    (~700/1200/2600 Hz, 'ho-ay'), soft onset, falling end; 2.4 kHz low-pass for ~35 m of air (pass-4 NF-3)"""
     n = int(d * SR); u = np.linspace(0, 1, n)
     f0 = (f0a + (f0b - f0a) * np.sin(np.pi * np.minimum(1, u * 1.4)) - 25 * smoothstep(0.6, 1.0, u)) * (1 + 0.01 * noise1f(rng, n, (5, 12)))
     ph = np.cumsum(f0) / SR
@@ -1228,7 +1243,7 @@ def worker_call(rng, d, f0a, f0b):
             w = np.clip(1 - np.abs(pos - j), 0, 1)
             if w.any():
                 out += g * w * peak(src_, fa + (fb - fa) * j / (K - 1), Q)
-    out = lp(out, 3000) * np.minimum(1, u / 0.08) * np.minimum(1, (1 - u) / 0.3)
+    out = lp(out, 2400) * np.minimum(1, u / 0.08) * np.minimum(1, (1 - u) / 0.3)
     out = out / (np.abs(out).max() + 1e-9)
     return np.tanh(2.5 * out) / np.tanh(2.5)          # a shout is compressed: lower crest factor, same peak
 
@@ -1236,7 +1251,9 @@ def worker_call(rng, d, f0a, f0b):
 VOICES = np.zeros((2, N))
 rv = R('voices')
 VOICE_EVENTS = []
-G_VOICES = 0.3                    # pass 3 asked +8.8 dB; with the tanh compression this is +4.4 dB gain, ~+9 dB RMS
+G_VOICES = 0.25                   # pass-4 NF-1/NF-3: re-trimmed for the lower SFX and the distance gain below
+VOICE_DIST = lambda d: min(1.0, 12.0 / max(d, 1e-3)) ** 0.25      # gentle distance cue: -2.3 dB at 35 m
+VOICE_IR_MIX = 0.4                # calls are heard across the canal: wetter than the near ambience (0.25)
 for t, (f0a, f0b), d in [(20.5, (150, 180), 0.6), (23.0, (140, 165), 0.7)]:
     # the call comes from the nearest in-frame shaduf operator (stand position from people.js)
     cand = []
@@ -1245,11 +1262,55 @@ for t, (f0a, f0b), d in [(20.5, (150, 180), 0.6), (23.0, (140, 165), 0.7)]:
         if z > 0 and abs(x) <= 0.95 and abs(y) <= 1.0:
             cand.append((dd, sh['k'], sh['stand']))
     dd, kk, st = min(cand) if cand else (0, -1, SHADUFS[0]['stand'])
-    spatialise(VOICES, worker_call(rv, d, f0a, f0b), q(t), S3[0], st, lambda _d: 1.0, events=VOICE_EVENTS, tag=f'call k{kk}')
+    spatialise(VOICES, worker_call(rv, d, f0a, f0b), q(t), S3[0], st, VOICE_DIST, events=VOICE_EVENTS, tag=f'call k{kk}')
 amb['voices'] = VOICES * G_VOICES
+# the shaduf effects dip under the two calls (-8 dB, 120 ms in / 150 ms out), as a mixer rides effects under a line:
+# the call reads over the creaks without being pushed louder than a 35 m shout should be (pass-4 NF-1 / NF-3)
+SFX_CALL_DIP_DB = 8.0
+_dip = np.ones(N)
+for e in VOICE_EVENTS:
+    _dip = np.minimum(_dip, 1 - (1 - 10 ** (-SFX_CALL_DIP_DB / 20)) * np.clip(np.minimum((t_all - (e['t0'] - 0.12)) / 0.08, (e['t1'] + 0.15 - t_all) / 0.15), 0, 1))
+sfx = sfx * _dip[None]; sfx_creak = sfx_creak * _dip[None]
+
+
+def donkey_bray(rng, cycles=4):
+    """distant donkey: 'hee' on the in-breath (f0 ~420-520 Hz, breathy) alternating with 'haw' on the out-breath
+    (f0 ~160-220 Hz, rough, rich in harmonics), each cycle a little lower and weaker; vowel formants, 3 kHz low-pass"""
+    parts = []
+    for c in range(cycles):
+        for kind, d in (('hee', 0.24 - 0.015 * c), ('haw', 0.34 - 0.02 * c)):
+            n = int(d * SR); u = np.linspace(0, 1, n)
+            if kind == 'hee':
+                f0 = (500 - 18 * c) * (1 - 0.12 * u) * (1 + 0.02 * noise1f(rng, n, (8, 20)))
+                form, breath = [(900, 6, 1.0), (1900, 7, 0.6), (2700, 8, 0.3)], 0.35
+            else:
+                f0 = (210 - 10 * c) * (1 - 0.25 * u ** 1.5) * (1 + 0.05 * noise1f(rng, n, (15, 35)))
+                form, breath = [(600, 5, 1.0), (1100, 6, 0.7), (2400, 8, 0.25)], 0.12
+            ph = np.cumsum(f0) / SR
+            src_ = 2 * (ph % 1.0) - 1                                          # sawtooth: buzzy larynx
+            src_ = src_ * (1 + 0.3 * rng.standard_normal(n) * (kind == 'haw')) + breath * rng.standard_normal(n)
+            y = sum(g * peak(src_, f, Q) for f, Q, g in form)
+            y *= np.minimum(1, u / 0.12) * np.minimum(1, (1 - u) / 0.15) * (0.85 ** c) * (0.7 if kind == 'hee' else 1.0)
+            parts.append(y)
+            parts.append(np.zeros(int(0.025 * SR)))
+    y = lp(np.concatenate(parts), 3000, 4)
+    y = np.tanh(2.0 * y / np.abs(y).max()) / np.tanh(2.0)                 # a bray is a forced, compressed sound: crest ~10 dB
+    fr = int(0.1 * SR); e = np.array([np.mean(y[k:k + fr] ** 2) for k in range(0, len(y) - fr + 1, fr)])
+    return y / np.sqrt(e[e > e.max() / 100].mean())                        # unit RMS over the 100 ms frames that sound
+
+
+# s4 flora/fauna note: a donkey brays far off (left of frame) at ~31 s; RMS ~-30 dBFS in the master while it sounds
+DONKEY_T, DONKEY_PAN, DONKEY_DB = 31.25, -0.3, -26.0           # DONKEY_DB pre-pan, pre-reverb, pre-master
+amb['donkey'] = np.zeros((2, N))
+_bray = donkey_bray(R('donkey')) * 10 ** (DONKEY_DB / 20)
+place(amb['donkey'], _bray, DONKEY_T, DONKEY_PAN)
+DONKEY_T1 = DONKEY_T + len(_bray) / SR
+assert DONKEY_T >= 27.6 and DONKEY_T1 <= 37.4, 'the bray stays inside s4, clear of the s3 balance window'
+donkey_w = convolve(amb['donkey'], amb_ir(), 0.4)               # across the canal: wetter than the near ambience
 
 ambience_dry = sum(amb.values())
-ambience = convolve(ambience_dry, amb_ir(), 0.25)
+voices_w = convolve(amb['voices'], amb_ir(), VOICE_IR_MIX)
+ambience = convolve(ambience_dry - amb['voices'] - amb['donkey'], amb_ir(), 0.25) + voices_w + donkey_w
 sfx_w = convolve(sfx, amb_ir(), 0.3)
 
 # ================================================================ mix & master
@@ -1295,7 +1356,7 @@ def true_peak(x):
     return np.abs(resample_poly(x, 4, 1, axis=1)).max()
 
 
-def tp_gain(x, ceil_db=-1.5, look=0.002, hold=0.04):
+def tp_gain(x, ceil_db=-2.1, look=0.002, hold=0.04):
     """4x-oversampled look-ahead true-peak limiter: 2 ms attack, 40 ms hold after the peak, then 25 dB/s release"""
     c = 10 ** (ceil_db / 20)
     os4 = np.abs(resample_poly(x, 4, 1, axis=1)).max(0)
@@ -1306,13 +1367,14 @@ def tp_gain(x, ceil_db=-1.5, look=0.002, hold=0.04):
 
 
 TARGET = -16.0
+TP_CEIL = -2.1                                                # limiter ceiling (WAV); the AAC encode lands ~0.3 dB higher
 gain_total = np.ones(N)
 y = mix.copy()
 for it in range(6):
     gl = 10 ** ((TARGET - lufs(y)) / 20)
     y = y * gl
     gain_total *= gl
-    lim = tp_gain(y, -2.1)
+    lim = tp_gain(y, TP_CEIL)
     y = y * lim[None]
     gain_total *= lim
     if abs(lufs(y) - TARGET) < 0.05 and true_peak(y) <= 10 ** (-2.0 / 20):
@@ -1331,7 +1393,7 @@ if os.environ.get('AUDIO_STEMS'):
     np.savez_compressed(os.path.join(d, 'stems.npz'), music=(music * fg).astype(np.float32),
                         ambience=(ambience * fg).astype(np.float32), sfx=(sfx_w * fg).astype(np.float32),
                         sfx_dry=(sfx * fg).astype(np.float32), creak=(convolve(sfx_creak, amb_ir(), 0.3) * fg).astype(np.float32), gain=gain_total.astype(np.float32),
-                        voices=(convolve(amb['voices'], amb_ir(), 0.25) * fg).astype(np.float32))
+                        voices=(voices_w * fg).astype(np.float32), donkey=(donkey_w * fg).astype(np.float32))
     gl = gain_total.mean()
     np.savez_compressed(os.path.join(d, 'mus_stems.npz'), **{k: (bus_eq(v) * MUS_GR[None] * fg).mean(0).astype(np.float32) for k, v in mus.items()})
     rows = [('mus:' + k, v * (arc * duck)[None]) for k, v in mus.items()] + [('amb:' + k, v) for k, v in amb.items()] + [('sfx', sfx)]
@@ -1361,6 +1423,26 @@ if os.environ.get('AUDIO_STEMS'):
 # TPDF dither (+-1 LSB triangular) and round to 16 bit
 rd = R('dither')
 pcm = np.round(mix * 32767 + (rd.random(mix.shape) - rd.random(mix.shape))).clip(-32768, 32767).astype('<i2')
+
+# ---- build gates (pass-4 fix 6): measured on the 16-bit master and the post-master stems; a failure writes nothing
+GATE_LUFS_TOL, GATE_TP_DBTP, GATE_S3_SFX_DB = 0.2, -1.5, -2.0
+_q = pcm.astype(np.float64) / 32768.0
+_fg = (gain_total * fade)[None]
+_s3 = slice(int(19 * SR), int(27 * SR))
+_lvl = lambda v: 10 * np.log10(np.mean((v[:, _s3] * _fg[:, _s3]) ** 2) + 1e-20)
+GATES = dict(lufs=lufs(_q), tp=20 * np.log10(true_peak(_q)), s3_sfx_re_music=_lvl(sfx_w) - _lvl(music))
+_fail = []
+if abs(GATES['lufs'] - TARGET) > GATE_LUFS_TOL:
+    _fail.append(f"integrated loudness {GATES['lufs']:.2f} LUFS is more than {GATE_LUFS_TOL} LU off {TARGET}")
+if GATES['tp'] > GATE_TP_DBTP:
+    _fail.append(f"true peak {GATES['tp']:.2f} dBTP is above {GATE_TP_DBTP} dBTP")
+if GATES['s3_sfx_re_music'] > GATE_S3_SFX_DB:
+    _fail.append(f"s3 (19-27 s) effects are {GATES['s3_sfx_re_music']:+.2f} dB re the music: less than {-GATE_S3_SFX_DB:.0f} dB under it")
+print(f"gates: {GATES['lufs']:.2f} LUFS, {GATES['tp']:.2f} dBTP, s3 effects {GATES['s3_sfx_re_music']:+.2f} dB re music, "
+      f"SFX dip under the calls {SFX_CALL_DIP_DB:.0f} dB")
+if _fail:
+    sys.stderr.write('\n'.join(['', '!' * 72, 'AUDIO BUILD GATE FAILED - nothing written:'] + ['  - ' + f for f in _fail] + ['!' * 72, '']))
+    sys.exit(1)
 out = sys.argv[1] if len(sys.argv) > 1 else 'score.wav'
 os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 with wave.open(out, 'wb') as w:

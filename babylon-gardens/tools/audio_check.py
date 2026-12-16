@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measurements for tools/audio.py (pass-2 audio review).
+"""Measurements for tools/audio.py (pass-2 audio review; pass-4 NF-1 targets and build gates added).
 usage: AUDIO_STEMS=/tmp/st python3 tools/audio.py build/score.wav
        python3 tools/audio_check.py build/score.wav /tmp/st [spectrogram.png]
 Prints: ffmpeg EBU R128 (integrated, LRA, true peak), per-shot LUFS, grid conformance, shaduf creak / pour
@@ -141,6 +141,41 @@ ec, es = e100(crk), e100(sfx)
 print(f's3 19-27 s: music {lev(mus):.1f} dB, sfx bus {lev(sfx):.1f} (creak {lev(crk):.1f}, water {lev(sfx - crk):.1f}); sfx - music {lev(sfx) - lev(mus):+.1f} dB; '
       f'100 ms env p10/p50/p90: creak {np.percentile(ec, 10):.1f}/{np.percentile(ec, 50):.1f}/{np.percentile(ec, 90):.1f} '
       f'(spread {np.percentile(ec, 90) - np.percentile(ec, 10):.1f} dB), sfx spread {np.percentile(es, 90) - np.percentile(es, 10):.1f} dB')
+# pass-4 NF-1 targets for s3 (19-27 s) and the build gates (exit 1 on a gate failure, after the full report)
+GATE_FAIL = []
+i3, j3 = int(19 * SR), int(27 * SR)
+fr3 = int(0.1 * SR); n3 = (j3 - i3) // fr3
+pw = lambda v: (v[:, i3:i3 + n3 * fr3] ** 2).reshape(2, n3, fr3).mean((0, 2))
+bnd = lambda v, lo, hi, a=19, b=27: 10 * np.log10(np.mean(sosfilt(bandf(lo, hi), v.mean(0))[int(a * SR):int(b * SR)] ** 2) + 1e-20)
+bal3 = lev(sfx) - lev(mus)
+frames3 = 100 * (pw(sfx) > pw(mus)).mean()
+print(f'NF-1 s3 19-27 s: effects {bal3:+.2f} dB re music (target -3.5..-2.5); effects over music in {frames3:.1f} % of 100 ms frames (target <= 35 %); '
+      + ', '.join(f'{lo}-{hi} Hz {bnd(sfx, lo, hi) - bnd(mus, lo, hi):+.1f}' for lo, hi in [(300, 600), (600, 1200), (1200, 2400)]))
+ms_path = os.path.join(stems_dir, 'mus_stems.npz')
+if os.path.exists(ms_path):
+    pipe = np.load(ms_path)['pipe'].astype(float)[None]
+    for a_, b_ in [(21.0, 23.0), (25.0, 27.5)]:
+        print(f'  pipe answer {a_:.1f}: {bnd(pipe, 250, 2500, a_, b_) - bnd(sfx, 250, 2500, a_, b_):+.1f} dB over the effects in 250-2500 Hz (target >= +2 at 21.0)')
+_g = S['gain'].astype(float); _gref = np.median(_g[5 * SR:55 * SR]); _k = int(23.285 * SR)
+print(f'  master gain reduction at 23.285 s: {20 * np.log10(_gref / _g[_k - int(0.03 * SR):_k + int(0.03 * SR)].min()):.2f} dB (target <= 1.0)')
+if 'donkey' in S.files:
+    dk = S['donkey'].astype(float); e = 10 * np.log10((dk[:, int(30 * SR):int(35 * SR)][:, :50 * fr3] ** 2).reshape(2, 50, fr3).mean((0, 2)) + 1e-20)
+    on = e > e.max() - 20
+    print(f'donkey bray s4: {10 * np.log10(np.mean(10 ** (e[on] / 10))):.1f} dBFS RMS while sounding, L-R {10 * np.log10(np.mean(dk[0] ** 2) / np.mean(dk[1] ** 2)):+.1f} dB')
+dr = [round(q(d[0]), 3) for d in E['drum']]
+if len(set(dr)) != len(dr):
+    GATE_FAIL.append(f'duplicate drum onsets at {sorted({t for t in dr if dr.count(t) > 1})}')
+hd = [n['deg'] for n in E['harp']]
+print(f'harp range: deg {min(hd)}..{max(hd)} (A2 = -3); drum onsets {len(dr)}, unique {len(set(dr))}')
+if abs(I + 16) > 0.2:
+    GATE_FAIL.append(f'integrated loudness {I:.1f} LUFS more than 0.2 LU off -16')
+if TP > -1.5:
+    GATE_FAIL.append(f'true peak {TP:.1f} dBTP above -1.5 dBTP')
+if bal3 > -2.0:
+    GATE_FAIL.append(f's3 effects {bal3:+.2f} dB re music: less than 2 dB under')
+if min(hd) < -3:
+    GATE_FAIL.append('harp note below A2 (the 8-string prop)')
+
 # lyre / harp pitch accuracy: render isolated notes with the real instrument functions
 src = open(os.path.join(HERE, 'audio.py')).read()
 ns = {'__file__': os.path.join(HERE, 'audio.py')}
@@ -168,8 +203,8 @@ print('lyre KS pitch error vs Pythagorean (c):', ' '.join(f'{names[d % 7]}{3 + (
       f'| RMS {np.sqrt(np.mean(np.square(errs))):.2f}, max {np.abs(errs).max():.2f}')
 fb = ns['D3'] * 128 / 81
 e_b = 1200 * np.log2(f0_est(ns['lyre_string'](fb, ring=2.0, seed=7), fb) / fb)
-herr = [1200 * np.log2(f0_est(ns['harp_string'](ns['freq'](d, -1), ring=2.0, seed=3), ns['freq'](d, -1)) / ns['freq'](d, -1)) for d in range(7)]
-print(f'B-flat3 (128/81) {e_b:+.2f} c; harp D2-C3 max |err| {np.abs(herr).max():.2f} c')
+herr = [1200 * np.log2(f0_est(ns['harp_string'](ns['freq'](d), ring=2.0, seed=3), ns['freq'](d)) / ns['freq'](d)) for d in range(-3, 5)]
+print(f'B-flat3 (128/81) {e_b:+.2f} c; harp A2-A3 max |err| {np.abs(herr).max():.2f} c')
 
 # octave bands per shot
 m = x.mean(0)
@@ -187,3 +222,7 @@ if png:
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-lavfi',
                     'showspectrumpic=s=1800x700:mode=combined:scale=log:fscale=lin:legend=1:stop=12000', png], check=True)
     print('spectrogram ->', png)
+if GATE_FAIL:
+    print('\n' + '!' * 72 + '\nAUDIO GATE FAILED:\n' + '\n'.join('  - ' + f for f in GATE_FAIL) + '\n' + '!' * 72)
+    sys.exit(1)
+print('audio gates: pass (|LUFS + 16| <= 0.2, TP <= -1.5 dBTP, s3 effects >= 2 dB under the music, unique drum onsets, harp >= A2)')

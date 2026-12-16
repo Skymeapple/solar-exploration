@@ -128,6 +128,15 @@ export function glazedTextures({ rows = ['bull', 'dragon'], ground = [28, 62, 14
   }
   hx.fillStyle = '#5a5a5a'; hx.fillRect(0, 0, size, size);
   for (let row = 0; row < courses; row++) { hx.fillStyle = '#3a3a3a'; hx.fillRect(0, row * ch + ch - 1, size, 1); }
+  if (!band) {
+    // plain glaze: vertical head joints staggered every other course, in both the colour and the height map, so the
+    // courses read as bricks rather than horizontal louvres under frontal sun
+    ctx.fillStyle = 'rgba(14,18,30,0.85)'; hx.fillStyle = '#3a3a3a';
+    for (let row = 0; row < courses; row++) {
+      const off = (row % 2) * bw * 0.5;
+      for (let x = off - bw; x < size + bw; x += bw) { ctx.fillRect(Math.round(x) - 1, row * ch, 2, ch); hx.fillRect(Math.round(x) - 1, row * ch, 2, ch); }
+    }
+  }
   const nRows = rows.length; const rowH = size / nRows;
   rows.forEach((kind, i) => {
     const y0 = i * rowH; const feet = y0 + rowH * 0.82; const s = rowH * 0.42;
@@ -313,14 +322,16 @@ export function palmTrunkTexture({ size = 256 } = {}) {
   // face and shadowed where the cut petiole stands proud at the lower edge, with dark fibrous gaps between
   const c = canvas(size, size), ctx = c.getContext('2d'); const r = mulberry32(61);
   const hc = canvas(size, size), hx = hc.getContext('2d'); hx.fillStyle = '#1a1a1a'; hx.fillRect(0, 0, size, size);
-  ctx.fillStyle = '#2e2418'; ctx.fillRect(0, 0, size, size);
-  const NC = 8, NR = 16, w = size / NC, dy = size / NR, gap = 3;
+  // boots ~2x larger than before (5 x 10 per tile, was 8 x 16; NR stays even so the half-offset rows tile) with wider,
+  // darker gaps, so the banding survives the mip chain and reads at 20-60 m (s4 grove) instead of a smooth tan pole
+  ctx.fillStyle = '#241c12'; ctx.fillRect(0, 0, size, size);
+  const NC = 5, NR = 10, w = size / NC, dy = size / NR, gap = 5;
   for (let row = -1; row <= NR + 1; row++) for (let k = -1; k <= NC; k++) {
     const x = (k + (row & 1) * 0.5) * w + w / 2, y = row * dy; const s = 0.82 + r() * 0.32;
     const hw = w / 2 - gap * 0.7, hh = dy - gap * 0.7;
     const path = (g) => { g.beginPath(); g.moveTo(x, y - hh); g.lineTo(x + hw, y); g.lineTo(x, y + hh); g.lineTo(x - hw, y); g.closePath(); };
     const g = ctx.createLinearGradient(x, y - hh, x, y + hh);
-    g.addColorStop(0, `rgb(${150 * s | 0},${128 * s | 0},${98 * s | 0})`); g.addColorStop(0.6, `rgb(${118 * s | 0},${98 * s | 0},${74 * s | 0})`); g.addColorStop(1, `rgb(${74 * s | 0},${58 * s | 0},${42 * s | 0})`);
+    g.addColorStop(0, `rgb(${168 * s | 0},${144 * s | 0},${110 * s | 0})`); g.addColorStop(0.55, `rgb(${122 * s | 0},${100 * s | 0},${74 * s | 0})`); g.addColorStop(1, `rgb(${52 * s | 0},${40 * s | 0},${28 * s | 0})`); // stronger top-lit / under-shadowed contrast survives the mips
     ctx.fillStyle = g; path(ctx); ctx.fill();
     ctx.strokeStyle = 'rgba(60,44,28,0.5)'; ctx.lineWidth = 1; for (let f = 0; f < 4; f++) { const fx = x + (r() - 0.5) * hw; ctx.beginPath(); ctx.moveTo(fx, y - hh * 0.6); ctx.lineTo(fx + (r() - 0.5) * 4, y + hh * 0.6); ctx.stroke(); } // fibre
     const gh = hx.createLinearGradient(x, y - hh, x, y + hh); gh.addColorStop(0, '#606060'); gh.addColorStop(0.75, '#e0e0e0'); gh.addColorStop(1, '#909090');
