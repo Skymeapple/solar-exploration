@@ -23,7 +23,7 @@ ROT = math.radians(180.0 - FACE_AZ)   # figure front (-Y local) -> compass FACE_
 FIG_TOP = 1.80                 # figure-unit height of the top of the head
 SCALE = 30.4 / FIG_TOP         # 30.4 m to the top of the head, crown tips ~33 m
 ZS = 32.0                      # ground level of the sanctuary terrace
-PED_H = 12.0
+PED_H = 15.0
 ZTOP = ZS + PED_H              # top of the pedestal = statue sole level
 OFF = Vector((-0.115, 0.045, 0.0))   # centres the footprint (feet + cloak) on the pedestal
 
@@ -81,89 +81,137 @@ def _gauss(x, z, cx, cz, sx, sz):
 
 
 HEAD_C = Vector((0, -0.002, 1.690))
-HEAD_R = Vector((0.079, 0.099, 0.1125))
+HEAD_R = Vector((0.081, 0.100, 0.1125))
 
 
 def make_head(bronze):
-    """Sculpted head: a dense ellipsoid displaced into brow, eye sockets, nose, lips, chin, jaw."""
+    """Idealised heroic head (Lysippan/Rhodian coin type): a dense ellipsoid displaced into a straight
+    'Greek' nose continuing the line of the forehead, deep-set eyes under a firm brow, full closed lips
+    with a level mouth line (calm, serious), broad cheek planes, square jaw and strong chin."""
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=96, v_segments=72, radius=1.0)
+    bmesh.ops.create_uvsphere(bm, u_segments=112, v_segments=84, radius=1.0)
     for v in bm.verts:
         d = v.co.normalized()
         x, y, z = d
-        # jaw taper: lower half narrows toward the chin, back of jaw pulled in
         sx = 1.0; sy = 1.0
-        if z < 0:
+        if z < 0:                          # jaw: broad and square, back of the jaw pulled in
             t = -z
-            sx *= 1 - 0.30 * t ** 1.6
+            sx *= 1 - 0.16 * t ** 2.2
             if y > 0:
                 sy *= 1 - 0.45 * t ** 1.3
             else:
-                sy *= 1 - 0.10 * t ** 2
-        if z > 0.2:                       # slightly fuller crown
-            sx *= 1.0 + 0.03 * (z - 0.2)
-        # flatten the face a little
-        if y < 0:
-            sy *= 1 - 0.10 * max(0.0, -y) ** 3
+                sy *= 1 - 0.06 * t ** 2
+        if y < 0:                          # flatter facial plane
+            sy *= 1 - 0.14 * max(0.0, -y) ** 3
         p = Vector((x * sx, y * sy, z))
-        wf = max(0.0, min(1.0, (-y - 0.25) / 0.45))      # weight: front of the head
+        wf = max(0.0, min(1.0, (-y - 0.22) / 0.40))
         disp = 0.0
         if wf > 0:
             ax = abs(x)
-            disp += -0.07 * _gauss(ax, z, 0.35, 0.09, 0.17, 0.09)          # eye sockets
-            disp += 0.035 * _gauss(ax, z, 0.36, 0.09, 0.10, 0.045)           # eyeball / lids
-            disp += 0.03 * _gauss(ax, z, 0.30, 0.22, 0.28, 0.08)           # brow ridge
-            # nose: bridge -> tip
-            if -0.40 < z < 0.22:
-                prof = (0.22 - z) / 0.48 if z > -0.26 else max(0.0, 1 - (-0.26 - z) / 0.12)
-                disp += 0.30 * prof ** 1.3 * math.exp(-(x / (0.07 + 0.06 * max(0, -z))) ** 2)
-            disp += 0.06 * _gauss(ax, z, 0.13, -0.31, 0.07, 0.06)          # nostril wings
-            disp += 0.06 * _gauss(x, z, 0.0, -0.48, 0.22, 0.05)            # upper lip
-            disp += -0.04 * _gauss(x, z, 0.0, -0.535, 0.24, 0.018)         # mouth line
-            disp += 0.055 * _gauss(x, z, 0.0, -0.60, 0.17, 0.05)           # lower lip
-            disp += -0.03 * _gauss(x, z, 0.0, -0.68, 0.18, 0.04)           # labiomental groove
-            disp += 0.09 * _gauss(x, z, 0.0, -0.82, 0.22, 0.10)            # chin
-            disp += 0.04 * _gauss(ax, z, 0.55, -0.08, 0.15, 0.12)          # cheekbones
+            disp += 0.035 * _gauss(ax, z, 0.30, 0.21, 0.30, 0.06)          # brow ridge (firm, level)
+            disp += -0.105 * _gauss(ax, z, 0.33, 0.085, 0.15, 0.065)       # deep eye sockets
+            disp += 0.050 * _gauss(ax, z, 0.33, 0.075, 0.085, 0.040)       # eyeballs
+            disp += 0.016 * _gauss(ax, z, 0.33, 0.112, 0.10, 0.018)        # upper lids
+            # straight nose: the bridge continues the plane of the forehead (no dip)
+            if -0.36 < z < 0.30:
+                prof = (0.30 - z) / 0.58 if z > -0.28 else max(0.0, 1 - (-0.28 - z) / 0.08)
+                wdt = 0.075 + 0.05 * max(0.0, -z)
+                disp += 0.27 * prof * math.exp(-(x / wdt) ** 4)
+            disp += 0.05 * _gauss(ax, z, 0.12, -0.31, 0.06, 0.05)          # nostril wings
+            disp += -0.02 * _gauss(x, z, 0.0, -0.40, 0.05, 0.04)           # philtrum
+            disp += 0.055 * _gauss(x, z, 0.0, -0.475, 0.22, 0.045)         # upper lip
+            disp += -0.045 * _gauss(x, z, 0.0, -0.530, 0.25, 0.016)        # level mouth line
+            disp += -0.025 * _gauss(ax, z, 0.25, -0.545, 0.04, 0.04)       # mouth corners, not upturned
+            disp += 0.065 * _gauss(x, z, 0.0, -0.590, 0.19, 0.045)         # full lower lip
+            disp += -0.035 * _gauss(x, z, 0.0, -0.675, 0.20, 0.035)        # labiomental groove
+            disp += 0.115 * _gauss(x, z, 0.0, -0.830, 0.27, 0.11)          # strong chin
+            disp += 0.025 * _gauss(ax, z, 0.56, 0.00, 0.14, 0.10)          # cheekbones
             disp *= wf
-        # ears
         disp += 0.10 * _gauss(abs(x), y, 0.97, 0.05, 0.08, 0.14) * math.exp(-((z + 0.05) / 0.22) ** 2) * (1 if abs(x) > 0.8 else 0)
-        n = p.normalized()
-        p = p + n * disp
+        p = p + p.normalized() * disp
         v.co = Vector((HEAD_C.x + p.x * HEAD_R.x, HEAD_C.y + p.y * HEAD_R.y, HEAD_C.z + p.z * HEAD_R.z))
-    ob = W.bm_to_obj('ColossusHead', bm, bronze, smooth=True)
-    return ob
+    return W.bm_to_obj('ColossusHead', bm, bronze, smooth=True)
+
+
+def _scalp(d, lift=1.0):
+    d = d.normalized()
+    return HEAD_C + Vector((0, 0.008, 0.012)) + Vector((d.x * HEAD_R.x * 1.03 * lift, d.y * HEAD_R.y * 1.02 * lift,
+                                                        d.z * HEAD_R.z * 0.98 * lift))
 
 
 def make_hair(bronze):
-    """Wind-swept anastole: a cap over the scalp with tangent locks, fused and smoothed."""
+    """Hair parted at the centre, falling in thick wavy locks to the temples, over the ears and to the
+    nape (strands lofted over a scalp cap, fused and lightly smoothed)."""
     bm = bmesh.new()
     rnd = random.Random(6)
-    ell(bm, HEAD_C + Vector((0, 0.010, 0.022)), (HEAD_R.x * 1.04, HEAD_R.y * 1.02, HEAD_R.z * 0.93), u=32, v=20)
-    for k in range(170):
-        th = rnd.uniform(0, 2 * math.pi)
-        ph = rnd.uniform(-0.35, 1.25)
-        d = Vector((math.cos(th) * math.cos(ph), math.sin(th) * math.cos(ph), math.sin(ph)))
-        if d.y < -0.35 and d.z < 0.32:          # keep the face & forehead clear
-            continue
-        if d.z < -0.25 and d.y < 0.3:
-            continue
-        p = HEAD_C + Vector((0, 0.010, 0.022)) + Vector((d.x * HEAD_R.x * 1.06, d.y * HEAD_R.y * 1.03, d.z * HEAD_R.z * 0.95))
-        nrm = Vector((d.x / HEAD_R.x, d.y / HEAD_R.y, d.z / HEAD_R.z)).normalized()
-        # lock direction: swept up and back from the forehead (anastole), down at the back
-        flow = Vector((0, 0.6, 1.0)) if d.y < 0 else Vector((d.x * 0.5, 0.4, -1.0))
-        flow += Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.3, 0.3), 0))
-        t = (flow - nrm * flow.dot(nrm)).normalized()
-        b = nrm.cross(t)
-        M = Matrix((t, b, nrm)).transposed().to_4x4()
-        M.translation = p
-        L = rnd.uniform(0.020, 0.032)
-        bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0,
-                                  matrix=M @ Matrix.Diagonal((L, L * 0.55, 0.011, 1)))
-    # central forelocks lifting off the forehead
-    for s in (-1.0, -0.35, 0.35, 1.0):
-        ell(bm, HEAD_C + Vector((s * 0.026, -0.088, 0.088)), (0.020, 0.014, 0.030), rot=(-35, s * 20, 0), u=12, v=8)
+    # scalp cap (top and back), leaving the forehead below the hairline free
+    ell(bm, HEAD_C + Vector((0, 0.012, 0.018)), (HEAD_R.x * 1.0, HEAD_R.y * 0.99, HEAD_R.z * 0.94), u=36, v=24)
+    # side locks: from the parting line (x=0 on top) sweeping down and back over the temples/ears
+    for s in (-1, 1):
+        for k in range(18):
+            yk = -0.80 + k * 0.09                    # position along the parting (front -> back)
+            pts = []; rad = []
+            n = 14
+            for i in range(n + 1):
+                u = i / n
+                a = 0.10 + u * (1.45 if yk > -0.55 else 1.25)
+                wave = 0.07 * math.sin(u * math.pi * 3.0 + k * 0.9)
+                yy = yk + 0.25 * u * (1 if yk > -0.6 else 0.6) + wave
+                d = Vector((s * math.sin(a), yy, math.cos(a)))
+                if d.normalized().z < -0.15 and yy < 0.25:
+                    break
+                pts.append(_scalp(d, 0.99 + 0.02 * math.sin(u * math.pi)))
+                rad.append(0.017 * (1.0 - 0.40 * u) + 0.003 * rnd.random())
+            if len(pts) > 2:
+                W._tube(bm, pts, rad, 7)
+    # locks at the back, falling to the nape
+    for k in range(9):
+        xk = -0.6 + k * 0.15
+        pts = []; rad = []
+        for i in range(11):
+            u = i / 10
+            a = 0.35 + u * 1.6
+            d = Vector((xk * (1 - 0.3 * u) + 0.05 * math.sin(u * 9 + k), math.sin(a), math.cos(a)))
+            pts.append(_scalp(d, 1.0))
+            rad.append(0.018 * (1 - 0.4 * u))
+        W._tube(bm, pts, rad, 7)
+    # the parting itself: a shallow groove is implied by the two lock fans meeting
     ob = W.bm_to_obj('ColossusHair', bm, bronze, smooth=True)
-    return _remesh_smooth(ob, 0.0028, 4, 0.5)
+    return _remesh_smooth(ob, 0.0024, 10, 0.5, simple=True)
+
+
+def seg_ell(bm, a, b, t, off, rw, rl, rd=None, u=16, v=10):
+    """Ellipsoid aligned with segment a->b (a muscle belly): centre at a+(b-a)*t+off,
+    length radius rl along the segment, rw across (rd in depth if given)."""
+    a = Vector(a); b = Vector(b)
+    ax = (b - a).normalized()
+    q = ax.to_track_quat('Z', 'Y')
+    M = Matrix.Translation(a + (b - a) * t + Vector(off)) @ q.to_matrix().to_4x4() @ \
+        Matrix.Diagonal((rw, rd or rw, rl, 1))
+    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=1.0, matrix=M)
+
+
+def make_hand_R(bronze):
+    """Right hand shading the eyes: flat palm, four slightly curled fingers, thumb (kept crisp,
+    not remeshed)."""
+    bm = bmesh.new()
+    wr = Vector((-0.122, -0.224, 1.726))
+    knuck = Vector((-0.040, -0.214, 1.750))
+    # palm
+    seg_ell(bm, wr, knuck, 0.55, (0, 0, -0.002), 0.036, 0.052, 0.014, u=20, v=12)
+    across = Vector((0.12, 0.98, 0.10)).normalized()       # across the knuckles (index -> little)
+    fdir = (knuck - wr).normalized()
+    for i, (off, L) in enumerate(((-0.024, 0.072), (-0.008, 0.080), (0.008, 0.076), (0.023, 0.062))):
+        p0 = knuck + across * off
+        pts = [p0, p0 + fdir * L * 0.45 + Vector((0, 0, -0.004)), p0 + fdir * L * 0.8 + Vector((0, 0, -0.012)),
+               p0 + fdir * L + Vector((0, 0, -0.022))]
+        W._tube(bm, pts, [0.0105, 0.0095, 0.0085, 0.006], 8)
+        ell(bm, pts[-1], (0.006, 0.006, 0.006), u=8, v=6)
+    tp = [wr + Vector((0.020, -0.018, -0.010)), wr + Vector((0.050, -0.030, -0.016)), wr + Vector((0.080, -0.034, -0.012))]
+    W._tube(bm, tp, [0.013, 0.011, 0.008], 8)
+    ob = W.bm_to_obj('ColossusHandR', bm, bronze, smooth=True)
+    sd = ob.modifiers.new('sub', 'SUBSURF'); sd.levels = 1; sd.render_levels = 1
+    return ob
 
 
 def statue_parts(bronze):
@@ -179,46 +227,44 @@ def statue_parts(bronze):
             E.append((idx[a], idx[b]))
 
     # --- torso & neck (spine chain); radii (x=width, y=depth)
-    j('pelvis', (0, 0.008, 0.950), (0.142, 0.106))
-    j('abd_lo', (0, 0.000, 1.035), (0.136, 0.098))
+    j('pelvis', (0, 0.008, 0.950), (0.140, 0.106))
+    j('abd_lo', (0, 0.000, 1.035), (0.134, 0.098))
     j('waist', (0, 0.002, 1.115), (0.134, 0.094))
-    j('ribs_lo', (0, 0.002, 1.205), (0.146, 0.102))
-    j('chest', (0, 0.010, 1.315), (0.165, 0.102))
-    j('chest_up', (0, 0.014, 1.420), (0.172, 0.098))
-    j('neck_b', (0, 0.024, 1.505), (0.082, 0.072))
-    j('neck', (0, 0.016, 1.565), (0.068, 0.064))
-    j('neck_t', (0, 0.012, 1.625), (0.060, 0.060))
+    j('ribs_lo', (0, 0.002, 1.205), (0.148, 0.102))
+    j('chest', (0, 0.010, 1.315), (0.168, 0.102))
+    j('chest_up', (0, 0.014, 1.420), (0.176, 0.098))
+    j('neck_b', (0, 0.024, 1.505), (0.084, 0.074))
+    j('neck', (0, 0.016, 1.565), (0.070, 0.066))
+    j('neck_t', (0, 0.012, 1.625), (0.062, 0.062))
     chain('pelvis', 'abd_lo', 'waist', 'ribs_lo', 'chest', 'chest_up', 'neck_b', 'neck', 'neck_t')
     for s, nm in ((-1, 'R'), (1, 'L')):
-        j('clav' + nm, (s * 0.105, 0.012, 1.472), (0.058, 0.056))
-        j('sh' + nm, (s * 0.204, 0.014, 1.456), (0.062, 0.060))
+        j('clav' + nm, (s * 0.105, 0.012, 1.474), (0.058, 0.056))
+        j('sh' + nm, (s * 0.206, 0.014, 1.458), (0.064, 0.062))
         E.append((idx['chest_up'], idx['clav' + nm])); chain('clav' + nm, 'sh' + nm)
-    # --- right arm raised, hand shading the eyes (figure's right = -X)
+    # --- right arm raised, hand shading the eyes (figure's right = -X); fingers are a separate mesh
+    SH_R = (-0.206, 0.014, 1.458); EL_R = (-0.298, -0.212, 1.598); WR_R = (-0.122, -0.224, 1.726)
     j('uarmR', (-0.256, -0.100, 1.526), (0.056, 0.054))
-    j('elbR', (-0.298, -0.212, 1.598), (0.037, 0.037))
-    j('farmR', (-0.240, -0.222, 1.655), (0.047, 0.042))
-    j('wrR', (-0.122, -0.224, 1.726), (0.028, 0.021))
-    j('handR', (-0.050, -0.214, 1.748), (0.038, 0.014))
-    j('fingR', (0.028, -0.198, 1.746), (0.031, 0.010))
-    chain('shR', 'uarmR', 'elbR', 'farmR', 'wrR', 'handR', 'fingR')
-    j('thR', (-0.066, -0.236, 1.722), (0.012, 0.012))
-    E.append((idx['handR'], idx['thR']))
+    j('elbR', EL_R, (0.038, 0.038))
+    j('farmR', (-0.240, -0.222, 1.655), (0.048, 0.042))
+    j('wrR', WR_R, (0.029, 0.021))
+    chain('shR', 'uarmR', 'elbR', 'farmR', 'wrR')
     # --- left arm lowered, forearm forward carrying the himation
-    j('uarmL', (0.226, 0.024, 1.310), (0.056, 0.056))
-    j('elbL', (0.248, 0.032, 1.168), (0.038, 0.038))
-    j('farmL', (0.260, -0.048, 1.120), (0.047, 0.043))
-    j('wrL', (0.276, -0.165, 1.062), (0.029, 0.021))
+    SH_L = (0.206, 0.014, 1.458); EL_L = (0.248, 0.032, 1.168); WR_L = (0.276, -0.165, 1.062)
+    j('uarmL', (0.228, 0.024, 1.310), (0.056, 0.056))
+    j('elbL', EL_L, (0.039, 0.039))
+    j('farmL', (0.260, -0.048, 1.120), (0.048, 0.044))
+    j('wrL', WR_L, (0.029, 0.021))
     j('handL', (0.284, -0.226, 1.042), (0.035, 0.016))
     j('fingL', (0.288, -0.270, 1.012), (0.027, 0.012))
     chain('shL', 'uarmL', 'elbL', 'farmL', 'wrL', 'handL', 'fingL')
-    # --- legs: weight on the right, left knee relaxed and slightly forward
+    # --- legs close together: weight on the right, left knee relaxed a little forward
     legs = {
-        'R': [(-0.088, 0.006, 0.925, 0.092), (-0.092, -0.006, 0.760, 0.084), (-0.088, -0.010, 0.600, 0.064),
-              (-0.085, -0.014, 0.500, 0.052), (-0.082, 0.004, 0.380, 0.058), (-0.078, 0.016, 0.230, 0.038),
-              (-0.075, 0.024, 0.090, 0.029)],
-        'L': [(0.088, 0.006, 0.912, 0.092), (0.098, -0.018, 0.745, 0.084), (0.101, -0.032, 0.585, 0.064),
-              (0.104, -0.040, 0.488, 0.052), (0.110, -0.020, 0.370, 0.058), (0.116, 0.000, 0.225, 0.038),
-              (0.122, 0.012, 0.090, 0.029)],
+        'R': [(-0.086, 0.006, 0.925, 0.092), (-0.086, -0.006, 0.760, 0.084), (-0.079, -0.010, 0.600, 0.064),
+              (-0.073, -0.014, 0.500, 0.052), (-0.068, 0.004, 0.380, 0.058), (-0.063, 0.016, 0.230, 0.038),
+              (-0.060, 0.024, 0.090, 0.029)],
+        'L': [(0.086, 0.006, 0.912, 0.092), (0.089, -0.018, 0.745, 0.084), (0.086, -0.032, 0.585, 0.064),
+              (0.082, -0.040, 0.488, 0.052), (0.078, -0.020, 0.370, 0.058), (0.074, 0.000, 0.225, 0.038),
+              (0.071, 0.012, 0.090, 0.029)],
     }
     for nm, pts in legs.items():
         names = []
@@ -229,7 +275,7 @@ def statue_parts(bronze):
         E.append((idx['pelvis'], idx[names[0]]))
         chain(*names)
         ax, ay, _ = pts[-1][:3]
-        out = -0.01 if nm == 'R' else 0.03
+        out = -0.012 if nm == 'R' else 0.022
         j('heel' + nm, (ax, ay + 0.035, 0.032), (0.030, 0.030))
         j('ball' + nm, (ax + out * 0.8, ay - 0.120, 0.024), (0.044, 0.022))
         j('toe' + nm, (ax + out, ay - 0.178, 0.016), (0.036, 0.014))
@@ -238,34 +284,47 @@ def statue_parts(bronze):
         chain('ball' + nm, 'toe' + nm)
     body = W.skeleton_statue('ColossusBody', J, E, R, bronze, subdiv=2)
 
-    # --- anatomy: muscle masses, shallow and mostly embedded; fused with the body by voxel
-    # remesh + smoothing (a low-pass that keeps broad planes and softens all junctions)
+    # --- anatomy: muscle masses fused to the body by voxel remesh + light smoothing
     bm = bmesh.new()
     for s in (-1, 1):
         ell(bm, (s * 0.080, -0.066, 1.366), (0.100, 0.030, 0.060), rot=(-12, s * 10, s * 12))  # pectorals
-        ell(bm, (s * 0.212, 0.010, 1.432), (0.058, 0.062, 0.078), rot=(0, s * -18, 0))       # deltoids
-        ell(bm, (s * 0.108, 0.030, 1.255), (0.050, 0.074, 0.100), rot=(0, s * 8, 0))         # lats
+        ell(bm, (s * 0.214, 0.010, 1.432), (0.060, 0.064, 0.080), rot=(0, s * -18, 0))       # deltoids
+        ell(bm, (s * 0.110, 0.030, 1.255), (0.050, 0.074, 0.100), rot=(0, s * 8, 0))         # lats
         ell(bm, (s * 0.108, -0.004, 1.030), (0.036, 0.068, 0.058), rot=(0, s * -15, 0))      # iliac crest
         ell(bm, (s * 0.062, 0.050, 0.900), (0.068, 0.058, 0.080))                             # glutes
-        ell(bm, (s * 0.070, 0.030, 1.512), (0.086, 0.050, 0.050), rot=(0, s * 24, 0))        # trapezius
+        ell(bm, (s * 0.068, 0.034, 1.518), (0.090, 0.050, 0.052), rot=(0, s * 26, 0))        # trapezius
+        for k in range(3):                                                                     # serratus
+            ell(bm, (s * 0.135, -0.050, 1.285 - k * 0.040), (0.020, 0.022, 0.014), rot=(0, s * -30, 0))
+        ell(bm, (s * 0.118, -0.045, 1.120), (0.030, 0.034, 0.070), rot=(0, s * -8, 0))       # external obliques
+        # inguinal ridge ('Greek girdle') from the iliac crest to the pubis
+        seg_ell(bm, (s * 0.120, -0.040, 1.045), (s * 0.030, -0.082, 0.935), 0.5, (0, 0, 0), 0.016, 0.075)
+        # sternocleidomastoids: behind the ear to the sternum
+        seg_ell(bm, (s * 0.055, 0.020, 1.640), (s * 0.016, -0.050, 1.500), 0.5, (0, 0, 0), 0.018, 0.075)
     for row, z in enumerate((1.236, 1.172, 1.108)):
         for s in (-1, 1):
             ell(bm, (s * 0.036, -0.078 + 0.003 * row, z), (0.042, 0.013, 0.042))               # rectus abdominis
     ell(bm, (0, -0.070, 1.035), (0.056, 0.020, 0.048))
-    for s, kx, ky in ((-1, -0.085, -0.014), (1, 0.104, -0.040)):
-        hx = s * 0.092
+    for s, kx, ky in ((-1, -0.073, -0.014), (1, 0.082, -0.040)):
+        hx = s * 0.086
         ell(bm, ((hx + kx) / 2, ky - 0.024, 0.705), (0.062, 0.056, 0.168), rot=(-3, s * 2, 0))  # quadriceps
         ell(bm, (kx - s * 0.024, ky - 0.016, 0.585), (0.038, 0.038, 0.056))                     # vastus medialis
+        ell(bm, (kx + s * 0.012, ky - 0.010, 0.640), (0.036, 0.040, 0.110))                     # vastus lateralis
         ell(bm, (kx + s * 0.004, ky + 0.028, 0.705), (0.056, 0.050, 0.150))                     # hamstrings
         ell(bm, (kx + s * 0.012, ky + 0.030, 0.380), (0.040, 0.042, 0.086))                     # calf lateral
         ell(bm, (kx - s * 0.012, ky + 0.028, 0.368), (0.040, 0.042, 0.080))                     # calf medial
-    ell(bm, (-0.250, -0.108, 1.526), (0.042, 0.040, 0.086), rot=(52, 0, -32))   # right upper arm
-    ell(bm, (-0.255, -0.222, 1.640), (0.038, 0.032, 0.076), rot=(0, 52, 0))      # right forearm
-    ell(bm, (0.224, 0.018, 1.318), (0.046, 0.048, 0.092), rot=(0, -10, 0))       # left upper arm
+    # raised right arm: biceps, triceps, brachioradialis / forearm extensors
+    seg_ell(bm, SH_R, EL_R, 0.52, (0.012, -0.004, 0.022), 0.042, 0.095, 0.040)     # biceps (upper face)
+    seg_ell(bm, SH_R, EL_R, 0.45, (-0.016, 0.014, -0.020), 0.040, 0.110, 0.038)    # triceps (under side)
+    seg_ell(bm, EL_R, WR_R, 0.28, (0.0, -0.010, 0.016), 0.044, 0.085, 0.036)       # brachioradialis
+    seg_ell(bm, EL_R, WR_R, 0.40, (0.0, 0.012, -0.008), 0.036, 0.090, 0.030)       # flexors
+    # lowered left arm
+    seg_ell(bm, SH_L, EL_L, 0.50, (0.0, -0.016, 0.0), 0.044, 0.095, 0.040)
+    seg_ell(bm, SH_L, EL_L, 0.45, (0.008, 0.020, 0.0), 0.040, 0.105, 0.038)
+    seg_ell(bm, EL_L, WR_L, 0.30, (0.008, 0.0, 0.010), 0.042, 0.080, 0.036)
     muscles = W.bm_to_obj('ColossusMuscles', bm, bronze, smooth=True)
     torso = W.join([body, muscles], 'ColossusTorso')
-    _remesh_smooth(torso, 0.0040, 16, 0.5, simple=True)
-    return [torso, make_head(bronze), make_hair(bronze)]
+    _remesh_smooth(torso, 0.0036, 10, 0.5, simple=True)
+    return [torso, make_head(bronze), make_hair(bronze), make_hand_R(bronze)]
 
 
 def crown_parts(bronze):
@@ -279,7 +338,7 @@ def crown_parts(bronze):
         ring.append((math.cos(a) * 0.086, 0.008 + math.sin(a) * 0.104, 1.742 - 0.022 * math.sin(a)))
     W._tube(bm, ring + [ring[0]], [0.0075] * 33, 6)
     n_rays = 9
-    L = 0.80 * 0.225                   # 0.8 x head height
+    L = 0.52 * 0.225                   # modest radiate crown (coins show short rays)
     w0 = 0.5 / SCALE
     for i in range(n_rays):
         a = math.radians(-75 + 150 * i / (n_rays - 1))
@@ -314,15 +373,19 @@ def himation(bronze):
         (0.440, 0.266, -0.032, 0.064, 0.068, 0.28, 0.0),
         (0.240, 0.262, -0.022, 0.068, 0.070, 0.28, 0.0),
         (0.080, 0.260, -0.016, 0.074, 0.074, 0.26, 0.0),
-        (0.000, 0.260, -0.014, 0.078, 0.078, 0.24, 0.0),
+        (0.030, 0.260, -0.014, 0.084, 0.082, 0.26, 0.0),
+        (0.000, 0.260, -0.014, 0.094, 0.092, 0.26, 0.0),
     ]
     ph = [rnd.uniform(0, 6.28) for _ in range(3)]
     for zc, cx, cy, rx, ry, fa, tilt in prof:
         ring = []
         for k in range(segs):
             th = 2 * math.pi * k / segs
-            f = 1 + fa * (0.55 * math.sin(th * 5 + ph[0] + zc * 1.5) + 0.30 * math.sin(th * 9 + ph[1] - zc * 2.5)
-                          + 0.15 * math.sin(th * 14 + ph[2]))
+            # cloth folds: rounded ridges with deep, narrow troughs (|sin| profile), a few large
+            # pipe folds plus finer secondary folds, gently twisting down the fall
+            f = 1 + 1.3 * fa * (0.60 * (2 * abs(math.sin(th * 3.5 + ph[0] + zc * 0.8)) - 1.2)
+                                + 0.30 * (2 * abs(math.sin(th * 6.5 + ph[1] - zc * 1.6)) - 1.2)
+                                + 0.10 * math.sin(th * 13 + ph[2]))
             x = cx + math.cos(th) * rx * f
             y = cy + math.sin(th) * ry * f
             z = zc + tilt * slope * (y - cy)
@@ -382,9 +445,77 @@ def make_pedestal(marble, marble_dark):
 # scene build (filled in below)
 # ---------------------------------------------------------------------------
 
+def mat_bronze(name='Bronze', base='#C08A4E', hi='#E2B27A', recess='#4A2E1A', green='#4F7A5E',
+               green_amt=0.22, rough=0.25, seam_h=1.5 / SCALE, seam_w=0.08 / SCALE, ao_dist=0.9):
+    """Polished warm bronze with: tonal variation, darkened recesses (ambient-occlusion driven, as oil
+    and polishing residue collect in the folds), faint plate seams on a ~1.5 m grid and very slight
+    verdigris streaks confined to recesses (green_amt)."""
+    m = W._new_mat(name)
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+    p = n.new('ShaderNodeBsdfPrincipled')
+    p.inputs['Metallic'].default_value = 1.0
+    tc = n.new('ShaderNodeTexCoord'); co = tc.outputs['Object']
+    # tonal variation
+    nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 6.0; nz.inputs['Detail'].default_value = 6
+    L.new(co, nz.inputs['Vector'])
+    c0 = n.new('ShaderNodeMix'); c0.data_type = 'RGBA'
+    L.new(nz.outputs['Fac'], c0.inputs['Factor'])
+    c0.inputs['A'].default_value = W.hexc(base); c0.inputs['B'].default_value = W.hexc(hi)
+    # recesses
+    ao = n.new('ShaderNodeAmbientOcclusion'); ao.inputs['Distance'].default_value = ao_dist; ao.samples = 8
+    inv = n.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
+    L.new(ao.outputs['AO'], inv.inputs[1])
+    cav = n.new('ShaderNodeMapRange'); cav.inputs['From Min'].default_value = 0.05; cav.inputs['From Max'].default_value = 0.6
+    L.new(inv.outputs[0], cav.inputs['Value'])
+    c1 = n.new('ShaderNodeMix'); c1.data_type = 'RGBA'
+    L.new(cav.outputs['Result'], c1.inputs['Factor'])
+    L.new(c0.outputs['Result'], c1.inputs['A']); c1.inputs['B'].default_value = W.hexc(recess)
+    # verdigris streaks (vertically stretched noise), only where water collects
+    mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (60, 60, 4)
+    L.new(co, mp.inputs['Vector'])
+    nz2 = n.new('ShaderNodeTexNoise'); nz2.inputs['Scale'].default_value = 1.0; nz2.inputs['Detail'].default_value = 4
+    L.new(mp.outputs[0], nz2.inputs['Vector'])
+    st = n.new('ShaderNodeMapRange'); st.inputs['From Min'].default_value = 0.55; st.inputs['From Max'].default_value = 0.72
+    L.new(nz2.outputs['Fac'], st.inputs['Value'])
+    gm = n.new('ShaderNodeMath'); gm.operation = 'MULTIPLY'
+    L.new(st.outputs['Result'], gm.inputs[0]); L.new(cav.outputs['Result'], gm.inputs[1])
+    gm2 = n.new('ShaderNodeMath'); gm2.operation = 'MULTIPLY'; gm2.inputs[1].default_value = green_amt
+    L.new(gm.outputs[0], gm2.inputs[0])
+    c2 = n.new('ShaderNodeMix'); c2.data_type = 'RGBA'
+    L.new(gm2.outputs[0], c2.inputs['Factor'])
+    L.new(c1.outputs['Result'], c2.inputs['A']); c2.inputs['B'].default_value = W.hexc(green)
+    # plate seams
+    sep = n.new('ShaderNodeSeparateXYZ'); L.new(co, sep.inputs[0])
+    def lines(sock):
+        dv = n.new('ShaderNodeMath'); dv.operation = 'DIVIDE'; dv.inputs[1].default_value = seam_h
+        L.new(sock, dv.inputs[0])
+        fr = n.new('ShaderNodeMath'); fr.operation = 'FRACT'; L.new(dv.outputs[0], fr.inputs[0])
+        lt = n.new('ShaderNodeMath'); lt.operation = 'LESS_THAN'; lt.inputs[1].default_value = seam_w / seam_h
+        L.new(fr.outputs[0], lt.inputs[0])
+        return lt.outputs[0]
+    ad = n.new('ShaderNodeMath'); ad.operation = 'ADD'
+    L.new(sep.outputs['X'], ad.inputs[0]); L.new(sep.outputs['Y'], ad.inputs[1])
+    mx = n.new('ShaderNodeMath'); mx.operation = 'MAXIMUM'
+    L.new(lines(sep.outputs['Z']), mx.inputs[0]); L.new(lines(ad.outputs[0]), mx.inputs[1])
+    sm = n.new('ShaderNodeMath'); sm.operation = 'MULTIPLY'; sm.inputs[1].default_value = 0.16
+    L.new(mx.outputs[0], sm.inputs[0])
+    c3 = n.new('ShaderNodeMix'); c3.data_type = 'RGBA'
+    L.new(sm.outputs[0], c3.inputs['Factor'])
+    L.new(c2.outputs['Result'], c3.inputs['A']); c3.inputs['B'].default_value = W.hexc('#7A5230')
+    L.new(c3.outputs['Result'], p.inputs['Base Color'])
+    # roughness: polished on the broad planes, duller in recesses and streaks
+    r1 = n.new('ShaderNodeMath'); r1.operation = 'MULTIPLY_ADD'; r1.inputs[1].default_value = 0.25
+    r1.inputs[2].default_value = rough
+    L.new(cav.outputs['Result'], r1.inputs[0])
+    r2 = n.new('ShaderNodeMath'); r2.operation = 'MULTIPLY_ADD'; r2.inputs[1].default_value = 1.2
+    L.new(gm2.outputs[0], r2.inputs[0]); L.new(r1.outputs[0], r2.inputs[2])
+    L.new(r2.outputs[0], p.inputs['Roughness'])
+    W._finish_material(m, p.outputs[0], True)
+    return m
+
+
 def statue_materials():
-    bronze = W.mat('Bronze', '#C08A4E', rough=0.25, metal=1.0, var=0.18, var_scale=6.0, var_color='#E2B27A',
-                   courses=dict(h=1.5 / SCALE, w=0.10 / SCALE, depth=0.10, vjoint=1.5 / SCALE), coord='Object')
+    bronze = mat_bronze()
     marble = W.mat('Marble', '#E9E4D8', rough=0.38, spec=0.5, var=0.04, var_scale=0.3, sss=0.15,
                    sss_radius=(0.5, 0.45, 0.4), courses=dict(h=0.9, w=0.012, depth=0.08, vjoint=1.8, block_var=0.03))
     marble_dark = W.mat('MarbleStep', '#DDD6C6', rough=0.45, var=0.06, var_scale=0.4,
@@ -628,39 +759,236 @@ def stoa(name, x0, y0, x1, y1, z, depth, colh, mat, roof_mat, coll=None, ncols=N
 
 
 
-def make_ruin(statue, ruin_mat):
-    """Coda (c. 226 BCE onward): the statue snapped at the knees by the earthquake. The lower legs
-    stay on the pedestal; the hollow body lies face-down where it fell forward. Hidden except in the coda."""
+def _cut(me, z, nrm, keep_below, jag, seed, thick=0.0045):
+    """Bisect a copy of mesh `me` along a plane; jag the broken rim; return bmesh."""
     import bmesh as _b
+    rnd = random.Random(seed)
+    ph = [rnd.uniform(0, 6.28) for _ in range(4)]
+    bm = _b.new(); bm.from_mesh(me)
+    nrm = Vector(nrm).normalized()
+    _b.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=nrm,
+                        clear_outer=keep_below, clear_inner=not keep_below)
+    # jagged, torn rim: push the boundary (and the ring just inside it) along the plane normal
+    for v in bm.verts:
+        if v.is_boundary:
+            a = math.atan2(v.co.y, v.co.x) * 3 + v.co.x * 40
+            j = jag * (0.5 * math.sin(a * 2.3 + ph[0]) + 0.35 * math.sin(a * 5.1 + ph[1]) + 0.25 * math.sin(a * 11 + ph[2]))
+            j = abs(j) * (-1 if keep_below else 1)
+            v.co += nrm * j
+    return bm
+
+
+def _armature(bm, axes, r_col, seed, rod_out=0.05):
+    """Interior seen through the breaks: stone-block columns (drums) along each axis, tied to the
+    shell by radiating iron bars; some bars stick out, bent, past the break."""
+    rnd = random.Random(seed)
+    stone = []; iron = []
+    for (a, b, rim) in axes:
+        a = Vector(a); b = Vector(b); d = (b - a)
+        L = d.length; dn = d.normalized()
+        n_ = max(2, int(L / (r_col * 2.2)))
+        q = dn.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+        for i in range(n_):
+            c = a + d * ((i + 0.5) / n_)
+            M = Matrix.Translation(c) @ q @ Matrix.Rotation(rnd.uniform(-0.08, 0.08), 4, 'X') @ \
+                Matrix.Diagonal((r_col, r_col * rnd.uniform(0.85, 1.0), L / n_ * 0.46, 1))
+            stone.append(M)
+        # iron bars: rings of radial ties + a few long bars running past the break, bent outward
+        side = dn.orthogonal().normalized(); side2 = dn.cross(side)
+        for i in range(n_ + 1):
+            c = a + d * (i / n_)
+            for k in range(4):
+                ang = k * math.pi / 2 + i * 0.4
+                rr = side * math.cos(ang) + side2 * math.sin(ang)
+                iron.append([c + rr * r_col * 0.6, c + rr * r_col * 2.3])
+        for k in range(5):
+            ang = rnd.uniform(0, 6.28)
+            rr = side * math.cos(ang) + side2 * math.sin(ang)
+            p0 = Vector(rim) - dn * 0.06 + rr * r_col * 1.1
+            p1 = Vector(rim) + dn * rnd.uniform(0.01, rod_out) + rr * r_col * 1.5
+            p2 = p1 + (dn * 0.3 + rr).normalized() * rnd.uniform(0.01, 0.035)
+            iron.append([p0, p1, p2])
+    for M in stone:
+        r = bmesh.ops.create_cube(bm['stone'], size=2.0, matrix=M)
+    for pts in iron:
+        W._tube(bm['iron'], pts, [0.0035] * len(pts), 5)
+
+
+def make_ruin(statue, ruin_mat):
+    """Coda (c. 226 BCE onward): the earthquake snapped the statue at the knees. The lower legs stay on
+    the pedestal with torn rims; the hollow body lies face-down where it fell forward, broken again at
+    the waist. Through the breaks the interior is visible (Pliny NH 34.41; Philo): the thin bronze
+    shell, the stone-block columns inside, and the iron bars tying shell to core."""
     me = statue.data
-    # lower legs: keep everything below a slightly tilted fracture plane at the knees
-    bm = _b.new(); bm.from_mesh(me)
-    _b.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0.50),
-                        plane_no=Vector((0.15, -0.1, 1)).normalized(), clear_outer=True)
-    legs = W.bm_to_obj('RuinLegs', bm, ruin_mat, smooth=True)
+    stone_m = W.mat('CoreStone', '#9E927C', 0.9, var=0.2, var_scale=3, courses=dict(h=0.05, w=0.003, depth=0.3))
+    iron_m = W.mat('Iron', '#3A2A22', 0.7, metal=0.6, var=0.4, var_scale=20, var_color='#6A3A22')
     MW = Matrix.Translation((0, 0, ZTOP)) @ Matrix.Rotation(ROT, 4, 'Z') @ Matrix.Diagonal((SCALE, SCALE, SCALE, 1))
-    legs.matrix_world = MW
-    # body: everything above the fracture
-    bm = _b.new(); bm.from_mesh(me)
-    _b.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, 0.53),
-                        plane_no=Vector((0.1, 0.1, 1)).normalized(), clear_inner=True)
-    body = W.bm_to_obj('RuinBody', bm, ruin_mat, smooth=True)
-    k = Vector((OFF.x, OFF.y, 0.53))
+    pieces = []
+
+    def shell(bm, nm, M):
+        o = W.bm_to_obj(nm, bm, ruin_mat, smooth=True)
+        sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.0045; sol.offset = -1.0
+        o.matrix_world = M
+        pieces.append(o)
+        return o
+
+    def core(axes, nm, M, seed):
+        bms = {'stone': bmesh.new(), 'iron': bmesh.new()}
+        _armature(bms, axes, 0.020, seed)
+        a = W.bm_to_obj(nm + 'Stone', bms['stone'], stone_m); a.matrix_world = M
+        b = W.bm_to_obj(nm + 'Iron', bms['iron'], iron_m, smooth=True); b.matrix_world = M
+        pieces.extend([a, b])
+
+    KN = 0.50
+    nrm_k = (0.15, -0.1, 1.0)
+    # lower legs standing on the pedestal
+    shell(_cut(me, KN, nrm_k, True, 0.035, 1), 'RuinLegs', MW)
+    o = Vector((OFF.x, OFF.y, 0))
+    core([((-0.063, 0.016, 0.06) + o, (-0.073, -0.014, KN) + o, (-0.073, -0.014, KN + 0.01) + o),
+          ((0.074, 0.000, 0.06) + o, (0.082, -0.040, KN - 0.02) + o, (0.082, -0.040, KN - 0.01) + o),
+          ((0.260, -0.014, 0.02) + o, (0.268, -0.040, KN + 0.04) + o, (0.268, -0.040, KN + 0.06) + o)],
+         'RuinLegsCore', MW, 2)
+    # fallen body: thighs + pelvis piece, and the torso piece, lying face down beyond the pedestal
+    WB = 1.06
+    bm_th = _cut(me, KN + 0.03, (0.1, 0.1, 1), False, 0.03, 3)
+    import bmesh as _b
+    _b.ops.bisect_plane(bm_th, geom=bm_th.verts[:] + bm_th.edges[:] + bm_th.faces[:], plane_co=(0, 0, WB),
+                        plane_no=(0, 0, 1), clear_outer=True)
+    for v in bm_th.verts:
+        if v.is_boundary and v.co.z > WB - 0.01:
+            v.co.z -= abs(0.03 * math.sin(math.atan2(v.co.y, v.co.x) * 7 + v.co.x * 50))
+    bm_to = _cut(me, WB + 0.01, (0, 0.05, 1), False, 0.03, 4)
+    k = Vector((OFF.x, OFF.y, KN + 0.03))
     fx, fy, _ = local_dir(0, 9.0, 0)
-    body.matrix_world = (Matrix.Translation((fx, fy, ZS + 1.6)) @ Matrix.Rotation(ROT + 0.25, 4, 'Z') @
-                         Matrix.Diagonal((SCALE, SCALE, SCALE, 1)) @ Matrix.Rotation(math.radians(8), 4, 'Y') @
-                         Matrix.Rotation(math.radians(90), 4, 'X') @ Matrix.Translation(-k))
-    # fallen debris: broken rays and stone blocks of the internal armature
+    MB = (Matrix.Translation((fx, fy, ZS + 1.6)) @ Matrix.Rotation(ROT + 0.25, 4, 'Z') @
+          Matrix.Diagonal((SCALE, SCALE, SCALE, 1)) @ Matrix.Rotation(math.radians(8), 4, 'Y') @
+          Matrix.Rotation(math.radians(90), 4, 'X') @ Matrix.Translation(-k))
+    shell(bm_th, 'RuinThighs', MB)
+    core([((-0.073, -0.014, KN + 0.02) + o, (-0.086, 0.006, WB) + o, (-0.073, -0.014, KN + 0.02) + o),
+          ((0.082, -0.040, KN + 0.02) + o, (0.086, 0.006, WB) + o, (0.082, -0.040, KN + 0.02) + o),
+          ((0, 0.01, 0.93) + o, (0, 0.0, WB) + o, (0, 0.0, WB) + o)], 'RuinThighCore', MB, 5)
+    # torso: shifted on along the fall line by ~2 m and twisted a little, as if it rolled on impact
+    piv = Vector((OFF.x, OFF.y, WB))
+    MT = MB @ Matrix.Translation(piv + Vector((0.02, 0.0, 0.13))) @ Matrix.Rotation(math.radians(-14), 4, 'Z') @ \
+        Matrix.Rotation(math.radians(6), 4, 'Y') @ Matrix.Translation(-piv)
+    shell(bm_to, 'RuinTorso', MT)
+    core([((0, 0.01, WB) + o, (0, 0.012, 1.48) + o, (0, 0.0, WB) + o),
+          ((0, 0.012, 1.42) + o, (-0.2, 0.014, 1.456) + o, (0, 0.0, WB) + o),
+          ((0, 0.012, 1.42) + o, (0.2, 0.014, 1.456) + o, (0, 0.0, WB) + o)], 'RuinTorsoCore', MT, 6)
+    # spilled stone blocks of the core and broken crown rays on the paving
     rnd = random.Random(9)
-    for i in range(14):
-        a = rnd.uniform(-1.2, 1.2) + math.radians(FACE_AZ)
-        rr = rnd.uniform(8, 40)
-        W.box('RuinBlock%d' % i, (rnd.uniform(1, 2.6), rnd.uniform(1, 2), rnd.uniform(0.8, 1.5)),
-              (math.sin(a) * rr, math.cos(a) * rr, ZS + 0.4), W.mat('RuinStone', '#B8AC94', 0.85, var=0.1),
-              rot=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(0, 3)))
-    for o in [legs, body] + [o for o in bpy.data.objects if o.name.startswith('RuinBlock')]:
-        o.hide_render = True
-    return legs, body
+    rs = W.mat('RuinStone', '#A89C84', 0.85, var=0.15)
+    for i in range(16):
+        a = rnd.uniform(-0.7, 0.7) + math.radians(FACE_AZ)
+        rr = rnd.uniform(8, 32)
+        pieces.append(W.box('RuinBlock%d' % i, (rnd.uniform(0.8, 1.8), rnd.uniform(0.7, 1.5), rnd.uniform(0.5, 1.0)),
+                            (math.sin(a) * rr, math.cos(a) * rr, ZS + 0.3), rs,
+                            rot=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(0, 3))))
+    for o_ in pieces:
+        o_.name = 'Ruin' + o_.name if not o_.name.startswith('Ruin') else o_.name
+        o_.hide_render = True
+    return pieces
+
+
+def make_ship(name, kind, length, mats, sail=True, oars=0, cargo=None, brace_deg=25.0, collection=None):
+    """Hellenistic ship (bow +X, waterline z=0) built on W.make_boat's hull: adds a bronze ram and a
+    curving aphlaston (galley) or a swan-neck sternpost (merchantman), mast and yard with forestay and
+    backstay, and either a billowing square linen sail with vertical brailing lines (set at an angle
+    to the keel, braced to the wind) or the sail furled along the yard. No lateen rig."""
+    wood, linen, rope, bronze_ram, paint = mats['wood'], mats['sail'], mats['rope'], mats['ram'], mats['paint']
+    hull = W.make_boat(name + '_h', kind, length, mats=dict(wood=wood, sail=linen, rope=rope), sail=False,
+                       oars=oars, cargo=cargo)
+    parts = [hull]
+    beam = length * (0.22 if kind != 'galley' else 0.14)
+    depth = length * 0.07
+    top = depth * 0.45                          # gunwale height above the waterline (approx.)
+    bm = bmesh.new()
+    if kind == 'galley':
+        # stern ornament (aphlaston): rises from the stern and curls forward
+        pts = []
+        for i in range(10):
+            t = i / 9
+            a = t * 2.4
+            pts.append((-length * 0.50 - 0.6 * math.sin(a) * (1 - 0.3 * t), 0, top + 1.0 + 2.6 * (1 - math.cos(a)) * 0.6))
+        W._tube(bm, pts, [0.32 - 0.24 * i / 9 for i in range(10)], 8)
+        # bow: stem post rising over the ram, proembolion
+        W._tube(bm, [(length * 0.47, 0, -0.2), (length * 0.52, 0, top + 0.6), (length * 0.50, 0, top + 1.6)], [0.25, 0.22, 0.14], 8)
+        # painted wale band along the side
+        for s in (-1, 1):
+            W._tube(bm, [(-length * 0.42, s * beam * 0.47, top - 0.15), (0, s * beam * 0.50, top - 0.1),
+                         (length * 0.42, s * beam * 0.40, top - 0.05)], [0.12, 0.12, 0.12], 6)
+        hp = W.bm_to_obj(name + '_post', bm, paint, smooth=True)
+        parts.append(hp)
+        bmr = bmesh.new()
+        bmesh.ops.create_cone(bmr, segments=8, radius1=0.42, radius2=0.08, depth=2.6, cap_ends=True,
+                              matrix=Matrix.Translation((length * 0.53 + 1.0, 0, -0.15)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
+        parts.append(W.bm_to_obj(name + '_ram', bmr, bronze_ram, smooth=True))
+    else:
+        # swan-neck sternpost (cheniskos) and a rounded stem
+        pts = []
+        for i in range(10):
+            t = i / 9
+            a = t * 2.8
+            pts.append((-length * 0.50 - 0.9 * math.sin(a), 0, top + 0.6 + 2.2 * (1 - math.cos(a)) * 0.55))
+        W._tube(bm, pts, [0.30 - 0.2 * i / 9 for i in range(10)], 8)
+        W._tube(bm, [(length * 0.47, 0, -0.1), (length * 0.53, 0, top + 0.5), (length * 0.55, 0, top + 1.4)], [0.25, 0.2, 0.14], 8)
+        parts.append(W.bm_to_obj(name + '_post', bm, wood, smooth=True))
+    # mast, yard, stays
+    mast_h = length * 0.55
+    mx = 0.0 if kind != 'galley' else length * 0.05
+    bm = bmesh.new()
+    W._tube(bm, [(mx, 0, 0), (mx, 0, mast_h)], [0.16, 0.10], 8)
+    br = math.radians(brace_deg)
+    yw = length * 0.52
+    ydir = Vector((math.sin(br), math.cos(br), 0))
+    yc = Vector((mx + 0.25, 0, mast_h * 0.93))
+    W._tube(bm, [yc - ydir * (yw / 2 + 0.4) + Vector((0, 0, -0.3)), yc, yc + ydir * (yw / 2 + 0.4) + Vector((0, 0, -0.3))],
+            [0.07, 0.11, 0.07], 6)
+    parts.append(W.bm_to_obj(name + '_spars', bm, wood, smooth=True))
+    bm = bmesh.new()
+    W._tube(bm, [(mx, 0, mast_h * 0.97), (length * 0.48, 0, top + 0.8)], [0.035, 0.035], 4)      # forestay
+    W._tube(bm, [(mx, 0, mast_h * 0.97), (-length * 0.40, 0, top + 0.6)], [0.035, 0.035], 4)    # backstay
+    for s in (-1, 1):                                                                        # braces
+        W._tube(bm, [tuple(yc + ydir * s * yw / 2), (-length * 0.35, s * beam * 0.45, top)], [0.025, 0.025], 4)
+    if sail:
+        sh = mast_h * 0.62
+        segs = 8
+        nrm = Vector((math.cos(br), -math.sin(br), 0))       # forward-facing normal of the sail
+        bms = bmesh.new()
+        vs = []
+        for jj in range(segs + 1):
+            row = []
+            for ii in range(segs + 1):
+                u = ii / segs - 0.5; w = jj / segs
+                bil = 1.3 * math.sin(math.pi * (u + 0.5)) * math.sin(math.pi * min(1.0, w * 0.9 + 0.1))
+                p = yc + ydir * u * yw + Vector((0, 0, -w * sh - 0.2)) + nrm * (0.35 + bil)
+                row.append(bms.verts.new(p))
+            vs.append(row)
+        for jj in range(segs):
+            for ii in range(segs):
+                bms.faces.new((vs[jj][ii], vs[jj][ii + 1], vs[jj + 1][ii + 1], vs[jj + 1][ii]))
+        parts.append(W.bm_to_obj(name + '_sail', bms, linen, smooth=True))
+        # brailing lines: run down the face of the sail and back up to the yard (the Greek brailed rig)
+        for ii in range(1, 7):
+            u = ii / 7 - 0.5
+            line = []
+            for jj in range(0, segs + 1, 2):
+                w = jj / segs
+                bil = 1.3 * math.sin(math.pi * (u + 0.5)) * math.sin(math.pi * min(1.0, w * 0.9 + 0.1))
+                line.append(tuple(yc + ydir * u * yw + Vector((0, 0, -w * sh - 0.2)) + nrm * (0.42 + bil)))
+            W._tube(bm, line, [0.03] * len(line), 4)
+    else:
+        # sail brailed up / furled along the yard
+        W._tube(bm, [tuple(yc - ydir * yw * 0.45 + Vector((0, 0, -0.45))), tuple(yc + Vector((0, 0, -0.6))),
+                     tuple(yc + ydir * yw * 0.45 + Vector((0, 0, -0.45)))], [0.22, 0.34, 0.22], 8)
+    parts.append(W.bm_to_obj(name + '_rig', bm, rope if sail else linen, smooth=True))
+    ob = W.join(parts, name)
+    if collection is not None:
+        for c in list(ob.users_collection):
+            c.objects.unlink(ob)
+        collection.objects.link(ob)
+    return ob
+
 
 # ---------------------------------------------------------------------------
 # lighting per shot
@@ -725,7 +1053,7 @@ def build(quality):
                           slope_rock='#BDAE90', bump=0.25, bump_scale=0.6, low=(1.2, 3.0, '#CDBB94', '#C1AE88'))
     caria_m = W.mat_ground('Caria', ['#6E7A5A', '#5B6648', '#7A7560'], scale=0.0006, detail_scale=0.004,
                            slope_rock='#8C8470', bump=0.2)
-    sea = W.mat_water('Sea', color='#14506B', rough=0.06, wave_scale=0.35, wave_strength=0.9, anim_speed=0.03)
+    sea = W.mat_water('Sea', color='#1B5F6A', rough=0.11, wave_scale=0.5, wave_strength=1.3, anim_speed=0.03)
     wood = W.mat('Wood', '#5E412A', 0.7, var=0.2, var_scale=6)
     hullpaint = W.mat('HullPitch', '#3A2A1E', 0.5, var=0.2, var_scale=3, var_color='#5A4030')
     linen = W.mat('Linen', '#E6DCC4', 0.85, translucent=0.25, var=0.08, var_scale=3)
@@ -759,8 +1087,8 @@ def build(quality):
     # ---------------- the Colossus on its pedestal ----------------
     statue = make_colossus(bronze)
     make_pedestal(marble, marble_dark)
-    ruin_m = W.mat('BronzeWeathered', '#6E5236', rough=0.45, metal=1.0, var=0.5, var_scale=9.0, var_color='#4F8A6E',
-                   coord='Object')
+    ruin_m = mat_bronze('BronzeWeathered', base='#6E5236', hi='#8A6440', recess='#2A1C12', green='#4F8A6E',
+                        green_amt=0.75, rough=0.45)
     make_ruin(statue, ruin_m)
 
     # ---------------- Helios sanctuary (temenos) ----------------
@@ -945,9 +1273,16 @@ def build(quality):
     smats = dict(wood=hullpaint, sail=linen)
     mmats = dict(wood=wood, sail=linen)
 
-    def ship(name, kind, length, pos, heading_deg, speed=0.0, sail=True, oars=0, cargo=None):
-        b = W.make_boat(name, kind, length, mats=smats if kind == 'galley' else mmats, sail=sail, oars=oars,
-                        cargo=cargo, collection=ships)
+    rope = W.mat('Rope', '#6E5E44', 0.9)
+    ram_m = W.mat('RamBronze', '#8A6A3E', 0.35, metal=1.0)
+    paint_m = W.mat('ShipPaint', '#8C3A2A', 0.6, var=0.1, var_scale=2)       # red-ochre wale and posts
+    wood_g = W.mat('GalleyWood', '#4E3826', 0.6, var=0.25, var_scale=2, var_color='#6E5034')
+    shipm = dict(galley=dict(wood=wood_g, sail=linen, rope=rope, ram=ram_m, paint=paint_m),
+                 merchant=dict(wood=wood, sail=linen, rope=rope, ram=ram_m, paint=paint_m))
+
+    def ship(name, kind, length, pos, heading_deg, speed=0.0, sail=True, oars=0, cargo=None, brace=25.0):
+        b = make_ship(name, kind, length, shipm[kind], sail=sail, oars=oars, cargo=cargo, brace_deg=brace,
+                      collection=ships)
         hd = math.radians(heading_deg)          # compass heading
         b.rotation_euler = (0, 0, math.pi / 2 - hd)
         x, y = pos
@@ -959,7 +1294,9 @@ def build(quality):
             W._linear_fcurves(b)
         return b
     # trihemiolia rowing past the harbour mouth at dawn (shot 1) and a squadron in Mandraki
-    ship('Trihemiolia1', 'galley', 30, (1690, 2880), 345, speed=4.0, sail=True, oars=26)
+    ship('Trihemiolia1', 'galley', 30, (1700, 2905), 300, speed=4.0, sail=True, oars=26, brace=-35)
+    ship('DawnMerchant', 'merchant', 22, (1980, 3260), 280, speed=2.5, sail=True, brace=-30)
+    ship('DawnMerchant2', 'merchant', 18, (1500, 3400), 250, speed=2.5, sail=True, brace=-25)
     ship('Trihemiolia2', 'galley', 28, (2200, 3600), 285, speed=4.0, sail=False, oars=24)
     for k, (x, y, hd) in enumerate([(380, 470, 270), (400, 510, 265), (430, 300, 200), (470, 420, 20),
                                     (360, 250, 275), (365, 290, 272), (455, 560, 300), (340, 560, 268),
@@ -1076,8 +1413,8 @@ def make_shots():
                                  (9, local_dir(6, 185, ZS + 58), (-170, -100, 46), 35)],
                setup=light(6.0, strength=5.5, kelvin=3600, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 7: coda -- after the earthquake of c. 226 BCE: broken at the knees, lying where it fell (dusk)
-        W.Shot('coda', 55, 5, [(0, local_dir(-62, 60, ZS + 11), local_dir(-5, 8, ZS + 9), 28),
-                               (5, local_dir(-70, 66, ZS + 14), local_dir(-5, 8, ZS + 10), 28)],
+        W.Shot('coda', 55, 5, [(0, local_dir(-62, 30, ZS + 5), local_dir(-2, 13, ZS + 5.5), 24),
+                               (5, local_dir(-72, 34, ZS + 7), local_dir(-2, 12, ZS + 7), 24)],
                setup=light(2.5, az=295, strength=4.0, kelvin=2600, sky=0.12, exposure=0.6, show_ruin=True,
                            fog=dict(dist=6000, color='#8C7A78', strength=1.0, maxf=0.8, start=300))),
     ]

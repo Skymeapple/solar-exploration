@@ -623,7 +623,8 @@ def build_temple(M):
     # roof: body prism + marble tile slabs + cover tiles + ridge
     W.prism_x('RoofBody', 2 * TYMP_X, 2 * ROOF_HY, ROOF_H, (0, 0, ENT_TOP), st)
     for sx in (-1, 1):
-        gable_plate('Tympanum%d' % sx, sx * (TYMP_X + 0.03) if sx > 0 else -(TYMP_X - 0.03), ROOF_HY - 0.2, ROOF_H - 0.15, M['blue'])
+        gp = gable_plate('Tympanum%d' % sx, sx * (TYMP_X + 0.03) if sx > 0 else -(TYMP_X - 0.03), ROOF_HY - 0.2, ROOF_H - 0.15, M['blue'])
+        gp.location.z = ENT_TOP
     rl = 2 * (CORN_OX + 0.15)
     slope_len = math.hypot(ROOF_HY + 0.4, ROOF_H)
     ang = math.atan2(ROOF_H, ROOF_HY)
@@ -1419,9 +1420,9 @@ def build_people(M):
     W.instance(statics[1], (-2.95, 1.9, SZ), (0, 0, math.radians(60)), 1.0, col)
     ph = [W.bake_person(W.make_person('Phaidryntes%d' % i, 1.7, skin='#A87850', garment='tunic', cloth='#ECE6D6', beard=i == 0,
                                       belt_color='#6B4A2E', mats_cache=mc, collection=col, seed=300 + i), 'PhaidBaked%d' % i) for i in range(2)]
-    for p_, (x, y, r) in zip(ph, [(POOL_X1 + 0.55, -1.2, -90), (-1.0, POOL_Y + 0.45, 0)]):
+    for p_, (x, y, r) in zip(ph, [(POOL_X1 + 0.5, -2.5, -60), (-1.0, POOL_Y + 0.45, 0)]):
         p_.location = (x, y, SZ); p_.rotation_euler = (0, 0, math.radians(r))
-    vess = Acc(); vess.uvs((POOL_X1 + 0.35, -0.75, SZ + 0.85), (0.14, 0.14, 0.18), u=12, v=8)
+    vess = Acc(); vess.uvs((POOL_X1 + 0.3, -2.1, SZ + 0.85), (0.14, 0.14, 0.18), u=12, v=8)
     vess.obj('OilJug', M['terracotta_paint'], smooth=True, coll=col)
     for (x, y, r, k) in [(5.0, 4.9, -100, 2), (9.4, -2.7, -80, 3), (9.6, 0.4, -95, 4), (2.0, 5.4, -110, 5),
                          (-6.5, 5.0, -150, 6), (11.5, -4.8, -70, 7), (4.6, -5.2, -60, 8)]:
