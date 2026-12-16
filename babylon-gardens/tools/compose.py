@@ -58,8 +58,8 @@ def centered(d, y, s, font, fill, tracking=0):
 CAPTIONS = [  # (start, end, text, source) — shown in the lower letterbox band
     (10.4, 16.9, 'The approach sloped like a hillside, the terraces rising one above another like a theatre.', 'after Diodorus Siculus, Library of History 2.10.2'),
     (19.4, 26.8, 'Men set to the task raised water from the Euphrates, beside the stairway, to the top of the garden.', 'after Strabo, Geography 16.1.5 · Strabo speaks of screws; shown here is the older shaduf'),
-    (28.8, 36.6, 'Over the galleries: reeds laid in bitumen, two courses of baked brick set in gypsum, then a covering of lead, so that damp could not seep below.', 'after Diodorus Siculus, Library of History 2.10.5'),
-    (38.8, 46.6, 'Within his palace he raised lofty stone terraces, made to look like mountains and planted with every kind of tree, for his wife, raised in Media.', 'after Berossus, quoted by Josephus, Against Apion 1.141'),
+    (28.8, 36.6, 'Over the galleries: reeds in bitumen, two courses of brick set in gypsum, then sheets of lead against the damp.', 'after Diodorus Siculus, Library of History 2.10.5'),
+    (38.8, 46.6, 'In his palace he raised stone terraces like mountains, planted with every kind of tree, for his wife from Media.', 'after Berossus, quoted by Josephus, Against Apion 1.141'),
 ]
 
 def wrap2(d, txt, font, maxw):
@@ -89,7 +89,7 @@ def overlay(img, t):
         if a > 0:
             def f(d, txt=txt, srcs=srcs):
                 fnt = cormi(37, 500); lines = wrap2(d, txt, fnt, OW * 0.7)
-                y = OH - bar + (26 if len(lines) == 1 else 12) * S
+                y = OH - bar + (16 if len(lines) == 1 else 8) * S
                 for ln in lines: centered(d, y, ln, fnt, (232, 222, 200, 255)); y += 44 * S
                 centered(d, y + 8 * S, srcs.upper(), corm(23, 600), (190, 172, 140, 255), tracking=1.6)
             canvas = Image.alpha_composite(canvas, text_layer(f, a))

@@ -5,18 +5,18 @@ export const HANDLE = 0.5;
 export const SHOTS = [
   { name: 's1_euphrates', t0: 0, t1: 9, shadowRadius: 220, shadowCenter: [-60, 0, 20], exposure: 0.95,
     keys: [{ pos: [-186, 3.2, 255], target: [-80, 6, 70], fov: 36 }, { pos: [-172, 5.5, 178], target: [-55, 12, 22], fov: 36 }, { pos: [-152, 9.5, 102], target: [-28, 16, 0], fov: 36 }] },
-  { name: 's2_establishing', t0: 9, t1: 18.5, shadowRadius: 260, shadowCenter: [-10, 0, -10], exposure: 1.0,
-    keys: [{ pos: [-300, 48, -250], target: [-20, 14, -20], fov: 30 }, { pos: [-250, 58, -185], target: [-25, 14, -25], fov: 30 }, { pos: [-195, 66, -130], target: [-30, 15, -30], fov: 30 }] },
+  { name: 's2_establishing', t0: 9, t1: 18.5, shadowRadius: 260, shadowCenter: [-10, 0, -10], exposure: 0.95,
+    keys: [{ pos: [-300, 48, -250], target: [-5, 15, -8], fov: 32 }, { pos: [-250, 58, -185], target: [-12, 15, -15], fov: 32 }, { pos: [-195, 66, -130], target: [-18, 15, -22], fov: 32 }] },
   { name: 's3_shadufs', t0: 18.5, t1: 27.5, shadowRadius: 70, shadowCenter: [-58, 10, -70], exposure: 1.2, dof: { aperture: 0.00008, maxblur: 0.004 },
     keys: [{ pos: [-88, 7, -97], target: [-60, 13, -66], fov: 24 }, { pos: [-84, 10.5, -98], target: [-56, 16, -66], fov: 24 }, { pos: [-80, 14, -99], target: [-52, 19, -66], fov: 24 }] },
-  { name: 's4_cascades', t0: 27.5, t1: 37.5, shadowRadius: 120, shadowCenter: [-30, 10, -20], exposure: 1.08,
+  { name: 's4_cascades', t0: 27.5, t1: 37.5, shadowRadius: 120, shadowCenter: [-30, 10, -20], exposure: 1.2,
     keys: [{ pos: [-79, 6, -47], target: [-56, 6, -21], fov: 40 }, { pos: [-71, 15, -49], target: [-40, 14, -21], fov: 40 }, { pos: [-59, 31, -51], target: [-6, 24, -16], fov: 40 }] },
   { name: 's5_summit', t0: 37.5, t1: 48, shadowRadius: 50, shadowCenter: [26, 25, 0], exposure: 1.35, dof: { aperture: 0.00006, maxblur: 0.004 },
     keys: [{ pos: [12.5, 26.6, -1.8], target: [31, 26.9, 0.2], fov: 20 }, { pos: [14.5, 26.6, -1.1], target: [30.5, 26.9, 0.2], fov: 20 }, { pos: [16.5, 26.6, -0.5], target: [30, 26.85, 0.2], fov: 21 }] },
   // continuous from the last pose of s5 (no dissolve): rise over the stair head, then pull back over the river
-  { name: 's6_farewell', t0: 48, t1: 60, shadowRadius: 300, shadowCenter: [-20, 0, 10], exposure: 1.0, easeInOut: true, exposureAt: (e) => 1.0 + 0.4 * (1 - Math.min(1, Math.max(0, (e - 0.08) / 0.5))) * Math.min(1, e / 0.08 + 0.85),
+  { name: 's6_farewell', t0: 48, t1: 60, shadowRadius: 300, shadowCenter: [-20, 0, 10], exposure: 1.0, easeInOut: true, dofAt: (t) => { const k = Math.min(1, Math.max(0, (t - 48) / 1.5)); return k >= 1 ? null : { aperture: 0.00006 * (1 - k) * (1 - k), maxblur: 0.004 }; }, exposureAt: (e) => 1.0 + 0.4 * (1 - Math.min(1, Math.max(0, (e - 0.08) / 0.5))) * Math.min(1, e / 0.08 + 0.85),
     shadowAt: (e) => { const k = Math.min(1, e / 0.35); return { r: 50 + (300 - 50) * k * k, c: [26 + (-20 - 26) * k, 25 - 25 * k, 10 * k] }; },
-    keys: [{ pos: [16.5, 26.6, -0.5], target: [30, 26.85, 0.2], fov: 21 }, { pos: [6, 41, -1], target: [44, 30, 0], fov: 28 }, { pos: [-80, 62, 12], target: [22, 30, -2], fov: 34 }, { pos: [-230, 75, 70], target: [20, 56, -5], fov: 36 }],
+    keys: [{ pos: [16.5, 26.6, -0.5], target: [30, 26.85, 0.2], fov: 21 }, { pos: [6, 32, -0.8], target: [32, 27, 0], fov: 26 }, { pos: [-60, 58, 8], target: [24, 32, -2], fov: 33 }, { pos: [-230, 75, 70], target: [20, 56, -5], fov: 36 }],
     fade: (t) => Math.min(1, Math.max(0, (60 - t) / 2.2)) },
 ];
 const ease = (u) => u * u * (3 - 2 * u);
@@ -25,7 +25,7 @@ export function cameraForShot(s, t) {
   const u = (t - s.t0) / (s.t1 - s.t0);
   // near-linear (constant speed) motion so cuts keep momentum; s1 eases in, s6 eases in & out (smootherstep)
   const uc = Math.min(1, Math.max(0, u));
-  const e = s === SHOTS[0] ? 0.15 * ease(u) + 0.85 * u : s.easeInOut ? smoother(uc) + (u - uc) * 0.0 : u;
+  const e = s === SHOTS[0] ? 0.15 * ease(u) + 0.85 * u : s.easeInOut ? 0.018 * uc + 0.982 * smoother(uc) : u;
   const pc = new THREE.CatmullRomCurve3(s.keys.map((k) => new THREE.Vector3(...k.pos)), false, 'centripetal');
   const tc = new THREE.CatmullRomCurve3(s.keys.map((k) => new THREE.Vector3(...k.target)), false, 'centripetal');
   pc.arcLengthDivisions = 400; tc.arcLengthDivisions = 400;
@@ -40,7 +40,7 @@ export function cameraForShot(s, t) {
   const f = Math.min(1, Math.max(0, (ec - kd[i]) / Math.max(1e-6, kd[i + 1] - kd[i])));
   const fov = s.keys[i].fov + (s.keys[i + 1].fov - s.keys[i].fov) * ease(f);
   const sh = s.shadowAt ? s.shadowAt(ec) : { r: s.shadowRadius, c: s.shadowCenter };
-  return { shot: s.name, pos, target, fov, shadowRadius: sh.r, shadowCenter: sh.c ? new THREE.Vector3(...sh.c) : null, dof: s.dof, exposure: s.exposureAt ? s.exposureAt(ec) : s.exposure, fade: s.fade ? s.fade(t) : 1 };
+  return { shot: s.name, pos, target, fov, shadowRadius: sh.r, shadowCenter: sh.c ? new THREE.Vector3(...sh.c) : null, dof: s.dofAt ? s.dofAt(t) : s.dof, exposure: s.exposureAt ? s.exposureAt(ec) : s.exposure, fade: s.fade ? s.fade(t) : 1 };
 }
 export function cameraAt(t) { const s = SHOTS.find((s) => t >= s.t0 && t < s.t1) || SHOTS[SHOTS.length - 1]; return cameraForShot(s, t); }
 // exported for the Node renderer (times only)
