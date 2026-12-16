@@ -17,7 +17,7 @@ export function buildPlanting(scene, { M, pav, city }) {
   const rnd = (a, b) => a + R() * (b - a);
   const pergolas = (pav && pav.vineSpots) || [];
   const keepOut = pergolas.map((s) => [Math.min(s.x0, s.x1) - 1.2, s.z0 - 1.2, Math.max(s.x0, s.x1) + 1.2, s.z1 + 1.2]);
-  keepOut.push([L.PAVILION.x0 - 0.5, L.PAVILION.z0 - 0.5, L.PAVILION.x1 + 2, L.PAVILION.z1 + 0.5]);
+  keepOut.push([L.PAVILION.x0 - 0.5, L.PAVILION.z0 - 0.5, L.PAVILION.x1 + 4.5, L.PAVILION.z1 + 0.5]);
   const inRect = (x, z, [a, b, c, d], m = 0) => x > a - m && x < c + m && z > b - m && z < d + m;
 
   /* ---- Poisson-style filling of one bed ---- */

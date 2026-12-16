@@ -60,6 +60,6 @@ export function bedRects(i) {
   out.push([xa, CISTERN.z1 + 1.5, PAVILION.x0 - 2, -22], [CISTERN.x1 + 1.5, -t.zh + 1.25, PAVILION.x0 - 2, CISTERN.z1 + 1.5]);
   out.push([xa, -20, PAVILION.x0 - 2, -5.5], [xa, 5.5, PAVILION.x0 - 2, 20], [xa, 22, PAVILION.x0 - 2, t.zh - 1.25]);
   out.push([PAVILION.x0 - 2, -t.zh + 1.25, t.xe - 1.25, PAVILION.z0 - 3], [PAVILION.x0 - 2, PAVILION.z1 + 3, t.xe - 1.25, t.zh - 1.25]);
-  out.push([PAVILION.x1 + 3, PAVILION.z0 - 1, t.xe - 1.25, PAVILION.z1 + 1]);
+  out.push([PAVILION.x1 + 4.5, PAVILION.z0 - 1, t.xe - 1.25, PAVILION.z1 + 1]); // starts behind the dark chamber (back at x 49.9) so no lit kerb shows through the door
   return out.filter(([a, b, c, d]) => c - a >= 2 && d - b >= 2);
 }
