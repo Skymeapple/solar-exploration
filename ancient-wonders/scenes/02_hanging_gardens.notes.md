@@ -1,6 +1,36 @@
 # 02 — Hanging Gardens of Babylon (c. 580 BCE): scene notes
 
-## r2 changes (round-2 revision, per reviews/r1 and REVISION_BRIEF)
+## r3 changes (round-3 revision, per reviews/r2)
+- **Timing bug fixed.** Shots render in shot-local time (frame 1 = shot start). The r2 walkers and birds were keyed in global frames, so they had walked off or flown past before shots 2 and 5 began. Walkers are now keyed from frame −23 (1 s before the cut) and all flocks use `start=1`.
+- **Light.**
+  - Shot 5 (terrace): `WalkFill` raised to 1500 W (8×40 m, 14 m up, sky-blue #BFD0E8). A second camera-invisible fill, `WalkFillLow` (900 W, 9×3 m, 2.6 m up, N of the camera, facing S), lifts the crown undersides. The exposure is +1.5 EV, and `leaf_ao` darkening is halved for this shot only (a per-shot MULTIPLY on the leaf_ao attribute).
+    - Preview histogram: under 6 % of pixels below 16 (5.1 / 4.7 / 5.8 % at 0020 / 0120 / 0221), down from 42–65 % in r2.
+  - Shot 4 (gallery): the `ArchSky` 6500 K area lights are now 400 W each (from 45 W). Mean RGB is about 199/149/93 (blue at 47 % of red, up from 26 %). The floor beside the warm sun patches now reads neutral-cool.
+  - Shot 1: the far-fog ramp uses `far=(3500, 9000)`.
+  - Shot 7: river roughness 0.03 for a sun glint. The river shows as glints beyond the gardens in the first seconds, then the crane-down hides it behind the terraces; the shot is carried by the silhouette against the haze.
+- **Shaduf operators are on the ropes.** Each operator has a Stretch-To rope from each hand socket to a `Grip` empty on the pole (the film-07 rope technique), so hand and pole stay connected through the swing.
+  - River shadufs: the operator stands on the ledge under the pole's long arm. The grip is at 0.4·L. The bucket rope is 1.09 m, and the ledge is 1.2 m above the water.
+  - Relays: the operators stand within about 0.35 m of the pole line, with the grip at 0.6·L. Relay A is yawed −12° so its rope and bucket face the gallery camera.
+- **Cameras.**
+  - Shot 1: the end lens is 35 mm, aimed at the garden block (target (0, 0, 15)).
+  - Shot 2: the camera is at RW−6, aiming at RW−32.
+  - Shot 4: a passing water-carrier with a jar, and three oil-lamp niches (soot-stained back, sill, lamp, 6 W 2000 K point light). The end frame is 0.6 m further into the arch.
+  - Shot 5: the camera ends at y 9.0, keeping pace about 6 m behind the walkers. The gardener walks on the W edge of the path so he is not hidden. The east avenue row is set back to 4.0 m from the walk axis.
+  - Shot 7: the end camera is at z 22, aimed at z 24.
+- **Plants.**
+  - Vine leaves: cordate outline with serrated margins (about 5 teeth per lobe on drapes; about 11 on the shot-6 hero spray). Tendrils and flower clusters are added inside the rack-focus plane.
+  - Pomegranate: `core_ao` 0, flatter crown. Fig: clumped broadleaf crowns with lobed 0.2 m cards.
+  - Quay reeds: dense clumps (n 180).
+  - A date-palm band 74–110 m from the river centre on both banks, wherever the river runs outside the city walls. In-city palm and poplar scatter raised to 1600.
+- **Birds**: the egret file crosses the quay shot mid-frame, within about 40 m.
+- **People** (implemented in the scene file, not the toolkit):
+  - Courtiers and ladies get a broad fringed spiral wrap from the armpit to the upper thigh, replacing the toolkit's narrow band.
+  - Courtiers get two rows of enlarged nape curls.
+  - The lady's head-shawl gets a back panel to mid-back with folds.
+  - The walking gardener carries a hoe on his shoulder.
+- **Palace**: stepped double buttresses and recessed niche slots on the N, S and W façades (Koldewey).
+
+## r2 changes (round-2 revision, per reviews/r1 and REVISION_BRIEF; superseded where r3 says otherwise)
 - **Water lifting: shaduf relay (director's decision).** The chain-of-pots, the shaft, the windlass houses and the oil lamp are gone. The pot garland is Hellenistic and as anachronistic as the screw.
   - Three river shadufs on the quay ledge fill a brick cistern. The cistern now sits at y −107..−93, clear of the towers at −110 and −90.
   - A culvert and a bitumen channel run across the riverside strip to a basin at the foot of the gardens.
@@ -9,7 +39,7 @@
     - Shaduf B stands on the landing and lifts over the parapet. A bitumen chute leads into a basin on the terrace above.
     - A channel along each strip feeds the next relay. The top one feeds the W parapet channel and the header tank.
   - Every pole swings in its own rhythm. **Ropes and buckets hang plumb**: they hang from a pole-tip empty that counter-rotates against the pivot.
-  - Each shaduf has an operator under the bucket end, both arms raised on the rope, pulling in time with the pole (sine on the shoulders).
+  - Each shaduf has an operator with both arms raised, pulling in time with the pole (sine on the shoulders). In r3 he is tied to the pole by ropes; see above.
 - **West-bank city (consistent with 08).** The western quarter of the inner city now stands across the Euphrates:
   - a towered, crenellated quay wall at x −236;
   - the Imgur-Enlil continued west along y 222, with a W wall at x −1050 and a S wall;
@@ -39,7 +69,7 @@
   - Punting poles and quffa paddles are held in the boatmen's hands (`hold`).
   - Elite static figures greet, put a hand on the hip or gesture.
   - The custom bandolier shawl is removed.
-  - Shot-5 walkers start walking 1 s before the shot and keep walking to the end of the film. Before, they had stopped by then and moved their legs on the spot.
+  - Shot-5 walkers: the r2 timing was keyed in global frames (a bug, fixed in r3).
 - **Birds** (toolkit species):
   - egrets in file 40–70 m ahead of the quay camera, at the correct speed;
   - an ibis skein through the reveal;
@@ -50,12 +80,12 @@
 - **Light and fog**: each shot's setup sets the fog with the new sky-matched fog.
   - Day: dist 4800, maxf 0.68, start 150. Opening: dist 4000, maxf 0.7.
   - Dusk: dist 3000, colour #9E7E70, strength 0.45, which removes the fog wall.
-  - Gallery: 6500 K area lights in the W arches (not visible to the camera) for cool skylight, at +1.0 EV.
-  - Garden walk: +1.1 EV, leaf translucency 0.5, plus a hidden sky-coloured area fill over the walk.
+  - Gallery: 6500 K area lights in the W arches (not visible to the camera) for cool skylight, at +1.0 EV (r3: 400 W each).
+  - Garden walk: see r3 (1500 W + 900 W fills, +1.5 EV).
   - Rack: −0.3 EV.
 - **Cinema** (8 / 7 / 13 / 9 / 10 / 5.5 / 7.5 s):
-  - The opening travels 330 m (2.3× before) and descends from 170 to 110 m, aimed between the ziggurat and the palace.
-  - The quay shot aims further out over the river.
+  - The opening travels about 480 m and descends from 170 to 105 m (r3: ending on the garden block at 35 mm).
+  - The quay shot aims further out over the river (r3: camera at RW−6, target RW−32).
   - The reveal ends a little closer, on the relay side.
   - The gallery dollies N and turns into an arch to look out at the tier-0 relay.
   - The terrace camera moves 0.95 m W of the walk axis, so the group sits on the left third. Facing S, east is screen-left, so the reviewer's `WALK_X+1.1` would have put the group on the right.
@@ -90,24 +120,25 @@
 ## Shot list (60 s, 1440 frames)
 | # | Name | Start | Dur | Lens | Content |
 |---|---|---|---|---|---|
-| 1 | plain | 0 | 8 | 24 | High aerial from the SE, descending 170→110 m over 330 m: Etemenanki passes on the left, aimed between it and the palace at the gardens block; river and western quarter beyond (title card) |
-| 2 | quay | 8 | 7 | 35 | Walking-pace track N along the quay ledge: river shadufs filling the cistern, porters, boats, egrets flying ahead over the water |
+| 1 | plain | 0 | 8 | 24→35 | High aerial from the SE, descending 170→105 m over 480 m: Etemenanki passes on the left, ending at 35 mm on the gardens block; river and western quarter beyond (title card) |
+| 2 | quay | 8 | 7 | 35 | Walking-pace track N along the quay ledge: river shadufs worked from the ledge filling the cistern, porters, boats, egrets crossing mid-shot |
 | 3 | reveal | 15 | 13 | 28 | **Hero** crane from water level over the river wall: the 5 planted, draped tiers rise into frame in raking light, with the relay of shadufs climbing the W faces (Quote 1) |
-| 4 | gallery | 28 | 9 | 21 | Dolly N along the tier-0 W gallery (arch-shaped sun patches, cool skylight), turning into an arch mouth to look out at the tier-0 relay (Caption 2) |
-| 5 | terrace | 37 | 10 | 35 | Top-terrace walk at chest height: a courtier, a lady and a gardener walking S on the left third; the brick-paved, rill-lined avenue recedes on the right (Caption 1) |
+| 4 | gallery | 28 | 9 | 21 | Dolly N along the tier-0 W gallery (arch-shaped sun patches, cool skylight, oil-lamp niches, a passing water-carrier), turning into an arch mouth to look out at the tier-0 relay (Caption 2) |
+| 5 | terrace | 37 | 10 | 35 | Top-terrace walk at chest height: a courtier, a lady and a gardener walking S, held at a constant ~6 m distance to the end; the brick-paved, rill-lined avenue recedes on the right (Caption 1) |
 | 6 | rack | 47 | 5.5 | 85 | f/2 rack focus from young vine leaves (tendrils, flower clusters) to Etemenanki in the haze |
-| 7 | dusk | 52.5 | 7.5 | 35 | Contre-jour crane down from the SE over the palace toward the stepped garden mass, set against the sunset haze, the river and the western quarter (Caption 3, fade) |
+| 7 | dusk | 52.5 | 7.5 | 35 | Contre-jour crane down from the SE over the palace down to z 22 so the terrace silhouette breaks into the sunset haze, the river and the western quarter (Caption 3, fade) |
 
 ## Known weaknesses
-- The shadufs swing on sine curves. No water is actually transferred, and the operators' arm motion is approximate, not contact-exact.
+- The shadufs swing on sine curves and no water is actually transferred. The operators are tied to the pole grip by stretch ropes, so the rope length varies with the swing (on the relays it is 0.6–2.3 m between hands and grip); the arms are not IK-driven.
 - The reveal is front- and side-lit, not backlit: with a western sun this is unavoidable from the river side. The closing shot provides the backlit view.
 - Foliage: toolkit crowns with cards. Mid-distance broadleaf crowns still read as soft clumps, and palms dominate the skyline.
 - The west-bank and city houses are random boxes. Palace and temple interiors are massing only.
 - The brick courses are below thumb resolution.
 - Galleries end in solid corner blocks. Soil depth is implied.
-- Build time is 72–97 s, depending on CPU load from other agents, with a peak RAM of about 4.7 GB. BUILDSTEP lines in the log give per-section times.
+- Build time is 72–104 s, depending on CPU load from other agents, with a peak RAM of about 3.2 GB in r3 preview runs (under the 6 GB cap). BUILDSTEP lines in the log give per-section times.
   - The bmesh accumulators now start a new chunk every 400 boxes: bmesh ops slow down as one bmesh grows, and this took the houses from 30 s to 2 s.
 - The opening shot now flies over the city to make the gardens legible, so the barley fields show only as a distant green-gold band on the west bank. They are clearer in earlier test angles.
-- The toolkit head-shawl reads as a pale hood from behind, and the toolkit Babylonian shawl is still a fairly narrow diagonal band.
-- Near-camera crowns in the walk shot (shot 5) are lush, but the cards on the crown cores still show some faceting in deep shade.
+- The broad wrap, the nape curls and the lady's back veil are built in the scene file on top of the toolkit figure. From behind, the curls read as a dark beaded band at the nape.
+- Shot 5: the pomegranate and cypress crowns still read as stacked leaf balls (toolkit clump habit) rather than open twiggy crowns. Near crowns still show flat card facets close to the lens.
+- Shot 6: the vine-leaf teeth and the added tendrils and flower clusters are small at preview size; the leaf silhouettes are the main read.
 - The relay is small in the hero reveal. It reads clearly in the gallery shot's closing view and at final resolution, but not at thumb size.
