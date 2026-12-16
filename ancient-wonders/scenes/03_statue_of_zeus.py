@@ -177,7 +177,7 @@ def mat_himation(name):
     L.new(msk.outputs[0], inv.inputs[1])
     L.new(inv.outputs[0], p.inputs['Metallic'])
     rr = n.new('ShaderNodeMapRange')
-    rr.inputs['To Min'].default_value = 0.26; rr.inputs['To Max'].default_value = 0.06
+    rr.inputs['To Min'].default_value = 0.33; rr.inputs['To Max'].default_value = 0.06
     L.new(msk.outputs[0], rr.inputs['Value']); L.new(rr.outputs['Result'], p.inputs['Roughness'])
     bn = n.new('ShaderNodeTexNoise'); bn.inputs['Scale'].default_value = 9.0; bn.inputs['Detail'].default_value = 6
     L.new(tc.outputs['Object'], bn.inputs['Vector'])
@@ -397,7 +397,7 @@ def figure(name, h, mat, pose='stand', robe=None, wings=None, subdiv=1, mat2=Non
     edges = [(keys.index(a), keys.index(b)) for a, b in FE]
     radii = [tuple(r * s for r in FR[k]) if isinstance(FR[k], tuple) else FR[k] * s for k in keys]
     parts = [W.skeleton_statue(name + '_b', verts, edges, radii, mat, subdiv=subdiv)]
-    if robe is not None and pose in ('stand', 'arms_up', 'offer', 'stride'):
+    if robe is not None and pose in ('stand', 'arms_up', 'offer', 'stride', 'fight'):
         rm = mat2 or mat
         prof = [(0.12 * s, 1.36 * s), (0.17 * s, 1.25 * s), (0.135 * s, 1.0 * s), (0.18 * s, 0.6 * s),
                 (0.24 * s, 0.2 * s), (0.27 * s, 0.03 * s)]
@@ -409,12 +409,20 @@ def figure(name, h, mat, pose='stand', robe=None, wings=None, subdiv=1, mat2=Non
     if wings:
         a = Acc()
         for sd in (-1, 1):
-            b0 = Vector((-0.08 * s, sd * 0.08 * s, 1.38 * s))
-            pts = [b0, b0 + Vector((-0.25 * s, sd * 0.32 * s, 0.35 * s)), b0 + Vector((-0.42 * s, sd * 0.5 * s, 0.6 * s)),
-                   b0 + Vector((-0.4 * s, sd * 0.42 * s, 0.1 * s)), b0 + Vector((-0.3 * s, sd * 0.2 * s, -0.35 * s))]
-            a.tri(pts[0], pts[1], pts[4]); a.tri(pts[1], pts[2], pts[3]); a.tri(pts[1], pts[3], pts[4])
-        wo = a.obj(name + '_w', mat2 or mat)
-        sol = wo.modifiers.new('s', 'SOLIDIFY'); sol.thickness = 0.03 * s
+            root_ = Vector((-0.07 * s, sd * 0.07 * s, 1.36 * s))
+            # wing: shoulder -> wrist arc, then a fan of long feathers sweeping down/back
+            arm = [root_, root_ + Vector((-0.15 * s, sd * 0.2 * s, 0.22 * s)), root_ + Vector((-0.3 * s, sd * 0.3 * s, 0.5 * s))]
+            for f in range(9):
+                t = f / 8
+                base = arm[1].lerp(arm[2], t) if t > 0.3 else arm[0].lerp(arm[1], t / 0.3)
+                L_ = (0.35 + 0.45 * (1 - abs(t - 0.6))) * s
+                dirv = Vector((-0.55, sd * 0.25, -1.0 + 1.3 * t)).normalized()
+                side = Vector((0.6, sd * 0.2, 0.3)).normalized() * 0.07 * s
+                tip = base + dirv * L_
+                a.quad(base - side, base + side, tip + side * 0.4, tip - side * 0.4)
+            a.tube(arm, [0.035 * s, 0.03 * s, 0.02 * s], 6)
+        wo = a.obj(name + '_w', mat2 or mat, smooth=True)
+        sol = wo.modifiers.new('s', 'SOLIDIFY'); sol.thickness = 0.02 * s
         parts.append(wo)
     return W.join(parts, name)
 
@@ -713,8 +721,8 @@ def build_pediments(M):
                 continue
             base_h = {'stand': 1.7, 'fight': 1.75, 'kneel': 1.28, 'seated': 0.98}[kind]
             h = 1.7 * hm / base_h
-            robe = 'long' if (kind == 'stand' and k in (1, 2)) else None
-            fg = figure('PedFig', h, mar if k % 3 else paint, pose=kind, robe=robe, mat2=paint)
+            robe = 'long' if kind == 'stand' and k in (1, 2, 3, 4) else ('short' if kind in ('stand', 'fight') else None)
+            fg = figure('PedFig', h, mar, pose=kind, robe=robe, mat2=paint)
             fg.location = (xf, y, floor_z)
             fg.rotation_euler = (0, 0, rz_out + (0.0 if kind in ('stand',) else (0.7 if y < 0 else -0.7)))
     return col
@@ -949,9 +957,9 @@ def build_zeus(M, col):
     # ---- body (skin-modifier skeleton, human units scaled by K) ----
     J = [
         ('pelvis', (0.0, 0, 0.13), (0.13, 0.165)), ('waist', (0.015, 0, 0.30), (0.12, 0.14)),
-        ('chest', (0.0, 0, 0.47), (0.125, 0.165)), ('neckb', (-0.005, 0, 0.635), (0.085, 0.095)),
-        ('neck', (0.005, 0, 0.70), 0.065), ('head', (0.025, 0, 0.795), (0.095, 0.088)), ('crown', (0.01, 0, 0.865), 0.078),
-        ('chin', (0.085, 0, 0.735), 0.045),
+        ('chest', (0.0, 0, 0.47), (0.125, 0.165)), ('neckb', (-0.005, 0, 0.635), (0.07, 0.085)),
+        ('neck', (0.008, 0, 0.70), 0.056), ('head', (0.025, 0, 0.795), (0.088, 0.074)), ('crown', (0.01, 0, 0.862), 0.068),
+        ('chin', (0.08, 0, 0.735), 0.04),
         ('shL', (-0.01, 0.185, 0.615), 0.075), ('elL', (0.02, 0.37, 0.47), 0.052), ('haL', (0.10, 0.42, 0.58), 0.042),
         ('shR', (-0.01, -0.185, 0.615), 0.075), ('elR', (0.05, -0.265, 0.355), 0.052), ('haR', (0.32, -0.285, 0.385), 0.04),
         ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.41), 0.042), ('toL', (0.60, 0.14, -0.475), 0.034),
@@ -969,23 +977,27 @@ def build_zeus(M, col):
     # musculature masses (ivory): pectorals, deltoids, abdomen, forearm/hands
     mu = Acc()
     for sd in (-1, 1):
-        mu.ell(U(0.095, sd * 0.085, 0.525), (0.05 * K, 0.085 * K, 0.06 * K), Matrix.Rotation(-sd * 0.15, 4, 'Z'), sub=3)
-        mu.ell(U(-0.005, sd * 0.2, 0.6), (0.075 * K, 0.07 * K, 0.085 * K), sub=3)
-    mu.ell(U(0.08, 0, 0.36), (0.07 * K, 0.115 * K, 0.11 * K), sub=3)
+        mu.ell(U(0.1, sd * 0.078, 0.53), (0.03 * K, 0.075 * K, 0.05 * K), Matrix.Rotation(-sd * 0.2, 4, 'Z') @ Matrix.Rotation(0.25, 4, 'Y'), sub=3)
+        mu.ell(U(-0.005, sd * 0.2, 0.6), (0.07 * K, 0.065 * K, 0.08 * K), sub=3)
+        for z in (0.44, 0.39, 0.34):
+            mu.ell(U(0.118, sd * 0.03, z), (0.02 * K, 0.028 * K, 0.022 * K), sub=2)
+        mu.ell(U(0.08, sd * 0.1, 0.38), (0.035 * K, 0.04 * K, 0.07 * K), sub=2)        # obliques
+        mu.tube([U(0.06, sd * 0.02, 0.628), U(0.045, sd * 0.1, 0.632), U(0.015, sd * 0.175, 0.64)], [0.012 * K] * 3, 8)  # clavicles
+    mu.ell(U(0.095, 0, 0.3), (0.035 * K, 0.08 * K, 0.045 * K), sub=3)
     mu.ell(U(0.035, -0.275, 0.38), (0.05 * K, 0.045 * K, 0.04 * K), sub=2)       # right forearm mass
     mu.ell(U(0.35, -0.29, 0.405), (0.085 * K, 0.055 * K, 0.022 * K), sub=3)      # right hand, palm up
     for f in range(4):
         mu.ell(U(0.425, -0.31 + f * 0.017, 0.408), (0.035 * K, 0.008 * K, 0.009 * K), sub=1)
     mu.ell(U(0.10, 0.42, 0.58), (0.05 * K, 0.045 * K, 0.06 * K), sub=3)          # left fist on the sceptre
     # face: brow, nose, lips; eyes inlaid (dark stone)
-    mu.ell(U(0.105, 0, 0.835), (0.025 * K, 0.07 * K, 0.017 * K), sub=3)
+    mu.ell(U(0.097, 0, 0.833), (0.022 * K, 0.06 * K, 0.014 * K), sub=3)
     nb = bmesh.new()
-    nose_tip = U(0.13, 0, 0.79)
-    v = [nb.verts.new(p) for p in (U(0.112, -0.016, 0.775), U(0.112, 0.016, 0.775), U(0.115, 0, 0.828), nose_tip,
-                                   U(0.122, 0, 0.775))]
+    nose_tip = U(0.126, 0, 0.785)
+    v = [nb.verts.new(p) for p in (U(0.105, -0.015, 0.775), U(0.105, 0.015, 0.775), U(0.108, 0, 0.826), nose_tip,
+                                   U(0.118, 0, 0.775))]
     nb.faces.new((v[0], v[1], v[2])); nb.faces.new((v[0], v[3], v[1])); nb.faces.new((v[1], v[3], v[2])); nb.faces.new((v[2], v[3], v[0]))
     nose = W.bm_to_obj('Zeus_nose', nb, ivory, collection=col, smooth=False)
-    mu.ell(U(0.108, 0, 0.758), (0.012 * K, 0.026 * K, 0.008 * K), sub=2)
+    mu.ell(U(0.104, 0, 0.756), (0.01 * K, 0.022 * K, 0.007 * K), sub=2)
     mu.obj('Zeus_muscle', ivory, smooth=True, coll=col)
     ey = Acc()
     for sd in (-1, 1):
@@ -993,26 +1005,26 @@ def build_zeus(M, col):
     ey.obj('Zeus_eyes', M['eye'], smooth=True, coll=col)
     # ---- hair, beard, moustache (gold) ----
     hb = Acc()
-    hb.ell(U(-0.028, 0, 0.845), (0.108 * K, 0.104 * K, 0.072 * K), Matrix.Rotation(0.25, 4, 'Y'), sub=3)   # hair cap
-    hb.ell(U(-0.01, 0, 0.885), (0.08 * K, 0.08 * K, 0.03 * K), sub=3)
-    hb.ell(U(0.085, 0, 0.71), (0.05 * K, 0.075 * K, 0.085 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
-    hb.ell(U(0.105, 0, 0.665), (0.035 * K, 0.055 * K, 0.06 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
+    hb.ell(U(-0.025, 0, 0.848), (0.1 * K, 0.086 * K, 0.068 * K), Matrix.Rotation(0.25, 4, 'Y'), sub=3)   # hair cap
+    hb.ell(U(-0.012, 0, 0.885), (0.07 * K, 0.068 * K, 0.03 * K), sub=3)
+    hb.ell(U(0.08, 0, 0.712), (0.048 * K, 0.062 * K, 0.078 * K), Matrix.Rotation(-0.25, 4, 'Y'), sub=3)   # beard
+    hb.ell(U(0.1, 0, 0.668), (0.033 * K, 0.045 * K, 0.055 * K), Matrix.Rotation(-0.35, 4, 'Y'), sub=2)
     for sd in (-1, 1):
         hb.ell(U(0.114, sd * 0.02, 0.764), (0.009 * K, 0.024 * K, 0.006 * K), Matrix.Rotation(sd * 0.35, 4, 'X'), sub=2)  # moustache
-        hb.ell(U(0.07, sd * 0.06, 0.74), (0.03 * K, 0.03 * K, 0.06 * K), sub=2)          # beard cheeks
+        hb.ell(U(0.065, sd * 0.052, 0.74), (0.028 * K, 0.026 * K, 0.055 * K), sub=2)          # beard cheeks
         for k in range(4):                                                         # long locks to the shoulders
             y0 = sd * (0.065 + 0.012 * k)
             hb.tube([U(-0.02 - 0.02 * k, y0, 0.82), U(-0.035 - 0.02 * k, sd * (0.09 + 0.01 * k), 0.73),
                      U(-0.03 - 0.02 * k, sd * (0.1 + 0.012 * k), 0.64)], [0.022 * K, 0.02 * K, 0.012 * K], 8)
     for k in range(9):                                                             # beard curls
         th = (k / 8 - 0.5) * 2.2
-        hb.ell(U(0.1 + 0.02 * math.cos(th), 0.06 * math.sin(th), 0.68 + 0.012 * (k % 3)), (0.016 * K, 0.016 * K, 0.02 * K), sub=1)
+        hb.ell(U(0.095 + 0.02 * math.cos(th), 0.05 * math.sin(th), 0.68 + 0.012 * (k % 3)), (0.016 * K, 0.016 * K, 0.02 * K), sub=1)
     hb.obj('Zeus_hair', M['gold_hair'], smooth=True, coll=col)
     # ---- olive wreath (gold sprays with green glass leaves) ----
     wl = Acc(); wg = Acc()
     for k in range(46):
         th = math.pi * 0.95 * (k / 45 * 2 - 1)
-        c = U(-0.012 + 0.108 * math.cos(th), 0.104 * math.sin(th), 0.853 + 0.012 * math.cos(th))
+        c = U(-0.02 + 0.1 * math.cos(th), 0.09 * math.sin(th), 0.857 + 0.012 * math.cos(th))
         tang = Vector((-math.sin(th), math.cos(th), 0))
         rot = tang.to_track_quat('X', 'Z').to_matrix().to_4x4() @ Matrix.Rotation(0.5 if k % 2 else -0.5, 4, 'Z')
         (wl if k % 3 else wg).ell(c, (0.022 * K, 0.007 * K, 0.004 * K), rot, sub=1)
@@ -1032,34 +1044,80 @@ def build_zeus(M, col):
                      (0.016 * K, (0.008 if k else 0.011) * K, 0.01 * K), sub=2)
     toes.obj('Zeus_toes', ivory, smooth=True, coll=col)
 
-    # ---- the himation: lap and legs (lofted shell with folds) ----
-    S = [(0.06, 0.315), (0.16, 0.245), (0.30, 0.205), (0.44, 0.17), (0.535, 0.13), (0.595, 0.06), (0.62, -0.05),
-         (0.63, -0.18), (0.63, -0.30), (0.625, -0.385)]
+    # ---- the himation: wrapped across the lap and both legs, falling in vertical folds ----
+    def leg_cover(name, pts, radii, amps, nf=7, ph0=0.0):
+        rings = []
+        nseg = 36
+        for i, p in enumerate(pts):
+            a_ = pts[max(0, i - 1)]; b_ = pts[min(len(pts) - 1, i + 1)]
+            T = (Vector(b_) - Vector(a_)).normalized()
+            ax = T.cross(Vector((0, 1, 0)))
+            if ax.length < 1e-3:
+                ax = Vector((0, 0, 1))
+            ax.normalize(); bx = T.cross(ax).normalized()
+            ring = []
+            for k in range(nseg):
+                th = 2 * math.pi * k / nseg
+                rr = radii[i] * (1 + amps[i] * math.sin(nf * th + ph0 + 0.35 * i) + 0.4 * amps[i] * math.sin(2 * nf * th + 1.7 * i))
+                q = Vector(p) + (ax * math.cos(th) + bx * math.sin(th)) * rr
+                if i == len(pts) - 1:
+                    q.z += 0.012 * math.sin(3 * th + ph0)
+                ring.append(U(*q))
+            rings.append(ring)
+        o = loft(name, rings, drape, closed=True, solid=0.06, coll=col)
+        ss_ = o.modifiers.new('sub', 'SUBSURF'); ss_.levels = 1; ss_.render_levels = 1
+        return o
+    for sd, sx, ph0 in ((1, 0.475, 0.0), (-1, 0.53, 1.3)):
+        pts = [(0.0, sd * 0.1, 0.115), (0.2, sd * 0.112, 0.112), (0.38, sd * 0.12, 0.1), (0.46, sd * 0.124, 0.06),
+               (sx, sd * 0.126, -0.03), (sx, sd * 0.128, -0.14), (sx, sd * 0.13, -0.26), (sx + 0.005, sd * 0.13, -0.375)]
+        radii = [0.11, 0.1, 0.088, 0.084, 0.072, 0.07, 0.074, 0.084]
+        amps = [0.03, 0.05, 0.06, 0.07, 0.1, 0.12, 0.14, 0.16]
+        leg_cover('Zeus_himation_leg%d' % sd, pts, radii, amps, nf=7 if sd > 0 else 8, ph0=ph0)
+    # lap sheet bridging the thighs (diagonal tension folds toward the left knee)
     rings = []
-    nU = 41
-    for i, (sx, sz) in enumerate(S):
-        t = i / (len(S) - 1)
-        a_ = S[max(0, i - 1)]; b_ = S[min(len(S) - 1, i + 1)]
-        T = Vector((b_[0] - a_[0], 0, b_[1] - a_[1])).normalized()
-        N = Vector((-T.z, 0, T.x))
-        if N.x < 0 and N.z < 0:
-            N = -N
-        Ry = 0.272 + 0.02 * t
-        Rn = 0.13 if t < 0.5 else 0.13 + 0.06 * (t - 0.5)
+    for i in range(9):
+        t = i / 8
+        xs = 0.04 + 0.43 * t
+        zt = 0.29 - 0.1 * t - 0.03 * t * t
         ring = []
-        hem = 0.0
-        for k in range(nU):
-            ph = -1.95 + 3.9 * k / (nU - 1)
-            fold = 0.045 * math.sin(ph * 7 + i * 0.6) * (0.25 + t) + 0.02 * math.sin(ph * 15 + 1.3 * i)
-            valley = -0.035 * math.exp(-(ph / 0.32) ** 2) if t < 0.45 else -0.075 * math.exp(-(ph / 0.3) ** 2) * min(1.0, (t - 0.4) * 4)
-            valley += 0.03 * math.exp(-((abs(ph) - 0.62) / 0.28) ** 2)
-            cen = Vector((sx, 0, sz)) - N * Rn
-            p = cen + Vector((0, 1, 0)) * Ry * math.sin(ph) * (1 + 0.5 * fold) + N * (Rn * math.cos(ph) * (1 + fold) + valley)
-            if i == len(S) - 1:
-                p.z += 0.015 * math.sin(ph * 5)
-            ring.append(U(*p))
+        for k in range(25):
+            y = -0.21 + 0.42 * k / 24
+            z = zt - 0.028 * math.exp(-(y / 0.07) ** 2) - 2.2 * max(0.0, abs(y) - 0.12) ** 2 + 0.009 * math.sin(y * 55 + t * 9)
+            ring.append(U(xs + 0.01 * math.sin(y * 40), y, z))
         rings.append(ring)
-    loft('Zeus_himation_lap', rings, drape, solid=0.08, coll=col)
+    lo_ = loft('Zeus_himation_lapsheet', rings, drape, solid=0.06, coll=col)
+    lo_.modifiers.new('sub', 'SUBSURF').levels = 1
+    # curtain hanging between the knees down to the footstool in deep vertical folds
+    rings = []
+    for i in range(9):
+        t = i / 8
+        z = 0.03 - 0.45 * t
+        sag = 0.03 * (1 - t)
+        ring = []
+        for k in range(33):
+            u = -1 + 2 * k / 32
+            y = 0.115 * u
+            top_drop = 0.05 * (1 - u * u) * (1 - t)
+            x = 0.53 - 0.03 * u + 0.022 * math.sin(u * 4.5 * math.pi + 0.4) * (0.5 + 0.7 * t) - 0.01 * (1 - u * u)
+            zz = z - top_drop + (0.01 * math.sin(u * 7) if i == 8 else 0)
+            ring.append(U(x, y, zz))
+        rings.append(ring)
+    cu = loft('Zeus_himation_curtain', rings, drape, solid=0.06, coll=col)
+    cu.modifiers.new('sub', 'SUBSURF').levels = 1
+    # himation end falling from the left thigh beside the throne seat
+    rings = []
+    for i in range(8):
+        t = i / 7
+        z = 0.12 - 0.5 * t
+        ring = []
+        for k in range(17):
+            u = -1 + 2 * k / 16
+            x = 0.12 + 0.18 * u
+            y = 0.225 + 0.018 * math.sin(u * 3.5 * math.pi + i * 0.3) * (0.4 + t)
+            ring.append(U(x, y, z + 0.02 * (1 - u * u) * t))
+        rings.append(ring)
+    sf = loft('Zeus_himation_fall', rings, drape, solid=0.06, coll=col)
+    sf.modifiers.new('sub', 'SUBSURF').levels = 1
     # rolled upper edge of the himation around the waist
     roll = []
     for k in range(25):
@@ -1407,7 +1465,7 @@ def build(quality):
                        courses=dict(h=1e6, w=0, depth=0))
     M['marble'] = W.mat('ParianMarble', '#EFEBE2', rough=0.45, var=0.03, var_scale=1.0, sss=0.15, sss_radius=(0.9, 0.8, 0.7))
     M['pmarble'] = W.mat('PedimentMarble', '#EDE7DA', rough=0.5, var=0.03, var_scale=2.0)
-    M['pmarble_paint'] = W.mat('PedimentPainted', '#A8322A', rough=0.6, var=0.25, var_scale=3.0, var_color='#1F4E9A')
+    M['pmarble_paint'] = W.mat('PedimentPainted', '#7D8CA6', rough=0.6, var=0.2, var_scale=3.0, var_color='#A8746A')
     M['tile'] = W.mat('MarbleTiles', '#EFEBE2', rough=0.45, var=0.05, var_scale=0.6, dirt=0.05, dirt_color='#BDB39F')
     M['blue'] = W.mat('PaintBlue', '#1F4E9A', rough=0.6)
     M['red'] = W.mat('PaintRed', '#A8322A', rough=0.6)
@@ -1492,8 +1550,9 @@ def build(quality):
                                     (8, (11.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
                setup=set_exposure(EXT_EXPOSURE, [(1, 0.3), (70, 0.6), (192, INT_EXPOSURE)], spp_mult=INT_SPP)),
         # 4: cella and pool - low crane over the oil; the gold is seen reflected before the god himself
-        W.Shot('pool', 26, 10, [(0, (5.2, -0.9, Z + 1.0), (-1.6, -0.3, Z + 0.1), 50),
-                                (10, (7.0, -0.5, Z + 3.4), (-8.0, 0, Z + 6.0), 50)],
+        W.Shot('pool', 26, 10, [(0, (5.0, -0.9, Z + 1.6), (-1.4, -0.3, Z + 0.1), 50),
+                                (5, (5.4, -0.8, Z + 2.0), (-1.8, -0.2, Z + 0.3), 50),
+                                (10, (7.4, -0.5, Z + 3.6), (-8.0, 0, Z + 6.5), 50)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - 18 mm at eye height on the pool kerb, tilt from the footstool lions to the face
         W.Shot('reveal', 36, 10, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),

@@ -340,35 +340,39 @@ def lion_statue(name, mat, mane_mat):
     return W.join([body, mane], name)
 
 
-def statue_person(name, kind, seed, mats, height=1.8, pose=None):
-    """Baked marble statue from an articulated figure. kind: dynast_m/dynast_f/greek/persian/hunter/rider."""
+DRAPE = ['#B8935C', '#A2513F', '#55719A', '#71805A', '#EAE3D6', '#C9A77A']
+
+
+def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, mantle=None):
+    """Baked statue from an articulated figure: marble flesh, painted (muted) drapery.
+    kind: dynast_m / dynast_f / greek / persian / hunter / rider / charioteer."""
     rnd = random.Random(seed)
     marble, paints = mats['statue'], mats['paints']
-    kw = dict(skin='#EEE8DC', cloth='#EAE3D6', hair='#7A5A3C', seed=seed, mats_cache=mats['mc'])
+    drape = drape or '#EAE3D6'
+    kw = dict(skin='#EEE8DC', hair='#6E5236', seed=seed, mats_cache=mats['mc'])
+    long_dress = kind in ('dynast_m', 'dynast_f', 'charioteer')
     if kind == 'dynast_m':
-        p = W.make_person(name, height, garment='himation', cloth2=rnd.choice(['#A8322A', None, None, None]),
-                          beard=True, **kw)
+        p = W.make_person(name, height, garment='chiton', cloth=drape, cloth2=mantle, beard=True, **kw)
     elif kind == 'dynast_f':
-        p = W.make_person(name, height, garment='himation', female=True, cloth2=rnd.choice(['#2E5A9A', None, None]),
-                          headgear='polos', headgear_color='#E6DFD2', **kw)
+        p = W.make_person(name, height, garment='chiton', female=True, cloth=drape, cloth2=mantle,
+                          headgear=rnd.choice(['polos', 'fillet', None]), headgear_color='#D4AF37', **kw)
     elif kind == 'greek':
-        p = W.make_person(name, height, garment='tunic', headgear='helmet', headgear_color='#E6DFD2',
-                          cloth2='#A8322A' if rnd.random() < 0.5 else None, beard=rnd.random() < 0.5, **kw)
+        p = W.make_person(name, height, garment='tunic', cloth=drape, headgear='helmet', headgear_color='#E6DFD2',
+                          beard=rnd.random() < 0.5, **kw)
     elif kind == 'persian':
-        p = W.make_person(name, height, garment='robe', headgear='cap', headgear_color='#2E5A9A',
-                          beard=True, belt_color='#A8322A', **kw)
+        p = W.make_person(name, height, garment='robe', cloth=drape, headgear='cap', headgear_color='#55719A',
+                          beard=True, belt_color='#A2513F', **kw)
     elif kind == 'rider':
-        p = W.make_person(name, height, garment='tunic', cloth2='#A8322A' if rnd.random() < 0.5 else None,
+        p = W.make_person(name, height, garment='tunic', cloth=drape, cloth2=mantle,
                           headgear='petasos' if rnd.random() < 0.4 else None, headgear_color='#E6DFD2', **kw)
-    elif kind == 'charioteer':   # long belted chiton (xystis), no hat
-        p = W.make_person(name, height, garment='chiton', belt_color='#A8322A', **kw)
+    elif kind == 'charioteer':   # long belted chiton (xystis)
+        p = W.make_person(name, height, garment='chiton', cloth=drape, belt_color='#A2513F', female=(pose == 'artemisia'),
+                          cloth2=mantle, beard=(pose != 'artemisia'), **kw)
     else:  # hunter
-        p = W.make_person(name, height, garment='tunic', beard=rnd.random() < 0.5,
-                          cloth2='#2E5A9A' if rnd.random() < 0.3 else None, **kw)
+        p = W.make_person(name, height, garment='tunic', cloth=drape, beard=rnd.random() < 0.5, **kw)
     s = height / 1.7
     legL, legR, armL, armR = [bpy.data.objects[n] for n in p['limbs']]
     pose = pose or kind
-    extra = []
     if pose in ('greek', 'persian', 'hunter'):
         legL.rotation_euler = (-0.55, 0.06, 0); legR.rotation_euler = (0.45, -0.05, 0)
         armR.rotation_euler = (-2.5 + rnd.uniform(-0.3, 0.3), -0.25, 0)    # weapon arm raised
@@ -376,29 +380,49 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None):
         if pose != 'hunter':
             bm = bmesh.new()
             add_cyl(bm, (0, 0, 0), 0.3 * s, 0.05 * s, axis='Y', segs=18)
-            sh = W.bm_to_obj(name + '_shield', bm, paints['#A8322A'] if pose == 'greek' else marble)
+            sh = W.bm_to_obj(name + '_shield', bm, paints['#A8322A'] if pose == 'greek' else paints['#2E5A9A'])
             sh.parent = armL; sh.location = (-0.05 * s, -0.12 * s, -0.5 * s); sh.rotation_euler = (1.25, 0, 0)
         bm = bmesh.new()
-        W._tube(bm, [(0.02 * s, -0.05 * s, -0.62 * s + 0.0), (0.02 * s, -0.05 * s, -0.62 * s - 1.2 * s)], [0.018 * s, 0.014 * s], 5)
+        W._tube(bm, [(0.02 * s, -0.05 * s, -0.62 * s), (0.02 * s, -0.05 * s, -1.82 * s)], [0.018 * s, 0.014 * s], 5)
         sp = W.bm_to_obj(name + '_spear', bm, marble)
         sp.parent = armR; sp.location = (0, 0, 0.5 * s)
     elif pose == 'rider':
         legL.rotation_euler = (-0.9, 0.55, 0); legR.rotation_euler = (-0.9, -0.55, 0)
         armR.rotation_euler = (-2.0, -0.3, 0); armL.rotation_euler = (-0.8, 0.1, 0)
-    elif pose == 'dynast_m':
-        armR.rotation_euler = (-0.35, -0.12, 0); armL.rotation_euler = (-0.15, 0.08, 0)
-        legR.rotation_euler = (0.12, 0, 0)
-    elif pose == 'dynast_f':
-        armR.rotation_euler = (-0.9, -0.1, 0); armL.rotation_euler = (-0.1, 0.05, 0)
+    elif pose == 'orator':
+        armR.rotation_euler = (-1.5, -0.25, 0); armL.rotation_euler = (-0.35, 0.18, 0); legR.rotation_euler = (0.15, 0, 0)
+    elif pose == 'greet':
+        armR.rotation_euler = (-2.7, -0.45, 0); armL.rotation_euler = (-0.2, 0.1, 0); legL.rotation_euler = (-0.18, 0, 0)
+    elif pose == 'contra':
+        armR.rotation_euler = (-0.1, -0.28, 0); armL.rotation_euler = (-1.0, 0.1, 0); legL.rotation_euler = (-0.22, 0.04, 0)
+        legR.rotation_euler = (0.1, 0, 0)
+    elif pose == 'veiled':
+        armR.rotation_euler = (-2.1, 0.35, 0); armL.rotation_euler = (-0.75, -0.35, 0)
+    elif pose == 'scepter':
+        armR.rotation_euler = (-1.1, -0.35, 0); armL.rotation_euler = (-0.15, 0.12, 0); legR.rotation_euler = (0.16, 0, 0)
+        bm = bmesh.new()
+        W._tube(bm, [(0.02 * s, -0.04 * s, 0.6 * s), (0.02 * s, -0.04 * s, -1.25 * s)], [0.022 * s, 0.02 * s], 6)
+        st = W.bm_to_obj(name + '_staff', bm, mats['gold']); st.parent = armR
+        st.location = (0, 0, -0.62 * s); st.rotation_euler = (1.1, 0, 0)
+    elif pose in ('charioteer', 'artemisia'):
+        armR.rotation_euler = (-1.25, -0.1, 0); armL.rotation_euler = (-1.25, 0.1, 0)
+    # carved drapery folds on long garments (vertical ridges down the front and sides)
+    if long_dress:
+        bm = bmesh.new()
+        for k in range(9):
+            a_ = -1.1 + k * 0.275
+            x0, y0 = math.sin(a_) * 0.15 * s, -math.cos(a_) * 0.12 * s
+            x1, y1 = math.sin(a_) * 0.215 * s, -math.cos(a_) * 0.17 * s
+            W._tube(bm, [(x0, y0, 0.98 * s), (x1, y1, 0.12 * s)], [0.012 * s, 0.022 * s], 5)
+        fo = W.bm_to_obj(name + '_folds', bm, mats['mc'][('cloth', drape)] if ('cloth', drape) in mats['mc'] else marble,
+                         smooth=True)
+        fo.parent = p
     ob = W.bake_person(p, name + '_baked')
-    # remap: skin + garment -> marble, keep paint on mantles/helmets/belts, hair painted
+    # remap: flesh and undyed drapery -> marble; painted drapery keeps its (muted) colour
     for i, m in enumerate(ob.data.materials):
         nm = m.name
-        if nm.startswith('skin_') or nm.startswith('cloth_#') or nm.startswith('hg_#E6') or nm.startswith('Marble'):
+        if nm.startswith('skin_') or nm.startswith('cloth_#EAE3D6') or nm.startswith('cloth2_#EAE3D6') or nm.startswith('hg_#E6'):
             ob.data.materials[i] = marble
-        elif nm.startswith('cloth2_') or nm.startswith('belt_') or nm.startswith('hg_'):
-            col = '#' + nm.split('#')[-1][:6]
-            ob.data.materials[i] = paints.get(col, marble)
     return W.hide_template(ob)
 
 
@@ -636,23 +660,28 @@ def build_mausoleum(M):
         if o.parent is None and o is not qroot:
             o.parent = qroot
 
-    # ---- statues: portraits between the columns ----
-    port = [statue_person('PortraitM%d' % i, 'dynast_m', 400 + i, M) for i in range(3)] + \
-           [statue_person('PortraitF%d' % i, 'dynast_f', 410 + i, M) for i in range(2)]
+    # ---- statues: portraits between the columns (~3 m) and colossal dynasts on ledge 3 ----
+    poses_m = ['orator', 'contra', 'greet', 'scepter', 'contra']
+    poses_f = ['veiled', 'contra', 'orator']
+    dyn = []
+    for i in range(6):
+        dyn.append(statue_person('DynM%d' % i, 'dynast_m', 500 + i, M, pose=poses_m[i % 5], drape=DRAPE[i % 6],
+                                 mantle=DRAPE[(i + 2) % 6] if i % 2 == 0 else None))
+    for i in range(4):
+        dyn.append(statue_person('DynF%d' % i, 'dynast_f', 510 + i, M, pose=poses_f[i % 3], drape=DRAPE[(i + 3) % 6],
+                                 mantle=DRAPE[(i + 1) % 6] if i % 2 else None))
     ped = W.box('PortraitPed', (0.95, 0.95, 0.45), (0, 0, 0.225), marble); W.hide_template(ped)
     for k, (x, y, r) in enumerate(intercolumn_positions()):
         W.instance(ped, (x, y, Z_STYLO), (0, 0, r), 1.0, mon)
-        W.instance(port[k % len(port)], (x, y, Z_STYLO + 0.45), (0, 0, r + rnd.uniform(-0.15, 0.15)), 3.0 / 1.8, mon)
-
-    # ---- podium statue ledges ----
-    # ledge 3 (top of C, z 14.8): colossal standing dynasts (3 m)
-    dyn = [statue_person('DynM%d' % i, 'dynast_m', 500 + i, M) for i in range(3)] + \
-          [statue_person('DynF%d' % i, 'dynast_f', 510 + i, M) for i in range(2)]
+        W.instance(dyn[(k * 3) % len(dyn)], (x, y, Z_STYLO + 0.45), (0, 0, r + rnd.uniform(-0.25, 0.25)),
+                   rnd.uniform(2.8, 3.15) / 1.8, mon)
+    # ledge 3 (top of C, z 14.8): colossal standing dynasts (~3 m), varied heights and stances
     for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(cx / 2 - 0.45, cy / 2 - 0.45, 2.6, margin=1.0)):
-        W.instance(dyn[k % len(dyn)], (x, y, 14.8), (0, 0, ro + rnd.uniform(-0.2, 0.2)), 3.0 / 1.8, mon)
+        W.instance(dyn[(k * 7 + side) % len(dyn)], (x, y, 14.8), (0, 0, ro + rnd.uniform(-0.35, 0.35)),
+                   rnd.uniform(2.75, 3.2) / 1.8, mon)
     # ledge 2 (top of B, z 9.0): heroic battle, Greeks v. Persians (2.4 m)
-    gr = [statue_person('Greek%d' % i, 'greek', 600 + i, M) for i in range(3)]
-    pe = [statue_person('Persian%d' % i, 'persian', 620 + i, M) for i in range(3)]
+    gr = [statue_person('Greek%d' % i, 'greek', 600 + i, M, drape=['#A2513F', '#EAE3D6', '#B8935C'][i]) for i in range(3)]
+    pe = [statue_person('Persian%d' % i, 'persian', 620 + i, M, drape=['#71805A', '#55719A', '#B8935C'][i]) for i in range(3)]
     for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(bx / 2 - 0.45, by / 2 - 0.45, 1.45, margin=0.9)):
         g = gr if k % 2 == 0 else pe
         face = ra + (0 if k % 2 == 0 else math.pi) + (0.6 if k % 2 == 0 else -0.6) * 0.8
@@ -661,8 +690,8 @@ def build_mausoleum(M):
     horses = [horse_statue('HuntHorse%d' % i, mstat, pose=i, scale=1.0, subdiv=1) for i in range(3)]
     for h_ in horses:
         W.hide_template(h_)
-    riders = [statue_person('Rider%d' % i, 'rider', 700 + i, M) for i in range(2)]
-    hunters = [statue_person('Hunter%d' % i, 'hunter', 720 + i, M) for i in range(3)]
+    riders = [statue_person('Rider%d' % i, 'rider', 700 + i, M, drape=['#EAE3D6', '#B8935C'][i], mantle='#A2513F') for i in range(2)]
+    hunters = [statue_person('Hunter%d' % i, 'hunter', 720 + i, M, drape=DRAPE[(i * 2) % 6]) for i in range(3)]
     boar = boar_statue('Boar', mstat); W.hide_template(boar)
     for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(ax / 2 - 0.45, ay / 2 - 0.45, 3.3, margin=1.5)):
         kind = k % 3
@@ -1149,6 +1178,7 @@ def build(quality):
     M['paints'] = {'#A8322A': W.mat('PaintRed', '#A8322A', 0.6), '#2E5A9A': W.mat('PaintBlue', '#2E5A9A', 0.6),
                    '#E6DFD2': M['statue'], '#EAE3D6': M['statue']}
     M['mc'] = {}
+    M['paints']['#A2513F'] = M['paints']['#A8322A']
     M['tuff'] = W.mat('GreenTuff', '#7A8068', rough=0.85, var=0.12, var_scale=2,
                       courses=dict(h=0.55, w=0.02, depth=0.25, vjoint=1.2, block_var=0.08))
     M['pave'] = W.mat('Pavement', '#A99F88', rough=0.7, var=0.06, var_scale=0.5,

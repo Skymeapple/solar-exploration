@@ -7,3 +7,4 @@ dist/
 ancient-wonders/x/
 __pycache__/
 *.pyc
+ancient-wonders/out/audio/*.wav
