@@ -18,7 +18,7 @@ export function makeMaterials() {
   const paving = T.brickTextures({ base: [180, 150, 108], joint: [70, 60, 50], seed: 14, weather: 0.5 });
   const ishtar = T.glazedTextures({ rows: ['bull', 'dragon'], ground: [30, 80, 148], seed: 21 });
   const lions = T.glazedTextures({ rows: ['lion', 'lion'], ground: [32, 84, 150], seed: 22 });
-  const throne = T.glazedTextures({ rows: ['palmette', 'lion'], ground: [26, 66, 146], seed: 23 });
+  const throne = T.glazedTextures({ rows: ['palmette', 'lion'], ground: [26, 66, 146], seed: 23, joints: true });
   const lime = T.plasterTextures({ base: [214, 202, 178], seed: 6 });
   const plainGlaze = T.glazedTextures({ rows: [], seed: 24, band: false, ground: [40, 78, 130] });
   const M = {
@@ -30,7 +30,7 @@ export function makeMaterials() {
     soil: triplanar(new THREE.MeshStandardMaterial({ map: T.gardenGroundTexture({}), roughness: 1 }), 0.12),
     ishtar: triplanar(new THREE.MeshStandardMaterial({ map: ishtar.map, normalMap: ishtar.normalMap, roughness: 0.2, metalness: 0.0 }), 1 / 8, 1.2),
     lions: triplanar(new THREE.MeshStandardMaterial({ map: lions.map, normalMap: lions.normalMap, roughness: 0.2 }), 1 / 8, 1.2),
-    throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.2 }), 1 / 8, 0.6),
+    throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.28 }), 1 / 8, 0.6),
     glaze: triplanar(new THREE.MeshStandardMaterial({ map: plainGlaze.map, normalMap: plainGlaze.normalMap, roughness: 0.18 }), 1 / 8, 0.45),
     limestone: triplanar(new THREE.MeshStandardMaterial({ map: lime.map, normalMap: lime.normalMap, roughness: 0.8, color: 0xe6dccb }), 0.35, 0.7),
     bitumen: new THREE.MeshStandardMaterial({ color: 0x2c2520, roughness: 0.35 }),
@@ -492,7 +492,7 @@ export function buildWaterStair(M) {
     { // culverts are blind relieving arches: brick infill set 0.5 m back; plinth stops at each opening
       const ox = [...new Set(fsh.userData.centres.flatMap((c) => [fcx - c, fcx + c]))].sort((p, q) => p - q);
       for (const x of ox) fw.push(box(x - 1.5, 0, -63.1, x + 1.5, 4.2, -60.0));
-      let a0 = fx0; for (const x of ox) { if (x - 1.5 > a0) fwBit.push(box(a0, 0, -63.72, x - 1.5, 0.6, -63.6)); a0 = x + 1.5; } if (a0 < fx1) fwBit.push(box(a0, 0, -63.72, fx1, 0.6, -63.6));
+      let a0 = fx0; for (const x of ox) { if (x - 1.5 > a0) fwBit.push(box(a0, 0, -63.72, x - 1.5, 0.6, -63.6)); a0 = x + 1.5; } if (a0 < fx1) fwBit.push(box(a0, 0, -63.72, fx1, 0.6, -63.6)); for (const x of ox) fwBit.push(box(x - 1.5, 0, -63.22, x + 1.5, 0.6, -63.1)); // the footing also runs across each blind culvert's infill
     }
     fwStone.push(box(fx0, 4.4, -63.95, fx1, 5.1, -63.6));
     fw.push(box(fx0, cy - 1.0, -63.95, fx1, cy - 0.6, -63.6));
@@ -510,7 +510,7 @@ export function buildWaterStair(M) {
   fw.push(box(C.x0 + 1.1, cy - 0.3, -60.4, C.x0 + 1.5, cy + 0.35, C.z0 + 0.5), box(C.x0 + 4, cy - 0.3, -60.4, C.x0 + 4.4, cy + 0.35, C.z0 + 0.5));
   water.push([C.x0 + 1.5, -60.4, C.x0 + 4, C.z0 + 0.5, cy - 0.05], [C.x0 + 0.5, C.z0 + 0.5, C.x1 - 0.5, C.z1 - 0.5, top - 0.15]);
   const grp = new THREE.Group();
-  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(rims, M.paving, { name: 'basin-rims' })); grp.add(mesh(bit.concat(ch), M.bitumen, { name: 'basins' })); grp.add(mesh(fw, M.brick, { name: 'feeder-wall' })); grp.add(crenellations(fwMerl, M.brick, 0.6)); grp.add(mesh(fwBit, M.bitumen, { name: 'feeder-bitumen', cast: false })); grp.add(mesh(wsBit, M.bitumen, { name: 'ws-bitumen', cast: false })); grp.add(mesh(wsStone, M.limestone, { name: 'ws-stone' })); grp.add(mesh(wsNiche, M.gallery, { name: 'ws-niches', cast: false })); grp.add(mesh(fwStone, M.limestone, { name: 'feeder-stone' }));
+  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(rims, M.paving, { name: 'basin-rims' })); grp.add(mesh(bit.concat(ch), M.bitumen, { name: 'basins' })); grp.add(mesh(fw, M.brick, { name: 'feeder-wall' })); grp.add(crenellations(fwMerl, M.brick, 0.6)); grp.add(mesh(fwBit, M.bitumen, { name: 'feeder-bitumen', cast: false })); grp.add(mesh(wsBit, M.bitumen, { name: 'ws-bitumen', cast: false })); grp.add(mesh(wsStone, M.limestone, { name: 'ws-stone' })); grp.add(mesh(wsNiche, M.brick, { name: 'ws-niches', cast: false })); /* blind niche: brick back in the frame's shadow (M.gallery read as open doorways) */ grp.add(mesh(fwStone, M.limestone, { name: 'feeder-stone' }));
   return { grp, basins, top: cy, water, cistern: { y: top - 0.15, outlet: { x: C.x0, z: C.z1 - 1.2 } } };
 }
 

@@ -85,7 +85,7 @@ export function buildCascades(scene, waterMat, cistern) {
   const falls = [], foamPts = [], rg = [], edge = [], stone = [], wet = [];
   const WK = L.WALK, CW = 1.6;
   const chute = (xTop, yTop, yBot, z, w = CW, face = null) => {
-    if (face !== null) wet.push(boxG(face - 0.01, yBot, z - w / 2 - 0.2, face + 0.005, yTop, z + w / 2 + 0.2)); // dark wet brick behind the fall
+    if (face !== null) wet.push(boxG(face - 0.01, yBot, z - w / 2 - 0.1, face + 0.005, yTop - 0.3, z + w / 2 + 0.1)); // dark wet brick behind the fall (from 0.3 m below the lip, only a little wider than the sheet)
     const h = yTop - yBot; const g = new THREE.PlaneGeometry(w, h, 1, 10); g.rotateY(-Math.PI / 2);
     const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); const s = Math.min(1, Math.max(0, (h / 2 - y) / h)); p.setX(i, -0.25 - 0.9 * Math.sqrt(s) * s); p.setZ(i, p.getZ(i) * (1 + 0.25 * s)); }
     g.translate(xTop, yBot + h / 2, z); g.computeVertexNormals(); falls.push(g); foamPts.push([xTop - 1.0, yBot + 0.05, z, w]);
@@ -140,7 +140,7 @@ export function buildCascades(scene, waterMat, cistern) {
     chute(L.RIVER.xEast - 2.8, 0.04, L.RIVER.level, z, 0.55);
   }
   const fallsMesh = new THREE.Mesh(mergeAll(falls), fallMat); fallsMesh.renderOrder = 2; grp.add(fallsMesh);
-  const wetM = new THREE.Mesh(mergeAll(wet), new THREE.MeshStandardMaterial({ color: 0x5e4a30, roughness: 0.3 })); wetM.receiveShadow = true; grp.add(wetM);
+  const wetM = new THREE.Mesh(mergeAll(wet), new THREE.MeshStandardMaterial({ color: 0x726250, roughness: 0.4 })); wetM.receiveShadow = true; grp.add(wetM);
   const wm = new THREE.Mesh(mergeAll(rg), waterMat); wm.receiveShadow = true; grp.add(wm);
   const bm = new THREE.Mesh(mergeAll(edge), new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.6 })); bm.receiveShadow = true; bm.castShadow = true; grp.add(bm);
   const sm = new THREE.Mesh(mergeAll(stone), new THREE.MeshStandardMaterial({ color: 0xb8a487, roughness: 0.85 })); sm.receiveShadow = true; sm.castShadow = true; sm.name = 'stone-lips'; grp.add(sm);

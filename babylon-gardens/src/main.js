@@ -230,7 +230,7 @@ anim.push((t) => { const z = Math.min(56, -1 + Math.max(0, t) * 0.95); donk.g.po
 for (const z of [-5.5, 5.5]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 95 + z }, -73.5, 0.1, z, -Math.PI / 2); anim.push((t) => g.stand(t)); }
 // soft contact shadows under the royal party and the other summit figures: in the s5 front shot the sun is behind
 // the camera, so their cast shadows fall out of view and the figures would float on the paving
-people.filter((p) => Math.abs(p.g.position.y - yTop) < 0.01).forEach((p) => addContactShadow(p));
+people.filter((p) => Math.abs(p.g.position.y - yTop) < 0.01).forEach((p) => addContactShadow(p, 0.55, 0.55));
 window.__people = people; window.__shadufs = shadufs;
 // wildlife (fauna.js): doves, swallows, egret line in s1; waders on the low-water mud bar; pelicans; coracles
 scene.add(Fauna.makeMudbar());
@@ -274,6 +274,7 @@ const grade = new ShaderPass({
       vec3 cc = clamp(col, 0.0, 1.0); col = mix(col, cc*cc*(3.0-2.0*cc), 0.3);
       // black point (lifts haze-milky wides back to a true black)
       col = max(col - uBlack, 0.0) / (uWhite - uBlack);
+      col = mix(col, 1.0 - 0.15 * exp(-(col - 0.85) / 0.15), step(0.85, col)); // soft shoulder: uWhite must not clip red on sunlit brick
       // vignette
       col *= 1.0 - 0.28*pow(length(c*vec2(1.0,0.75))*1.35, 2.2);
       // film grain

@@ -175,7 +175,7 @@ export function makeBirds() {
     const tl = new THREE.BoxGeometry(0.03, 0.008, 0.065).translate(0, 0.066, -0.095); tilt(tl);
     const sp = [tc(g, [0.92, 0.78, 0.64]), tc(belly, [1.2, 1.22, 1.24]), tc(tl, [0.62, 0.54, 0.48])]; // brown mantle, grey-white underparts
     sp.push(tc(new THREE.SphereGeometry(0.03, 8, 6).translate(0, 0.09, 0.062), [0.95, 0.82, 0.7])); // head (chestnut nape)
-    sp.push(tc(new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.45).scale(0.031, 0.022, 0.028).translate(0, 0.1, 0.066), [0.95, 0.98, 1.08])); // grey crown cap
+    sp.push(tc(new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.45).scale(0.031, 0.022, 0.028).translate(0, 0.1, 0.066), [0.8, 0.86, 1.0])); // grey crown cap
     sp.push(tc(new THREE.BoxGeometry(0.028, 0.03, 0.012).translate(0, 0.07, 0.088), [0.16, 0.14, 0.14])); // black bib
     for (const sx of [-1, 1]) {
       sp.push(tc(new THREE.BoxGeometry(0.006, 0.018, 0.022).translate(sx * 0.025, 0.086, 0.07), [1.3, 1.28, 1.25])); // pale cheek
@@ -188,7 +188,7 @@ export function makeBirds() {
     // three on the walk inside the s5 lens (|z| 3-4.5, outboard of the arbour posts), the rest on the bed edges
     const spots = [[23.8, -3.4, 1], [26.6, -4.1, 1], [27.3, 3.3, 1], [19.3, 6.3], [20.1, 5.7], [22.7, -5.8], [23.3, -6.4], [27.4, 5.9], [17.4, -6.1]];
     const im = new THREE.InstancedMesh(geo, std(0xffffff, 0.95, { vertexColors: true }), spots.length); const c = new THREE.Color();
-    spots.forEach((_, i) => im.setColorAt(i, c.set(i % 3 ? 0x7a6a5a : 0x6e5a48))); // greyer, so the warm s5 key does not push them orange
+    spots.forEach((_, i) => im.setColorAt(i, c.set(i % 3 ? 0x6a6662 : 0x605a54))); // greyer, so the warm s5 key does not push them orange
     im.castShadow = true; im.frustumCulled = false; grp.add(im); const d = new THREE.Object3D(); const ph = spots.map(() => r() * 10);
     parts.push({ grp: new THREE.Group(), update: (t) => {
       spots.forEach(([x, z, onWalk], i) => { const u = (t + ph[i]) % 2.3; const hop = u < 0.25 ? Math.sin(u / 0.25 * Math.PI) * 0.08 : 0; const n = Math.floor((t + ph[i]) / 2.3);

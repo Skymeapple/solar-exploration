@@ -92,7 +92,7 @@ function transmit(m, k = 0.3) {
     // fruit painted into the leaf cards is opaque: red-dominant texels (pomegranate, r-g ~0.3 in linear) get no
     // transmission, so in contre-jour (s5a) they silhouette as dark garnet beads instead of glowing scarlet. Autumn-yellow
     // leaves (r-g < 0.15) keep it; quince ochre is about half masked. Applied to the foliage() back-light term too.
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTransK;\nfloat fruitKeep( vec3 c ) { return 1.0 - 0.9 * smoothstep( 0.18, 0.32, c.r - c.g ); }')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTransK;\nfloat fruitKeep( vec3 c ) { return 1.0 - 0.97 * smoothstep( 0.12, 0.28, c.r - c.g ); }')
       .replace('gl_FragColor.rgb += diffuseColor.rgb * fogSunColor * uTransl', 'gl_FragColor.rgb += diffuseColor.rgb * fogSunColor * fruitKeep( diffuseColor.rgb ) * uTransl')
       .replace('#include <fog_fragment>', `
       #ifdef USE_FOG
@@ -113,12 +113,12 @@ function leafMat(key, texOpts, foliageOpts = {}, matOpts = {}, trans = 0.3) {
 const barkMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [92, 76, 60], seed: 77, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.95 }); triplanar(mm, 1.5, 1.0); foliage(mm, { amp: 0.25, flutter: 0, transl: 0, keepNormals: false }); return mm; })()); })();
 
 // old grapevine stock: grey-brown, exfoliating in long shaggy strips (static: it is tied to the arbour post, no wind)
-const stockMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [104, 92, 78], seed: 79, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.97 }); triplanar(mm, 3.0, 1.6); return mm; })()); })();
+const stockMat = (() => { let m; return () => m || (m = (() => { const t = T.plasterTextures({ base: [74, 64, 54], seed: 79, size: 256 }); const mm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughness: 0.97 }); triplanar(mm, 3.0, 1.6); return mm; })()); })();
 const smoothstepJS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // autumn: list of [share of instances, rgb multiplier] (per-instance leaf tint); stems: extra leaning stems from the base
 export const SPECIES = {
-  pomegranate: { shape: 'sphere', R: 2.2, H: 3.2, trunk: 1.4, cards: 230, card: 1.05, tex: { seed: 33, hue: [92, 120, 42], leaf: [8, 3], count: 160, yellow: 0.06, fruit: { n: 2, r: 15, col: '#9c2a1a', hi: '#e07a50', rim: '#6a1a10', calyx: '#5a1a10', split: 0.25 } }, fol: { amp: 0.25, flutter: 0.03 }, autumn: [[0.3, [1.35, 1.2, 0.5]]], stems: 2 },
+  pomegranate: { shape: 'sphere', R: 2.2, H: 3.2, trunk: 1.4, cards: 230, card: 1.05, tex: { seed: 33, hue: [92, 120, 42], leaf: [8, 3], count: 160, yellow: 0.06, fruit: { n: 2, r: 15, col: '#9c2a1a', hi: '#e07a50', rim: '#4a120a', calyx: '#5a1a10', split: 0.25 } }, fol: { amp: 0.25, flutter: 0.03 }, autumn: [[0.3, [1.35, 1.2, 0.5]]], stems: 2 },
   fig: { shape: 'umbrella', R: 4.2, H: 4.0, trunk: 2.2, cards: 260, card: 1.6, tex: { seed: 34, hue: [88, 128, 52], leaf: [11, 9], count: 70, lobed: true, yellow: 0.06 }, fol: { amp: 0.2, flutter: 0.04 }, autumn: [[0.25, [1.3, 1.15, 0.6]]] },
   // Cydonia: broad leaves with felted grey backs; few large, lumpy, pear-shaped deep golden-ochre fruit (not lemon-yellow)
   quince: { shape: 'sphere', R: 2.4, H: 3.4, trunk: 1.6, cards: 220, card: 1.05, tex: { seed: 35, hue: [104, 122, 88], under: [150, 160, 140], leaf: [8, 5], count: 130, yellow: 0.06, fruit: { n: 2, r: 13, col: '#a88420', hi: '#d0b45a', rim: '#6e5212', pear: true, fuzz: 'rgba(220,214,190,0.35)' } }, fol: { amp: 0.25, flutter: 0.03 }, autumn: [[0.2, [1.3, 1.1, 0.55]]] },

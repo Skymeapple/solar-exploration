@@ -115,7 +115,7 @@ function rosette(ctx, x, y, r, petal = '#f1ead0', centre = '#d39b2c') {
 }
 
 // Glazed wall: rows of animals on lapis-blue ground. kinds: array per row. Texture = 8 m wide x 8 m tall
-export function glazedTextures({ rows = ['bull', 'dragon'], ground = [28, 62, 140], animal = '#d6a64a', size = 1024, seed = 21, band = true, palmettes = false } = {}) {
+export function glazedTextures({ rows = ['bull', 'dragon'], ground = [28, 62, 140], animal = '#d6a64a', size = 1024, seed = 21, band = true, palmettes = false, joints = false } = {}) {
   const r = mulberry32(seed);
   const c = canvas(size, size), ctx = c.getContext('2d');
   const hc = canvas(size, size), hx = hc.getContext('2d');
@@ -128,8 +128,8 @@ export function glazedTextures({ rows = ['bull', 'dragon'], ground = [28, 62, 14
   }
   hx.fillStyle = '#5a5a5a'; hx.fillRect(0, 0, size, size);
   for (let row = 0; row < courses; row++) { hx.fillStyle = '#3a3a3a'; hx.fillRect(0, row * ch + ch - 1, size, 1); }
-  if (!band) {
-    // plain glaze: vertical head joints staggered every other course, in both the colour and the height map, so the
+  if (!band || joints) {
+    // plain glaze (and the pavilion surround): vertical head joints staggered every other course, in both the colour and the height map, so the
     // courses read as bricks rather than horizontal louvres under frontal sun
     ctx.fillStyle = 'rgba(14,18,30,0.85)'; hx.fillStyle = '#3a3a3a';
     for (let row = 0; row < courses; row++) {
