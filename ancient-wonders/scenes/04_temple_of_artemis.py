@@ -1708,9 +1708,10 @@ def build(quality):
         return 40000, 40000
     # maquis and pine on Pion / Koressos / Ayasoluk; olive groves on the lower slopes
     # far hill cover: card-less crowns (every hill is >1 km from every camera), 16k instances
-    far = [W.make_tree('MaquisFar%d' % i, height=3.0, crown_r=2.4, kind='multistem', seed=95 + i,
+    # (card-less 'pine' is an open skeleton at distance; card-less stone pine and maquis read as dense crowns)
+    far = [W.make_tree('MaquisFar%d' % i, height=3.2, crown_r=2.8, kind='multistem', seed=95 + i,
                        mats=(bark, maquis_leaf), cards=False) for i in range(2)]
-    far += [W.make_tree('PineFar%d' % i, height=random.uniform(10, 14), crown_r=4.5, kind='pine', seed=97 + i,
+    far += [W.make_tree('PineFar%d' % i, height=random.uniform(10, 13), crown_r=4.5, kind='stone_pine', seed=97 + i,
                         mats=(bark, pine_leaf), cards=False) for i in range(2)]
     for o in far:
         W.hide_template(o)

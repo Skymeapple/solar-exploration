@@ -102,7 +102,7 @@ CFG = {
                     'altar': dict(fire=0.12, crowd=0.08, steps=0.04),
                     'drums': dict(crowd=0.05),
                     'forest': dict(wind=0.05, frogs=0.0, bees=0.02),
-                    'sekos': dict(fire=0.0, torches=0.1, steps=0.04),
+                    'sekos': dict(fire=0.0, torches=0.0, steps=0.06),
                     'dusk': dict(frogs=0.1, cicadas=0.05, bees=0.0)}),
     '05': dict(title='Mausoleum', root=164.8, mode='mixolydian', bpm=56, seed=505, hero=46, meter=4,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon'],

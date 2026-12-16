@@ -192,13 +192,14 @@ Every item below was checked in preview stills (paths in the r3 report).
   - Crowd colours are about 65 % undyed; the dyed ones are muted.
 - **Nature.**
   - The meadow is tinted September buff and olive (#8C8650 / #6A6C3C / #A4966A); the wet margins stay green.
-  - The hill ground has a dark maquis mask (#3A4226): patchy noise above about 8 m.
+  - The hill ground has a dark maquis mask (#3A4226, 0.9): patchy noise (0.36–0.5 of a 67 m noise), fading in from 8 m to 30 m.
   - Reeds are green: `Reed` #6C7A3A, with the purple-brown plumes kept.
   - Reed-bed belts: 2500 instances along `wet_edge` in 160 clusters.
   - Tamarisk: 2400 at sigma 30. Poplar and plane belts: 1400 at sigma 32.
-  - Hills: 16 000 card-less far instances (MaquisFar and PineFar, plus cypress) replace the 2600 card trees.
+  - Hills: 16 000 card-less far instances (MaquisFar multistem and PineFar stone pine, plus cypress) replace the 2600 card trees. Card-less Aleppo 'pine' was tried; it reads as a bare skeleton at distance.
   - Storks: 2, circling at 120 m (r 50).
   - The build now has about 27 400 objects and takes about 136 s. Peak RSS is 1.5 GB for the build and 3.4 GB in a preview render.
+  - A final-quality shot-2 frame (0151) renders in 61.5 s wall at load ~3, the same as r2 (58–64 s).
 - **Structure.**
   - A 0.6 m marble fascia now closes the hypaethral opening. It runs along both long sides, and along both short sides following the 14° slope. The tile sheets no longer end knife-edged.
   - The altar-court columns are thickened, as listed above.
