@@ -388,7 +388,7 @@ export function makePerson(opts = {}) {
   let whisk = null;
   if (opts.prop === 'whisk') { // fly-whisk held up over the shoulder (attendants behind the king on Assyrian reliefs)
     whisk = new THREE.Group(); const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.32, 6).translate(0, -0.16, 0), gold); whisk.add(stick);
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.26, 8, 1, true).translate(0, 0.13, 0), std(0xe8e0cc, 0.95, { side: THREE.DoubleSide })); tuft.position.y = -0.32; tuft.rotation.x = Math.PI; whisk.add(tuft);
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.26, 8, 1, true).translate(0, -0.13, 0), std(0xe8e0cc, 0.95, { side: THREE.DoubleSide })); tuft.position.y = -0.32; whisk.add(tuft);
     whisk.position.set(0, -ARM_B, 0.0); whisk.rotation.x = 0.5; aR.el.add(whisk);
     hold.R = new V3(-0.2, 1.3, 0.24);
   }
@@ -509,6 +509,7 @@ function rigParasol(par, B, C) {
 /* ------------------------------------------------------------------ walking along paths */
 // walker(rig, path, speed, t0, loop, opts) -> fn(t)
 //   opts.start: time the walk starts (rig stands before), opts.ease: ease-in seconds (smoothstep speed ramp)
+//   opts.stopEase: seconds of deceleration into the end of the path (start mode)
 //   opts.phaseOff: per-walker step phase offset (cycles); opts.pingpong + opts.dwell: walk back and forth, pausing to turn
 //   Leg phase is driven by distance travelled, so feet never slide; feet stay on the path's y.
 export function walker(rig, path, speed, t0 = 0, loop = true, o = {}) {
@@ -527,6 +528,10 @@ export function walker(rig, path, speed, t0 = 0, loop = true, o = {}) {
     } else if (o.start !== undefined) {
       const E = o.ease ?? 1.2; const tau = Math.max(0, t - o.start); let d;
       if (tau < E) { const u = tau / E; d = speed * E * (u * u * u - u * u * u * u / 2); amt = u * u * (3 - 2 * u); } else d = speed * (tau - E / 2);
+      if (o.stopEase) { // decelerate to a halt at the end of the path over stopEase seconds
+        const Eo = o.stopEase, d0 = total - speed * Eo / 2;
+        if (d > d0) { const x = clamp((d - d0) / (speed * Eo), 0, 1); d = d0 + speed * Eo * (x - x * x / 2); amt *= 1 - smooth(0.55, 1, x); if (x >= 1) amt = 0; }
+      }
       d = Math.min(d, total); if (d >= total) amt = 0; const q = at(d); pos = q.p; yaw = q.yaw; cum = d;
     } else {
       let d = (t + t0) * speed; cum = d; d = loop ? ((d % total) + total) % total : Math.min(d, total); const q = at(d); pos = q.p; yaw = q.yaw;
@@ -538,25 +543,30 @@ export function walker(rig, path, speed, t0 = 0, loop = true, o = {}) {
 }
 
 /* ------------------------------------------------------------------ shaduf (counterpoise water-lifting sweep) */
-// lower, upper: water surface points of the two basins (V3). platformY: top of the upper platform.
-// opts.river: the lower 'basin' is the river below the quay. Returns { grp, update(t), P, stand, tipDip }.
+// lower, upper: water surface points of the two basins (V3). platformY: top of the platform the posts stand on.
+// opts.river: the lower 'basin' is the river below the quay (opts.quayX: river face of the quay coping, x).
+// Returns { grp, update(t), P, stand, tipDip, ... }.
 // Timing: period = 6.5 + r()*1.5, off = r()*period with r = mulberry32(seed) (the audio track depends on it).
 export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
   const grp = new THREE.Group(); const wood = std(0x6b4a2e, 0.9); const r = mulberry32(seed);
   const river = !!opts.river; const westX = upper.x - 2.3; // west edge of the upper platform
-  // stance of the operator, dip point (bucket centre) in the lower water, beam pivot north of the tanks
-  const stand = river ? new V3(westX + 0.25, platformY, lower.z - 1.55) : new V3(lower.x + 1.25, lower.y - 0.45, lower.z - 1.44);
-  const D = river ? new V3(westX - 0.5, lower.y - 0.05, stand.z) : new V3(lower.x + 1.35, lower.y - 0.05, lower.z - 0.84);
-  const La = river ? 3.9 : 4.0, Ls = 1.7;
-  const P = new V3(westX + (river ? 0.8 : 0.5), 0, lower.z - (river ? 2.3 : 1.95));
+  // River: the operator stands on the quay coping near its edge; the bucket dips in open water 0.5 m off the
+  // quay face, the beam pivots on the coping and pours into basin 1. Stair: the operator stands on a mud-brick
+  // step against the riser (STEP_H above the lower platform) so the rope stays in his reach for most of the lift.
+  const qx = opts.quayX ?? (westX - 0.3); const lowPlat = lower.y - 0.45; const STEP_H = 1.45;
+  const stand = river ? new V3(qx - 2.72, platformY, lower.z - 1.55) : new V3(lower.x + 1.82, lowPlat + STEP_H, lower.z - 1.7);
+  const D = river ? new V3(qx - 3.5, lower.y - 0.05, stand.z) : new V3(lower.x + 1.6, lower.y - 0.05, lower.z - 0.8);
+  const La = river ? 4.2 : 4.0, Ls = 1.7;
+  const P = river ? new V3(qx - 1.0, 0, lower.z - 2.3) : new V3(westX + 0.5, 0, lower.z - 1.95);
   // pitch from the horizontal distance (beam tip directly above the bucket)
   const dhA = Math.hypot(D.x - P.x, D.z - P.z); const sA = Math.sqrt(La * La - dhA * dhA);
-  const tipA = stand.y + 1.95; P.y = tipA + sA; const ropeL = tipA - 0.1 - D.y;
+  const tipA = river ? stand.y + 1.5 : lowPlat + 2.55; P.y = tipA + sA; const ropeL = tipA - 0.1 - D.y;
   // pour point in the upper tank: same rope length, solved for the horizontal reach
   const Uy = upper.y + 0.4; const tipB = Uy + 0.1 + ropeL; const sB = tipB - P.y; // >0: tip above the pivot
   const dhB = Math.sqrt(Math.max(0, La * La - sB * sB));
-  let Ux = upper.x + 1.45; let Uz = P.z + Math.sqrt(Math.max(0, dhB * dhB - (Ux - P.x) ** 2));
-  Uz = clamp(Uz, upper.z - 0.75, upper.z + 0.75); const U = new V3(Ux, Uy, Uz);
+  let U;
+  if (river) { const Uz = upper.z + 0.6; const Ux = clamp(P.x + Math.sqrt(Math.max(0, dhB * dhB - (Uz - P.z) ** 2)), upper.x - 1.3, upper.x + 1.3); U = new V3(Ux, Uy, Uz); }
+  else { const Ux = upper.x + 1.45; let Uz = P.z + Math.sqrt(Math.max(0, dhB * dhB - (Ux - P.x) ** 2)); Uz = clamp(Uz, upper.z - 0.75, upper.z + 0.75); U = new V3(Ux, Uy, Uz); }
   const cfg = (T) => { const dx = T.x - P.x, dz = T.z - P.z; const dh = Math.hypot(dx, dz); const above = T.y + 0.1 + ropeL > P.y;
     const pitch = (above ? 1 : -1) * Math.acos(clamp(dh / La, 0, 1)); const ty = P.y + La * Math.sin(pitch); return { yaw: Math.atan2(-dz, dx), pitch, rope: ty - T.y - 0.1 }; };
   const A = cfg(D), B = cfg(U);
@@ -565,6 +575,12 @@ export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
   for (const s of [-1, 1]) { const h = P.y - 0.12 - platformY; const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, h, 7), wood); post.position.set(P.x + perp.x * s * 0.36, platformY + h / 2, P.z + perp.z * s * 0.36); post.castShadow = true; grp.add(post);
     const fork = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.2), wood); fork.position.set(post.position.x, P.y - 0.14, post.position.z); grp.add(fork); }
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 7), wood); bar.quaternion.setFromUnitVectors(new V3(0, 1, 0), perp); bar.position.set(P.x, P.y - 0.08, P.z); bar.castShadow = true; grp.add(bar);
+  if (!river) { // mud-brick step for the operator (three treads up from the lower platform)
+    const mud = std(0x9a7a56, 0.97);
+    for (const [x0, x1, hh] of [[0.62, 0.98, STEP_H / 3], [0.98, 1.34, STEP_H * 2 / 3], [1.34, 2.3, STEP_H]]) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, hh, 0.84), mud); st.position.set(lower.x + (x0 + x1) / 2, lowPlat + hh / 2, lower.z - 1.7); st.castShadow = st.receiveShadow = true; grp.add(st);
+    }
+  }
   const yawG = new THREE.Group(); yawG.position.copy(P); grp.add(yawG); const pitchG = new THREE.Group(); yawG.add(pitchG);
   const swivel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.16), wood); swivel.position.y = -0.02; yawG.add(swivel);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, La + Ls, 8).rotateZ(Math.PI / 2).translate((La - Ls) / 2, 0.03, 0), wood); pole.castShadow = true; pitchG.add(pole);
@@ -592,38 +608,51 @@ export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
     return { k: lift, swing, u, tip, rope: rl, bucket: bucket.position };
   };
   const tipDip = new V3(D.x, D.y + 0.1 + ropeL, D.z);
-  return { grp, update, P, stand, tipDip, period, off, info: { A, B, D, U, ropeL, La } };
+  return { grp, update, P, stand, tipDip, period, off, river, info: { A, B, D, U, ropeL, La } };
 }
 
-// Shaduf operator: stands at sh.stand facing the rope, pulls it down hand over hand on the return,
-// holds it at the dip and guides it up as the counterweight lifts, letting go when it rises out of reach.
+// Shaduf operator: faces the rope and keeps both hands on it whenever it hangs within reach: hauls it down
+// hand over hand on the return, holds it through the dip, guides it up as the counterweight lifts and lets go
+// only when the beam swings the bucket away over the upper tank. Reach comes from a forward step of the
+// leading foot, a hip shift, a crouch for low grips and a forward lean (solved so the arms just reach).
 export function operateShaduf(rig, sh) {
   const S = sh.stand; rig.g.position.copy(S);
   const yaw0 = Math.atan2(sh.tipDip.x - S.x, sh.tipDip.z - S.z);
-  const g0 = sh.tipDip.y - (S.y + 1.12); // grip point below the tip at the dip
-  const shoulder = new V3();
+  const ARM = ARM_A + ARM_B - 0.02; const LAT = 0.17;
+  const reach = (hd, rel, hz, hy, lam) => Math.hypot(hd - hz - 0.41 * Math.sin(lam), rel - (hy + 0.09 + 0.41 * Math.cos(lam)), LAT);
+  let yawS = null, lastT = null;
   return (t) => {
-    const s = sh.update(t); const tip = s.tip, u = s.u;
-    const yawR = Math.atan2(tip.x - S.x, tip.z - S.z); let dy = yawR - yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    rig.g.rotation.y = yaw0 + clamp(dy, -0.5, 0.5) * 0.6;
-    const grip = new V3(tip.x, tip.y - g0, tip.z); const rel = grip.y - S.y;
-    // phase weight: hold during return / dip / start of lift
-    const wP = (1 - smooth(0.3, 0.42, u)) + smooth(0.74, 0.84, u);
-    // estimate the reach from the (unbent) shoulder line
-    shoulder.set(0, S.y + 1.3, 0); const hd = Math.hypot(grip.x - S.x, grip.z - S.z);
-    const reachD = Math.hypot(Math.max(0, hd - 0.12), rel - 1.28); const wR = 1 - smooth(0.52, 0.66, reachD);
-    const w = clamp(wP, 0, 1) * wR; const wArm = clamp(wP, 0, 1) * Math.max(wR, 0.55);
-    const lean = clamp((1.42 - rel) * 0.9, 0, 0.42) * w + 0.04, crouch = clamp((1.35 - rel) * 0.3, 0, 0.11) * w;
-    // body
+    const s = sh.update(t); const tip = s.tip, u = s.u, bk = s.bucket;
+    // grip on the rope line, as near chest height as the rope allows
+    const lo = bk.y + 0.32, hi = tip.y - 0.12;
+    const gy = hi < lo ? hi : clamp(S.y + 1.22, lo, hi);
+    const dx = tip.x - S.x, dz = tip.z - S.z; const hd = Math.hypot(dx, dz); const rel = gy - S.y;
+    // body: face the rope (within limits), step, shift, crouch, then lean until the arms reach
+    let yawT = Math.atan2(dx, dz); let dyaw = Math.atan2(Math.sin(yawT - yaw0), Math.cos(yawT - yaw0)); dyaw = clamp(dyaw, -0.9, 0.9);
+    const yawWant = yaw0 + dyaw; if (yawS === null || lastT === null || Math.abs(t - lastT) > 0.5) yawS = yawWant; else yawS += (yawWant - yawS) * clamp((t - lastT) * 6, 0, 1); lastT = t;
+    const along = hd * Math.cos(yawWant - yawT); // rope distance ahead of the (turned) body
+    const crouch = clamp((1.12 - rel) * 0.4, 0, 0.17); const hy = 0.86 - crouch;
+    const hz = clamp((along - 0.35) * 0.45, -0.03, 0.13); const step = clamp(along - 0.25, 0.1, 0.32);
+    let lam = 0; const dAt = (l) => reach(along, rel, hz, hy, l);
+    if (dAt(0) > ARM) { let a = 0, b = 0.7; if (dAt(b) > ARM) lam = b; else { for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (dAt(m) > ARM) a = m; else b = m; } lam = b; } }
+    if (rel > hy + 0.5 + 0.41) lam = Math.min(lam, 0.15);
+    const dmin = dAt(lam); const w = 1 - smooth(0.0, 0.16, dmin - ARM);
+    const lean = lam * w + 0.04;
     rig.stand(t, { attention: true });
-    const hy = Math.min(0.86 - crouch, ANKLE + Math.sqrt(0.786 * 0.786 - 0.19 * 0.19)); rig.body.position.set(0, hy - 0.86, -0.05 * lean);
-    solveLegPair(rig, hy, -0.05 * lean, 0.17, -0.13);
-    rig.upper.rotation.set(lean, 0, 0); rig.head.rotation.x = -0.35 * (1 - w) * smooth(0.2, 0.5, s.k) - 0.15 * w;
-    // hands on the rope (hand over hand while hauling down on the return)
-    const hh = (u > 0.74 ? Math.sin((u - 0.74) * 60) * 0.06 : 0);
-    const gR = rig.worldToUpper(grip.clone().add(new V3(0, hh, 0)));
-    const gL = rig.worldToUpper(grip.clone().add(new V3(0, 0.13 - hh, 0)));
+    rig.g.position.copy(S); rig.g.rotation.y = yawS;
+    const hzW = hz * w - 0.03 * (1 - w), hyW = lerp(0.86, hy, w);
+    rig.body.position.set(0, hyW - 0.86, hzW); solveLegPair(rig, hyW, hzW, lerp(0.1, step, w), -0.14);
+    rig.upper.rotation.set(lean, 0, 0);
+    // look at the rope hands, or follow the bucket up and over when it is out of reach
+    const lookUp = Math.atan2(bk.y + 0.3 - (S.y + 1.55), Math.max(0.4, Math.hypot(bk.x - S.x, bk.z - S.z)));
+    rig.head.rotation.set(lerp(-clamp(lookUp, -0.3, 0.6), 0.25, w) - lean * 0.6 * w, 0, 0);
+    // hands on the rope, hand over hand while hauling down on the return
+    const hh = (u > 0.74 || u < 0.08) ? Math.sin(((u + 0.26) % 1) * 55) * 0.07 : 0;
+    const grip = new V3(tip.x, gy, tip.z);
+    const gR = rig.worldToUpper(grip.clone().add(new V3(0, hh - 0.04, 0)));
+    const gL = rig.worldToUpper(grip.clone().add(new V3(0, 0.09 - hh, 0)));
     rig.aL.sh.rotation.set(0.1, 0, 0.08); rig.aR.sh.rotation.set(0.1, 0, -0.08); rig.aL.el.rotation.set(-0.35, 0, 0); rig.aR.el.rotation.set(-0.35, 0, 0);
+    const wArm = Math.max(w, 0.35 * (1 - smooth(0.0, 0.5, dmin - ARM)));
     solveArm(rig.aR, gR, new V3(-1, -0.4, -0.2), wArm); solveArm(rig.aL, gL, new V3(1, -0.4, -0.2), wArm);
     return { s, w };
   };

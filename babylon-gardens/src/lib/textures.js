@@ -209,7 +209,7 @@ export function gardenGroundTexture({ size = 1024, seed = 13 } = {}) {
 // canopies thin to bare twigs and sparkle. Build the chain by hand: each level's alpha is rescaled so the share of
 // texels passing the test matches level 0 (Castano's coverage-preserving mips), and transparent texels take the
 // mean leaf colour so bilinear filtering does not pull dark fringes in. Uploaded as ImageData (unpremultiplied).
-function coverageMips(t, thr = 0.3) {
+function coverageMips(t, thr = 0.3) { if (globalThis.NOCOV) return t;
   const c = t.image; const W = c.width, H = c.height; const T8 = thr * 255;
   const cov = (d, s) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] * s > T8) n++; return n / (d.length / 4); };
   const fix = (id, s) => {
@@ -378,7 +378,7 @@ export function vineTexture({ size = 512, seed = 81, kind = 'grape' } = {}) {
   }
   {
     for (const [px, py, u] of all) {
-      if (r() < 0.25 + 0.45 * u * u) continue; const k = 1 + r() * (3 - 1.5 * u) | 0; const sc = 1 - 0.45 * u;
+      if (r() < 0.22 + 0.25 * u * u) continue; const k = 2 + r() * (3 - 1.2 * u) | 0; const sc = 1 - 0.3 * u;
       for (let j = 0; j < k; j++) leaf(px + (r() - 0.5) * 16 * sc, py + (r() - 0.5) * 8, (grape ? 8 + r() * 6 : 5 + r() * 3) * sc);
       if (grape && r() < 0.06) { ctx.fillStyle = r() < 0.7 ? '#3e2440' : '#5a3a52'; for (let g = 0; g < 12; g++) { const row = g < 4 ? 0 : g < 7 ? 1 : g < 9 ? 2 : g < 11 ? 3 : 4; ctx.beginPath(); ctx.arc(px + ((g % 4) - 1.5 + row * 0.3) * 2.6, py + 6 + row * 2.8, 1.9, 0, 7); ctx.fill(); } }
       if (!grape && r() < 0.012) { ctx.fillStyle = '#f1e6ea'; ctx.beginPath(); ctx.arc(px + (r() - 0.5) * 10, py, 3, 0, 7); ctx.fill(); }

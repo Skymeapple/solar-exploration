@@ -119,11 +119,11 @@ export const SPECIES = {
   // tamarisk: feathery glaucous grey-green with pale pink plumes at the twig tips on part of the instances
   tamarisk: { shape: 'irregular', R: 2.6, H: 3.6, trunk: 1.0, cards: 260, card: 1.3, upBias: 0.1, hang: 0.5, tex: { type: 'needle', seed: 42, col: [142, 152, 132], density: 1100, len: 8, lw: 1.2 }, fol: { amp: 0.35, flutter: 0.05, transl: 0.2 }, stems: 3, tilt: 0.1,
     bloom: { frac: 0.4, cards: 40, card: 0.6, tex: { type: 'needle', seed: 46, col: [232, 182, 196], density: 500, len: 4, lw: 1.3 } } },
-  cypress: { shape: 'spindle', R: 1.25, H: 11, trunk: 0.6, cards: 520, card: 1.3, tex: { type: 'needle', seed: 43, col: [36, 56, 36], density: 1300, len: 7 }, fol: { amp: 0.18, flutter: 0.02, transl: 0.12 }, core: 0.45, tilt: 0.015 },
-  juniper: { shape: 'cone', R: 1.6, H: 5.0, trunk: 0.4, cards: 300, card: 1.0, tex: { type: 'needle', seed: 47, col: [46, 64, 52], density: 1300, len: 5 }, fol: { amp: 0.2, flutter: 0.02, transl: 0.12 }, core: 0.3, tilt: 0.04 },
-  cedar: { shape: 'tiered', R: 5.0, H: 10, trunk: 3.0, cards: 750, card: 2.0, plates: 0.8, tex: { type: 'needle', seed: 44, col: [44, 66, 58], density: 1500, len: 6 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.15 } },
+  cypress: { shape: 'spindle', R: 1.25, H: 11, trunk: 0.6, cards: 520, card: 1.3, tex: { type: 'needle', seed: 43, col: [36, 56, 36], density: 1300, len: 7 }, fol: { amp: 0.18, flutter: 0.02, transl: 0.12 }, core: 0.45, trans: 0.45, tilt: 0.015 },
+  juniper: { shape: 'cone', R: 1.6, H: 5.0, trunk: 0.4, cards: 300, card: 1.0, tex: { type: 'needle', seed: 47, col: [46, 64, 52], density: 1300, len: 5 }, fol: { amp: 0.2, flutter: 0.02, transl: 0.12 }, core: 0.3, trans: 0.45, tilt: 0.04 },
+  cedar: { shape: 'tiered', R: 5.0, H: 10, trunk: 3.0, cards: 750, card: 2.0, plates: 0.8, tex: { type: 'needle', seed: 44, col: [44, 66, 58], density: 1500, len: 6 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.15 }, trans: 0.45 },
   // Aleppo / Calabrian pine (Zagros import): irregular, open, conical-to-rounded, yellow-green
-  pine: { shape: 'irregular', R: 3.2, H: 6.5, trunk: 3.5, cards: 260, card: 1.4, tex: { type: 'needle', seed: 45, col: [78, 100, 58], density: 900, len: 11 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.3 }, tilt: 0.06 },
+  pine: { shape: 'irregular', R: 3.2, H: 6.5, trunk: 3.5, cards: 260, card: 1.4, tex: { type: 'needle', seed: 45, col: [78, 100, 58], density: 900, len: 11 }, fol: { amp: 0.15, flutter: 0.02, transl: 0.3 }, trans: 0.45, tilt: 0.06 },
   oak: { shape: 'irregular', R: 3.4, H: 5.0, trunk: 2.2, cards: 260, card: 1.4, tex: { seed: 48, hue: [84, 104, 60], leaf: [8, 4], count: 120, yellow: 0.05 }, fol: { amp: 0.2, flutter: 0.03 }, autumn: [[0.25, [1.25, 1.05, 0.6]]] },
   olive: { shape: 'sphere', R: 2.3, H: 2.8, trunk: 1.3, cards: 200, card: 1.0, tex: { seed: 49, hue: [118, 128, 104], leaf: [7, 1.6], count: 200 }, fol: { amp: 0.22, flutter: 0.04, transl: 0.4 }, stems: 2, tilt: 0.08 },
   almond: { shape: 'sphere', R: 2.4, H: 3.0, trunk: 1.4, cards: 190, card: 1.05, tex: { seed: 50, hue: [100, 124, 64], leaf: [8, 2], count: 150, yellow: 0.15 }, fol: { amp: 0.25, flutter: 0.04 }, autumn: [[0.5, [1.35, 1.15, 0.55]]] },
@@ -190,7 +190,7 @@ export function plant(name, spots, { castShadow = true, tint = null } = {}) {
   const grp = new THREE.Group(); grp.name = name;
   const r = mulberry32(spots.length * 31 + name.length);
   const mats = {
-    leaves: leafMat(name, s.tex, s.fol),
+    leaves: leafMat(name, s.tex, s.fol, {}, s.trans ?? 0.3),
     trunk: barkMat(),
     core: parts.core ? (() => { const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.05, 0.08, 0.045), roughness: 1 }); foliage(m, { amp: s.fol.amp, flutter: 0, transl: 0, keepNormals: false }); return transmit(m, 0.3); })() : null,
     bloom: s.bloom ? leafMat(name + '_bloom', s.bloom.tex, { ...s.fol, transl: 0.5 }) : null,
@@ -351,7 +351,7 @@ export function palms(spots, { castShadow = true, lod = 0 } = {}) {
 export function reeds(spots, { castShadow = true } = {}) {
   const map = T.reedTexture({});
   // transl 0.35 (0.7 turned backlit beds rust-orange); low env response so sky-facing card backs don't frost lilac
-  const m = foliage(new THREE.MeshStandardMaterial({ map, color: new THREE.Color(0.85, 0.85, 0.85), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 }), { amp: 0.6, flutter: 0.06, transl: 0.35 });
+  const m = foliage(new THREE.MeshStandardMaterial({ map, color: new THREE.Color(0.93, 0.93, 0.93), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 }), { amp: 0.6, flutter: 0.06, transl: 0.35 });
   m.userData.envExplicit = 0.45; m.envMapIntensity = 0.45;
   const gs = []; for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(3, 3.4); g.translate(0, 1.7, 0); g.rotateY(k * Math.PI / 3); gs.push(g); }
   const geo = mergeGeometries(gs); const nA = geo.attributes.normal; for (let i = 0; i < nA.count; i++) nA.setXYZ(i, 0, 1, 0);

@@ -189,7 +189,7 @@ export function buildPlanting(scene, { M, pav, city }) {
   scene.add(V.reeds(reedSpots)); scene.add(V.reeds(barReeds, { castShadow: false })); scene.add(V.vines(vineSpots));
   if (pergolas.length) scene.add(V.pergolaVines(pergolas));
   if (tubs.length) { // terracotta planters: flared pot with a rolled rim and a dark soil top
-    const yT = L.TIERS[4].y1 + L.WALK; const tc = new THREE.Color(0xa8643a), rim = new THREE.Color(0xb87850), soil = new THREE.Color(0x3e2e20);
+    const yT = L.TIERS[4].y1 + L.WALK; const tc = new THREE.Color(0x845238), rim = new THREE.Color(0x8e5e44), soil = new THREE.Color(0x3e2e20);
     const col = (g, c) => { const n = g.toNonIndexed(); n.deleteAttribute('uv'); const a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
     const gs = [];
     for (const { x, z } of tubs) {

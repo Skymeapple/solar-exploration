@@ -838,7 +838,7 @@ def creak_sound(rng, D, rising=True, strength=1.0):
     fs = rng.uniform(1300, 2200) * (1 + (0.12 * u if rising else -0.08 * u)) * (1 + 0.02 * noise1f(rng, n, (8, 25)))
     squeak_gate = np.clip(lp(imp, 40) * 30, 0, 1) * (rng.random() < 0.45) * np.clip(vel - 0.3, 0, 1)
     squeak = 0.25 * np.sin(2 * np.pi * np.cumsum(fs) / SR) * squeak_gate
-    e = np.clip(vel, 0, 1) ** 1.3 * np.minimum(1, tt / 0.03) * np.minimum(1, (D - tt) / 0.05)
+    e = np.clip(vel, 0, 1) ** 2.2 * np.minimum(1, tt / 0.03) * np.minimum(1, (D - tt) / 0.05)
     wood = wood / (np.sqrt(np.mean(wood[n // 4: 3 * n // 4] ** 2)) + 1e-12)          # unit RMS in the middle of the move
     sq = squeak / (np.abs(squeak).max() + 1e-9)
     return 0.1 * (wood + 0.35 * sq) * e * strength
@@ -915,17 +915,19 @@ for sh in shaduf_list():
         if win0 - 1 < T(u0) < win1:
             s, delay = pour_sound(rs, (u1 - u0) * Pd, sh['pour_h'])
             PLAN.append(dict(tag='pour', t0=T(u0), D=None, src=sh['upper'], make=(lambda s_: (lambda D: s_))(s), af=water_amp))
-# only the 2 nearest in-frame lifts sounding at a moment play at full level; the others drop 10 dB
+# only the 2 nearest in-frame lifts sounding at a moment play at full level; the others drop 16 dB (gaps)
 for ev in PLAN:
     tm = ev['t0'] + (ev['D'] or 0.5) / 2
     x, y, z, d = project(S3[0], tm, ev['src'])
     ev['inframe'] = z > 0 and abs(x) <= 1.0 and abs(y) <= 1.1
     ev['dist'] = d
-lifts = [e for e in PLAN if e['tag'] == 'lift']
-for e in lifts:
+creaks = [e for e in PLAN if e['tag'] in ('lift', 'swing', 'return')]
+for e in creaks:                     # rank against all creaks sounding at this event's midpoint
     tm = e['t0'] + e['D'] / 2
-    rivals = [o for o in lifts if o is not e and o['inframe'] and o['t0'] <= tm <= o['t0'] + o['D'] and o['dist'] < e['dist']]
-    e['gain'] = 1.0 if (e['inframe'] and len(rivals) < 2) else 10 ** (-10 / 20)
+    pool = [o for o in creaks if o['tag'] == 'lift'] if e['tag'] == 'lift' else creaks
+    rivals = [o for o in pool if o is not e and o['inframe'] and o['t0'] <= tm <= o['t0'] + o['D'] and o['dist'] < e['dist']]
+    full = len(rivals) < (2 if e['tag'] == 'lift' else 1)     # 2 nearest lifts; a swing/return only if it is the nearest creak
+    e['gain'] = 1.0 if (e['inframe'] and full) else 10 ** (-16 / 20)
 for ev in PLAN:
     g = ev.get('gain', 1.0)
     af = (lambda f, g: (lambda d: f(d) * g))(ev['af'], g)
@@ -933,7 +935,7 @@ for ev in PLAN:
                events=EVENTS, tag=ev['tag'])
     EVENTS[-1]['gain_db'] = round(20 * np.log10(g), 1)
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 2.2, 2.8
+G_CREAK, G_WATER = 3.6, 2.6
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
 
@@ -1246,7 +1248,7 @@ if os.environ.get('AUDIO_STEMS'):
         i, j = int(w0 * SR), int(w1 * SR)
         print(f'  {w0}-{w1}: ' + ' '.join(f'{k} {20 * np.log10(np.abs(v[:, i:j] * gl).max() + 1e-12):.1f}' for k, v in rows if np.abs(v[:, i:j]).max() > 0)
               + f' | music_wet {20 * np.log10(np.abs(music[:, i:j] * gl).max()):.1f} mix {20 * np.log10(np.abs(mix_pre[:, i:j] * gl).max()):.1f}')
-    json.dump(dict(events=EVENTS, cam_src=CAM_SRC, lyre=lyre_notes, harp=harp_notes, pipe=pipe_notes,
+    json.dump(dict(events=EVENTS, birds=BIRD_EVENTS, cam_src=CAM_SRC, lyre=lyre_notes, harp=harp_notes, pipe=pipe_notes,
                    drum=[(float(a), b, float(c)) for a, b, c in drum_hits]), open(os.path.join(d, 'events.json'), 'w'), default=float)
 
 # TPDF dither (+-1 LSB triangular) and round to 16 bit

@@ -92,7 +92,7 @@ export function makeBirds() {
   // doves pecking on the summit walk and the bed edges beside the s5 camera; some take off as the royal party nears
   // four sit on the open walk (|z| < 2) and are put up by the royal party as it approaches (40-45 s)
   const perch = [
-    [19.5, 3.2, null], [20.4, 2.6, null], [21.8, -3.4, null], [22.6, -1.4, 44.8], [23.5, 3.9, 43.2], [24.4, 1.2, 43.6], [25.6, -4.1, 41.5],
+    [19.5, 3.2, null], [20.4, 2.6, null], [21.8, -3.4, null], [22.6, -1.4, null], [23.5, 3.9, 43.2], [24.4, 1.2, 43.6], [25.6, -4.1, 41.5],
     [26.8, -0.9, 42.2], [27.9, 2.9, 40.2], [28.2, 1.6, 40.8], [29.6, -2.4, 39.0], [18.2, -4.4, null], [21.0, 5.9, null], [26.0, -6.0, null],
   ];
   perch.forEach(([x, z, T], i) => {
@@ -187,7 +187,7 @@ export function makeMudbar() {
   const cl = MUDBAR.map(([x, z]) => new V3(x, 0, z)); const curve = new THREE.CatmullRomCurve3(cl, false, 'centripetal');
   const NS = 90, NW = 18; const pos = [], col = [], idx = [];
   // Euphrates low-water silt: grey-buff when dry, dark grey-brown at the wet margin (not green-slate)
-  const wet = new THREE.Color(0x5e5444), mud = new THREE.Color(0x766a54), silt = new THREE.Color(0x8a7c62), c = new THREE.Color();
+  const wet = new THREE.Color(0x5e5444), mud = new THREE.Color(0x7a6c54), silt = new THREE.Color(0x9e8c6c), c = new THREE.Color();
   const hw = (u) => { const f = u * (MUDBAR_W.length - 1); const i = Math.min(MUDBAR_W.length - 2, Math.floor(f)); return MUDBAR_W[i] + (MUDBAR_W[i + 1] - MUDBAR_W[i]) * (f - i); };
   for (let i = 0; i <= NS; i++) {
     const u = i / NS; const p = curve.getPoint(u); const tg = curve.getTangent(u); const nrm = new V3(-tg.z, 0, tg.x).normalize();
@@ -282,11 +282,14 @@ export function pelicans(spots) {
     const b = new THREE.Group();
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), wh); body.scale.set(0.95, 0.66, 1.55); body.position.y = 0.1; b.add(body);
     const back = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), wh); back.scale.set(0.85, 0.5, 1.25); back.position.set(0, 0.22, -0.08); b.add(back); // folded wings
-    for (const sx of [-1, 1]) { const pr = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.45), dark); pr.position.set(sx * 0.27, 0.17, -0.33); pr.rotation.set(0.12, sx * -0.12, 0); b.add(pr); }
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.14), wh); tail.position.set(0, 0.2, -0.6); tail.rotation.x = -0.25; b.add(tail);
+    for (const sx of [-1, 1]) { // black primaries: a narrow edge along each rear flank and crossed tips above the tail
+      const ed = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.022, 0.34), dark); ed.position.set(sx * 0.258, 0.18, -0.26); ed.rotation.set(-0.12, sx * 0.28, 0); b.add(ed);
+      const tp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.022, 0.24), dark); tp.position.set(sx * 0.05, 0.24, -0.5); tp.rotation.set(-0.3, sx * 0.2, 0); b.add(tp);
+    }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.1), wh); tail.position.set(0, 0.17, -0.56); tail.rotation.x = -0.25; b.add(tail);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, 0.22, 10), wh); neck.position.set(0, 0.34, 0.33); neck.rotation.x = 0.5; b.add(neck);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), wh); head.scale.set(0.9, 0.95, 1.15); head.position.set(0, 0.46, 0.24); b.add(head);
-    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), eye); e.position.set(sx * 0.07, 0.48, 0.29); b.add(e); }
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), wh); head.scale.set(0.9, 0.95, 1.15); head.position.set(0, 0.44, 0.25); b.add(head);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 4), eye); e.position.set(sx * 0.07, 0.46, 0.3); b.add(e); }
     const bill = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.5, 6), billM); bill.scale.set(1, 1, 0.55); bill.rotation.x = Math.PI / 2 + 0.35; bill.position.set(0, 0.36, 0.48); b.add(bill);
     const pch = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), pouch); pch.scale.set(1, 0.8, 3.2); pch.rotation.x = 0.35; pch.position.set(0, 0.3, 0.46); b.add(pch);
     b.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

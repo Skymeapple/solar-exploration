@@ -140,12 +140,13 @@ const planting = buildPlanting(scene, { M, pav, city }); window.plantCounts = pl
 const people = [];
 const P = (o, x, y, z, ry = 0) => { const p = Life.makePerson(o); p.g.position.set(x, y, z); p.g.rotation.y = ry; scene.add(p.g); people.push(p); return p; };
 // shadufs on the water stair (north flank), one operator each. Shaduf k lifts from basins[k] (k = 0: the river)
-// to basins[k+1]; the operator stands on the platform of the lower tank (k = 0: platform 1, at the quay edge).
+// to basins[k+1]; the operator stands on a step on the platform of the lower tank (k = 0: on the quay coping).
 const W0 = L.WATERSTAIR; const shadufs = [];
 const LAB = [0xb9a27a, 0xa08a68, 0xc2ad86, 0x9c8462]; // undyed wool / linen tunics
 for (let k = 0; k < W0.stages; k++) {
   const lo = ws.basins[k], hi = ws.basins[k + 1];
-  const sh = Life.makeShaduf(new THREE.Vector3(lo.x, lo.y, lo.z), new THREE.Vector3(hi.x, hi.y, hi.z), hi.y - 0.45, 300 + k, { river: !!lo.river });
+  // river shaduf (k = 0): frame and operator on the quay coping (top y 0.6), bucket dipping in open water off its face
+  const sh = Life.makeShaduf(new THREE.Vector3(lo.x, lo.y, lo.z), new THREE.Vector3(hi.x, hi.y, hi.z), lo.river ? 0.6 : hi.y - 0.45, 300 + k, { river: !!lo.river, quayX: L.RIVER.xEast });
   scene.add(sh.grp);
   const op = P({ type: 'labourer', robe: LAB[k % 4], trim: 0x6a4a2a, seed: 40 + k, headband: k % 3 !== 1 }, sh.stand.x, sh.stand.y, sh.stand.z);
   shadufs.push({ sh, op, run: Life.operateShaduf(op, sh) });

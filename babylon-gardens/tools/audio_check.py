@@ -86,6 +86,8 @@ for kind, sos in [('lift', cre), ('return', cre), ('pour', pou), ('scoop', sco)]
 r = subprocess.run(['node', os.path.join(HERE, 'audio_projcheck.mjs'), os.path.join(stems_dir, 'events.json')],
                    capture_output=True, text=True, cwd=os.path.dirname(HERE))
 print('shaduf pan:', r.stdout.strip(), f'(audio.py camera from {E["cam_src"]})')
+for e in E.get('birds', []):
+    print(f"bird {e['kind']:6s} t={e['t0']:5.2f} x_ndc {e['x_ndc']:+.2f} pan {e['pan']:+.2f} dist {e['dist']:.0f} m {'in frame' if e['in_frame'] else 'off-screen'}")
 # music duck in s3
 d3 = lambda a, b: 10 * np.log10(np.mean(mus[:, int(a * SR):int(b * SR)] ** 2))
 print(f'music level dB: s2 {d3(9, 18.5):.1f}, s3 {d3(18.5, 27.5):.1f}, s4 {d3(27.5, 37.5):.1f}, s5 tutti {d3(37.5, 41.5):.1f}, s5 rest {d3(41.5, 48):.1f}, s6 {d3(48, 57.8):.1f}')
