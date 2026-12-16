@@ -1582,8 +1582,8 @@ def build_zeus(M, col):
         # toes: big toe medial, decreasing outward, with gaps; nail flats
         for k in range(5):
             yy = y0 - sd * 0.03 + sd * k * 0.0155
-            xx = tx + 0.02 - k * 0.006 - (0.003 if k == 0 else 0)
-            rx, ry, rz = (0.016 if k == 0 else 0.0125), (0.0095 if k == 0 else 0.0064), (0.0095 if k == 0 else 0.0075)
+            xx = tx + 0.014 - k * 0.007 - (0.002 if k == 0 else 0)
+            rx, ry, rz = (0.021 if k == 0 else 0.017), (0.011 if k == 0 else 0.0078), (0.0105 if k == 0 else 0.008)
             toes.ell(U(xx, yy, SOLE_TOP + rz * 0.85), (rx * K, ry * K, rz * K), sub=2)
             nails.ell(U(xx + rx * 0.55, yy, SOLE_TOP + rz * 1.55), (rx * 0.42 * K, ry * 0.7 * K, 0.0018 * K), sub=2)
     sa.obj('Zeus_sandal_straps', gold, smooth=True, coll=col)
@@ -2141,7 +2141,7 @@ def build(quality):
                                (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 0.8), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - from the gold sandals and lions, pulling back over the pool to a centred heroic low angle
-        W.Shot('reveal', 33, 11, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
+        W.Shot('reveal', 33, 11, [(0, (-2.3, -2.4, Z + 3.3), (-4.6, -0.8, Z + 2.0), 22),
                                   (11, (1.9, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 0.5), 24)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 6: detail - 85 mm from the south gallery, lateral dolly; rack focus from the Nike's wreath to the face

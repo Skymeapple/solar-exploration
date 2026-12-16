@@ -608,7 +608,7 @@ def build(quality):
     bmesh.ops.create_circle(bm, cap_ends=True, segments=20, radius=1.0)
     for v in bm.verts:
         v.co.x *= 2.2; v.co.y *= 1.5
-    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(5.0, 0.4, 0.012)))
+    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(5.0, 0.9, 0.012)))
     # dust kicked up at the runners and under the crew: thin, low volumes that travel with the sledge
     dust = bpy.data.materials.new('Dust'); dust.use_nodes = True
     nt = dust.node_tree; nt.nodes.clear()
@@ -681,14 +681,15 @@ def build(quality):
                               (0.075, 0.49)], 14, jar_m)
     W.link(jar, people)
     W.hold(jar, wp, side='L', pose='front', rot=(1.9, 0, 0), offset=(0.0, -0.05, -0.05))
-    wp.rotation_euler = (0, 0, heading + 0.5)
+    jar.scale = (1.35, 1.35, 1.35)
+    wp.rotation_euler = (0, 0, heading + 0.8)
     bpy.context.view_layer.update()
-    wbase = L3(4.7, 1.25)
+    wbase = L3(5.5, 1.7)
     W.walk(wp, [tuple(wbase), tuple(wbase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22, arm_deg=6)
-    wp.rotation_euler.z = heading + 0.5                      # half turned toward the camera side as he pours
+    wp.rotation_euler.z = heading + 0.8                      # half turned toward the camera side as he pours
     wp.location = wbase
     bpy.context.view_layer.update()
-    mouth = jar.matrix_world @ Vector((0, 0, 0.47))
+    mouth = jar.matrix_world @ Vector((0, 0, 0.49))
     gnd = mouth.copy(); gnd.z = HAUL_Z + 0.02
     gnd += (mouth - wp.matrix_world.translation).normalized() * 0.0
     bm = bmesh.new()
@@ -707,7 +708,7 @@ def build(quality):
     staff = W.box('Staff', (0.035, 0.035, 1.9), (0, 0, 0), wood)
     W.link(staff, people)
     W.hold(staff, ov, side='L', pose='front', offset=(0, 0, 0.35))
-    obase = L3(6.8, 4.4)
+    obase = L3(2.0, 4.0)
     W.walk(ov, [tuple(obase), tuple(obase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22)
     # water-carriers with laden donkeys on the far side
     for i in range(3):

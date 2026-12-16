@@ -2,36 +2,36 @@
  {
   "name": "valley",
   "start": 0,
-  "dur": 9
+  "dur": 8
  },
  {
   "name": "east_front",
-  "start": 9,
+  "start": 8,
   "dur": 9
  },
  {
   "name": "threshold",
-  "start": 18,
-  "dur": 8
+  "start": 17,
+  "dur": 7
  },
  {
   "name": "pool",
-  "start": 26,
-  "dur": 10
+  "start": 24,
+  "dur": 9
  },
  {
   "name": "reveal",
-  "start": 36,
-  "dur": 10
+  "start": 33,
+  "dur": 11
  },
  {
   "name": "detail",
-  "start": 46,
-  "dur": 8
+  "start": 44,
+  "dur": 7
  },
  {
-  "name": "pullback",
-  "start": 54,
-  "dur": 6
+  "name": "closing",
+  "start": 51,
+  "dur": 9
  }
 ]
