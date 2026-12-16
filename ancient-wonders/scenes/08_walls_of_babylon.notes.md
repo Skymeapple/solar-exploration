@@ -88,7 +88,7 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
   - **Colours.** The dragon body is cream glaze (`#EFE3C0`) with scales, and the horn, tongue and talons are yellow-ochre. The aurochs are yellow-brown with blue-green horns, hooves, tail tuft and dewlap hair.
 - **13 registers on the main gate and 8 on the forward gate,** at a 1.45 m pitch, alternating aurochs and dragons. The gap at about 18.5 m sits where the forward gate's silhouette crosses the main gate in the reveal. A rosette band runs at 20.6 m.
 - **Warm paving bounce.** A large, low, warm (3900 K) area light at ground level in front of the forward gate stands in for light reflected from the sunlit forecourt paving. It is hidden from the camera and from glossy rays. The north facade no longer reads cool grey.
-- **Shot 5 redesigned.** It opens at 50 mm on the whole animal, with the hooves of the aurochs register above entering the top edge. It then slides along the body and pushes in to 70 mm, ending with the head and horn on the right third, at f/4. Because of the register spacing, the whole dragon fills about 45 % of the frame width, not 60 %; at 2.39:1 a larger animal would not fit vertically together with the sliver of the aurochs.
+- **Shot 5 redesigned.** It opens at 50 mm on the whole animal, with all four feet in frame, then slides along the body and pushes in to 70 mm, ending with the head and horn on the right third, at f/4. The whole dragon fills about 45–50 % of the frame width, not 60 %, because the 2.39:1 frame is only ~1.6 m tall at that distance. A framing that also showed the blue-green hooves of the aurochs above (0.4 m higher) cut off the dragon's talons, so I chose the whole dragon; the aurochs sliver did not make it in.
 - **Shot 2** opens 0.7 EV brighter, ramping back to +0.05 EV by frame 150 as the crane rises into the sun.
 
 ## Shot list (60 s @ 24 fps)
@@ -98,7 +98,7 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
 | 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol, donkeys and the chariot. An egret skein crosses as the crane clears the merlons. |
 | 3 | lions | 16–25 s | 55 mm | Slow dolly along the west lion frieze (sunlit), with crowds in front and the procession passing. The gate is off-frame. |
 | 4 | gate_reveal | 25–35 s | 28 mm | Low frontal approach in the forecourt; tilts up to the full facade, balanced on axis. The main gate's top registers rise above. |
-| 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu, with a sliver of the aurochs register above. Slides along the body to end on the head and horn on the right third, lit by sky and warm paving bounce. |
+| 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu. Slides along the body to end on the head and horn on the right third, lit by sky and warm paving bounce. |
 | 6 | through_arch | 42–51 s | 35 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis. |
 | 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and rises 46 m over the gates to reveal the city, palace, ziggurat and river. |
 

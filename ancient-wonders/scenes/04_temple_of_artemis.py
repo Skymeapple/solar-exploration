@@ -1703,6 +1703,20 @@ def build(quality):
             x = rs.uniform(-50, -40); y = rs.uniform(-6, 15); z = Z0
         W.instance(rs.choice(static_tpl), (x, y, z), (0, 0, rs.uniform(0, 6.3)), 1.0, ppl)
 
+    # ---------------- render cost ----------------
+    # The fog node group mixes an Emission shader into every material, so Cycles would treat every fogged
+    # mesh as a mesh light: millions of triangles in the light tree (rebuilt per frame) and light-sampled at
+    # every shading point. The fog emission is gated to camera/glossy rays anyway, so exclude it from light
+    # sampling; only the real emitters (flames, embers, reflector card) keep it.
+    for mt in bpy.data.materials:
+        if not mt.name.startswith(('Flame', 'Embers', 'ReflectorCard')):
+            mt.cycles.emission_sampling = 'NONE'
+        # marble translucency: Burley SSS is far cheaper than random walk and looks the same at sss 0.08
+        if mt.node_tree:
+            for nd in mt.node_tree.nodes:
+                if nd.type == 'BSDF_PRINCIPLED' and nd.inputs['Subsurface Weight'].default_value > 0:
+                    nd.subsurface_method = 'BURLEY'
+
     # ---------------- lighting per shot ----------------
     def day(dist=7000, maxf=0.6, start=400):
         W.set_sun(SUN_ELEV, SUN_AZ, strength=5.0, kelvin=3700)
