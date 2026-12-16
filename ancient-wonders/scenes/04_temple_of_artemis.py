@@ -432,8 +432,10 @@ def relief_fig(bm, M, h, rnd, depth=0.6, kind='draped', turn=0.0):
                                   matrix=Matrix.Translation((sway * 0.2, 0.035, hz_ + 0.02 * s)) @ Matrix.Diagonal((1.0, 0.9 * depth + 0.2, 1.15, 1)))
         mark(b0, 4)
     else:
-        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.112 * s,
-                                  matrix=Matrix.Translation((sway * 0.2, 0.02, hz_ + 0.035 * s)) @ Matrix.Diagonal((0.97, 0.9 * depth + 0.2, 1.0 if not female else 1.12, 1)))
+        # hair cap: sits over the crown and temples so it reads from the front (painted dark brown)
+        bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=0.118 * s,
+                                  matrix=Matrix.Translation((sway * 0.2, 0.004, hz_ + 0.06 * s)) @ Matrix.Rotation(turn, 4, 'Z') @
+                                  Matrix.Diagonal((1.0, 1.0 * depth + 0.26, 0.78 if not female else 0.9, 1)))
         if female:
             bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.07 * s,
                                       matrix=Matrix.Translation((0, 0.07, hz_ + 0.02 * s)))
@@ -755,8 +757,8 @@ def build_life(S, M):
     dcam = Vector((HERO[0] - 4.0, HERO[1] + 1.0, 0))
     dvec = (Vector((-30.0, 0.0, 0)) - dcam).normalized()
     dperp = Vector((dvec.y, -dvec.x, 0))
-    for i, (dd, off, sex, rz) in enumerate([(31, 3.4, 'buck', 2.6), (34, 5.2, 'doe', 3.4), (38, 2.4, 'doe', 1.9),
-                                            (36, 7.0, 'doe', 3.0), (41, 5.0, 'doe', 2.3)]):
+    for i, (dd, off, sex, rz) in enumerate([(52, 3.4, 'buck', 2.6), (55, 5.6, 'doe', 3.4), (60, 2.6, 'doe', 1.9),
+                                            (57, 7.4, 'doe', 3.0), (63, 5.0, 'doe', 2.3)]):
         d = W.make_deer('Deer%d' % i, height=(0.92 if sex == 'buck' else 0.8), sex=sex, collection=ani, seed=60 + i)
         pp = dcam + dvec * dd + dperp * off
         d.root.location = (pp.x, pp.y, hz(pp.x, pp.y) - 0.02)
@@ -876,7 +878,7 @@ def build(quality):
 
     rel_mats = (marble, relief_ground,
                 W.mat('ReliefDrapery', '#E8E1D4', rough=0.4, var=0.05, var_scale=2, var_color='#D2CABA'),
-                W.mat('ReliefSkin', '#D9B08A', rough=0.45, var=0.05, var_scale=3),
+                W.mat('ReliefSkin', '#C48E66', rough=0.45, var=0.06, var_scale=3, sss=0.1, sss_radius=(0.8, 0.4, 0.25)),
                 W.mat('ReliefMantleA', '#C4A08C', rough=0.5, var=0.06, var_scale=3),
                 W.mat('ReliefMantleB', '#AEB6BE', rough=0.5, var=0.06, var_scale=3),
                 W.mat('ReliefHair', '#4A3222', rough=0.6, var=0.1, var_scale=8))
@@ -1639,8 +1641,8 @@ def build(quality):
         # 2: reeds, tame deer graze, egrets wade; rack focus from the reeds to the temple (85 mm f/2.8)
         W.Shot('reeds', 8, 7, [(0, (hcx, hcy, hcz), near.to_tuple(), 85),
                                (1.8, (hcx, hcy, hcz), near.to_tuple(), 85),
-                               (6.0, (hcx + 0.3, hcy + 0.1, hcz + 0.05), (-30.0, 0.0, 15.0), 85),
-                               (7.0, (hcx + 0.35, hcy + 0.12, hcz + 0.05), (-30.0, 0.0, 15.0), 85)], fstop=2.8, setup=day),
+                               (6.0, (hcx + 0.3, hcy + 0.1, hcz + 0.05), (-30.0, 0.0, 14.5), 85),
+                               (7.0, (hcx + 0.35, hcy + 0.12, hcz + 0.05), (-30.0, 0.0, 14.5), 85)], fstop=2.8, setup=day),
         # 3: the bull led in to the altar fire; crane up, the swing to the facade completes by t=6.5
         W.Shot('altar', 15, 10, [(0, (ALTAR_X - 20, 4.0, 2.2), (ALTAR_X + 2.2, -1.0, 3.0), 28),
                                  (3, (ALTAR_X - 17, 8, 7), (ALTAR_X + 3, 0, 4), 28),
