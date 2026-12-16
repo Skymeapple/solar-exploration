@@ -22,7 +22,7 @@ MUSIC (pass 2)
   s5 tutti peak on the summit cut, then the drum drops and the retuned phrase plays for the royal couple |
   s6 harp A3-D3 descent, return of B natural, cadence on a D-A dyad at 55.5 s, then drone + reverb only.
 AMBIENCE: river (moving level + lapping), cascade trickles with bubbles, palm rustle, birds (house sparrow,
-laughing dove, grey heron, little egret, hoopoe, barn swallow), and shadufs synced and panned from the real
+laughing dove, grey heron, little egret, barn swallow; the hoopoe is seen but silent, as in late October), and shadufs synced and panned from the real
 camera basis (src/camera.js via tools/camera_dump.mjs), with creaks, scoop, drips and pour into the basin;
 two workers' calls in s3 (distance gain, 2.4 kHz low-pass, wetter reflections; the effects dip under them) and a
 distant donkey bray in s4 (~31 s, right, where it leaves frame).
@@ -436,7 +436,7 @@ strum('lyre', [3, 7], 18.0, 0.44, ring=1.5)
 # ---- s3 (18.5-27.5): work song, lyre call / pipe answer over the frame drum (music ducked for the shadufs)
 phrase('lyre', 19.0, [(0, 0, .5), (.5, 2, .5), (1, 3, 1)], 0.52)
 harp(19.0, -3, amp=0.2, ring=2.5)                 # A2 pedal bridging to the drone's entry
-strum('lyre', [0, 4], 19.0, 0.3, ring=1.5)
+strum('lyre', [4], 19.025, 0.3, ring=1.5)          # D3 is already in the phrase at 19.0: no doubled pluck
 phrase('pipe', 21.0, [(0, 4, .5, 'g'), (.5, 3, .5), (1, 2, .5), (1.5, 1, .5)], 0)
 strum('lyre', [3, 7], 23.0, 0.2, ring=1.5)                     # the call at 23.0 is a worker's (pass-3 fix 3)
 phrase('pipe', 25.0, [(0, 6, .5, 'g'), (.5, 5, .5), (1, 4, .5), (1.5, 3, .5), (2, 1, 1)], 0)
@@ -469,11 +469,12 @@ phrase('harp', 48.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1)]
 pipe_notes.append((48.0, 4, 1.0, 't'))
 phrase('lyre', 51.0, [(0, 2, .5), (.5, 3, .5), (1, 4, .5), (1.5, 5, .5), (2, 4, .5), (2.5, 1, 1.5), (4, 2, .5)], 0.48)
 phrase('pipe', 52.0, [(0, 4, 1, 'g'), (1, 4, .5), (1.5, 1, 1.5), (3, 2, .5, 't'), (3.5, 0, 1.0)], 0)
-for d, i, hp_ in [(0, 0, True), (4, 1, True), (4, 2, False), (7, 3, False)]:  # final D-A (harp D3-A3 + lyre A3-D4): D3 is the lowest note, rolled 40 ms
+harp(55.0, -3, amp=0.22, ring=1.5)                # A2 bass step into the final D chord
+for d, i, hp_ in [(0, 0, True), (4, 1, True), (4, 2, False), (7, 3, False)]:  # final D-A (harp D3-A3 + lyre A3-D4): D3 is the lowest note, rolled 60 ms so the limiter stays off it
     (harp if hp_ else lyre)(55.5, d, amp=0.42 if hp_ else 0.35, ring=4.5)   # lyre lighter: keeps the limiter off the chord
-    (harp_notes if hp_ else lyre_notes)[-1]['t'] = 55.5 + 0.04 * i
+    (harp_notes if hp_ else lyre_notes)[-1]['t'] = 55.5 + 0.06 * i
 cym_hits.append((55.5, 0.25, 0.0, 0.0))
-assert max(n['t'] for n in lyre_notes + harp_notes) <= 55.7 and max(p[0] for p in pipe_notes) <= 56.0
+assert max(n['t'] for n in lyre_notes + harp_notes) <= 55.75 and max(p[0] for p in pipe_notes) <= 56.0
 assert len({p[0] for p in pipe_notes}) == len(pipe_notes), 'one pipe note per onset'
 assert all(n['t'] + n['ring'] <= 48.0 + 1e-6 for n in lyre_notes + harp_notes if n['deg'] % 7 == 5 and RETUNE_T[0] <= n['t'] < 48.0), \
     'B-flat must stop before B natural returns at 48.0'
@@ -1056,7 +1057,7 @@ for ev in PLAN:
                events=EVENTS, tag=ev['tag'])
     EVENTS[-1]['gain_db'] = round(20 * np.log10(g), 1)
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 2.6, 2.13         # pass-4 NF-1 (was 3.6, 2.6): the s3 effects sit ~3.4 dB under the work song again;
+G_CREAK, G_WATER = 2.75, 2.13        # pass-4 NF-1 (was 3.6, 2.6): the s3 effects sit ~3.4 dB under the work song again;
                                      # creaks trimmed more than the water (the creaks fill the frames between the phrases)
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
@@ -1210,7 +1211,7 @@ for t, a, p, calls in SPARROW_BURSTS:      # sparrows on the summit walk in s5 s
     for sig, tk in calls:
         bird_call(sig, tk, src, p, off_gain=0.6, tag='sparrow' if src is not None else '')
 hoopoe_src = np.array(FAUNA['hoopoe']) if FAUNA.get('hoopoe') else None
-for t in (42.8, 45.9, 49.0):                                                             # hoopoe on the terrace
+for t in ():   # pass-7 NF24: hoopoes are largely silent in late October and do not sing while probing the ground
     bird_call(hoopoe(rng) * 0.07, t, hoopoe_src, 0.95, off_gain=0.6, lp_off=2500, tag='hoopoe')
 heron_s1 = pick(('heron',), 4.2)
 heron_s3 = pick(('heron',), 25.6)
