@@ -1735,7 +1735,7 @@ def build(quality):
     def sekos():
         day()
         # the court is open to the sky (hypaethral): real sky + sun light it; the fill lights stay off
-        S['haze'].hide_render = quality not in ('final', 'still')
+        S['haze'].hide_render = True    # true volume: +75 CPU-s/frame for an invisible gain; off
         bpy.context.scene.view_settings.exposure = 0.3
 
     def shift_keys(cam_name, keys):
