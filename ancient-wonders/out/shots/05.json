@@ -2,36 +2,36 @@
  {
   "name": "harbour",
   "start": 0,
-  "dur": 9
+  "dur": 8
  },
  {
   "name": "crane",
-  "start": 9,
+  "start": 8,
   "dur": 9
  },
  {
   "name": "propylon",
-  "start": 18,
-  "dur": 9
+  "start": 17,
+  "dur": 8
  },
  {
   "name": "frieze",
-  "start": 27,
-  "dur": 10
+  "start": 25,
+  "dur": 11
  },
  {
   "name": "orbit",
-  "start": 37,
-  "dur": 9
+  "start": 36,
+  "dur": 7
  },
  {
   "name": "quadriga",
-  "start": 46,
+  "start": 43,
   "dur": 9
  },
  {
-  "name": "pullback",
-  "start": 55,
-  "dur": 5
+  "name": "sunset",
+  "start": 52,
+  "dur": 8
  }
 ]

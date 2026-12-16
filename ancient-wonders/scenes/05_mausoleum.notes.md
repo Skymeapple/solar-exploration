@@ -37,23 +37,65 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - Shot 7 is a deliberate **time-compressed epilogue at sunset**: sun at 2.5° elevation, azimuth 266°, 2900 K, warm haze. The real September sunset azimuth is about 276°. The value was nudged so the sun, the sea horizon and the tomb share the frame.
 - **Build performance.** Build is about 25–30 s. Statues, people and joined templates are created before the thousands of instances, because every `bake_person`/`join` evaluates the depsgraph. City and flora sampling is vectorised with numpy. Peak memory is about 2.6 GB.
 
-## Shot list (60 s)
+## Shot list (60 s, r2)
 | # | Name | Time | Lens | Description |
 |---|---|---|---|---|
-| 1 | harbour | 0–9 s | 35 mm | Aerial from the SSW over the harbour mouth, pushing toward the theatre-shaped city. The tomb gleams mid-slope with the hills and sky above. Ships and galleys in the bay. |
-| 2 | crane | 9–18 s | 50 mm | Crane up from among the roofs south of the avenue. The Mausoleum rises above the town in its precinct. |
-| 3 | propylon | 18–27 s | 24 mm | From the east propylon floor, between the porch columns, walking into the court past visitors, then tilting up the 45 m mass of the podium. Backlit by the low WSW sun. |
-| 4 | frieze | 27–37 s | 85 mm, f/4 | Lateral dolly along the south face. The Amazonomachy (blue ground) sits with the colossal dynasts below it. Focus racks to a portrait statue between the columns. |
-| 5 | orbit | 37–46 s | 35 mm | 90° orbit at pteron height from S to E. Columns parallax against the cella and its chariot frieze, with rim light on the fluting. |
-| 6 | quadriga | 46–55 s | 50→70 mm | Rise up the 24 steps on the line of the sun (az 80° from the group). The quadriga is silhouetted with the sun just above the horses. |
-| 7 | pullback | 55–60 s | 28 mm | High, wide pull-back at sunset (epilogue). The tomb is the crown of the harbour city, with the sun on the sea horizon and Kos to the left. |
+| 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city. The tomb is mid-slope, with the city wall on the ridge. A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. |
+| 2 | crane | 8–17 s | 50 mm | Crane up from among the roofs south of the avenue. The Mausoleum rises above the town. |
+| 3 | propylon | 17–25 s | 24→28 mm | From the propylon floor into the court past visitors and mourners, tilting up to the podium (end target z 22). Exposure −1.0. |
+| 4 | frieze | 25–36 s | 85 mm, f/4 | Lateral dolly about 27 m off the south face along the carved Amazonomachy (blue ground), ending on the colonnade portraits. |
+| 5 | orbit | 36–43 s | 35 mm | Orbit S→E at pteron height, radius about 60 m, targets at z 33 so the pyramid and quadriga stay in frame. Swallows circle the tomb. |
+| 6 | quadriga | 43–52 s | 50→70 mm | Rise on the line of the sun, swinging about 18° in azimuth. The standing quadriga is silhouetted (exposure −2.3, sky 0.06, sun disc intensity 1.0). The camera ends at z 35.5, so the legs clear the plinth edge. |
+| 7 | sunset | 52–60 s | 35 mm | Epilogue crane-down from the WSW at sunset (sun 5°, az 263°, 3000 K). The tomb sits on the lower-left third with its sunlit west faces, and the warm city spreads beyond. |
+
+## r2 changes
+- **Quadriga** (director's decision):
+  - Four horses stand abreast at QY = ±0.85 / ±2.5 m with small head and foreleg variations. Nothing rears.
+  - The gilt collars are gone. The bridle (noseband and browband rings), reins and pole are bronze.
+  - Longer horse heads (new muzzle joint). The plinth is enlarged to 8.2 × 8.0 m.
+  - The chariot figures moved forward 0.2 m, at scale 1.55.
+- **Friezes:**
+  - All three friezes (Amazonomachy, Centauromachy, chariot frieze) are now carved height-field relief fused into the ground. Each is one grid mesh per 5.4 m panel, with 2–3 variants instanced round the faces.
+  - The primitives (`_ell`, `_rell`, `_cap`, `_folds`, `_blur1`) are copied from scene 04. The figure fields are new: lunging Greek with crested helmet, hoplon and cloak; Amazon with Phrygian cap, pelta and axe; fallen warrior; rearing horse with Amazon rider; centaur with rock; two-horse chariot.
+  - Paint is a per-vertex colour attribute (Egyptian-blue ground, red cloaks and crests, brown hair, bronze weapons), anti-aliased and un-premultiplied. This avoids stair-stepped material edges and pale fringes. There is a 2 cm fillet blur and a one-cell silhouette blur.
+- **Marble:** warmer and darker (#E4DCCD ashlar #E1D9CA, statues #E8E0D2), with scene-04 style grey veining, colour variation, fine bump, per-block tone and grime. SSS remains only on statues.
+- **Statues:**
+  - Poses use the elbows via `W._arm_pose`, with the active arm on the mantle-free side; greet is now arm.x −1.9.
+  - Dynasts have long hair and sandals. Veiled women wear a head-shawl.
+  - The mantle "board" (cloth2) was removed from the dynasts.
+  - Hair is painted brown on marble.
+  - Greek helmets have a red Attic crest ridge, and spears are bronze.
+- **People:**
+  - Mourners wear dark chitons with head-shawls instead of wrapped himatia.
+  - Garments now also include exomis, Persian tiara, petasos/pilos and sandals.
+  - Static crowds use `set_pose` variants.
+  - Walkers use `knee=True`.
+- **Birds:** `W.flock` gulls near the shot-1 camera path, and swallows circling and flying past the tomb in shot 5. Built before the mass instancing.
+- **Nature:**
+  - No trees on roofs: house centres are recorded and flora within 10.5 m is rejected.
+  - Olive groves are planted in rows along the contours (60 groves).
+  - Maquis is about 10× denser: about 6,000 instances of 4 thicket templates, each 7–10 card-less `multistem` shrubs.
+  - Tree kinds updated: `pine` (brutia), `stone_pine`, and `multistem` oleander with pink bloom.
+  - The ground uses darker maquis patches at a finer scale.
+- **History:** Mausolus's city wall, with square towers about 130 m apart, follows the ridge in an arc behind the town.
+- **Light:**
+  - Per-shot fog retuned for the sky-mix fog (dist 5000–8000, maxf 0.5–0.7).
+  - Shot-1 sea is darker and calmer (#0E2A33, rough 0.03, waves 0.6).
+  - Shot 6 is a true silhouette.
+  - The sky sun-disc intensity is reset to 0.25 in every other shot.
+- **Timing:** durations are now 8/9/8/11/7/9/8, and the closing shot is no longer a pull-back.
+- **Fixes:** the portrait pedestals were half sunk into the stylobate, so the statues floated 0.22 m above them. Baked statues are now also re-grounded to z = 0.
+- **Cost:**
+  - Build takes about 35 s, with peak RSS 4.0 GB at final quality.
+  - Shot 4, final quality, at 4 cores shared with 2–3 other renders (load 8–11): about 128 s wall per frame, which I estimate at about 55–65 s with the CPU to itself.
+  - Shot 6, final quality: 26 s lightly loaded, 40–50 s loaded.
 
 ## Known weaknesses
 - The statues are articulated toolkit figures, not sculpted. Faces are minimal (a nose wedge), hair is a painted cap, and a mantle reads as a slab from some angles. They hold up at mid distance and read as stiff in the 85 mm close-up.
-- Frieze figures are tube-and-sphere "relief" solids. They have a convincing rhythm and depth at the distances used, but no real anatomy.
+- The frieze figures are carved height fields with simplified anatomy: mannequin-like limbs, profile heads and few drapery folds. They read well at 25–50 m, but the 85 mm shot shows the repeating group rhythm.
 - The horses are Skin-modifier forms. They have proper legs, necks, heads and a mane crest, but no musculature, and are best seen in silhouette.
 - At 1–2 km the terrain reads as uniform dry slopes. The maquis and olive groves are too small to show texture, and there is no field terracing.
-- Houses are box primitives with hip roofs, doors and windows. There are no courtyards with interiors, no streets paved separately, and no city walls (Mausolus's walls are omitted).
+- Houses are box primitives with hip roofs, doors and windows. There are no courtyards with interiors, and no streets paved separately. The city wall is a simple curtain with towers and no gates.
 - The water is a flat plane with animated bump ripples, so it has no shallows colour and no wakes behind moving ships.
 - The theatre is omitted, as the brief allows. Kos is a smooth elongated island shape.
 - Toolkit: no bugs needed workarounds. `make_person` gives no control over drapery fold depth, so carved folds are added as extra tubes in the scene file.

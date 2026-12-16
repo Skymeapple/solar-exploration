@@ -321,12 +321,13 @@ def set_fog(dist=6000.0, color='#D9CFB8', strength=1.0, maxf=0.85, start=0.0, sk
     g.nodes['fog_far0'].outputs[0].default_value = far[0]
     g.nodes['fog_far1'].outputs[0].default_value = far[1]
     fog_sync()
+    _fill_world_ramp()
 
 
 FOG_SKY_MIX = 0.85
 
 
-def _horizon_probe(n_az=24, elev_deg=1.0):
+def _horizon_probe(n_az=24, elev_deg=0.15, half_deg=0.1):
     """Render the current world (no objects) on a thin equirectangular band and return the
     linear horizon radiance for n_az compass azimuths (list of RGB)."""
     import numpy as np
@@ -352,7 +353,7 @@ def _horizon_probe(n_az=24, elev_deg=1.0):
         cam = bpy.data.objects.new('FogProbeCam', cd)
         pr.collection.objects.link(cam)
     cd = cam.data
-    for o, v in (('latitude_min', math.radians(elev_deg - 0.5)), ('latitude_max', math.radians(elev_deg + 0.5)),
+    for o, v in (('latitude_min', math.radians(elev_deg - half_deg)), ('latitude_max', math.radians(elev_deg + half_deg)),
                  ('longitude_min', -math.pi), ('longitude_max', math.pi)):
         try:
             setattr(cd, o, v)
@@ -422,9 +423,28 @@ def fog_sync():
     if 'Fog' in S:
         _fill_ramp(S['Fog'].nodes['fog_ramp'], cols)
         S['Fog'].nodes['fog_skytint'].outputs[0].default_value = (1, 1, 1, 1)
-    r = S.get('world_ramp')
-    if r is not None:
-        _fill_ramp(r, [tuple(c / max(S['sky_bg'].inputs['Strength'].default_value, 1e-6) for c in col) for col in cols])
+    _fill_world_ramp()
+
+
+def _fill_world_ramp():
+    """Below-horizon world fill = the fog's full in-scatter colour per azimuth (same mix of flat fog colour
+    and sky horizon colour * gain as the AerialFog group), so the gap past the terrain edge matches
+    fully-fogged distant ground and no band appears at the horizon in high aerial shots."""
+    r = S.get('world_ramp'); cols = S.get('horizon_cols')
+    if r is None or not cols:
+        return
+    bgs = max(S['sky_bg'].inputs['Strength'].default_value, 1e-6)
+    mixf, gain, fc, fs = 0.0, 1.0, (0.8, 0.75, 0.65), 1.0
+    if 'Fog' in S:
+        nd = S['Fog'].nodes
+        mixf = nd['fog_sky_mix'].outputs[0].default_value
+        gain = nd['fog_sky_gain'].outputs[0].default_value
+        fc = tuple(nd['fog_color'].outputs[0].default_value)[:3]
+        fs = nd['fog_strength'].outputs[0].default_value
+        if mixf < 0.5:
+            mixf, gain = 1.0, 1.0   # legacy flat-colour fog: keep the measured sky horizon below
+    out = [tuple(((1 - mixf) * fc[i] * fs + mixf * c[i] * gain) / bgs for i in range(3)) for c in cols]
+    _fill_ramp(r, out)
 
 
 def _finish_material(m, shader_out, fog=True):

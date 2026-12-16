@@ -9,7 +9,7 @@ Soter, four bronze Tritons. NO rotating beam, lens or mirror. Pharos island tip,
 mole 600 m west, Great Harbour to the SE, Royal Quarter on Cape Lochias ~1.5 km SE.
 Lighting changes per shot via the Shot.setup callbacks (sun, sky, twilight gradient, fog, fire).
 """
-import math, random
+import math, random, os
 import numpy as np
 import bpy, bmesh
 import wonders as W
@@ -213,68 +213,6 @@ def make_triton(mat, scale, name='Triton'):
     return W.join([body, conch], name)
 
 
-def make_donkey(name, mat, load_mat, collection=None):
-    """Donkey (front -Y) with bundles of firewood slung on both flanks. Legs on pivots for walking."""
-    root = bpy.data.objects.new(name, None); W.link(root, collection)
-    bm = bmesh.new()
-    def ell(c, r, rot=(0, 0, 0)):
-        bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=10, radius=1.0,
-                                  matrix=Matrix.Translation(c) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((r[0], r[1], r[2], 1)))
-    ell((0, 0.04, 0.96), (0.25, 0.56, 0.27))                       # barrel
-    ell((0, 0.42, 0.95), (0.23, 0.2, 0.24))                        # rump
-    ell((0, -0.38, 1.0), (0.2, 0.2, 0.25))                         # chest / withers
-    W._tube(bm, [(0, -0.42, 1.06), (0, -0.56, 1.2), (0, -0.66, 1.3)], [0.15, 0.11, 0.09], 10)   # neck
-    ell((0, -0.78, 1.2), (0.09, 0.23, 0.1), (math.radians(-35), 0, 0))   # long head, muzzle down
-    for sd in (-1, 1):                                              # long ears
-        bmesh.ops.create_cone(bm, segments=8, radius1=0.04, radius2=0.012, depth=0.26,
-                              matrix=Matrix.Translation((sd * 0.05, -0.64, 1.44)) @ Euler((0.25, sd * 0.25, 0)).to_matrix().to_4x4())
-    W._tube(bm, [(0, 0.6, 0.98), (0, 0.66, 0.75), (0, 0.64, 0.55)], [0.035, 0.025, 0.04], 6)   # tail
-    b = W.bm_to_obj(name + '_body', bm, mat, collection, smooth=True); b.parent = root
-    mane = W.mat('DonkeyMane', '#3A332C', 0.9) if 'DonkeyMane' not in bpy.data.materials else bpy.data.materials['DonkeyMane']
-    bm = bmesh.new()
-    W._tube(bm, [(0, -0.4, 1.2), (0, -0.55, 1.3), (0, -0.64, 1.4)], [0.03, 0.03, 0.025], 6)
-    mn = W.bm_to_obj(name + '_mane', bm, mane, collection, smooth=True); mn.parent = root
-    legs = []
-    for (lx, ly) in [(0.11, 0.4), (-0.11, 0.4), (0.11, -0.32), (-0.11, -0.32)]:
-        piv = bpy.data.objects.new(name + '_legp', None); W.link(piv, collection)
-        piv.parent = root; piv.location = (lx, ly, 0.8)
-        lg = W._skin_obj(name + '_leg', [(0, 0, 0), (0, 0.03, -0.42), (0, 0, -0.78)], [(0, 1), (1, 2)],
-                         [(0.09, 0.1), (0.05, 0.05), (0.045, 0.05)], mat, 2, collection)
-        lg.parent = piv
-        legs.append(piv)
-    bm = bmesh.new()
-    for sd in (-1, 1):
-        for k in range(6):
-            xo = sd * (0.3 + 0.07 * (k % 2)); zo = 0.86 + 0.07 * (k // 2)
-            W._tube(bm, [(xo, -0.3, zo), (xo, 0.42, zo + 0.02)], [0.045, 0.045], 6)
-    ld = W.bm_to_obj(name + '_load', bm, load_mat, collection); ld.parent = root
-    root['legs'] = [l.name for l in legs]
-    return root
-
-
-def walk_donkey(root, p0, p1, speed=0.8):
-    p0, p1 = Vector(p0), Vector(p1)
-    root.location = p0; root.keyframe_insert('location', frame=1)
-    f = 1 + (p1 - p0).length / speed * 24
-    root.location = p1; root.keyframe_insert('location', frame=f)
-    W._linear_fcurves(root)
-    dv = p1 - p0
-    root.rotation_euler = (math.atan2(dv.z, dv.xy.length) * 0, 0, math.atan2(-dv.x, dv.y) + math.pi)
-    freq = speed / 0.6 / 24 * 2 * math.pi * 0.5
-    for i, nm in enumerate(root['legs']):
-        ob = bpy.data.objects[nm]
-        ob.keyframe_insert('rotation_euler', index=0, frame=1)
-        for fc in W.fcurves_of(ob):
-            md = fc.modifiers.new('FNGENERATOR'); md.function_type = 'SIN'
-            md.amplitude = math.radians(18); md.phase_multiplier = freq
-            md.phase_offset = 0 if i in (0, 3) else math.pi
-            md.use_additive = True
-
-
-# =============================================================================
-# world: physical sky + hand-built twilight gradient blended for blue hour / night
-# =============================================================================
-
 def setup_twilight_world():
     w = bpy.context.scene.world
     nt = w.node_tree; n = nt.nodes; L = nt.links
@@ -367,9 +305,11 @@ def build(quality):
     setup_compositor()
 
     # ---------------- materials ----------------
-    lime = W.mat('Limestone', '#E9E1CF', rough=0.65, var=0.04, var_scale=0.15, bump=0.04, bump_scale=4,
-                 courses=dict(h=0.9, w=0.035, depth=0.3, vjoint=1.8, block_var=0.07), dirt=0.25, dirt_color='#C9BEA6')
-    lime_plain = W.mat('LimestonePlain', '#E6DECB', rough=0.65, var=0.05, var_scale=0.3)
+    # stone: block-to-block tone variation, pitting bump and salt/soot dirt so it never reads as plastic
+    lime = W.mat('Limestone', '#E9E1CF', rough=0.72, var=0.09, var_scale=0.35, var_color='#CFC2A4', bump=0.18, bump_scale=6,
+                 courses=dict(h=0.9, w=0.035, depth=0.3, vjoint=1.8, block_var=0.12), dirt=0.35, dirt_color='#BFB295')
+    lime_plain = W.mat('LimestonePlain', '#E6DECB', rough=0.7, var=0.09, var_scale=0.5, var_color='#CEC2A6',
+                       bump=0.15, bump_scale=7, dirt=0.25, dirt_color='#BEB194')
     lime_weath = W.mat('LimestoneWeathered', '#C9BEA6', rough=0.8, var=0.08, var_scale=0.2,
                        courses=dict(h=0.8, w=0.03, depth=0.15, vjoint=1.6, block_var=0.06), dirt=0.3, dirt_color='#9A927F')
     granite = W.mat('AswanGranite', '#8E5A4C', rough=0.45, spec=0.55, var=0.3, var_scale=60, var_color='#3A2E2A')
@@ -377,14 +317,14 @@ def build(quality):
     paint_red = W.mat('PaintRed', '#8C2F23', rough=0.7)
     paint_blue = W.mat('PaintBlue', '#2F4E7A', rough=0.7)
     window_m = W.mat('WindowDark', '#1C1814', rough=0.9)
-    letters = W.mat('Inscription', '#5A2A20', rough=0.6)
+    letters = W.mat('Inscription', '#7A2418', rough=0.8)
     pave = W.mat('Paving', '#D8CFBA', rough=0.75, var=0.08, var_scale=0.4,
                  courses=dict(h=1e6, w=0, depth=0), bump=0.05)
     wall_m = W.mat('CourtWall', '#DDD3BD', rough=0.75, var=0.06, var_scale=0.2,
                    courses=dict(h=0.7, w=0.03, depth=0.12, vjoint=1.4, block_var=0.05), dirt=0.3, dirt_color='#B5A98E')
     ground = W.mat_ground('IslandGround', ['#CDBB97', '#A8916A', '#8E8466'], scale=0.02, detail_scale=0.6,
                           slope_rock='#9E8F74', bump=0.6, bump_scale=2.5, low=(0.4, 1.6, '#6E6454', '#7E725C'))
-    water = W.mat_water('HarbourWater', color='#1F4A5C', rough=0.05, wave_scale=0.25, wave_strength=0.25, anim_speed=0.01)
+    water = W.mat_water('HarbourWater', color='#1F4A5C', rough=0.05, wave_scale=0.25, wave_strength=0.32, anim_speed=0.01)
     seawater = W.mat_water('SeaWater', color='#1D4656', rough=0.06, wave_scale=0.6, wave_strength=0.12, anim_speed=0.02)
     rock_m = W.mat('ShoreRock', '#A89A80', rough=0.85, var=0.25, var_scale=1.2, var_color='#6E6656', bump=0.6, bump_scale=3)
     wood = W.mat('ShipWood', '#4E3826', 0.7, var=0.2, var_scale=6, var_color='#2E2219')
@@ -392,7 +332,6 @@ def build(quality):
                  courses=dict(h=0.75, w=0.035, depth=0.18))
     rope = W.mat('Rope', '#8A7550', 0.9)
     firewood = W.mat('Firewood', '#9A7650', 0.85, var=0.35, var_scale=8, var_color='#5E4430', bump=0.4, bump_scale=30)
-    donkey_m = W.mat('DonkeyCoat', '#857868', 0.9, var=0.15, var_scale=6, var_color='#9A8E80')
     house_m = [W.mat('HouseWhite', '#DCD3C0', 0.8, var=0.06, var_scale=0.05),
                W.mat('HouseOchre', '#CDB894', 0.85, var=0.08, var_scale=0.05),
                W.mat('HouseGrey', '#C3B9A6', 0.85, var=0.06, var_scale=0.05),
@@ -404,6 +343,9 @@ def build(quality):
     tam_leaf = W.mat_leaf('TamariskLeaf', '#6E7A55', 0.3, var_color='#8A8A66')
     bark = W.mat('Bark', '#5A4A3A', 0.9)
 
+    # ---------------- people, animals (built before the large instancing: hold()/join stay fast) ----------------
+    build_people(firewood, rope)
+
     # ---------------- terrain & sea ----------------
     W.terrain('Terrain', height_fn, half_extent=16000, n=620, center=(0, -250), mat=ground, core=0.06, power=2.8)
     W.water_plane('Sea', 80000, -0.25, water)
@@ -412,6 +354,7 @@ def build(quality):
     oc = W.ocean('Ocean', z=0.0, size=180, repeat=6, resolution=10, wave_scale=0.9, choppiness=1.1, wind=9,
                  mat=seawater, loc=(0, 0))
     W.S['ocean'] = oc
+    W.S['water_rough'] = {'HarbourWater': 0.05, 'SeaWater': 0.06}
 
     # surf / foam band on reefs and the rocky shore (vertex attribute from the seabed depth)
     build_foam()
@@ -432,8 +375,10 @@ def build(quality):
         x, y = r * math.cos(a), r * math.sin(a)
         if x < -140 and abs(y) < 60:
             continue
+        if -135 < x < -88 and -26 < y < 4:     # keep the shot-4 foreground (ramp foot) clear
+            continue
         h = float(height_fn(np.array([x]), np.array([y]))[0])
-        if -1.2 < h < 2.6 and max(abs(x), abs(y)) > 82:
+        if -1.2 < h < 1.3 and max(abs(x), abs(y)) > 82:
             W.instance(rr.choice(rocks), (x, y, h - 0.4), (rr.uniform(-.3, .3), rr.uniform(-.3, .3), rr.uniform(0, 6.3)),
                        rr.uniform(0.8, 3.2), rc)
             k += 1
@@ -454,33 +399,30 @@ def build(quality):
     # ground dressing round the ramp foot: saltbush / sea-lavender clumps, limestone rubble, a cart track
     shrub_m = W.mat_leaf('Saltbush', '#7C8466', 0.2, var_color='#9AA07E')
     lav_m = W.mat_leaf('SeaLavender', '#6E6A86', 0.2, var_color='#8A86A0')
-    shrubs = []
-    for i in range(4):
-        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.5)
-        for v in bm.verts:
-            v.co *= 1 + 0.35 * random.uniform(-1, 1)
-            v.co.z = max(v.co.z * 0.6, -0.05)
-        o = W.bm_to_obj('ShrubT%d' % i, bm, shrub_m if i < 3 else lav_m); W.hide_template(o); shrubs.append(o)
     pebbles = []
     for i in range(3):
-        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.25)
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.25)
         for v in bm.verts:
             v.co *= 1 + 0.3 * random.uniform(-1, 1)
             v.co.z *= 0.5
         o = W.bm_to_obj('PebbleT%d' % i, bm, rock_m); W.hide_template(o); pebbles.append(o)
     gd = W.coll('GroundDressing')
     rg = random.Random(17)
-    for i in range(700):
-        x = rg.uniform(-170, -72); y = rg.uniform(-60, 60)
+
+    def ok_ground(x, y):
         if abs(y) < 4.5 or (x > -74 and abs(y) < 74):
-            continue
-        h = float(height_fn(np.array([x]), np.array([y]))[0])
-        if h < 1.2:
-            continue
-        if rg.random() < 0.45:
-            W.instance(rg.choice(shrubs), (x, y, h - 0.05), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.5, 1.4), gd)
-        else:
-            W.instance(rg.choice(pebbles), (x, y, h - 0.05), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.6, 2.5), gd)
+            return False
+        return float(height_fn(np.array([x]), np.array([y]))[0]) > 1.2
+    for i in range(500):     # limestone rubble and pebbles
+        x = rg.uniform(-170, -72); y = rg.uniform(-60, 60)
+        if ok_ground(x, y):
+            h = float(height_fn(np.array([x]), np.array([y]))[0])
+            W.instance(rg.choice(pebbles), (x, y, h - 0.05), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.3, 1.3), gd)
+    # coastal ground cover in June: saltbush and sea-lavender cushions, dry halfa and straw tufts
+    W.scatter_herbs(900, lambda r: (r.uniform(-200, -72), r.uniform(-70, 70)), height_fn=height_fn,
+                    mats=dict(herb=shrub_m, flower=lav_m), seed=5, collection=gd, cluster_sigma=5.0,
+                    avoid_fn=lambda x, y: not ok_ground(x, y), kinds=('herb', 'herb', 'dry', 'halfa', 'dry'),
+                    scale=(0.8, 1.6), name='Saltbush')
     track = W.mat('CartTrack', '#9C8A6A', 0.95, var=0.25, var_scale=0.8, var_color='#7E6E52', bump=0.4, bump_scale=3)
     for k in range(9):
         x = -122 - k * 6
@@ -494,8 +436,10 @@ def build(quality):
     build_city(house_m, roof_tile, lime_plain, granite, lamp_m)
 
     # vegetation: date palms and tamarisks on the island & in the Royal Quarter gardens
-    palms = [W.make_palm('DatePalm%d' % i, height=random.uniform(10, 14), kind='date', seed=i, mats=(palm_trunk, palm_leaf)) for i in range(3)]
-    tams = [W.make_tree('Tamarisk%d' % i, height=5, crown_r=3.0, kind='olive', seed=20 + i, mats=(bark, tam_leaf)) for i in range(2)]
+    palms = [W.make_palm('DatePalm%d' % i, height=random.uniform(10, 14), kind='date', seed=i,
+                         offshoots=2 if i == 1 else 0, mats=(palm_trunk, palm_leaf)) for i in range(3)]
+    tams = [W.make_tree('Tamarisk%d' % i, height=5.5, crown_r=3.2, kind='tamarisk', seed=20 + i, mats=(bark, tam_leaf))
+            for i in range(2)]
     for o in palms + tams:
         W.hide_template(o)
     veg = W.coll('Vegetation')
@@ -507,6 +451,14 @@ def build(quality):
         if h > 2.4 and not (-720 < x < -480):
             W.instance(rv.choice(palms + palms + tams), (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.15), veg)
             placed += 1
+    # palm and tamarisk clumps on the island near the ramp foot (wind-shaped, in the lee of the courtyard wall)
+    for (cx_, cy_, n_) in ((-150, 34, 4), (-162, -30, 3), (-138, -46, 3), (-185, 12, 3), (-128, 52, 2)):
+        for j in range(n_):
+            x = cx_ + rv.uniform(-7, 7); y = cy_ + rv.uniform(-7, 7)
+            h = float(height_fn(np.array([x]), np.array([y]))[0])
+            if h > 1.0:
+                W.instance(palms[j % 3] if j % 3 != 2 else tams[j % 2], (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)),
+                           rv.uniform(0.7, 1.0), veg)
     for (gx, gy, gh, gs) in W.S['gardens']:
         for j in range(int(gs / 9)):
             W.instance(rv.choice(palms + tams), (gx + rv.uniform(-gs / 2.5, gs / 2.5), gy + rv.uniform(-gs / 3, gs / 3), gh + 1.2),
@@ -525,24 +477,20 @@ def build(quality):
     # ---------------- ships ----------------
     build_ships(wood, sail, rope, lamp_m)
 
-    # ---------------- people ----------------
-    build_people(firewood, donkey_m)
+    build_sailors()
 
     # ---------------- gulls ----------------
-    gull_m = W.mat('Gull', '#E9E8E2', 0.7)
-    for i in range(14):
-        root, wings = W.make_bird('Gull%d' % i, span=1.35, mat_=gull_m)
-        W.fly_circle(root, wings, (random.uniform(-40, 60), random.uniform(-30, 70)), random.uniform(35, 95),
-                     G + random.uniform(25, 85), period_s=random.uniform(14, 24), phase=random.uniform(0, 6.3),
-                     glide=True, flap_hz=1.2)
-    for i in range(6):   # gulls following the merchantman in shot 1
-        root, wings = W.make_bird('GullSea%d' % i, span=1.35, mat_=gull_m)
-        W.fly_circle(root, wings, (-2170 + random.uniform(-15, 15), 2721 + random.uniform(-15, 15)), random.uniform(10, 25),
-                     random.uniform(9, 22), period_s=random.uniform(9, 14), phase=random.uniform(0, 6.3), glide=True, flap_hz=1.5)
-    for i in range(5):   # gulls near the ramp
-        root, wings = W.make_bird('GullRamp%d' % i, span=1.35, mat_=gull_m)
-        W.fly_circle(root, wings, (-70 + random.uniform(-20, 20), random.uniform(-20, 20)), random.uniform(12, 25),
-                     G + random.uniform(14, 30), period_s=random.uniform(9, 14), phase=random.uniform(0, 6.3), glide=True, flap_hz=1.4)
+    gc_ = W.coll('Gulls')
+    # gulls circle at their cruise speed (~9-11 m/s): period = 2 pi r / v
+    for tag, n, cx, cy, rr_, hh, sx in (('Gull', 14, (-40, 60), (-30, 70), (35, 95), (G + 25, G + 85), 0),
+                                        ('GullSea', 6, (-2185, -2155), (2706, 2736), (10, 25), (9, 22), 0),
+                                        ('GullRamp', 5, (-90, -50), (-20, 20), (12, 25), (G + 14, G + 30), 0)):
+        for i in range(n):
+            root, wings = W.make_bird('%s%d' % (tag, i), species='gull', collection=gc_)
+            r = random.uniform(*rr_)
+            W.fly_circle(root, wings, (random.uniform(*cx), random.uniform(*cy)), r, random.uniform(*hh),
+                         period_s=2 * math.pi * r / random.uniform(8.5, 11.0), phase=random.uniform(0, 6.3),
+                         glide=True, flap_hz=2.2)
 
     # ---------------- shots (60 s) ----------------
     LZ = G + 99.0  # lantern centre
@@ -550,44 +498,46 @@ def build(quality):
         return G + RAMP_TOP * (x - RAMP_X0) / (RAMP_X1 - RAMP_X0)
     shots = [
         # 1 golden hour, low over the open sea NW of the island; merchantman in the foreground, tower a white needle
-        W.Shot('open_sea', 0, 9, [(0, (-2290, 2830, 2.4), (165, 197, 92), 85),
-                                  (9, (-2283, 2822, 2.35), (165, 197, 95), 85)],
-               shake=0.04, setup=mk_setup(elev=5.0, sun=4.4, kelvin=3500, sky=0.13, fog=(14000, '#E6BC8E', 0.8, 500),
+        W.Shot('open_sea', 0, 8, [(0, (-2290, 2830, 2.4), (165, 197, 92), 85),
+                                  (8, (-2284, 2823, 2.35), (165, 197, 94.5), 85)],
+               shake=0.04, setup=mk_setup('open_sea', elev=5.0, sun=4.4, kelvin=3500, sky=0.13, fog=(8000, 0.6, 500),
                                           exp=0.0, ocean=(-2050, 2550))),
         # 2 aerial reveal arc 400 m up, 1.5 km out to sea: island, Heptastadion, Great Harbour, city
-        W.Shot('aerial', 9, 10, [(0, (720, 1180, 400), (260, -1050, 0), 35),
+        W.Shot('aerial', 8, 10, [(0, (720, 1180, 400), (260, -1050, 0), 35),
                                  (5, (330, 1330, 395), (200, -1080, 0), 35),
                                  (10, (-120, 1350, 390), (130, -1100, 0), 35)],
-               setup=mk_setup(elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(16000, '#E2B48A', 0.75, 400), exp=0.0)),
+               setup=mk_setup('aerial', elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(6000, 0.7, 400), exp=0.0,
+                              ocean=(9000, 9000), far=(3200.0, 7500.0), sky_mix=1.0, sky_gain=1.15)),
         # 3 crane up the seaward (north) face: square -> octagon -> lantern; Tritons, inscription
-        W.Shot('tiers', 19, 10, [(0, (17, 40, G + 1.8), (0, 14, G + 26), 24),
-                                 (5, (27, 33, G + 66), (8, 9, G + 72), 24),
-                                 (10, (23, 50, G + 98), (0, 0, G + 106), 24)],
-               setup=mk_setup(elev=1.5, sun=5.5, kelvin=2700, sky=0.15, fog=(12000, '#D9A47E', 0.7, 400), exp=0.15)),
-        # 4 keepers & donkeys hauling firewood up the ramp toward camera; sunset afterglow behind them
-        W.Shot('ramp', 29, 9, [(0, (-112, -8.8, 4.0), (-97, 3.0, G + 2.2), 50),
-                               (9, (-109.5, -8.4, 4.05), (-93.5, 3.0, G + 2.7), 50)],
+        W.Shot('tiers', 18, 9, [(0, (17, 40, G + 1.8), (0, 14, G + 26), 24),
+                                (4.5, (27, 33, G + 66), (8, 9, G + 72), 24),
+                                (9, (23, 50, G + 98), (0, 0, G + 106), 24)],
+               setup=mk_setup('tiers', elev=1.5, sun=5.5, kelvin=2700, sky=0.15, fog=(8000, 0.5, 400), exp=0.15)),
+        # 4 keepers leading loaded donkeys up the ramp with firewood; sunset afterglow behind the tower
+        W.Shot('ramp', 27, 11, [(0, (-85.5, -1.5, G + 5.3), (-104, 0.0, G + 3.0), 50),
+                                (11, (-84.6, -1.6, G + 5.3), (-99, -0.2, G + 3.6), 50)],
                fstop=5.6, shake=0.02,
-               setup=mk_setup(elev=-1.2, sun=0.0, kelvin=2400, sky=0.6, tw=(0.3, '#E09060', '#7080B0', '#2A3B6E', 1.0),
-                              fog=(8000, '#8A86A0', 0.6, 300), exp=0.7, door_lamp=True)),
+               setup=mk_setup('ramp', elev=-1.2, sun=0.0, kelvin=2400, sky=0.6, tw=(0.3, '#E09060', '#7080B0', '#2A3B6E', 1.0),
+                              fog=(6000, 0.6, 300), exp=0.7, door_lamp=True)),
         # 5 lantern orbit: the fire is lit, embers rise, bronze Zeus lit from below
-        W.Shot('ignite', 38, 8, [(0, (9.0, 12.0, G + 97.6), (0, 0, G + 96.6), 35),
-                                 (8, (46.0, 26.0, G + 101.5), (0, 0, G + 106.6), 35)],
-               setup=mk_setup(elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
-                              fog=(6000, '#2C3A5E', 0.6, 300), exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
-                              lamps=0.4, glare=0.5)),
-        # 6 HERO: from a ship far out at blue hour, the beacon over the dark sea, ship silhouettes
-        W.Shot('beacon', 46, 8, [(0, (330, 3050, 3.6), (-95, 0, 52), 135),
-                                 (8, (326, 3044, 3.5), (-92, 0, 54), 135)],
+        W.Shot('ignite', 38, 7, [(0, (9.0, 12.0, G + 97.6), (0, 0, G + 96.6), 35),
+                                 (7, (46.0, 26.0, G + 101.5), (0, 0, G + 105.0), 30)],
+               setup=mk_setup('ignite', elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
+                              fog=(5000, 0.6, 300), exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
+                              lamps=0.4, glare=0.5, gulls=False, smoke=0.35)),
+        # 6 HERO: from a ship far out at blue hour, the beacon over the dark sea, ship silhouettes; slow 2 m drift
+        W.Shot('beacon', 45, 6, [(0, (331.0, 3049.9, 3.6), (-95, 0, 52), 135),
+                                 (6, (329.0, 3050.2, 3.5), (-93, 0, 53.5), 135)],
                shake=0.08,
-               setup=mk_setup(elev=-5.5, sun=0.0, sky=0.4, tw=(0.95, '#9A7E98', '#3A4C86', '#141E40', 0.4, 0.16),
-                              fog=(9000, '#28335A', 0.6, 500), exp=1.0, fire=[(1, 1.0)], fire_gain=5.0, lamps=1.2,
-                              glare=1.0, ocean=(300, 2550))),
-        # 7 rising pull-back to 800 m over the sea: beacon, harbour lamps, sleeping city
-        W.Shot('pullback', 54, 6, [(0, (60, 140, G + 112), (0, -200, G + 70), 28),
-                                   (6, (780, 1750, 800), (40, -700, 0), 28)],
-               setup=mk_setup(elev=-8.0, sun=0.0, sky=0.7, tw=(1.0, '#3E466E', '#1E2C56', '#0A1024', 0.35),
-                              fog=(8000, '#141E3C', 0.6, 400), exp=2.3, fire=[(1, 1.0)], fire_gain=2.5, lamps=1.6, glare=1.0)),
+               setup=mk_setup('beacon', elev=-5.5, sun=0.0, sky=0.4, tw=(0.95, '#9A7E98', '#3A4C86', '#141E40', 0.4, 0.16),
+                              fog=(7000, 0.6, 500), exp=1.0, fire=[(1, 1.0)], fire_gain=5.0, lamps=1.2,
+                              glare=1.0, ocean=(300, 2550), gulls=False, glow=1.0, glint=5.0e7, sea_rough=0.12)),
+        # 7 closing: a slow rise away over the sea to the beacon above the harbour lamps and the sleeping city
+        W.Shot('night_rise', 51, 9, [(0, (70, 160, G + 112), (0, -150, G + 75), 28),
+                                     (9, (380, 900, 380), (0, -200, 40), 28)],
+               setup=mk_setup('night_rise', elev=-8.0, sun=0.0, sky=0.7, tw=(1.0, '#3E466E', '#1E2C56', '#0A1024', 0.35),
+                              fog=(6000, 0.6, 400), exp=2.3, fire=[(1, 1.0)], fire_gain=2.5, lamps=1.6, glare=0.45,
+                              gulls=False, glow=0.0, glint=0.0)),
     ]
     return shots
 
@@ -596,8 +546,12 @@ def build(quality):
 # per-shot lighting
 # =============================================================================
 
-def mk_setup(elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(8000, '#E2B98E', 0.8, 300), exp=0.0,
-             fire=None, lamps=0.0, glare=0.0, door_lamp=False, ocean=(250, 620), fire_gain=1.0):
+def mk_setup(name, elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(6000, 0.7, 300), exp=0.0,
+             fire=None, lamps=0.0, glare=0.0, door_lamp=False, ocean=(250, 620), fire_gain=1.0,
+             gulls=True, glow=0.0, glint=0.0, sea_rough=None, smoke=0.5, far=(5000.0, 14000.0), sky_mix=None,
+             sky_gain=None):
+    """Per-shot lighting. fog = (dist, maxf, start): sky-matched aerial perspective (set_fog's
+    default sky_mix), so only the far distance hazes into the horizon colour behind it."""
     def _setup():
         sc = bpy.context.scene
         W.S['ocean'].location = (ocean[0] - 540, ocean[1] - 540, 0.0)
@@ -607,7 +561,8 @@ def mk_setup(elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(8000, '#E2B98E', 0.
             set_twilight(*tw)
         else:
             set_twilight(0.0, '#000000', '#000000', '#000000', 0.0)
-        W.set_fog(dist=fog[0], color=fog[1], strength=fog[2], maxf=0.85, start=fog[3])
+        W.set_fog(dist=fog[0], color='#C8B8A0', strength=1.0, maxf=fog[1], start=fog[2], far=far, sky_mix=sky_mix,
+                  sky_gain=sky_gain)
         sc.view_settings.exposure = exp
         set_fire(fire or [(1, 0.0)], gain=fire_gain)
         W.S['lamp_mat'].node_tree.nodes['Emission'].inputs['Strength'].default_value = 60.0 * lamps
@@ -617,10 +572,31 @@ def mk_setup(elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(8000, '#E2B98E', 0.
         if 'glare' in W.S:
             W.S['glare'].inputs['Strength'].default_value = glare
             W.S['glare'].mute = glare <= 0
+        W.coll('Gulls').hide_render = not gulls
+        # billboards (smoke, beacon glow) face this shot's camera
+        cam = bpy.data.objects.get('Cam_' + name)
+        for ob in W.S.get('billboards', []):
+            for c in ob.constraints:
+                c.target = cam
+        W.S['smoke_mat'].node_tree.nodes['card_alpha'].inputs[1].default_value = smoke
+        gc = W.S['glow_card']
+        gc.hide_render = glow <= 0
+        W.S['glow_mat'].node_tree.nodes['card_emit'].inputs['Strength'].default_value = glow
+        if cam is not None:
+            sc.frame_set(1)
+            cp = cam.matrix_world.translation
+            d = Vector((cp.x, cp.y, 0)).normalized()
+            gc.location = (d.x * 16.0, d.y * 16.0, FIRE_Z + 2.5)
+        W.S['glint'].data.energy = glint
+        for mname, r0 in W.S['water_rough'].items():
+            m = bpy.data.materials[mname]
+            for nd in m.node_tree.nodes:
+                if nd.type == 'BSDF_PRINCIPLED':
+                    nd.inputs['Roughness'].default_value = r0 if sea_rough is None else sea_rough
     return _setup
 
 
-def set_fire(env, nframes=240, gain=1.0):
+def set_fire(env, nframes=300, gain=1.0):
     """Keyframe the fire level (0..1) with a 2-8 Hz flicker over the shot's frames."""
     rnd = random.Random(99)
     ph = [rnd.uniform(0, 6.28) for _ in range(4)]
@@ -728,6 +704,11 @@ def build_foam():
     W.link(ob)
 
 
+def ob_mw_scale(mw, sy):
+    """World matrix mw with its local Z (the letters' extrude axis, world Y here) scaled by sy."""
+    return mw @ Matrix.Diagonal((1.0, 1.0, sy, 1.0))
+
+
 def t1_half(zrel):
     return T1_B0 / 2 - (T1_B0 - T1_B1) / 2 * (zrel - T1_Z0) / (T1_Z1 - T1_Z0)
 
@@ -811,24 +792,43 @@ def build_tower(lime, lime_plain, lime_weath, granite, bronze, paint_red, paint_
     W.hide_template(triton)
     for sx in (-1, 1):
         for sy in (-1, 1):
-            W.box('Acroterion', (2.4, 2.4, 1.6), (sx * 12.6, sy * 12.6, G + COR_Z1 + 0.8), lime_plain, tw)
+            W.box('Acroterion', (2.3, 2.3, 1.65), (sx * 12.5, sy * 12.5, G + COR_Z1 + 0.825), lime_plain, tw)
             W.instance(triton, (sx * 12.6, sy * 12.6, G + COR_Z1 + 1.6), face_rot(sx, sy), 1.0, tw)
     # inscription on the seaward (north) face
     try:
         lines = ['ΣΩΣΤΡΑΤΟΣ ΔΕΞΙΦΑΝΟΥΣ ΚΝΙΔΙΟΣ', 'ΘΕΟΙΣ ΣΩΤΗΡΣΙΝ ΥΠΕΡ ΤΩΝ ΠΛΩΙΖΟΜΕΝΩΝ']
         zb = T1_Z0 + 9.7
-        W.box('InscrBand', (21.5, 0.12, 3.4), (0, t1_half(zb + 1.7) + 0.01, G + zb + 1.7), lime_plain, tw)
+        band = W.box('InscrBand', (21.5, 0.12, 3.4), (0, t1_half(zb + 1.7) + 0.01, G + zb + 1.7), lime_plain, tw)
+        front = t1_half(zb + 1.7) + 0.07
+        font = None
+        for fp in ('/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf', '/usr/share/fonts/truetype/freefont/FreeSerif.ttf'):
+            if os.path.exists(fp):
+                font = bpy.data.fonts.load(fp)
+                break
         for zz in (zb, zb + 3.4):
             W.box('InscrBorder', (21.9, 0.2, 0.22), (0, t1_half(zz) + 0.03, G + zz), paint_red, tw)
         for i, txt in enumerate(lines):
             cu = bpy.data.curves.new('Inscr%d' % i, 'FONT')
-            cu.body = txt; cu.size = 0.95; cu.align_x = 'CENTER'; cu.extrude = 0.03
+            cu.body = txt; cu.size = 0.95; cu.align_x = 'CENTER'; cu.extrude = 0.04
+            cu.space_character = 1.12
+            if font:
+                cu.font = font
             ob = bpy.data.objects.new('Inscr%d' % i, cu)
             z = T1_Z0 + 11.95 - i * 1.5
-            ob.location = (0, t1_half(z) + 0.1, G + z)
+            ob.location = (0, front, G + z)
             ob.rotation_euler = (math.radians(90), 0, math.radians(180))
-            cu.materials.append(letters)
             W.link(ob, tw)
+            # incise: cut the letters 4 cm into the band, then lay red paint in the bottom of the grooves
+            bpy.context.view_layer.update()
+            me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            cut = bpy.data.objects.new('InscrCut%d' % i, me); cut.matrix_world = ob.matrix_world.copy(); W.link(cut, tw)
+            bpy.data.objects.remove(ob)
+            md = band.modifiers.new('Incise%d' % i, 'BOOLEAN'); md.operation = 'DIFFERENCE'; md.object = cut
+            md.solver = 'EXACT'
+            cut.hide_render = True; cut.hide_viewport = True
+            paint = bpy.data.objects.new('InscrPaint%d' % i, me.copy()); W.link(paint, tw)
+            paint.data.materials.clear(); paint.data.materials.append(letters)
+            paint.matrix_world = Matrix.Translation((0, -0.034, 0)) @ ob_mw_scale(cut.matrix_world, 0.12)
     except Exception as e:
         print('inscription failed', e)
 
@@ -951,8 +951,9 @@ def build_fire(bronze, granite):
     mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.05; mr.inputs['From Max'].default_value = 0.3
     Ln.new(sub.outputs[0], mr.inputs['Value'])
     cr = n.new('ShaderNodeValToRGB')
-    cr.color_ramp.elements[0].color = W.hexc('#9A2A08'); cr.color_ramp.elements[1].color = W.hexc('#FFB45A')
-    e3 = cr.color_ramp.elements.new(0.5); e3.color = W.hexc('#FF8A2A')
+    # 1800-2000 K wood fire: #FF8A2A on the outer tongues, only the densest core towards #FFB060
+    cr.color_ramp.elements[0].color = W.hexc('#E0661E'); cr.color_ramp.elements[1].color = W.hexc('#FFA048')
+    e3 = cr.color_ramp.elements.new(0.45); e3.color = W.hexc('#FF8A2A')
     Ln.new(mr.outputs['Result'], cr.inputs['Fac'])
     em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 0.0
     Ln.new(cr.outputs['Color'], em.inputs['Color'])
@@ -960,7 +961,7 @@ def build_fire(bronze, granite):
     ms = n.new('ShaderNodeMixShader')
     Ln.new(mr.outputs['Result'], ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
     W._finish_material(m, ms.outputs[0], fog=False)
-    W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 14.0
+    W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 1.6
     objs = []
     for i in range(9):
         h = random.uniform(2.0, 3.6) if i else 3.8
@@ -1021,51 +1022,108 @@ def build_fire(bronze, granite):
     lo = bpy.data.objects.new('DoorLamp', ld); lo.location = (RAMP_X1 - 2.0, 1.9, G + RAMP_TOP + 2.6); W.link(lo, fc)
     ld.energy = 0.0
     W.S['door_light'] = lo
+    # camera-invisible, glossy-only sphere light at the lantern: draws the beacon's glitter path on the
+    # night sea without lighting the masonry or appearing as a disc
+    ld = bpy.data.lights.new('BeaconGlint', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 3.0
+    lo = bpy.data.objects.new('BeaconGlint', ld); lo.location = (0, 0, FIRE_Z + 1.5); W.link(lo, fc)
+    for v in ('visible_camera', 'visible_diffuse', 'visible_transmission', 'visible_volume_scatter'):
+        if hasattr(lo, v):
+            setattr(lo, v, False)
+    ld.energy = 0.0
+    W.S['glint'] = lo
+
+
+def _card_mat(name, color, alpha, emit=0.0, scale=1.6):
+    """Transparent card: noisy, radially and vertically faded diffuse (smoke) or additive emission (glow)."""
+    m = W._new_mat(name)
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+    tc = n.new('ShaderNodeTexCoord')
+    sep = n.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Generated'], sep.inputs[0])
+    # radial falloff from card centre (generated X, Z: the card lies in its local XZ plane)
+    cx = n.new('ShaderNodeMath'); cx.operation = 'SUBTRACT'; cx.inputs[1].default_value = 0.5; L.new(sep.outputs['X'], cx.inputs[0])
+    cy = n.new('ShaderNodeMath'); cy.operation = 'SUBTRACT'; cy.inputs[1].default_value = 0.5; L.new(sep.outputs['Z'], cy.inputs[0])
+    cm = n.new('ShaderNodeCombineXYZ'); L.new(cx.outputs[0], cm.inputs[0]); L.new(cy.outputs[0], cm.inputs[1])
+    ln = n.new('ShaderNodeVectorMath'); ln.operation = 'LENGTH'; L.new(cm.outputs[0], ln.inputs[0])
+    rad = n.new('ShaderNodeMapRange'); rad.inputs['From Min'].default_value = 0.0; rad.inputs['From Max'].default_value = 0.5
+    rad.inputs['To Min'].default_value = 1.0; rad.inputs['To Max'].default_value = 0.0
+    L.new(ln.outputs['Value'], rad.inputs['Value'])
+    rp = n.new('ShaderNodeMath'); rp.operation = 'POWER'; rp.inputs[1].default_value = 1.6
+    L.new(rad.outputs['Result'], rp.inputs[0])
+    a = rp.outputs[0]
+    if emit <= 0:
+        nz = n.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'
+        nz.inputs['Scale'].default_value = scale; nz.inputs['Detail'].default_value = 5
+        sv = n.new('ShaderNodeMapping'); sv.inputs['Scale'].default_value = (1.0, 1.0, 0.8)
+        L.new(tc.outputs['Generated'], sv.inputs['Vector']); L.new(sv.outputs[0], nz.inputs['Vector'])
+        nz.inputs['W'].default_value = 0; nz.inputs['W'].keyframe_insert('default_value', frame=0)
+        nz.inputs['W'].default_value = 6; nz.inputs['W'].keyframe_insert('default_value', frame=1500)
+        W._linear_fcurves(nt)
+        mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.4; mr.inputs['From Max'].default_value = 0.72
+        L.new(nz.outputs['Fac'], mr.inputs['Value'])
+        mu = n.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; L.new(mr.outputs['Result'], mu.inputs[0]); L.new(a, mu.inputs[1])
+        a = mu.outputs[0]
+    k = n.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = alpha; k.name = 'card_alpha'
+    L.new(a, k.inputs[0])
+    tr = n.new('ShaderNodeBsdfTransparent')
+    if emit > 0:
+        # additive glow: transparent + emission weighted by the falloff (squared for a soft core)
+        sq = n.new('ShaderNodeMath'); sq.operation = 'POWER'; sq.inputs[1].default_value = 2.2
+        L.new(k.outputs[0], sq.inputs[0])
+        em = n.new('ShaderNodeEmission'); em.inputs['Color'].default_value = W.hexc(color); em.name = 'card_emit'
+        em.inputs['Strength'].default_value = emit
+        ad = n.new('ShaderNodeAddShader')
+        L.new(tr.outputs[0], ad.inputs[0])
+        mz = n.new('ShaderNodeMixShader'); L.new(sq.outputs[0], mz.inputs[0])
+        blk = n.new('ShaderNodeEmission'); blk.inputs['Strength'].default_value = 0.0
+        L.new(blk.outputs[0], mz.inputs[1]); L.new(em.outputs[0], mz.inputs[2])
+        L.new(mz.outputs[0], ad.inputs[1])
+        W._finish_material(m, ad.outputs[0], fog=False)
+    else:
+        df = n.new('ShaderNodeBsdfDiffuse'); df.inputs['Color'].default_value = W.hexc(color)
+        ms = n.new('ShaderNodeMixShader')
+        L.new(k.outputs[0], ms.inputs[0]); L.new(tr.outputs[0], ms.inputs[1]); L.new(df.outputs[0], ms.inputs[2])
+        W._finish_material(m, ms.outputs[0], fog=False)   # the fog mix is opaque: it would square the card
+    return m
+
+
+def _billboard(name, size, loc, mat, coll):
+    """Vertical card (XZ plane) that turns about Z to face the shot camera (target set per shot)."""
+    bm = bmesh.new()
+    w, h = size
+    vs = [bm.verts.new(v) for v in ((-w / 2, 0, -h / 2), (w / 2, 0, -h / 2), (w / 2, 0, h / 2), (-w / 2, 0, h / 2))]
+    f = bm.faces.new(vs)
+    uv = bm.loops.layers.uv.new()
+    for lp, c in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        lp[uv].uv = c
+    ob = W.bm_to_obj(name, bm, mat, coll)
+    ob.location = loc
+    c = ob.constraints.new('LOCKED_TRACK'); c.track_axis = 'TRACK_NEGATIVE_Y'; c.lock_axis = 'LOCK_Z'
+    for v in ('visible_shadow', 'visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_volume_scatter'):
+        if hasattr(ob, v):
+            setattr(ob, v, False)
+    W.S.setdefault('billboards', []).append(ob)
+    return ob
 
 
 def build_smoke():
-    """Thin wood-smoke plume drifting ESE on the Etesian wind (volume)."""
-    bm = bmesh.new()
-    rings = []
-    nz_, segs = 14, 16
-    z0 = G + T3_Z0 + 6.0
-    for j in range(nz_ + 1):
-        t = j / nz_
-        z = z0 + t * 70.0
-        r = 4.0 + 16.0 * t ** 1.2
-        off = Vector((0.95, -0.3, 0)) * (55.0 * t ** 1.6)
-        ring = [bm.verts.new(off + Vector((r * math.cos(2 * math.pi * k / segs), r * math.sin(2 * math.pi * k / segs), z)))
-                for k in range(segs)]
-        rings.append(ring)
-    for j in range(nz_):
-        for k in range(segs):
-            bm.faces.new((rings[j][k], rings[j][(k + 1) % segs], rings[j + 1][(k + 1) % segs], rings[j + 1][k]))
-    bm.faces.new(list(reversed(rings[0]))); bm.faces.new(rings[-1])
-    m = W._new_mat('Smoke')
-    nt = m.node_tree; n = nt.nodes; L = nt.links
-    vol = n.new('ShaderNodeVolumePrincipled')
-    vol.inputs['Color'].default_value = W.hexc('#8E8882')
-    tc = n.new('ShaderNodeTexCoord')
-    nz = n.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'
-    nz.inputs['Scale'].default_value = 0.08; nz.inputs['Detail'].default_value = 4
-    L.new(tc.outputs['Object'], nz.inputs['Vector'])
-    nz.inputs['W'].default_value = 0; nz.inputs['W'].keyframe_insert('default_value', frame=0)
-    nz.inputs['W'].default_value = 12; nz.inputs['W'].keyframe_insert('default_value', frame=1500)
-    W._linear_fcurves(nt)
-    sep = n.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Generated'], sep.inputs[0])
-    fade = n.new('ShaderNodeMapRange'); fade.inputs['To Min'].default_value = 1.0; fade.inputs['To Max'].default_value = 0.0
-    L.new(sep.outputs['Z'], fade.inputs['Value'])
-    mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.45; mr.inputs['From Max'].default_value = 0.75
-    L.new(nz.outputs['Fac'], mr.inputs['Value'])
-    mul = n.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'
-    L.new(mr.outputs['Result'], mul.inputs[0]); L.new(fade.outputs['Result'], mul.inputs[1])
-    dens = n.new('ShaderNodeMath'); dens.operation = 'MULTIPLY'; dens.inputs[1].default_value = 0.05; dens.name = 'smoke_density'
-    L.new(mul.outputs[0], dens.inputs[0])
-    L.new(dens.outputs[0], vol.inputs['Density'])
-    out = n.get('Material Output')
-    L.new(vol.outputs[0], out.inputs['Volume'])
-    ob = W.bm_to_obj('SmokePlume', bm, m, W.coll('Fire'))
-    W.S['smoke_mat'] = m
+    """Thin wood-smoke plume drifting ESE on the Etesian wind, as camera-facing transparent cards
+    (no volume), plus an additive glow card round the lantern for the far night shots."""
+    fc = W.coll('Fire')
+    sm = _card_mat('SmokeCard', '#8E8882', 0.5, scale=1.4)
+    W.S['smoke_mat'] = sm
+    rr = random.Random(21)
+    z0 = G + T3_Z0 + 8.0
+    cards = []
+    for j in range(11):
+        t = j / 10.0
+        off = Vector((0.95, -0.3, 0)) * (60.0 * t ** 1.5)
+        sz = 9.0 + 26.0 * t
+        loc = off + Vector((rr.uniform(-1, 1), rr.uniform(-1, 1), z0 + 6.0 + t * 62.0))
+        cards.append(_billboard('Smoke%d' % j, (sz * 1.3, sz), loc, sm, fc))
+    W.S['smoke_cards'] = cards
+    gm = _card_mat('BeaconGlow', '#FF9A40', 1.0, emit=1.0)
+    W.S['glow_mat'] = gm
+    W.S['glow_card'] = _billboard('BeaconGlowCard', (48.0, 48.0), (0, 0, FIRE_Z + 2.5), gm, fc)
 
 
 def build_heptastadion(wall_m, lime_plain):
@@ -1155,7 +1213,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
                W.mat('AvenuePaving', '#E2D6BA', 0.7, var=0.08, var_scale=0.05), collection=cc, bottom=False)
     # gardens / sacred groves inside the blocks (green patches, palms placed on them later)
     boxes_mesh('Gardens', np.stack([gx, gy, gh + 0.2], 1), np.stack([gs, gs * rnd.uniform(0.6, 1.0, len(gx)), np.full(len(gx), 1.2)], 1),
-               np.full(len(gx), th), W.mat_leaf('GardenGreen', '#4E5E30', 0.15, var_color='#6E7A3E'), collection=cc, bottom=False)
+               np.full(len(gx), th), W.mat('GardenSoil', '#6E5A40', 0.95, var=0.35, var_scale=0.08, var_color='#4E5A2E', bump=0.3, bump_scale=2), collection=cc, bottom=False)
     W.S['gardens'] = list(zip(gx, gy, gh, gs))
     # night: a few lit windows / lamps on the houses (emissive), only shown at blue hour & night
     li = rnd.uniform(0, 1, N) < 0.08
@@ -1183,7 +1241,8 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     # Royal Quarter on Cape Lochias and along the shore: peristyle palaces (2-storey), gardens
     colT = W.column_mesh('PalaceColT', 5.0, 0.32, 0.27, flutes=12, rings=4, mat=lime_plain)
     W.hide_template(colT)
-    W.S['lawn'] = W.mat_leaf('Lawn', '#56692F', 0.1, var_color='#6E7E3A')
+    # palace gardens: irrigated soil beds with vines and herbs (no lawns in Ptolemaic Egypt)
+    W.S['lawn'] = W.mat('GardenBeds', '#6A5638', 0.95, var=0.45, var_scale=0.15, var_color='#4C5C2C', bump=0.35, bump_scale=3)
     pal = [(1050, -960, 50, 36), (1080, -1090, 60, 40), (1000, -1250, 46, 34), (1130, -1300, 40, 34),
            (980, -1400, 60, 40), (1150, -1430, 40, 50), (1300, -1520, 70, 44), (1480, -1560, 60, 40),
            (1650, -1600, 66, 46), (850, -1530, 50, 40), (1050, -1600, 44, 36), (1250, -1680, 50, 40)]
@@ -1357,7 +1416,18 @@ def build_ships(wood, sail, rope, lamp_m):
     W.S['hero_ship'] = hero
 
 
-def build_people(firewood, donkey_m):
+def build_sailors():
+    pc = W.coll('People')
+    sailorsT = W.S['sailorsT']
+    rnd = random.Random(6)
+    # sailors on the hero merchantman (parented so they sail with it)
+    hero = W.S['hero_ship']
+    for i, (sx, sy) in enumerate([(-8.5, 0.6), (-6.5, -1.2), (5.0, 1.0)]):
+        s = W.instance(sailorsT[i % 2], (sx, sy, -0.25), (0, 0, rnd.uniform(0, 6.3)), 1.0, pc)
+        s.parent = hero
+
+
+def build_people(firewood, rope_m):
     pc = W.coll('People')
     mc = {}
     greek_skin = ['#B98B66', '#A87A58', '#C29A74']
@@ -1365,27 +1435,62 @@ def build_people(firewood, donkey_m):
     cols = ['#E6DCC6', '#9E3B2E', '#D9A441', '#3E5C8A', '#E6DCC6', '#C9BBA0']
 
     def deck(x):
+        if x < RAMP_X0:
+            return float(height_fn(np.array([x]), np.array([0.0]))[0]) + 0.05
         return G + RAMP_TOP * (x - RAMP_X0) / (RAMP_X1 - RAMP_X0) + 0.12
 
-    # keepers in exomis tunics leading donkeys loaded with firewood up the ramp; some carry bundles
-    bundleT = None
-    k = 0
-    for i, x0 in enumerate([-116.5, -112.5, -108.0, -103.5, -98.0, -92.0, -84.0]):
-        y = 1.1 if i % 2 else 0.2
-        p = W.make_person('Keeper%d' % i, height=RNG.uniform(1.62, 1.74), skin=RNG.choice(egy_skin + greek_skin),
-                          garment='tunic', cloth=RNG.choice(['#E6DCC6', '#C9BBA0', '#9E3B2E']), beard=i % 2 == 0,
-                          headgear=RNG.choice([None, 'cap', None]), headgear_color='#8A7A5E', mats_cache=mc, collection=pc, seed=10 + i)
-        x1 = x0 + 8.5
-        W.walk(p, [(x0, y, deck(x0)), (x1, y, deck(x1))], speed=0.85)
-        # bundle of firewood on the shoulder
+    def path(x0, x1, y, n=6):
+        return [(x0 + (x1 - x0) * k / n, y, deck(x0 + (x1 - x0) * k / n)) for k in range(n + 1)]
+
+    def wood_bundle(name, n=5, L=1.15, r=0.05):
         bm = bmesh.new()
-        for j in range(4):
-            W._tube(bm, [(0.13 + 0.05 * (j % 2), -0.5, 1.52 + 0.05 * (j // 2)), (0.13 + 0.05 * (j % 2), 0.6, 1.5 + 0.05 * (j // 2))], [0.045, 0.045], 5)
-        b = W.bm_to_obj('KeeperLoad%d' % i, bm, firewood, pc); b.parent = p
-        if i % 2 == 0:
-            d = make_donkey('Donkey%d' % i, donkey_m, firewood, pc)
-            dx = x0 + 1.8
-            walk_donkey(d, (dx, -1.3, deck(dx)), (dx + 8.5, -1.3, deck(dx + 8.5)), speed=0.85)
+        rr = random.Random(hash(name) & 0xffff)
+        for j in range(n):
+            a = 2 * math.pi * j / n
+            o = Vector((0, r * 1.25 * math.cos(a), r * 1.25 * math.sin(a))) if j else Vector((0, 0, 0))
+            d = rr.uniform(-0.08, 0.08)
+            W._tube(bm, [o + Vector((-L / 2 + d, 0, 0)), o + Vector((L / 2 + d, 0, 0))], [r * rr.uniform(0.8, 1.1)] * 2, 6)
+        for sx in (-0.3, 0.3):    # two cord ties
+            W._tube(bm, [Vector((sx, 0, -r * 2.6)), Vector((sx, 0, r * 2.6))], [0.012, 0.012], 4)
+        return W.bm_to_obj(name, bm, firewood, pc)
+
+    # rope template: unit length along +Y, stretched hand -> donkey muzzle by a Stretch To constraint
+    bm = bmesh.new()
+    W._tube(bm, [(0, 0, 0), (0, 0.5, -0.06), (0, 1.0, 0)], [0.012, 0.012, 0.012], 5)
+    rope_me = W.bm_to_obj('LeadRopeT', bm, rope_m, pc).data
+    bpy.data.objects.remove(bpy.data.objects['LeadRopeT'])
+
+    # keepers in exomis tunics, each leading a donkey loaded with firewood up the ramp (director's
+    # decision); keepers carry a bundle on the shoulder in the far hand and the lead rope in the near hand
+    walkers = []
+    v = 0.85
+    for i, x0 in enumerate([-124.0, -116.5, -109.0, -101.5]):
+        y = 0.55 if i % 2 else 0.15
+        p = W.make_person('Keeper%d' % i, height=RNG.uniform(1.62, 1.74), skin=RNG.choice(egy_skin + greek_skin),
+                          garment='exomis', cloth=RNG.choice(['#E6DCC6', '#C9BBA0', '#B8A688']), beard=i % 2 == 0,
+                          headgear=RNG.choice([None, 'pilos', None]), headgear_color='#8A7A5E', sandals=True,
+                          mats_cache=mc, collection=pc, seed=10 + i)
+        W.hold(wood_bundle('KeeperLoad%d' % i), p, side='R', pose='shoulder', offset=(0.1, 0.1, 0.0),
+               rot=(0, 0, math.pi / 2))
+        W.hold(None, p, side='L', pose='carry')
+        W.walk(p, path(x0, x0 + 11.0, y), speed=v, seed=i)
+        d = W.make_donkey('Donkey%d' % i, height=RNG.uniform(1.02, 1.12),
+                          coat=['#7A7066', '#8A7E70', '#6E655C', '#958877'][i], load=('sacks', 'panniers')[i % 2],
+                          load_mat=firewood if i % 2 else None, collection=pc, seed=i)
+        W.walk_quadruped(d, path(x0 - 1.7, x0 + 9.3, y - 1.15), speed=v)
+        # lead rope from the keeper's donkey-side hand (L socket = anatomical right) back to the muzzle
+        sock = W.hand_socket(p, 'L')
+        tgt = bpy.data.objects.new('Muzzle%d' % i, None); W.link(tgt, pc)
+        tgt.parent = d.head; tgt.location = (0, -0.3 * d.u, -0.25 * d.u)
+        ro = bpy.data.objects.new('LeadRope%d' % i, rope_me); W.link(ro, pc)
+        ro.parent = sock
+        c = ro.constraints.new('STRETCH_TO'); c.target = tgt; c.volume = 'NO_VOLUME'; c.rest_length = 1.0
+        walkers.append(p)
+    # two more keepers coming down empty-handed, one with a bundle following
+    for i, (x0, y) in enumerate([(-66.0, 1.3), (-58.0, 1.4)]):
+        p = W.make_person('KeeperDown%d' % i, height=RNG.uniform(1.62, 1.72), skin=RNG.choice(egy_skin),
+                          garment='exomis', cloth='#D8CDB4', sandals=True, mats_cache=mc, collection=pc, seed=30 + i)
+        W.walk(p, path(x0, x0 - 9.0, y), speed=1.0, seed=30 + i)
     # two keepers at the door, with an amphora of oil
     for i in range(2):
         p = W.make_person('DoorKeeper%d' % i, 1.68, skin=RNG.choice(egy_skin), garment='tunic', cloth='#E6DCC6',
@@ -1429,8 +1534,4 @@ def build_people(firewood, donkey_m):
     for i in range(80):    # Heptastadion and quays
         x, y = -600 + rnd.uniform(-8, 8), rnd.uniform(-1400, -80)
         W.instance(rnd.choice(baked), (x, y, 2.75), (0, 0, rnd.uniform(0, 6.3)), 1.0, pc)
-    # sailors on the hero merchantman (parented so they sail with it)
-    hero = W.S['hero_ship']
-    for i, (sx, sy) in enumerate([(-8.5, 0.6), (-6.5, -1.2), (5.0, 1.0)]):
-        s = W.instance(sailorsT[i % 2], (sx, sy, -0.25), (0, 0, rnd.uniform(0, 6.3)), 1.0, pc)
-        s.parent = hero
+    W.S['sailorsT'] = sailorsT

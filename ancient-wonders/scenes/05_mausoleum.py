@@ -523,11 +523,11 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
     head_up raises/lowers poll and muzzle; step advances the near foreleg a little (standing at rest)."""
     # spine: tail root, rump, barrel, chest, neck base, neck mid, poll, cheek, muzzle
     J = [(-0.86, 0, 1.36), (-0.62, 0, 1.33), (-0.15, 0, 1.24), (0.36, 0, 1.27), (0.6, 0, 1.52),
-         (0.8, 0, 1.78), (0.94, 0, 1.98), (1.04, 0, 1.84), (1.24, 0, 1.6)]
-    R = [0.12, 0.33, 0.37, 0.34, 0.27, 0.2, 0.13, 0.15, 0.1]
-    for i, f in ((5, 0.5), (6, 1.0), (7, 1.0), (8, 1.0)):
+         (0.78, 0, 1.8), (0.9, 0, 2.0), (1.0, 0, 1.9), (1.14, 0, 1.72), (1.3, 0, 1.5)]
+    R = [0.12, 0.33, 0.37, 0.34, 0.26, 0.17, 0.11, 0.13, 0.09, 0.085]
+    for i, f in ((5, 0.5), (6, 1.0), (7, 1.0), (8, 1.0), (9, 1.0)):
         J[i] = (J[i][0] - 0.25 * head_up * f, 0, J[i][2] + head_up * f)
-    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8)]
+    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9)]
     def chain(pts, rr, parent):
         idx = parent
         for p, r in zip(pts, rr):
@@ -546,7 +546,7 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
               [0.2, 0.15, 0.08, 0.065, 0.075], 1)
     chain([(-0.98, 0, 1.25), (-1.06, 0, 0.95), (-1.06, 0, 0.62)], [0.1, 0.09, 0.07], 0)   # tail
     for side in (-1, 1):
-        chain([(0.9 - 0.25 * head_up, side * 0.07, 2.13 + head_up)], [0.035], 6)                                   # ears
+        chain([(0.86 - 0.25 * head_up, side * 0.07, 2.18 + head_up)], [0.03], 6)                                   # ears
     chain([(0.66, 0, 1.66), (0.84, 0, 1.94)], [0.1, 0.08], 4)                            # mane crest
     J2 = [tuple(c * scale for c in p) for p in J]
     R2 = [r * scale for r in R]
@@ -640,16 +640,16 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
         legL.rotation_euler = (-0.9, 0.55, 0); legR.rotation_euler = (-0.9, -0.55, 0)
         AP(p, 'L', (-1.6, -0.2, 0), (-0.6, 0, 0)); AP(p, 'R', (-0.55, 0.1, 0), (-1.2, 0, 0))
     elif pose == 'orator':
-        AP(p, 'L', (-1.25 + j(), -0.3, 0), (-0.35, 0, 0.2)); AP(p, 'R', (-0.1, 0.05, 0), (-1.35, 0, 0))
+        AP(p, 'L', (-1.25 + j(), -0.3, 0), (-0.35, 0, 0.2)); AP(p, 'R', (-0.08, 0.06, 0), (-0.3, 0, 0))
         legR.rotation_euler = (0.15, 0, 0)
     elif pose == 'greet':
         AP(p, 'L', (-1.9, -0.35, 0), (-0.6, 0, 0.2)); AP(p, 'R', (-0.05, 0.03, 0), (-0.7, 0, 0))
         legL.rotation_euler = (-0.18, 0, 0)
     elif pose == 'contra':
-        AP(p, 'L', (-0.08, 0.06, 0), (-0.15, 0, 0)); AP(p, 'R', (-0.25, 0.0, 0), (-1.3, 0, 0))
+        AP(p, 'L', (-0.08, 0.06, 0), (-0.15, 0, 0)); AP(p, 'R', (-0.15, 0.04, 0), (-0.55, 0, 0))
         legL.rotation_euler = (-0.22, 0.04, 0); legR.rotation_euler = (0.1, 0, 0)
     elif pose == 'veiled':
-        AP(p, 'L', (-0.55, -0.4, 0), (-1.75, 0, 0.3)); AP(p, 'R', (-0.15, 0.05, 0), (-1.2, 0, 0))
+        AP(p, 'L', (-0.55, -0.4, 0), (-1.75, 0, 0.3)); AP(p, 'R', (-0.1, 0.05, 0), (-0.45, 0, 0))
     elif pose == 'scepter':
         AP(p, 'L', (-0.55, -0.3, 0), (-0.85, 0, 0)); AP(p, 'R', (-0.12, 0.08, 0), (-0.4, 0, 0))
         legR.rotation_euler = (0.16, 0, 0)
@@ -671,6 +671,10 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
                          smooth=True)
         fo.parent = p
     ob = W.bake_person(p, name + '_baked')
+    # stand the baked figure exactly on z = 0 (sole of the lowest foot), so it never floats on its pedestal
+    zs = [v.co.z for v in ob.data.vertices]
+    if zs and kind != 'rider':
+        ob.data.transform(Matrix.Translation((0, 0, -min(zs))))
     # remap: flesh and undyed drapery -> marble; painted drapery keeps its (muted) colour
     for i, m in enumerate(ob.data.materials):
         nm = m.name
@@ -885,7 +889,7 @@ def build_mausoleum(M):
         # bronze bridle: noseband and browband/cheek ring along the head axis (horse's own frame)
         hu = (0.06, -0.05, 0.02, 0.1)[k] * 1.5
         bm = bmesh.new()
-        for (cx, cz, r) in ((1.79, 2.47, 0.18), (1.6, 2.73, 0.2)):
+        for (cx, cz, r) in ((1.86, 2.4, 0.16), (1.5, 2.85, 0.19)):
             bmesh.ops.create_cone(bm, segments=14, radius1=r, radius2=r, depth=0.05, cap_ends=False,
                                   matrix=Matrix.Translation((cx - 0.25 * hu, 0, cz + hu)) @ Matrix.Rotation(2.44, 4, 'Y'))
         hn = W.bm_to_obj('QBridle%d' % k, bm, M['bronze'])
@@ -922,7 +926,7 @@ def build_mausoleum(M):
     # charioteer reins (bronze), sagging slightly to each bit
     bm = bmesh.new()
     for y in QY:
-        p0 = (-1.45, -0.38 + y * 0.08, zq + 2.55); p1 = (0.6 + 1.72, y, zq + 2.5)
+        p0 = (-1.45, -0.38 + y * 0.08, zq + 2.55); p1 = (0.6 + 1.86, y, zq + 2.42)
         mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2 - 0.12)
         W._tube(bm, [p0, mid, p1], [0.018, 0.018, 0.018], 4)
     W.bm_to_obj('QReins', bm, M['bronze'])
@@ -939,14 +943,12 @@ def build_mausoleum(M):
     poses_f = ['veiled', 'contra', 'orator']
     dyn = []
     for i in range(6):
-        dyn.append(statue_person('DynM%d' % i, 'dynast_m', 500 + i, M, pose=poses_m[i % 5], drape=DRAPE[i % 6],
-                                 mantle=DRAPE[(i + 2) % 6] if i % 2 == 0 else None))
+        dyn.append(statue_person('DynM%d' % i, 'dynast_m', 500 + i, M, pose=poses_m[i % 5], drape=DRAPE[i % 6]))
     for i in range(4):
-        dyn.append(statue_person('DynF%d' % i, 'dynast_f', 510 + i, M, pose=poses_f[i % 3], drape=DRAPE[(i + 3) % 6],
-                                 mantle=DRAPE[(i + 1) % 6] if i % 2 else None))
+        dyn.append(statue_person('DynF%d' % i, 'dynast_f', 510 + i, M, pose=poses_f[i % 3], drape=DRAPE[(i + 3) % 6]))
     ped = W.box('PortraitPed', (0.95, 0.95, 0.45), (0, 0, 0.225), marble); W.hide_template(ped)
     for k, (x, y, r) in enumerate(intercolumn_positions()):
-        W.instance(ped, (x, y, Z_STYLO), (0, 0, r), 1.0, mon)
+        W.instance(ped, (x, y, Z_STYLO + 0.225), (0, 0, r), 1.0, mon)
         W.instance(dyn[(k * 3) % len(dyn)], (x, y, Z_STYLO + 0.45), (0, 0, r + rnd.uniform(-0.25, 0.25)),
                    rnd.uniform(2.8, 3.15) / 1.8, mon)
     # ledge 3 (top of C, z 14.8): colossal standing dynasts (~3 m), varied heights and stances
@@ -1135,6 +1137,20 @@ AGORA = (-150.0, -215.0)
 ARES = (-60.0, 520.0)
 
 
+HOUSE_CELLS = {}     # (i, j) grid cell -> house centre; flora is kept off the roofs
+
+
+def on_roof(X, Y, r=10.5, cell=19.0):
+    """Vectorised: True where a point lies within r m of a house centre."""
+    out = np.zeros(np.shape(X), bool)
+    I = np.round(np.asarray(X) / cell).astype(int); J = np.round(np.asarray(Y) / cell).astype(int)
+    for k, (i, j) in enumerate(zip(I.ravel(), J.ravel())):
+        h = HOUSE_CELLS.get((i, j))
+        if h is not None and abs(X.flat[k] - h[0]) < r and abs(Y.flat[k] - h[1]) < r:
+            out.flat[k] = True
+    return out
+
+
 def build_city(M, tpl):
     city = W.coll('City')
     rnd = random.Random(31)
@@ -1156,6 +1172,7 @@ def build_city(M, tpl):
     for x, y, z in zip(X, Y, Z):
         if z < WATER_Z + 1.0 or in_reserved(x, y):
             continue
+        HOUSE_CELLS[(int(round(x / cell)), int(round(y / cell)))] = (float(x), float(y))
         t = rnd.choices(tpl, weights=[3, 1, 2] * 3)[0]
         sc = (rnd.uniform(0.95, 1.3), rnd.uniform(0.95, 1.3), rnd.uniform(0.9, 1.15))
         W.instance(t, (float(x), float(y), float(z)), (0, 0, rnd.choice((0, math.pi / 2, math.pi, -math.pi / 2))), sc, city)
@@ -1196,6 +1213,32 @@ def build_city(M, tpl):
     W.box('AresEnt', (17, 32, 1.2), (ARES[0], ARES[1], zt + 1.5 + 7.35 + 0.6), M['marble'])
     g = W.prism_x('AresRoof', 32.5, 17.5, 2.6, (ARES[0], ARES[1], zt + 1.5 + 7.95), M['tile'])
     g.rotation_euler = (0, 0, math.pi / 2)
+
+
+def build_walls(M):
+    """Mausolus's city wall (c. 360s BCE): ashlar curtain with square towers following the ridge crest
+    in a great arc behind the theatre-shaped town (the Myndos gate lies to the WNW)."""
+    bm = bmesh.new()
+    prev = None
+    nseg = 140
+    for k in range(nseg + 1):
+        a = math.radians(-12 + 204 * k / nseg)
+        x = HCX + math.cos(a) * 1520; y = HCY + math.sin(a) * 1520 / 1.1 + 120
+        z = float(hz(x, y))
+        if inland(x, y) < 15:
+            prev = None
+            continue
+        if prev is not None:
+            px, py, pz = prev
+            mx, my = (x + px) / 2, (y + py) / 2
+            L = math.hypot(x - px, y - py)
+            zb = min(z, pz) - 2.0
+            add_box(bm, (mx, my, zb + (max(z, pz) - zb + 8.0) / 2), (L + 0.5, 3.2, max(z, pz) - zb + 8.0),
+                    (0, 0, math.atan2(y - py, x - px)))
+            if k % 3 == 0:
+                add_box(bm, (x, y, z + 3.0), (8.5, 8.5, 16.0), (0, 0, math.atan2(y - py, x - px)))
+        prev = (x, y, z)
+    W.bm_to_obj('CityWall', bm, M['stone'])
 
 
 def build_palace(M):
@@ -1276,14 +1319,30 @@ def build_boats(M):
 def flora_templates(M):
     bark, olive_l, pine_l, cyp_l, fig_l, olea_l, maq_l = (M['bark'], M['olive_leaf'], M['pine_leaf'], M['cyp_leaf'],
                                                           M['fig_leaf'], M['olea_leaf'], M['maquis_leaf'])
-    olive = [W.make_tree('Olive%d' % i, height=random.uniform(4.5, 6), crown_r=3.0, kind='olive', seed=60 + i, mats=(bark, olive_l)) for i in range(3)]
-    cypress = [W.make_tree('Cypress%d' % i, height=random.uniform(13, 17), crown_r=1.6, kind='cypress', seed=70 + i, mats=(bark, cyp_l)) for i in range(2)]
-    spine = [W.make_tree('StonePine%d' % i, height=random.uniform(12, 15), crown_r=6.0, kind='acacia', seed=80 + i, mats=(bark, pine_l), trunk_r=0.35) for i in range(2)]
-    tpine = [W.make_tree('BrutiaPine%d' % i, height=random.uniform(11, 14), crown_r=3.6, kind='broadleaf', seed=85 + i, mats=(bark, pine_l), crown_flat=1.1) for i in range(2)]
+    olive = [W.make_tree('Olive%d' % i, height=random.uniform(4.5, 6), crown_r=3.0, kind='olive', seed=60 + i, mats=(bark, olive_l),
+                         card_density=0.6) for i in range(3)]
+    cypress = [W.make_tree('Cypress%d' % i, height=random.uniform(13, 17), crown_r=1.6, kind='cypress', seed=70 + i, mats=(bark, cyp_l))
+               for i in range(2)]
+    spine = [W.make_tree('StonePine%d' % i, height=random.uniform(12, 15), crown_r=6.0, kind='stone_pine', seed=80 + i, mats=(bark, pine_l),
+                         trunk_r=0.35) for i in range(2)]
+    tpine = [W.make_tree('BrutiaPine%d' % i, height=random.uniform(11, 14), crown_r=3.6, kind='pine', seed=85 + i, mats=(bark, pine_l),
+                         card_density=0.5) for i in range(2)]
     fig = [W.make_tree('Fig%d' % i, height=4.5, crown_r=3.0, kind='broadleaf', seed=90 + i, mats=(bark, fig_l), clumps=10) for i in range(2)]
-    olea = [W.make_tree('Oleander%d' % i, height=2.6, crown_r=1.6, kind='broadleaf', seed=95 + i, mats=(bark, olea_l), clumps=9, trunk_r=0.06) for i in range(2)]
-    maq = [W.make_tree('Maquis%d' % i, height=1.4, crown_r=1.3, kind='broadleaf', seed=98 + i, mats=(bark, maq_l), clumps=7, trunk_r=0.05) for i in range(2)]
-    for o in olive + cypress + spine + tpine + fig + olea + maq:
+    olea = [W.make_tree('Oleander%d' % i, height=2.6, crown_r=1.6, kind='multistem', seed=95 + i, mats=(bark, olea_l, M['olea_bloom']),
+                        bloom='#E08AA8', trunk_r=0.06) for i in range(2)]
+    # maquis: patch templates, each a thicket of 7-10 low shrubs (kermes oak, lentisk), no leaf cards (far only)
+    shrubs = [W.make_tree('MaqShrub%d' % i, height=random.uniform(1.1, 1.8), crown_r=random.uniform(0.9, 1.4), kind='multistem',
+                          seed=98 + i, mats=(bark, maq_l), trunk_r=0.05, cards=False) for i in range(3)]
+    maq = []
+    rp = random.Random(7)
+    for k in range(4):
+        parts = []
+        for i in range(rp.randint(7, 10)):
+            a = rp.uniform(0, 6.283); r = rp.uniform(0, 6.0)
+            o = W.instance(shrubs[i % 3], (math.cos(a) * r, math.sin(a) * r, -0.1), (0, 0, rp.uniform(0, 6.3)), rp.uniform(0.7, 1.5))
+            parts.append(o)
+        maq.append(W.join(parts, 'MaquisPatch%d' % k))
+    for o in olive + cypress + spine + tpine + fig + olea + maq + shrubs:
         W.hide_template(o)
     return olive, cypress, spine, tpine, fig, olea, maq
 
@@ -1297,6 +1356,8 @@ def build_flora(M, T):
         X = rs.uniform(x0, x1, n * 4); Y = rs.uniform(y0, y1, n * 4)
         D = _inland(X, Y)
         m = ok(X, Y, D)
+        X, Y = X[m], Y[m]
+        m = ~on_roof(X, Y)
         X, Y = X[m][:n], Y[m][:n]
         res = []
         for x, y in zip(X, Y):
@@ -1314,10 +1375,42 @@ def build_flora(M, T):
     city_ok = lambda X, Y, D: (D > 10) & (D < 900)
     hill_ok = lambda X, Y, D: (D > 40) & (np.hypot(X - HCX, (Y - HCY) * 1.1) > 850)
     place(olive * 2 + fig + cypress, sample(1500, -1300, 1000, -1100, 900, city_ok), (0.8, 1.2), 3)
-    # olive groves on terraces just outside the town, pine woods higher up, maquis everywhere
-    place(olive, sample(3500, -1800, 1600, -1300, 1500, hill_ok), (0.9, 1.3), 4)
-    place(spine + tpine * 2 + cypress, sample(2500, -2600, 2400, -1500, 2600, hill_ok), (0.9, 1.3), 5)
-    place(maq, sample(9000, -2600, 2400, -1500, 2600, lambda X, Y, D: D > 25), (1.2, 2.6), 6)
+    # olive groves on the slopes outside the town, planted in rows along the contours
+    groves = sample(60, -1800, 1600, -1300, 1500, hill_ok)
+    rnd = random.Random(41)
+    pts = []
+    for (gx_, gy_, _) in groves:
+        e = 2.0
+        dzx = (hz(gx_ + e, gy_) - hz(gx_ - e, gy_)) / (2 * e); dzy = (hz(gx_, gy_ + e) - hz(gx_, gy_ - e)) / (2 * e)
+        g = math.hypot(dzx, dzy) + 1e-6
+        nx_, ny_ = dzx / g, dzy / g                 # uphill
+        tx, ty = -ny_, nx_                          # along the contour
+        rows, per = rnd.randint(4, 8), rnd.randint(7, 14)
+        for r_ in range(rows):
+            for c_ in range(per):
+                if rnd.random() < 0.08:
+                    continue
+                u = (c_ - per / 2) * 8.0 + rnd.uniform(-0.8, 0.8); v = (r_ - rows / 2) * 9.0 + rnd.uniform(-0.8, 0.8)
+                pts.append((gx_ + tx * u + nx_ * v, gy_ + ty * u + ny_ * v))
+    if pts:
+        A = np.array(pts)
+        D = _inland(A[:, 0], A[:, 1])
+        keep = (D > 30) & ~on_roof(A[:, 0], A[:, 1])
+        A = A[keep]
+        Z = height_fn(A[:, 0], A[:, 1])
+        place(olive, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z) if not in_reserved(a, b)], (0.9, 1.2), 4)
+    place(spine + tpine * 3 + cypress, sample(2500, -2600, 2400, -1500, 2600, hill_ok), (0.9, 1.3), 5)
+    # maquis thickets (each instance is a patch of 7-10 shrubs): clustered on the hillsides
+    C = sample(900, -2600, 2400, -1500, 2600, lambda X, Y, D: D > 25)
+    mp = []
+    for (cx, cy, _) in C:
+        for i in range(rnd.randint(4, 12)):
+            mp.append((cx + rnd.gauss(0, 22), cy + rnd.gauss(0, 22)))
+    A = np.array(mp)
+    keep = (_inland(A[:, 0], A[:, 1]) > 20) & ~on_roof(A[:, 0], A[:, 1])
+    A = A[keep]
+    Z = height_fn(A[:, 0], A[:, 1])
+    place(maq, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z) if not in_reserved(a, b)], (0.9, 1.5), 6)
     # precinct: cypress rows inside the north and west walls, a few stone pines outside
     for k in range(12):
         x = PRE_X0 + 12 + k * 19
@@ -1349,34 +1442,43 @@ def build_people(M):
     def person(name, seed, kind=None):
         r = random.Random(seed)
         kind = kind or r.choice(['man', 'man', 'woman', 'woman', 'persian', 'mourner'])
+        common = dict(skin=r.choice(skins), mats_cache=mc, collection=people, seed=seed, sandals=r.random() < 0.7)
         if kind == 'woman':
-            return W.make_person(name, r.uniform(1.52, 1.62), skin=r.choice(skins), garment='chiton', cloth=r.choice(dyes),
-                                 cloth2=r.choice(dyes), female=True, hair='#2A1E16', mats_cache=mc, collection=people, seed=seed)
+            return W.make_person(name, r.uniform(1.52, 1.62), garment='chiton', cloth=r.choice(dyes), female=True,
+                                 head_shawl=r.choice(dyes) if r.random() < 0.5 else None, hair='#2A1E16', **common)
         if kind == 'persian':
-            return W.make_person(name, r.uniform(1.66, 1.76), skin=r.choice(skins), garment='robe', cloth=r.choice(['#5B2A4E', '#3B5B8C', '#9E3B2F']),
-                                 headgear='cap', headgear_color='#D9CFBF', beard=True, belt_color='#D9A441', hair='#1E1610',
-                                 mats_cache=mc, collection=people, seed=seed)
-        if kind == 'mourner':
-            return W.make_person(name, r.uniform(1.55, 1.7), skin=r.choice(skins), garment='himation', cloth='#4A4038',
-                                 cloth2='#3A332C', female=r.random() < 0.6, hair='#2A1E16', mats_cache=mc, collection=people, seed=seed)
-        return W.make_person(name, r.uniform(1.62, 1.75), skin=r.choice(skins), garment=r.choice(['chiton', 'himation', 'tunic']),
-                             cloth=r.choice(dyes), cloth2=r.choice(dyes), beard=r.random() < 0.8, hair='#241A12',
-                             mats_cache=mc, collection=people, seed=seed)
+            return W.make_person(name, r.uniform(1.66, 1.76), garment='robe', cloth=r.choice(['#5B2A4E', '#3B5B8C', '#9E3B2F']),
+                                 headgear='tiara_persian', headgear_color='#D9CFBF', beard=True, belt_color='#D9A441',
+                                 hair='#1E1610', **common)
+        if kind == 'mourner':   # dark chiton and head-shawl (no stiff wrapped mantle)
+            fem = r.random() < 0.6
+            return W.make_person(name, r.uniform(1.55, 1.7), garment='chiton', cloth=r.choice(['#4A4038', '#3E3832', '#55483C']),
+                                 head_shawl='#2F2A25' if fem else None, female=fem, beard=not fem, hair='#2A1E16',
+                                 hair_style=None if fem else 'greek_short', **common)
+        g = r.choice(['chiton', 'tunic', 'exomis', 'himation'])
+        return W.make_person(name, r.uniform(1.62, 1.75), garment=g, cloth=r.choice(dyes),
+                             cloth2=r.choice(dyes) if g == 'chiton' and r.random() < 0.3 else None,
+                             beard=r.random() < 0.8, hair='#241A12', hair_style=r.choice(['greek_short', 'cropped', None]),
+                             headgear=r.choice([None, None, None, 'petasos', 'pilos']), headgear_color='#8A7458', **common)
     # walkers in the precinct (shot 3) heading from the propylon toward the tomb
     for i in range(14):
         x0 = PRE_X1 - 6 - rnd.uniform(0, 30); y0 = PROP_Y + rnd.uniform(-6, 8)
         x1 = 22 + rnd.uniform(0, 8); y1 = rnd.uniform(-22, -14)
         p = person('Visitor%d' % i, 900 + i)
-        W.walk(p, [(x0, y0, 0.0), (x1, y1, 0.0)], speed=rnd.uniform(0.9, 1.25))
+        W.walk(p, [(x0, y0, 0.0), (x1, y1, 0.0)], speed=rnd.uniform(0.9, 1.25), knee=True)
     # walkers along the avenue (shot 2)
     for i in range(16):
         d = 1 if i % 2 else -1
         x0 = rnd.uniform(-120, 300); y0 = AVE_Y + rnd.uniform(-4, 4)
         p = person('AveWalker%d' % i, 950 + i)
         z0 = hz(x0, y0); z1 = hz(x0 + d * 30, y0)
-        W.walk(p, [(x0, y0, z0), (x0 + d * 30, y0, z1)], speed=rnd.uniform(1.0, 1.3))
+        W.walk(p, [(x0, y0, z0), (x0 + d * 30, y0, z1)], speed=rnd.uniform(1.0, 1.3), knee=True)
     # static crowds: precinct court, propylon stair, agora, quays
-    stat = [W.bake_person(person('StatP%d' % i, 1000 + i), 'StatBaked%d' % i) for i in range(10)]
+    stat = []
+    for i in range(14):
+        p = person('StatP%d' % i, 1000 + i)
+        W.set_pose(p, ['arms_down', 'arm_forward', 'hand_on_hip', 'greet', 'arms_down', 'arm_forward', 'raised'][i % 7], 'L')
+        stat.append(W.bake_person(p, 'StatBaked%d' % i))
     for b in stat:
         W.hide_template(b)
     def put(x, y, z=None):
@@ -1391,38 +1493,44 @@ def build_people(M):
         put(rnd.uniform(-650, 300), AVE_Y + rnd.uniform(-4, 4))
     for i in range(14):
         put(PRE_X1 + rnd.uniform(14, 35), PROP_Y + rnd.uniform(-20, 12))
-    # birds: gulls over the harbour, swallows around the tomb
-    for i in range(10):
-        root, wings = W.make_bird('Gull%d' % i, span=1.3, color='#EDEBE6')
-        W.fly_circle(root, wings, (HCX + rnd.uniform(-200, 250), HCY + rnd.uniform(-150, 250)), rnd.uniform(30, 90),
-                     WATER_Z + rnd.uniform(15, 60), period_s=rnd.uniform(14, 24), phase=rnd.uniform(0, 6.3), glide=True, flap_hz=0.8)
-    for i in range(8):
-        root, wings = W.make_bird('Swallow%d' % i, span=0.35, color='#1E1C22')
-        W.fly_circle(root, wings, (rnd.uniform(-10, 10), rnd.uniform(-10, 10)), rnd.uniform(20, 32),
-                     rnd.uniform(26, 40), period_s=rnd.uniform(6, 10), phase=rnd.uniform(0, 6.3), flap_hz=4)
+    # birds (shot-local timing): gulls crossing in front of the harbour camera (shot 1), swallows
+    # circling the tomb through the orbit (shot 5), a few gulls high over the quays for the wides
+    W.flock('gull', 7, (-300, -1040, 100), heading=10, mode='loose', frames=8 * 24, seed=3, collection=people)
+    W.flock('gull', 5, (-120, -700, 60), heading=170, mode='loose', frames=8 * 24, seed=4, collection=people)
+    W.flock('swallow', 9, (6, -8, 34), mode='circle', radius=24, frames=7 * 24, seed=5, collection=people)
+    W.flock('swallow', 6, (20, -30, 26), heading=60, mode='loose', frames=7 * 24, seed=6, collection=people)
 
 
 # ----------------------------------------------------------------------------
 # build
 # ----------------------------------------------------------------------------
 
-def light(kind='day', exposure=0.0):
+def light(kind='day', exposure=0.0, fog=None, sky_bg=None, sun_intensity=0.25):
+    """Per-shot light: kind day|dusk, view exposure, fog=(dist, maxf) override, sky background strength,
+    and the sky node's sun-disc intensity (raised only for the quadriga silhouette)."""
     def f():
-        (day_light if kind == 'day' else dusk_light)()
+        (day_light if kind == 'day' else dusk_light)(fog)
+        if sky_bg is not None:
+            W.S['sky_bg'].inputs['Strength'].default_value = sky_bg
+        sn = W.S['sky_node']
+        if hasattr(sn, 'sun_intensity'):
+            sn.sun_intensity = sun_intensity
         bpy.context.scene.view_settings.exposure = exposure
     return f
 
 
-def day_light():
+def day_light(fog=None):
     W.set_sun(SUN_ELEV, SUN_AZ, strength=4.6, kelvin=4500)
     W.S['sky_bg'].inputs['Strength'].default_value = 0.13
-    W.set_fog(dist=7000, color='#C9D2DA', strength=0.9, maxf=0.88, start=250)
+    d, mx = fog or (6000, 0.7)
+    W.set_fog(dist=d, color='#C9D2DA', strength=0.9, maxf=mx, start=250)
 
 
-def dusk_light():
-    W.set_sun(2.5, 266.0, strength=3.2, kelvin=2900)
+def dusk_light(fog=None):
+    W.set_sun(5.0, 263.0, strength=3.6, kelvin=3000)
     W.S['sky_bg'].inputs['Strength'].default_value = 0.11
-    W.set_fog(dist=9000, color='#D9B48E', strength=0.75, maxf=0.8, start=300)
+    d, mx = fog or (5000, 0.6)
+    W.set_fog(dist=d, color='#D9B48E', strength=0.8, maxf=mx, start=300)
 
 
 def _aim(cam, az, pitch, dist=3000.0):
@@ -1472,20 +1580,19 @@ def build(quality):
     W.reset(seed=5)
     W.sky(elev=SUN_ELEV, azim=SUN_AZ, sky_strength=0.13, sun_strength=5.0, aerosol=1.6, air=1.0,
           ground_color='#8A7A60', sun_kelvin=4500)
-    W.set_fog(dist=7000, color='#C9D2DA', strength=0.9, maxf=0.88, start=250)
+    W.set_fog(dist=6000, color='#C9D2DA', strength=0.9, maxf=0.7, start=250)
 
     M = {}
     # Proconnesian/Pentelic marble: warm, slightly grey, veined, fine bump, weathered courses (no white plastic)
     M['marble'] = add_veins(W.mat('Marble', '#E4DCCD', rough=0.34, spec=0.5, var=0.08, var_scale=0.9, var_color='#CFC5B3',
-                                  bump=0.03, bump_scale=6, sss=0.08, sss_radius=(0.9, 0.55, 0.35), dirt=0.1,
-                                  dirt_color='#BFB197'), scale=0.35, color='#A9A59C', amount=0.3)
+                                  bump=0.03, bump_scale=6, dirt=0.1, dirt_color='#BFB197'),
+                            scale=0.35, color='#A9A59C', amount=0.3)
     M['marble_block'] = add_veins(W.mat('MarbleAshlar', '#E1D9CA', rough=0.4, spec=0.5, var=0.08, var_scale=0.6,
                                         var_color='#CBC1AE', courses=dict(h=0.58, w=0.012, depth=0.14, vjoint=1.55,
                                         block_var=0.06), bump=0.02, bump_scale=8, dirt=0.14, dirt_color='#B9AA8E'),
                                   scale=0.22, color='#ACA79E', amount=0.2)
     M['statue'] = add_veins(W.mat('MarbleStatue', '#E8E0D2', rough=0.3, spec=0.5, var=0.06, var_scale=3,
-                                  var_color='#D6CCBA', bump=0.02, bump_scale=14, sss=0.12,
-                                  sss_radius=(0.9, 0.55, 0.35)), scale=0.6, color='#B0ABA2', amount=0.2)
+                                  var_color='#D6CCBA', bump=0.02, bump_scale=14), scale=0.6, color='#B0ABA2', amount=0.2)
     M['blue'] = W.mat('EgyptianBlue', '#1F4682', rough=0.65, var=0.12, var_scale=9, var_color='#2E5A9A')
     M['red'] = W.mat('RedOchre', '#A8322A', rough=0.6, var=0.06, var_scale=6)
     M['gold'] = W.mat('Gilding', '#D4AF37', rough=0.25, metal=1.0)
@@ -1509,7 +1616,7 @@ def build(quality):
                       courses=dict(h=0.32, w=0.03, depth=0.3))
     M['dark'] = W.mat('Opening', '#2A2119', 0.9)
     M['roofclay'] = W.mat('RoofClay', '#B59A78', rough=0.95, var=0.1, var_scale=0.5)
-    M['water'] = W.mat_water('Sea', color='#145868', rough=0.08, wave_scale=1.6, wave_strength=0.85, anim_speed=0.02)
+    M['water'] = W.mat_water('Sea', color='#0E2A33', rough=0.03, wave_scale=1.6, wave_strength=0.6, anim_speed=0.02)
     M['wood'] = W.mat('Wood', '#6B4A2E', 0.7, var=0.2, var_scale=6)
     M['wood_dark'] = W.mat('PitchedWood', '#2E2620', 0.55, var=0.15, var_scale=6)
     M['sail'] = W.mat('Sail', '#E4D9C0', 0.85, translucent=0.25, var=0.08, var_scale=3)
@@ -1519,9 +1626,10 @@ def build(quality):
     M['pine_leaf'] = W.mat_leaf('PineLeaf', '#2F4A26', 0.25, var_color='#435E2E')
     M['cyp_leaf'] = W.mat_leaf('CypressLeaf', '#24371E', 0.2, var_color='#33472A')
     M['fig_leaf'] = W.mat_leaf('FigLeaf', '#4E6E2A', 0.35, var_color='#6A8A38')
-    M['olea_leaf'] = W.mat_leaf('OleanderLeaf', '#3F5E30', 0.3, var_color='#C86A8A')
+    M['olea_leaf'] = W.mat_leaf('OleanderLeaf', '#3F5E30', 0.3, var_color='#4E6E3A')
+    M['olea_bloom'] = W.mat_leaf('OleanderBloom', '#E08AA8', 0.3, var_color='#D06A90')
     M['maquis_leaf'] = W.mat_leaf('MaquisLeaf', '#46502E', 0.25, var_color='#5E6436')
-    ground = W.mat_ground('Ground', ['#9C8A5C', '#6E6C44', '#AC9668'], scale=0.006, detail_scale=0.05,
+    ground = W.mat_ground('Ground', ['#8E7E55', '#4A5030', '#A08A60'], scale=0.011, detail_scale=0.05,
                           slope_rock='#9C9484', bump=0.25, bump_scale=0.6, low=(WATER_Z - 3, WATER_Z + 1.5, '#8C8068', '#7A6E58'))
 
     import time; t0 = time.time()
@@ -1538,29 +1646,34 @@ def build(quality):
     FT = flora_templates(M)
     print('T templates', round(time.time() - t0, 1), flush=True)
     build_palace(M)
+    build_walls(M)
     build_salmakis(M)
     build_city(M, tpl)
     build_flora(M, FT)
     print('T all', round(time.time() - t0, 1), flush=True)
 
     # ---------------- shots (60 s) ----------------
+    # durations 8/9/8/11/7/9/8 = 60 s
+    c7a, c7b = (-165, -135, 92), (-128, -112, 44)
     shots = [
-        W.Shot('harbour', 0, 9, [(0, (-420, -1450, 150), (-40, -120, 40), 35),
-                                 (9, (-230, -760, 85), (0, 0, 55), 35)], setup=light('day', 0.0)),
-        W.Shot('crane', 9, 9, [(0, (70, -235, hz(70, -235) + 4), (0, 0, 12), 50),
-                               (9, (95, -250, 22), (0, 0, 24), 50)], setup=light('day', 0.0)),
-        W.Shot('propylon', 18, 9, [(0, (PRE_X1 + 6.5, PROP_Y, 2.0), (60, 20, 9), 24),
-                                   (4.5, (PRE_X1 - 6, PROP_Y, 1.7), (20, 30, 13), 24),
-                                   (9, (38, -44, 1.7), (-5, 0, 28), 24)], setup=light('day', -1.0), shake=0.01),
-        W.Shot('frieze', 27, 10, [(0, (-30, -58, 15.0), (-8, -13.1, 18.0), 85),
-                                  (6, (-8, -60, 16.0), (8, -13.1, 18.6), 85),
-                                  (10, (0, -60, 17.0), (10.5, -12.0, 21.8), 85)], fstop=4.0, setup=light('day', 0.0)),
-        W.Shot('orbit', 37, 9, [(0, (17, -47, 26), (0, 0, 25), 35),
-                                (4.5, (45, -24, 27), (0, 0, 25.5), 35),
-                                (9, (47, 17, 28), (0, 0, 26), 35)], setup=light('day', 0.0)),
-        W.Shot('quadriga', 46, 9, [(0, (41, 7.2, 26.5), (0, 0, 43.2), 50),
-                                   (9, (27.0, 4.8, 34.2), (0, 0, 45.0), 70)], setup=light('day', -0.9)),
-        W.Shot('pullback', 55, 5, [(0, (80, 90, 50), _aim((80, 90, 50), 234, -6.0), 28),
-                                   (5, (165, 200, 95), _aim((165, 200, 95), 234, -8.5), 28)], setup=light('dusk', 0.0)),
+        W.Shot('harbour', 0, 8, [(0, (-420, -1450, 150), (-40, -120, 40), 50),
+                                 (8, (-175, -580, 72), (0, 0, 30), 50)], setup=light('day', 0.0, fog=(5000, 0.65))),
+        W.Shot('crane', 8, 9, [(0, (70, -235, hz(70, -235) + 4), (0, 0, 12), 50),
+                               (9, (95, -250, 22), (0, 0, 24), 50)], setup=light('day', 0.0, fog=(6000, 0.7))),
+        W.Shot('propylon', 17, 8, [(0, (PRE_X1 + 6.5, PROP_Y, 2.0), (60, 20, 9), 24),
+                                   (4, (PRE_X1 - 6, PROP_Y, 1.7), (20, 30, 13), 26),
+                                   (8, (38, -44, 1.7), (-5, 0, 22), 28)], setup=light('day', -1.0, fog=(7000, 0.6)), shake=0.01),
+        W.Shot('frieze', 25, 11, [(0, (-22, -40, 15.5), (-10, -13.1, 18.5), 85),
+                                  (6.5, (-6, -41, 16.5), (4, -13.1, 18.7), 85),
+                                  (11, (4, -45, 17.5), (12, -12.0, 21.8), 85)], fstop=4.0,
+               setup=light('day', 0.0, fog=(8000, 0.5))),
+        W.Shot('orbit', 36, 7, [(0, (20, -56, 27), (0, 0, 33), 35),
+                                (3.5, (52, -28, 28), (0, 0, 33), 35),
+                                (7, (56, 18, 29), (0, 0, 33.5), 35)], setup=light('day', 0.0, fog=(6000, 0.7))),
+        W.Shot('quadriga', 43, 9, [(0, (41, 7.2, 30.0), (0, 0, 43.2), 50),
+                                   (9, (27.1, -3.8, 35.5), (0, 0, 44.5), 70)],
+               setup=light('day', -2.3, fog=(7000, 0.6), sky_bg=0.06, sun_intensity=1.0)),
+        W.Shot('sunset', 52, 8, [(0, c7a, _aim(c7a, 66, -10.0), 35),
+                                 (8, c7b, _aim(c7b, 64, -4.0), 35)], setup=light('dusk', 0.0)),
     ]
     return shots
