@@ -211,8 +211,10 @@ export function makePerson(opts = {}) {
   const head = new THREE.Group(); U(head, 1.5);
   head.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.14, 10).translate(0, -0.03, 0.005), skin));
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 14), skin); skull.scale.set(0.9, 1.08, 1); skull.position.y = 0.1; head.add(skull);
-  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), skin); jaw.scale.set(0.92, 0.75, 0.9); jaw.position.set(0, 0.045, 0.025); head.add(jaw);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.055, 6), skin); nose.rotation.x = Math.PI / 2 + 0.35; nose.position.set(0, 0.092, 0.105); head.add(nose);
+  // jaw tessellated finely enough that its intersection with the skull leaves no jagged seam on the chin
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 14), skin); jaw.scale.set(0.92, 0.75, 0.9); jaw.position.set(0, 0.045, 0.025); head.add(jaw);
+  // soft, slightly beaked nose (a faceted cone shaded its underside black and read as a muzzle)
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), skin); nose.scale.set(0.8, 1.15, 1.25); nose.position.set(0, 0.088, 0.1); head.add(nose);
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), skin); ear.scale.set(0.45, 1, 0.75); ear.position.set(s * 0.093, 0.095, 0); head.add(ear);
     // large almond eye outlined in kohl, dull sclera (Babylonian/Assyrian convention), flat dark iris
@@ -232,7 +234,7 @@ export function makePerson(opts = {}) {
   }
   if (!beardless) { // squared beard: one tapered block; the ribbed curl rows are in the texture (no proud ridges)
     const L = type === 'king' ? 0.25 : (type === 'courtier' ? 0.2 : type === 'guard' ? 0.15 : 0.12);
-    const rows = Math.max(3, Math.round(L / 0.045)); const top = 0.058; // starts under the lower lip
+    const rows = Math.max(3, Math.round(L / 0.045)); const top = 0.054; // starts under the lower lip
     const bMat = new THREE.MeshStandardMaterial({ map: beardTex(rows), roughness: 0.75 });
     // rounded in plan (front face bowed), tapering to a squared lower edge; the front slopes slightly forward
     const bg = new THREE.BoxGeometry(0.15, L, 0.095, 8, 5, 2); const pa = bg.attributes.position;
@@ -243,13 +245,14 @@ export function makePerson(opts = {}) {
     if (type === 'king') for (let k = 0; k < 8; k++) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), hair); c.position.set(-0.058 + k * 0.0166, top - L + 0.004, 0.1); head.add(c); }
     // sideburns stop below the cheekbone, so the cheek above y 0.13 shows skin
     for (const s of [-1, 1]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.09, 0.08), bMat); sb.position.set(s * 0.083, 0.085, 0.02); head.add(sb); }
-    // narrow moustache over a visible lower lip, its ends curled down
-    const mo = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.014, 0.025), hair); mo.position.set(0, 0.072, 0.103); head.add(mo);
-    for (const s of [-1, 1]) { const ce = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), hair); ce.position.set(s * 0.04, 0.066, 0.1); head.add(ce); }
-    mouth.geometry.dispose(); mouth.geometry = new THREE.BoxGeometry(0.03, 0.007, 0.01); mouth.material = std(0x6a3428, 0.6); mouth.position.set(0, 0.062, 0.101);
+    // narrow moustache raised clear of the lower lip, its ends curled down: a 1 cm strip of lip shows between
+    // moustache and beard (Nabonidus stele)
+    const mo = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.014, 0.025), hair); mo.position.set(0, 0.078, 0.103); head.add(mo);
+    for (const s of [-1, 1]) { const ce = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 5), hair); ce.position.set(s * 0.04, 0.07, 0.1); head.add(ce); }
+    mouth.geometry.dispose(); mouth.geometry = new THREE.BoxGeometry(0.032, 0.009, 0.012); mouth.material = std(0x6a3428, 0.6); mouth.position.set(0, 0.064, 0.108);
   }
   // ---- headgear
-  const gold = std(0xc79a35, 0.32, { metalness: 0.85 });
+  const gold = std(0xc79a35, 0.45, { metalness: 0.75 }); // rougher: the diadem must not blow out to white in low sun
   const fillet = (col, y = 0.122, rr = 0.111) => { const f = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 6, 24), std(col, 0.7)); f.rotation.x = Math.PI / 2 - 0.3; f.position.set(0, y, -0.006); head.add(f); return f; };
   if (type === 'king') {
     // Neo-Babylonian royal cap: tall, slightly tapering, rounded top; diadem band with lappets down the back
@@ -279,8 +282,13 @@ export function makePerson(opts = {}) {
     // coloured trim band along both face edges of the hood, so the cloth reads as cloth (not hair)
     const trimM = std(opts.veilTrim ?? trimCol, 0.8, { side: THREE.DoubleSide }); const hpT = hp.map(([rr, y]) => [rr + 0.004, y]);
     for (const ph of [Math.PI * 0.3, Math.PI * 1.7 - Math.PI * 0.055]) head.add(new THREE.Mesh(new THREE.LatheGeometry(V2(hpT), 3, ph, Math.PI * 0.055), trimM));
-    const mp = even([[0.27, 0.55], [0.285, 0.85], [0.29, 1.15], [0.285, 1.3], [0.25, 1.38], [0.2, 1.42]], 16).map(([rr, y]) => [rr, y - 0.95]);
+    // the attendant's mantle stops at the thigh (a knee-length one read as a conical sack from behind)
+    const mp = even([type === 'woman' ? [0.282, 0.8] : [0.27, 0.55], [0.285, 0.85], [0.29, 1.15], [0.285, 1.3], [0.25, 1.38], [0.2, 1.42]], 16).map(([rr, y]) => [rr, y - 0.95]);
     const mantle = new THREE.Mesh(new THREE.LatheGeometry(V2(mp), 20, Math.PI * 0.56, Math.PI * 0.88), vMat); upper.add(mantle);
+    if (type === 'woman') { // fringed trim strips down both vertical edges of the mantle, so its back reads as draped cloth
+      const mpT = mp.map(([rr, y]) => [rr + 0.005, y]);
+      for (const ph of [Math.PI * 0.56, Math.PI * 1.44 - Math.PI * 0.045]) upper.add(new THREE.Mesh(new THREE.LatheGeometry(V2(mpT), 2, ph, Math.PI * 0.045), trimM));
+    }
     if (type === 'queen') {
       const di = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.134, 0.04, 22, 1, true), gold); di.position.y = 0.155; head.add(di);
       for (let k = -3; k <= 3; k++) { const a = k * 0.42; const ro = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), gold); ro.scale.z = 0.4; ro.position.set(Math.sin(a) * 0.135, 0.155, Math.cos(a) * 0.135); ro.lookAt(Math.sin(a) * 2, 0.155, Math.cos(a) * 2); head.add(ro); }
@@ -388,8 +396,9 @@ export function makePerson(opts = {}) {
     const tMat = new THREE.MeshStandardMaterial({ map: bandTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.5 });
     tMat.map = tMat.map.clone(); tMat.map.repeat.set(4, 1); tMat.map.needsUpdate = true;
     const val = new THREE.Mesh(new THREE.CylinderGeometry(0.465, 0.47, 0.08, 24, 1, true), tMat); val.position.y = -0.18 - 0.032; top.add(val);
-    // small flap in the canopy cloth, falling back away from the king (no red column over his cap)
-    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.45).translate(0, -0.225, 0), new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { q: 0.6 }), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.17, -0.45); flap.rotation.x = 0.18; top.add(flap);
+    // short curtain lip at the rear rim, trailing back away from the king (a tall vertical flap read as a hanging
+    // panel or sign beside his head); canopy cloth with the valance's red trim and fringe along its lower edge
+    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.26).translate(0, -0.13, 0), new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { q: 1.3 }), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.17, -0.45); flap.rotation.x = 0.55; top.add(flap);
     g.add(parasol); parasol.userData = { pole, top, flap };
     rigParasol(parasol, new V3(0.0, 0.58, 0.27), new V3(opts.parasolOffset ?? 0.45, 2.46, opts.parasolAhead ?? 0.78));
   }
@@ -450,12 +459,20 @@ export function makePerson(opts = {}) {
   }
   let flower = null;
   if (opts.prop === 'flower') { // lotus held up in the right hand (Ashurbanipal garden relief: the queen with a flower)
-    flower = new THREE.Group(); const lot = std(0xe8d8b0, 0.7, { side: THREE.DoubleSide });
+    // raised in front of the chest so it reads against the blue robe, not the pale veil: an open five-petal
+    // corolla, cream with a faint pink edge (vertex colours), around a closed central bud; scaled up 1.6x
+    flower = new THREE.Group(); const lot = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.7, side: THREE.DoubleSide });
+    const cream = new THREE.Color(0xf4ecd8), pink = new THREE.Color(0xe8b8a8);
+    const petalGeo = (rad, len) => { const pg = new THREE.SphereGeometry(rad, 8, 6); pg.scale(1, len / (2 * rad), 0.35); pg.translate(0, len / 2, 0);
+      const pa = pg.attributes.position, col = []; for (let i = 0; i < pa.count; i++) { const c = cream.clone().lerp(pink, smooth(0.55, 1, pa.getY(i) / len)); col.push(c.r, c.g, c.b); }
+      pg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return pg; };
     flower.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.25, 4).translate(0, 0.08, 0), std(0x5a6a2a, 0.8)));
-    for (let k = 0; k < 3; k++) { const pet = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 5, 1, true).translate(0, 0.035, 0), lot); pet.position.set(0, 0.2, 0); pet.rotation.set(0.35 * Math.cos(k * 2.1), 0, 0.35 * Math.sin(k * 2.1)); flower.add(pet); }
-    const bud = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.06, 5), lot); bud.position.y = 0.23; flower.add(bud);
-    flower.position.set(0, -ARM_B, 0); aR.el.add(flower);
-    hold.R = new V3(-0.16, 1.25, 0.25);
+    const cal = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), std(0x5a6a2a, 0.8)); cal.scale.y = 0.7; cal.position.y = 0.2; flower.add(cal);
+    const pg = petalGeo(0.016, 0.07);
+    for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; const pet = new THREE.Mesh(pg, lot); pet.position.set(0, 0.2, 0); pet.rotation.set(0.62, a, 0, 'YXZ'); flower.add(pet); // splayed outward }
+    const bud = new THREE.Mesh(petalGeo(0.013, 0.055), lot); bud.position.y = 0.2; flower.add(bud);
+    flower.scale.setScalar(1.6); flower.position.set(0, -ARM_B, 0); aR.el.add(flower);
+    hold.R = new V3(-0.06, 1.3, 0.3);
   }
   let bowl = null;
   if (opts.prop === 'bowl') { bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std(0xb08a40, 0.35, { metalness: 0.7, side: THREE.DoubleSide })); bowl.position.set(0, 1.04, 0.3); g.add(bowl); }
@@ -501,7 +518,7 @@ export function makePerson(opts = {}) {
       for (const { st, a, k } of whisk.userData.strands) { const d = 0.4 + 0.12 * Math.sin(2 * Math.PI * 0.9 * tt + k) - 0.3 * fl * Math.sin(a); st.rotation.set(0.15 + d * Math.cos(a), 0, d * Math.sin(a)); }
     }
     if (flower) { g.updateMatrixWorld(true); const qe = new THREE.Quaternion(); aR.el.getWorldQuaternion(qe); const qg = new THREE.Quaternion(); g.getWorldQuaternion(qg);
-      flower.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(0.1, 1, 0.25).normalize().applyQuaternion(qg).applyQuaternion(qe.invert())); }
+      flower.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(0.05, 1, 0.35).normalize().applyQuaternion(qg).applyQuaternion(qe.invert())); }
     if ((type === 'queen' || type === 'woman') && !hold.Lu && !hold.L) { // left forearm folded at the waist
       const sw = 0.02 * Math.sin((rig.clock || 0) * 1.3); solveArm(aL, toUpper(new V3(0.02, 1.02 + sw, 0.16)), POLE_L); }
     if (instr) { const h = instr.userData.hands(rig.clock || 0); solveArm(aL, toUpper(h.L), POLE_L); solveArm(aR, toUpper(h.R), POLE_R); }
@@ -651,7 +668,7 @@ export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
   const G = { dx: 1.55, ux: -1.4, sx: 0.45, sz: -1.2, ...(opts.geo || {}) };
   const D = river ? new V3(qx - 3.3, lower.y - 0.05, lower.z - 0.6) : new V3(lower.x + G.dx, lower.y - 0.05, lower.z - 0.72);
   const U = river ? new V3(upper.x - 1.0, upper.y + 0.4, lower.z - 0.6) : new V3(upper.x + G.ux, upper.y + 0.4, lower.z - 0.72);
-  const stand = river ? new V3(qx - 2.75, platformY, D.z + 0.3) : new V3(D.x + G.sx, lowPlat + STEP_H, lower.z + G.sz);
+  const stand = river ? new V3(qx - 2.9, platformY, D.z + 0.3) : new V3(D.x + G.sx, lowPlat + STEP_H, lower.z + G.sz);
   const La = river ? 4.2 : 4.0, Ls = 1.7;
   // tip height at the dip (rope length follows); the pivot sits midway between the dip and pour tip heights so
   // the beam rocks about the horizontal (+-0.4 rad) and the rope barely drifts while lifting
@@ -753,9 +770,12 @@ export function operateShaduf(rig, sh) {
     let gR, gL;
     if (useRim) { const side = new V3(-toS.z, 0, toS.x).multiplyScalar(0.11); gR = grip.clone().add(side); gL = grip.clone().sub(side); }
     else { const hh = (u > 0.74 || u < 0.08) ? Math.sin(((u + 0.26) % 1) * 55) * 0.07 : 0; gR = grip.clone().add(new V3(0, hh - 0.04, 0)); gL = grip.clone().add(new V3(0, 0.09 - hh, 0)); }
-    // between grips the hands wait at chest height, ready to catch the returning rope
-    rig.aL.sh.rotation.set(-0.6, 0, 0.1); rig.aR.sh.rotation.set(-0.6, 0, -0.1); rig.aL.el.rotation.set(-0.9, 0, 0); rig.aR.el.rotation.set(-0.9, 0, 0);
-    const wArm = Math.max(w, 0.35 * (1 - smooth(0.0, 0.5, C.def)));
+    // between grips (swing and pour, grip out of reach) the hands wait at chest height in front of the body, ready
+    // to catch the returning rope: IK to explicit ready points, then blend toward the grip as it comes into reach
+    // (a plain FK ready pose was dragged back down by the grip solve toward the low, out-of-reach bucket)
+    const ready = (sx) => rig.worldToUpper(rig.g.localToWorld(new V3(sx, 1.18, 0.3)));
+    solveArm(rig.aR, ready(-0.14), rig.POLE_R, 1); solveArm(rig.aL, ready(0.14), rig.POLE_L, 1);
+    const wArm = smooth(0.15, 0.45, w);
     solveArm(rig.aR, rig.worldToUpper(gR), new V3(-1, -0.4, -0.2), wArm); solveArm(rig.aL, rig.worldToUpper(gL), new V3(1, -0.4, -0.2), wArm);
     return { s, w, rim: useRim };
   };
