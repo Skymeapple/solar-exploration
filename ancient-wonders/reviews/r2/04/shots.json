@@ -1,0 +1,37 @@
+[
+ {
+  "name": "lagoon",
+  "start": 0,
+  "dur": 8
+ },
+ {
+  "name": "reeds",
+  "start": 8,
+  "dur": 7
+ },
+ {
+  "name": "altar",
+  "start": 15,
+  "dur": 10
+ },
+ {
+  "name": "drums",
+  "start": 25,
+  "dur": 6
+ },
+ {
+  "name": "forest",
+  "start": 31,
+  "dur": 11
+ },
+ {
+  "name": "sekos",
+  "start": 42,
+  "dur": 9
+ },
+ {
+  "name": "dusk",
+  "start": 51,
+  "dur": 9
+ }
+]
