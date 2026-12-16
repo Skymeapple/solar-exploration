@@ -447,10 +447,33 @@ def _fill_world_ramp():
     _fill_ramp(r, out)
 
 
+def _has_own_emission(nt):
+    for nd in nt.nodes:
+        if nd.bl_idname == 'ShaderNodeEmission':
+            st = nd.inputs['Strength']
+            if st.is_linked or st.default_value > 0:
+                return True
+        elif nd.bl_idname == 'ShaderNodeBsdfPrincipled':
+            st = nd.inputs.get('Emission Strength')
+            if st is not None and (st.is_linked or st.default_value > 0):
+                c = nd.inputs.get('Emission Color')
+                if c is None or c.is_linked or max(c.default_value[:3]) > 0:
+                    return True
+    return False
+
+
 def _finish_material(m, shader_out, fog=True):
     nt = m.node_tree
     out = nt.nodes.get('Material Output') or nt.nodes.new('ShaderNodeOutputMaterial')
     if fog:
+        # The fog mixes an Emission shader into every material; left at AUTO, Cycles would treat every
+        # fogged mesh as a light (huge light tree, wasted light samples). Only materials with a real
+        # emitter of their own keep emission sampling.
+        if not _has_own_emission(nt):
+            try:
+                m.cycles.emission_sampling = 'NONE'
+            except Exception:
+                pass
         gn = nt.nodes.new('ShaderNodeGroup')
         gn.node_tree = fog_group()
         nt.links.new(shader_out, gn.inputs[0])

@@ -1718,7 +1718,14 @@ def build(quality):
                     nd.subsurface_method = 'BURLEY'
 
     # ---------------- lighting per shot ----------------
+    def cost():
+        # one glossy bounce is enough here (no mirror-on-mirror); fewer transparent hops through reed leaves
+        sc_ = bpy.context.scene
+        sc_.cycles.glossy_bounces = 1
+        sc_.cycles.transparent_max_bounces = 6
+
     def day(dist=7000, maxf=0.6, start=400):
+        cost()
         W.set_sun(SUN_ELEV, SUN_AZ, strength=5.0, kelvin=3700)
         W.S['sky_bg'].inputs['Strength'].default_value = 0.13
         W.set_fog(dist=dist, color='#F2D7A6', strength=0.9, maxf=maxf, start=start)
@@ -1753,6 +1760,7 @@ def build(quality):
         shift_keys('Cam_forest', [(1, 0.12), (77, 0.2), (264, 0.55)])
 
     def dusk():
+        cost()
         W.set_sun(2.2, 264.0, strength=2.6, kelvin=2500)
         W.S['sky_bg'].inputs['Strength'].default_value = 0.09
         W.set_fog(dist=5000, color='#C98E6A', strength=0.6, maxf=0.75, start=300)

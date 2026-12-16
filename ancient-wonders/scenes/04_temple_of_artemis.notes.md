@@ -87,7 +87,6 @@
 ## Known weaknesses
 - Columns converge slightly in perspective in shots 2, 3 and 7. These are tilted conventional shots, so the convergence is natural; only shots 4 and 5 use lens shift.
 - Relief figures are height fields (one surface per drum or face): there are no undercuts, and arms read as rounded bars. The paint regions follow the 8.5 mm grid, so the hair edges are slightly stepped up close.
-- The `Haze` volume in the sekos is enabled only at final/still quality and was not checked at final samples.
 - In shot 2 the deer are small and partly hidden by the grass; they read as grazing animals but carry little of the frame.
 - People: the procession uses the toolkit walk with knee bend and turns. Feet still do not lock to individual step treads on the crepidoma.
 - The temenos ground is a single flat box.
@@ -153,3 +152,10 @@
   - An aedicula round the central opening: pilasters with gilded capitals, an entablature and a small pediment.
   - High-relief draped figures between the openings, built with the same `plane_relief`.
 - **Shot 7.** The end key moved back and up, to (-170, 26, 12) looking at (-60, 0, 15.5), so the altar fire sits clearly inside the frame below the facade.
+
+### Render cost (r2, third pass)
+- **The real cause was the fog node group.** It mixes an Emission shader into every material, so Cycles treated every fogged mesh as a mesh light. That put millions of triangles into the light tree (rebuilt every frame as "Computing tree", 12–17 s) and wasted light samples at every shading point. All materials except the flames, embers and reflector card now have `emission_sampling = 'NONE'`. The fog is unchanged, because its emission is gated to camera and glossy rays.
+- Marble subsurface uses Burley instead of random walk.
+- The sekos `Haze` volume is removed. It cost about 75 CPU-s per frame and was practically invisible.
+- Day and dusk setups use 1 glossy bounce and 6 transparent bounces.
+- Result: shot 4 went from 390 to about 200 CPU-s per frame, about 50 s on 4 free cores, with a pixel-identical look (mean absolute difference 1.8/255). Peak RSS is 2.7 GB.
