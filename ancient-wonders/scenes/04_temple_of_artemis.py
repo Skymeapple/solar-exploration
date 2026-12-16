@@ -199,7 +199,7 @@ def capital_bm(D=0.97, R0=0.42, cx=0.9, cz=0.3, eye_r=0.125):
     bm_box(bm, (0, 0, 0.655), (2 * cx, 2 * (D - 0.04), 0.29))
     bm_box(bm, (0, 0, 0.765), (2 * (cx + R0 * 0.75), 2 * (D - 0.05), 0.07))
     # abacus (two steps, the upper with an ovolo edge suggestion)
-    bm_box(bm, (0, 0, 0.84), (1.92, 1.92, 0.08))
+    bm_box(bm, (0, 0, 0.84), (1.92, 1.92, 0.08), 2)
     bm_box(bm, (0, 0, 0.94), (2.06, 2.06, 0.12))
     # volute faces: concave spiral channel, raised fillet, gilded eye
     k = math.log(R0 / eye_r) / (6 * math.pi)
@@ -312,41 +312,139 @@ def relief_figure(name, mc, seed, place_mat, height=1.6):
     return W.bake_person(p, name + '_b')
 
 
+def _loft(bm, rings, mi, cap_top=True, cap_bot=True):
+    vr = [[bm.verts.new(p) for p in ring] for ring in rings]
+    n = len(rings[0])
+    for j in range(len(vr) - 1):
+        for k in range(n):
+            f = bm.faces.new((vr[j][k], vr[j][(k + 1) % n], vr[j + 1][(k + 1) % n], vr[j + 1][k]))
+            f.material_index = mi; f.smooth = True
+    if cap_bot:
+        f = bm.faces.new(list(reversed(vr[0]))); f.material_index = mi
+    if cap_top:
+        f = bm.faces.new(vr[-1]); f.material_index = mi
+    return vr
+
+
+def relief_fig(bm, M, h, rnd, depth=0.6):
+    """Draped standing figure for the sculpted drums, built in local coords (front = -Y),
+    flattened in depth and transformed by M. Materials: 2 drapery, 3 skin, 4 mantle A, 5 mantle B."""
+    before = set(bm.verts)
+    s = h / 1.7
+    sway = rnd.uniform(-0.05, 0.05)
+    female = rnd.random() < 0.5
+    ph = rnd.uniform(0, 6.3)
+    segs = 28
+    # chiton: loft from hem to shoulders with deep vertical folds on the front
+    prof = [(0.02, 0.2), (0.1, 0.205), (0.3, 0.18), (0.5, 0.165), (0.62, 0.17 if female else 0.16), (0.7, 0.15),
+            (0.78, 0.165), (0.83, 0.2), (0.86, 0.14), (0.875, 0.06)]
+    rings = []
+    for t, w in prof:
+        z = t * 1.7 * s
+        ring = []
+        for k in range(segs):
+            th = 2 * math.pi * k / segs
+            front = max(0.0, -math.sin(th))
+            fold = 1 + (0.13 * (1 - t) + 0.03) * math.sin(11 * th + ph + t * 2) * front
+            x = math.cos(th) * w * s * fold + sway * math.sin(math.pi * t) * s
+            y = math.sin(th) * w * s * 0.62 * fold * depth
+            ring.append(Vector((x, y, z)))
+        rings.append(ring)
+    _loft(bm, rings, 2)
+    # mantle (himation) draped diagonally over one shoulder down to the knees
+    if rnd.random() < 0.65:
+        mi = 4 if rnd.random() < 0.5 else 5
+        rings = []
+        tilt = rnd.choice((-1, 1)) * 0.12
+        for t, w in [(0.3, 0.205), (0.42, 0.195), (0.55, 0.19), (0.68, 0.18), (0.8, 0.215), (0.84, 0.18)]:
+            ring = []
+            for k in range(segs):
+                th = 2 * math.pi * k / segs
+                front = max(0.0, -math.sin(th))
+                z = (t + tilt * math.cos(th) * (1 if t < 0.8 else 0.3)) * 1.7 * s
+                fold = 1 + 0.07 * math.sin(7 * th - 4 * t + ph) * front
+                x = math.cos(th) * w * s * fold * 1.06 + sway * math.sin(math.pi * t) * s
+                y = math.sin(th) * w * s * 0.66 * fold * depth
+                ring.append(Vector((x, y, z)))
+            rings.append(ring)
+        _loft(bm, rings, mi)
+    # neck + head + hair
+    hz_ = 1.6 * s
+    r = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.105 * s,
+                                  matrix=Matrix.Translation((sway * 0.2, -0.01, hz_)) @ Matrix.Diagonal((0.9, 1.0 * depth + 0.25, 1.15, 1)))
+    for v in r['verts']:
+        for f in v.link_faces:
+            f.material_index = 3; f.smooth = True
+    r = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.112 * s,
+                                  matrix=Matrix.Translation((sway * 0.2, 0.02, hz_ + 0.04 * s)) @ Matrix.Diagonal((0.95, 0.9 * depth + 0.2, 1.0 if not female else 1.1, 1)))
+    for v in r['verts']:
+        for f in v.link_faces:
+            f.material_index = 2; f.smooth = True
+    W._tube(bm, [Vector((0, 0, 1.45 * s)), Vector((0, -0.01, 1.53 * s))], [0.05 * s, 0.045 * s], 8)
+    # arms: one hanging, one bent across the body or raised
+    for side in (-1, 1):
+        sh = Vector((side * 0.19 * s, 0, 1.42 * s))
+        el = Vector((side * 0.23 * s, -0.03, 1.12 * s))
+        pose = rnd.random()
+        if pose < 0.4:
+            hand = Vector((side * 0.06 * s, -0.12 * depth, 1.05 * s))
+        elif pose < 0.6 and side > 0:
+            el = Vector((side * 0.32 * s, -0.04, 1.4 * s)); hand = Vector((side * 0.34 * s, -0.06, 1.7 * s))
+        else:
+            hand = Vector((side * 0.22 * s, -0.04, 0.86 * s))
+        a0 = len(bm.verts)
+        W._tube(bm, [sh, el, hand], [0.065 * s, 0.052 * s, 0.042 * s], 7)
+    for f in bm.faces:
+        if f.material_index == 0 and all(v not in before for v in f.verts):
+            pass
+    new = [v for v in bm.verts if v not in before]
+    for v in new:
+        for f in v.link_faces:
+            if f.material_index == 0:
+                f.material_index = 3
+                f.smooth = True
+    bmesh.ops.transform(bm, matrix=M @ Matrix.Diagonal((1, 1, 1, 1)), verts=new)
+
+
 def drum_obj(name, mats, mc, seed):
-    m_marble, m_ground = mats
+    """Sculpted lowest drum: a ring of life-size draped figures standing proud (~0.15-0.2 m) of the drum."""
     bm = bmesh.new()
-    bm_lathe(bm, [(0.93, 0.0), (0.93, 0.08), (0.89, 0.1), (0.89, DRUM_H - 0.1), (0.92, DRUM_H - 0.08), (0.92, DRUM_H - 0.02),
-                  (R_LOW - 0.02, DRUM_H)], 64, 1)
-    body = new_obj(name + '_cyl', bm, [m_marble, m_ground])
-    figs = []
-    n = 6
+    bm_lathe(bm, [(0.95, 0.0), (0.95, 0.07), (0.9, 0.11), (0.84, 0.13), (0.84, DRUM_H - 0.13), (0.9, DRUM_H - 0.11),
+                  (0.93, DRUM_H - 0.07), (0.93, DRUM_H - 0.02), (R_LOW - 0.02, DRUM_H)], 72, 1)
+    # mouldings stay marble: re-assign the top/bottom bands
+    for f in bm.faces:
+        zc = f.calc_center_median().z
+        if zc < 0.12 or zc > DRUM_H - 0.12:
+            f.material_index = 0
+    rnd = random.Random(seed)
+    n = 7
     for i in range(n):
-        a = 2 * math.pi * i / n + random.Random(seed).uniform(0, 0.4)
-        rho = a + math.pi / 2
-        loc = Vector((math.cos(a) * 0.86, math.sin(a) * 0.86, 0.1))
-        M = Matrix.Translation(loc) @ Matrix.Rotation(rho, 4, 'Z') @ Matrix.Diagonal((1, 0.55, 1, 1))
-        figs.append(relief_figure('%s_f%d' % (name, i), mc, seed * 10 + i, M, height=random.Random(seed + i).uniform(1.5, 1.66)))
-    return W.join([body] + figs, name)
+        a = 2 * math.pi * (i + rnd.uniform(-0.12, 0.12)) / n
+        h = rnd.uniform(1.5, 1.62)
+        loc = Vector((math.cos(a) * 0.86, math.sin(a) * 0.86, 0.13))
+        M = Matrix.Translation(loc) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z')
+        relief_fig(bm, M, h, rnd, depth=0.75)
+    return new_obj(name, bm, list(mats))
 
 
 def pedestal_obj(name, mats, mc, seed):
-    m_marble, m_ground = mats
+    """Square sculpted pedestal (BM 1200-series): three draped figures in relief on each face."""
     bm = bmesh.new()
     bm_box(bm, (0, 0, 0.12), (2.5, 2.5, 0.24))
-    bm_box(bm, (0, 0, PED_H / 2), (2.3, 2.3, PED_H - 0.3), 1)
-    bm_box(bm, (0, 0, PED_H - 0.1), (2.5, 2.5, 0.2))
-    body = new_obj(name + '_blk', bm, [m_marble, m_ground])
-    figs = []
+    bm_box(bm, (0, 0, 0.27), (2.4, 2.4, 0.06))
+    bm_box(bm, (0, 0, PED_H / 2), (2.26, 2.26, PED_H - 0.4), 1)
+    bm_box(bm, (0, 0, PED_H - 0.17), (2.4, 2.4, 0.06))
+    bm_box(bm, (0, 0, PED_H - 0.07), (2.5, 2.5, 0.14))
+    rnd = random.Random(seed)
     for side in range(4):
         a = side * math.pi / 2
         out = Vector((math.cos(a), math.sin(a), 0))
         tang = Vector((-math.sin(a), math.cos(a), 0))
         for j in range(3):
-            loc = out * 1.12 + tang * (-0.72 + 0.72 * j) + Vector((0, 0, 0.26))
-            M = Matrix.Translation(loc) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z') @ Matrix.Diagonal((1, 0.4, 1, 1))
-            figs.append(relief_figure('%s_f%d_%d' % (name, side, j), mc, seed * 100 + side * 3 + j, M,
-                                      height=random.Random(seed + side * 7 + j).uniform(1.2, 1.3)))
-    return W.join([body] + figs, name)
+            loc = out * 1.1 + tang * (-0.7 + 0.7 * j) + Vector((0, 0, 0.3))
+            M = Matrix.Translation(loc) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z')
+            relief_fig(bm, M, rnd.uniform(1.18, 1.26), rnd, depth=0.7)
+    return new_obj(name, bm, list(mats))
 
 
 # ----------------------------------------------------------------------------
@@ -457,15 +555,15 @@ def deer(name, mats, stag=False, coll=None):
     body.parent = root
     piv = bpy.data.objects.new(name + '_neckP', None); W.link(piv, coll)
     piv.parent = root; piv.location = (0.42, 0, 0.98)
-    hj = [(0, 0, 0), (0.18, 0, 0.32), (0.27, 0, 0.42), (0.47, 0, 0.36)]
-    hr = [(0.08, 0.09), (0.06, 0.06), (0.065, 0.06), (0.03, 0.035)]
+    hj = [(0, 0, 0), (0.14, 0, 0.22), (0.21, 0, 0.3), (0.4, 0, 0.24)]
+    hr = [(0.1, 0.09), (0.065, 0.06), (0.07, 0.06), (0.03, 0.035)]
     head = W.skeleton_statue(name + '_head', hj, [(0, 1), (1, 2), (2, 3)], hr, m_coat, subdiv=1)
     head.parent = piv
     bm = bmesh.new()
     for s in (-1, 1):
-        W._tube(bm, [(0.24, s * 0.04, 0.47), (0.2, s * 0.13, 0.55)], [0.025, 0.01], 5)     # ears
+        W._tube(bm, [(0.18, s * 0.04, 0.35), (0.14, s * 0.13, 0.43)], [0.025, 0.01], 5)     # ears
         if stag:
-            W._tube(bm, [(0.26, s * 0.03, 0.47), (0.22, s * 0.1, 0.7), (0.16, s * 0.2, 0.85), (0.08, s * 0.22, 0.92)], [0.018, 0.014, 0.03, 0.01], 5)
+            W._tube(bm, [(0.2, s * 0.03, 0.35), (0.16, s * 0.1, 0.58), (0.1, s * 0.2, 0.73), (0.02, s * 0.22, 0.8)], [0.018, 0.014, 0.03, 0.01], 5)
     ex = W.bm_to_obj(name + '_ears', bm, m_dark, smooth=True); ex.parent = piv
     root['neck'] = piv.name
     return root
@@ -564,7 +662,7 @@ def build(quality):
     W.box('Euthynteria', (BASE_X + 0.6, BASE_Y + 0.6, 0.6), (0, 0, -0.25), step_m)
 
     # ---------------- column templates ----------------
-    cap_ob = new_obj('CapitalT', capital_bm(), [marble, gold, red])
+    cap_ob = new_obj('CapitalT', capital_bm(), [marble, gold, red, blue])
     base_ob = new_obj('BaseT', base_bm(True), [marble])
     base_np = new_obj('BaseNP', base_bm(False), [marble])
     sh_full = shaft_obj('ShaftFull', SHAFT_H, R_LOW, R_UP, shaft_m)
@@ -579,7 +677,11 @@ def build(quality):
         bpy.context.view_layer.update()
         return W.join(objs, name)
 
-    rel_mats = (marble, relief_ground)
+    rel_mats = (marble, relief_ground,
+                W.mat('ReliefDrapery', '#E8E1D4', rough=0.4, var=0.05, var_scale=2, var_color='#D2CABA'),
+                W.mat('ReliefSkin', '#D9B08A', rough=0.45, var=0.05, var_scale=3),
+                W.mat('ReliefMantleA', '#C4A08C', rough=0.5, var=0.06, var_scale=3),
+                W.mat('ReliefMantleB', '#AEB6BE', rough=0.5, var=0.06, var_scale=3))
     drums = [drum_obj('Drum%d' % i, rel_mats, mc, 100 + i) for i in range(2)]
     peds = [pedestal_obj('Pedestal%d' % i, rel_mats, mc, 200 + i) for i in range(2)]
     col_A = assemble('ColA', [(base_ob, 0), (sh_full, BASE_H), (cap_ob, BASE_H + SHAFT_H)])
@@ -901,43 +1003,72 @@ def build(quality):
     bm_lathe(bm, [(0.19, 0.0), (0.2, 0.1), (0.21, 0.6), (0.23, 1.0), (0.26, 1.25), (0.24, 1.45), (0.17, 1.55),
                   (0.07, 1.58), (0.06, 1.66)], 24, 0)
     r = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.11, matrix=Matrix.Translation((0, 0, 1.76)))
-    # polos / mural crown
-    rr = bm_lathe(bm, [(0.11, 1.82), (0.13, 1.84), (0.14, 2.1), (0.15, 2.12), (0.0, 2.12)], 20, 1)
+    # mural crown: a tall polos ringed with crenellated towers
+    rr = bm_lathe(bm, [(0.11, 1.82), (0.13, 1.84), (0.145, 2.06), (0.0, 2.06)], 24, 1)
+    for k in range(8):
+        a_ = 2 * math.pi * k / 8
+        bm_box(bm, (math.cos(a_) * 0.15, math.sin(a_) * 0.15, 2.1), (0.07, 0.07, 0.1), 1)
+        bm_box(bm, (math.cos(a_ + 0.39) * 0.15, math.sin(a_ + 0.39) * 0.15, 2.07), (0.05, 0.05, 0.05), 1)
     # nimbus disc behind the head
-    bmesh.ops.create_cone(bm, segments=32, radius1=0.38, radius2=0.38, depth=0.03, cap_ends=True,
-                          matrix=Matrix.Translation((0.12, 0, 1.85)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
+    bmesh.ops.create_cone(bm, segments=32, radius1=0.42, radius2=0.42, depth=0.03, cap_ends=True,
+                          matrix=Matrix.Translation((0.14, 0, 1.86)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
     stat = new_obj('Artemis', bm, [statue_wood, statue_gold], smooth_all=True)
     for p in stat.data.polygons:
-        if p.center.x > 0.1 and p.center.z > 1.6:
+        if p.center.x > 0.12 and p.center.z > 1.6:
             p.material_index = 1
     stat.location = (sx0, 0, sb)
     bm = bmesh.new()
     for s in (-1, 1):
-        W._tube(bm, [(0.0, s * 0.24, 1.42), (0.0, s * 0.27, 1.12), (-0.38, s * 0.27, 1.08)], [0.05, 0.045, 0.04], 8)
+        W._tube(bm, [(0.0, s * 0.24, 1.42), (0.0, s * 0.27, 1.12), (-0.4, s * 0.28, 1.08)], [0.055, 0.05, 0.042], 8)
     ob = new_obj('ArtemisArms', bm, [statue_wood], smooth_all=True); ob.location = (sx0, 0, sb)
     bm = bmesh.new()
     for s in (-1, 1):
-        bm_box(bm, (-0.38, s * 0.27, 0.6), (0.03, 0.05, 0.9))        # wool fillets
+        bm_box(bm, (-0.4, s * 0.28, 0.6), (0.03, 0.05, 0.92))        # wool fillets hanging from the hands
     ob = new_obj('Fillets', bm, [W.mat('Wool', '#EDE6D6', 0.95)]); ob.location = (sx0, 0, sb)
     bm = bmesh.new()
-    for row in range(3):
-        for i in range(5):
-            a = math.radians(-50 + i * 25)
-            bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.045,
-                                      matrix=Matrix.Translation((-0.25 * math.cos(a), 0.25 * math.sin(a), 1.3 - row * 0.09)) @ Matrix.Diagonal((1, 1, 1.3, 1)))
-    for row in range(5):          # gilded animal-protome panels on the ependytes
+    # the multiple ovoid pendants ("breasts") on the chest: 4 rows
+    for row in range(4):
+        nn = 6 if row % 2 == 0 else 5
+        for i in range(nn):
+            a_ = math.radians(-55 + i * (110 / (nn - 1)))
+            rr_ = 0.255 - row * 0.008
+            r = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=8, radius=0.048,
+                                          matrix=Matrix.Translation((-rr_ * math.cos(a_), rr_ * math.sin(a_), 1.36 - row * 0.085)) @ Matrix.Diagonal((0.9, 0.9, 1.35, 1)))
+            for v in r['verts']:
+                for f in v.link_faces:
+                    f.material_index = 1
+    # gold necklace / pectoral
+    bmesh.ops.create_cone(bm, segments=24, radius1=0.21, radius2=0.12, depth=0.04, cap_ends=False, matrix=Matrix.Translation((0, 0, 1.5)))
+    # sheath-like ependytes: framed panels, each with an animal protome (bull/lion/griffin/bee), gold on dark wood
+    for row in range(6):
+        zz = 0.18 + row * 0.17
+        rad_ = 0.2 + 0.03 * (zz / 1.25)
         for i in range(3):
-            bm_box(bm, (-0.215 + row * 0.005, -0.12 + i * 0.12, 0.25 + row * 0.17), (0.03, 0.09, 0.11))
-    bmesh.ops.create_cone(bm, segments=20, radius1=0.2, radius2=0.12, depth=0.04, cap_ends=False,
-                          matrix=Matrix.Translation((0, 0, 1.5)))
-    ob = new_obj('ArtemisGold', bm, [statue_gold], smooth_all=True); ob.location = (sx0, 0, sb)
+            a_ = math.radians(-34 + i * 34)
+            c = Vector((-rad_ * math.cos(a_), rad_ * math.sin(a_), zz))
+            rot = Matrix.Rotation(-a_, 4, 'Z')
+            for (dy, dz, sy, sz) in [(0, 0.065, 0.12, 0.012), (0, -0.065, 0.12, 0.012), (0.055, 0, 0.012, 0.14), (-0.055, 0, 0.012, 0.14)]:
+                bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c) @ rot @ Matrix.Translation((0, dy, dz)) @ Matrix.Diagonal((0.02, sy, sz, 1)))
+            kind = (row + i) % 3
+            if kind == 0:     # bee
+                bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.03,
+                                          matrix=Matrix.Translation(c) @ rot @ Matrix.Diagonal((0.6, 0.8, 1.4, 1)))
+            else:             # protome head with horns/ears
+                bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.035, matrix=Matrix.Translation(c) @ rot)
+                for s_ in (-1, 1):
+                    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c) @ rot @ Matrix.Translation((0, s_ * 0.035, 0.03)) @ Matrix.Diagonal((0.015, 0.02, 0.035, 1)))
+    ob = new_obj('ArtemisGold', bm, [statue_gold, W.mat('StatueAmber', '#8A5A30', 0.4, spec=0.6)], smooth_all=True)
+    ob.location = (sx0, 0, sb)
+    # warm lamp directly before the statue to model it
+    ld = bpy.data.lights.new('StatueKey', 'POINT'); ld.energy = 60; ld.color = W.blackbody_rgb(2200); ld.shadow_soft_size = 0.2
+    lo = bpy.data.objects.new('StatueKey', ld); W.link(lo); lo.location = (sx0 - 1.6, -0.6, sb + 2.3)
     # deer flanking the goddess (small, gilded-bronze statuettes)
     for s in (-1, 1):
         dr = deer('StatueDeer%d' % s, (statue_gold, statue_gold), stag=False)
         dr.location = (sx0 - 0.1, s * 0.95, sz0 + 1.1); dr.rotation_euler = (0, 0, math.pi); dr.scale = (0.85, 0.85, 0.85)
         W.box('DeerBase', (1.0, 0.5, 1.1), (sx0 - 0.1, s * 0.95, sz0 + 0.55), marble)
     # lamps: bronze stands with flames + warm point lights
-    flame = W.mat_emission('Flame', '#FFB46B', 18.0)
+    flame = W.mat_emission('Flame', '#FFB46B', 5.0)
     for (lx, ly) in [(NX - 4.5, -2.6), (NX - 4.5, 2.6), (NX - 10, -6), (NX - 10, 6)]:
         bm = bmesh.new()
         W._tube(bm, [(0, 0, 0), (0, 0, 1.9)], [0.04, 0.03], 6)
@@ -964,6 +1095,22 @@ def build(quality):
     haze = new_obj('Haze', bm, [vm])
     haze.hide_render = True
     S['haze'] = haze
+    # daylight through the hypaethral opening (sky + bounce off the sunlit upper walls); sekos shot only
+    ld = bpy.data.lights.new('CourtFill', 'AREA'); ld.shape = 'RECTANGLE'
+    ld.size = SEKOS_X1 - SEKOS_X0 - 2; ld.size_y = 2 * WALL_IN - 2
+    ld.energy = 90000; ld.color = W.blackbody_rgb(5400)
+    cf = bpy.data.objects.new('CourtFill', ld); W.link(cf)
+    cf.location = ((SEKOS_X0 + SEKOS_X1) / 2, 0, WALL_TOP_SIDE - 1.0)
+    cf.hide_render = True
+    S['court_fill'] = cf
+    # a warm sunlit band on the upper east wall: the low sun grazes over the west roof into the court
+    ld = bpy.data.lights.new('WallSun', 'AREA'); ld.shape = 'RECTANGLE'; ld.size = 1.0; ld.size_y = 2 * WALL_IN - 1
+    ld.energy = 9000; ld.color = W.blackbody_rgb(3300)
+    ws = bpy.data.objects.new('WallSun', ld); W.link(ws)
+    ws.location = (SEKOS_X1 - 14, 0, WALL_TOP_SIDE + 1.5)
+    ws.rotation_euler = (0, math.radians(-75), 0)
+    ws.hide_render = True
+    S['wall_sun'] = ws
 
     # ---------------- altar court (~30 m west) ----------------
     ax0, ax1 = ALTAR_X - 12.5, ALTAR_X + 12.5
@@ -1255,19 +1402,38 @@ def build(quality):
         W.S['sky_bg'].inputs['Strength'].default_value = 0.13
         W.set_fog(dist=6500, color='#F2D7A6', strength=0.9, maxf=0.72, start=300)
         S['haze'].hide_render = True
+        S['court_fill'].hide_render = True
+        S['wall_sun'].hide_render = True
         S['fire_light'].energy = 6000
         bpy.context.scene.view_settings.exposure = 0.0
 
     def sekos():
         day()
-        S['haze'].hide_render = False
-        bpy.context.scene.view_settings.exposure = 1.1
+        S['court_fill'].hide_render = False
+        S['wall_sun'].hide_render = False
+        bpy.context.scene.view_settings.exposure = 0.8
+
+    def shift_keys(cam_name, keys):
+        cd = bpy.data.objects[cam_name].data
+        for f, v in keys:
+            cd.shift_y = v
+            cd.keyframe_insert('shift_y', frame=f)
+
+    def drums_setup():
+        day()
+        shift_keys('Cam_drums', [(1, 0.24), (192, 0.24)])
+
+    def forest_setup():
+        day()
+        shift_keys('Cam_forest', [(1, 0.12), (70, 0.2), (240, 0.6)])
 
     def dusk():
         W.set_sun(2.2, 264.0, strength=2.6, kelvin=2500)
         W.S['sky_bg'].inputs['Strength'].default_value = 0.09
         W.set_fog(dist=4200, color='#C98E6A', strength=0.55, maxf=0.85, start=250)
         S['haze'].hide_render = True
+        S['court_fill'].hide_render = True
+        S['wall_sun'].hide_render = True
         S['fire_light'].energy = 9000
         bpy.context.scene.view_settings.exposure = 0.15
 
@@ -1286,18 +1452,17 @@ def build(quality):
                                (7.0, (hcx + 0.3, hcy + 0.1, hcz + 0.05), (-30.0, 0.0, 15.0), 85)], fstop=2.8, setup=day),
         # 3: crane from the altar fire up over the procession to the facade
         W.Shot('altar', 17, 9, [(0, (ALTAR_X - 15, 5.5, 2.3), (ALTAR_X + 2.2, 0.0, 3.4), 28),
-                                (4, (ALTAR_X - 12, 12, 9.5), (ALTAR_X + 6, 4.0, 6.0), 28),
+                                (4, (ALTAR_X - 17, 9, 12.5), (ALTAR_X + 6, 4.0, 5.0), 28),
                                 (9, (ALTAR_X - 2, 33, 17), (-58, 2, 14), 28)], setup=day),
         # 4: lateral dolly along the sculpted drums and pedestals of the west front
-        W.Shot('drums', 26, 8, [(0, (-62.6, -25, 2.5), (-55.5, -16, 6.2), 45),
-                                (8, (-62.6, -3, 2.5), (-55.5, 6, 6.2), 45)], fstop=5.6, shake=0.005, setup=day),
+        W.Shot('drums', 26, 8, [(0, (-62.6, -25, 2.5), (-55.5, -16, 2.5), 40),
+                                (8, (-62.6, -3, 2.5), (-55.5, 6, 2.5), 40)], fstop=5.6, shake=0.005, setup=drums_setup),
         # 5: walking into the forest of columns (between the double front rows), looking up to a volute
-        W.Shot('forest', 34, 10, [(0, (-58.0, -8.7, Z0 + 1.65), (-40, -8.0, 9), 24),
-                                  (6, (-54.5, -8.6, Z0 + 1.7), (-40, -9.0, 14), 24),
-                                  (10, (-52.8, -8.2, Z0 + 1.7), (-45.0, -9.4, 19.4), 24)], shake=0.008, setup=day),
+        W.Shot('forest', 34, 10, [(0, (-58.6, -8.7, Z0 + 1.65), (-20, -8.4, Z0 + 1.65), 20),
+                                  (10, (-53.4, -8.3, Z0 + 1.7), (-20, -9.4, Z0 + 1.7), 18)], shake=0.006, setup=forest_setup),
         # 6: through the great door: the dim cult statue at the end of the open sekos
-        W.Shot('sekos', 44, 8, [(0, (-33.5, -0.6, Z0 + 1.7), (NX, 0, Z0 + 7.5), 35),
-                                (8, (-16.0, -0.6, Z0 + 1.7), (NX, 0, Z0 + 7.0), 35)], shake=0.004, setup=sekos),
+        W.Shot('sekos', 44, 8, [(0, (-33.5, -0.6, Z0 + 1.7), (sx0, 0, Z0 + 5.5), 32),
+                                (8, (7.5, -0.4, Z0 + 1.8), (sx0, 0, Z0 + 3.8), 50)], shake=0.004, setup=sekos),
         # 7: dusk pull-back, the facade glowing
         W.Shot('dusk', 52, 8, [(0, (-200, -40, 12), (-40, 0, 14), 24),
                                (8, (-430, -120, 60), (-20, 0, 12), 50)], setup=dusk),

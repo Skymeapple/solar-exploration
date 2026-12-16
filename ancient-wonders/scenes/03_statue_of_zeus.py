@@ -523,7 +523,7 @@ def build_temple(M):
     W.box('Euthynteria', (2 * HX + 3.4, 2 * HY + 3.4, 0.6), (0, 0, -0.25), M['stone'])
     for i, (ex, z) in enumerate([(1.0, 0.25), (0.5, 0.75), (0.0, 1.25)]):
         W.box('Step%d' % i, (2 * (HX + ex), 2 * (HY + ex), 0.5), (0, 0, z), st)
-    wedge('Ramp', HX + 13.5, HX + 0.9, 6.0, M['stone'], 0.0, SZ)
+    wedge('Ramp', HX + 0.9, HX + 13.5, 6.0, M['stone'], SZ, 0.0)
     # floors
     W.box('CellaFloor', (CX1 - CX0, 2 * CY, 0.04), ((CX0 + CX1) / 2, 0, SZ + 0.0), M['floor'])
 
@@ -977,7 +977,7 @@ def build_zeus(M, col):
     # musculature masses (ivory): pectorals, deltoids, abdomen, forearm/hands
     mu = Acc()
     for sd in (-1, 1):
-        mu.ell(U(0.1, sd * 0.078, 0.54), (0.022 * K, 0.072 * K, 0.045 * K), Matrix.Rotation(-sd * 0.2, 4, 'Z') @ Matrix.Rotation(0.4, 4, 'Y'), sub=3)
+        mu.ell(U(0.1, sd * 0.078, 0.54), (0.011 * K, 0.07 * K, 0.04 * K), Matrix.Rotation(-sd * 0.2, 4, 'Z') @ Matrix.Rotation(0.4, 4, 'Y'), sub=3)
         mu.ell(U(-0.005, sd * 0.195, 0.6), (0.055 * K, 0.05 * K, 0.065 * K), sub=3)
         mu.ell(U(0.0, sd * (0.215 if sd < 0 else 0.25), 0.51 if sd < 0 else 0.55), (0.04 * K, 0.035 * K, 0.06 * K), sub=2)  # biceps
         for z in (0.44, 0.39, 0.34):
@@ -1423,7 +1423,7 @@ def build_people(M):
         p_.location = (x, y, SZ); p_.rotation_euler = (0, 0, math.radians(r))
     vess = Acc(); vess.uvs((POOL_X1 + 0.35, -0.75, SZ + 0.85), (0.14, 0.14, 0.18), u=12, v=8)
     vess.obj('OilJug', M['terracotta_paint'], smooth=True, coll=col)
-    for (x, y, r, k) in [(6.2, 1.2, -90, 2), (7.4, -1.6, -80, 3), (9.6, 0.4, -95, 4), (2.0, 5.4, -110, 5),
+    for (x, y, r, k) in [(5.0, 4.9, -100, 2), (9.4, -2.7, -80, 3), (9.6, 0.4, -95, 4), (2.0, 5.4, -110, 5),
                          (-6.5, 5.0, -150, 6), (11.5, -4.8, -70, 7), (4.6, -5.2, -60, 8)]:
         W.instance(statics[k], (x, y, SZ), (0, 0, math.radians(r)), 1.0, col)
 
@@ -1556,18 +1556,18 @@ def build(quality):
                                     (8, (11.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
                setup=set_exposure(EXT_EXPOSURE, [(1, 0.3), (70, 0.6), (192, INT_EXPOSURE)], spp_mult=INT_SPP)),
         # 4: cella and pool - low crane over the oil; the gold is seen reflected before the god himself
-        W.Shot('pool', 26, 10, [(0, (2.4, -0.9, Z + 5.0), (-1.0, -0.2, Z + 0.1), 50),
-                                (5, (2.8, -0.8, Z + 5.3), (-1.4, -0.1, Z + 0.2), 50),
-                                (10, (4.6, -0.6, Z + 6.0), (-8.0, 0, Z + 8.2), 50)],
+        W.Shot('pool', 26, 10, [(0, (6.6, -1.3, Z + 1.7), (-2.6, -0.2, Z + 0.9), 35),
+                                (5, (6.9, -1.1, Z + 2.3), (-3.2, 0, Z + 1.8), 35),
+                                (10, (7.8, -0.6, Z + 3.8), (-8.0, 0, Z + 7.6), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - 18 mm at eye height on the pool kerb, tilt from the footstool lions to the face
         W.Shot('reveal', 36, 10, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
-                                  (10, (-1.3, -2.85, Z + 1.75), (head.x, 0, head.z - 0.3), 18)],
+                                  (10, (-1.9, -1.7, Z + 1.75), (head.x, 0, head.z - 0.3), 18)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 6: detail - 85 mm crane at gallery height: Nike on the palm, rack across to the eagle sceptre
-        W.Shot('detail', 46, 8, [(0, (1.6, -3.0, Z + 8.4), tuple(nike - Vector((0, 0, 0.3))), 60),
-                                 (3, (1.6, -2.2, Z + 8.5), tuple(nike - Vector((0, 0, 0.2))), 60),
-                                 (8, (0.6, 3.2, Z + 9.2), tuple(eagle_p - Vector((0, 0, 0.3))), 60)], fstop=4.0,
+        W.Shot('detail', 46, 8, [(0, (2.6, -3.3, Z + 8.6), tuple(nike), 85),
+                                 (3, (2.4, -2.4, Z + 8.7), tuple(nike), 85),
+                                 (8, (2.4, 4.4, Z + 9.2), tuple(eagle_p), 85)], fstop=2.8,
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 7: pull back to the door - the god fills the cella
         W.Shot('pullback', 54, 6, [(0, (3.0, 0, Z + 2.2), (-8.5, 0, Z + 8.6), 30),
