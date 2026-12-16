@@ -91,25 +91,55 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
 - **Shot 5 redesigned.** It opens at 50 mm on the whole animal, with all four feet in frame, then slides along the body and pushes in to 70 mm, ending with the head and horn on the right third, at f/4. The whole dragon fills about 45–50 % of the frame width, not 60 %, because the 2.39:1 frame is only ~1.6 m tall at that distance. A framing that also showed the blue-green hooves of the aurochs above (0.4 m higher) cut off the dragon's talons, so I chose the whole dragon; the aurochs sliver did not make it in.
 - **Shot 2** opens 0.7 EV brighter, ramping back to +0.05 EV by frame 150 as the crane rises into the sun.
 
+## r4 changes (round-3 reviews)
+- **Mušḫuššu rebuilt again (`DRAGON_SPEC`):**
+  - Body radii are 0.13–0.145, and the relief cap is 12.5 cm.
+  - A long, slender serpent neck (0.10 → 0.066) rises in an S at about 45° over about 0.3 body-length, so the snake head is carried about 0.3 m above the back line. Two curls sit behind the head; the horn is straight with a curled tip.
+  - Feline forelegs are thicker (0.10 → 0.058) and end in lion paws: an elongated pad with toe creases and pad bumps.
+  - The eagle hind legs have heavy thighs and a 0.05 shank, with yellow-ochre talons.
+  - The tail rises and curves forward to a scorpion sting.
+  - Scale rows are moulded into the height field (`_tex_scales`, 3 × 2.4 cm tiles, 4.5 mm high) on the body, neck, head and tail. They are geometry, not a shader bump; the dragon template uses a finer 6 × 5 mm grid so the scales resolve.
+  - Leg contour lines stop where a leg enters the body, so there are no "bubbles" at the shoulder.
+- **Processional Way lions** are now moulded glazed-brick reliefs, built with the same `moulded_relief` helper as the gate animals (`LION_SPEC`, cap 10 cm):
+  - mane in moulded locks, open jaw and tail tuft
+  - two colourways: white body with a yellow mane, and yellow body with a red mane
+  - brick joints that continue the street-wall bond (`relief(..., snap=True)` on the ±X faces)
+- **Glaze clearcoat.** All gate, relief and rosette glazes have a coat of 0.5 (street walls 0.35; the passages keep their satin 0.1) at coat roughness 0.08. The bump that tilts each brick facet now also drives the coat normal, so sunlit glaze breaks into many small highlights.
+- **Commoners.** A new `commoner` / `commoner_w` role wears a plain robe or tunic in undyed wool or linen (cream, buff, brown), with no fringed shawl; women wear an undyed head-shawl. These make up 10 of the 16 crowd templates. Fringed, dyed dress is kept for the better-off and the elite.
+- **City-street crowd** thins with distance from the gate (rising gap probability, shallower bands).
+- **Pipers** hold one pipe in each hand, splayed in a V up to the mouth. **Soldiers** wear conical bronze helmets (r 0.105 → 0.02, 0.2 tall).
+- **Etemenanki and its peribolos** moved 25 m west of the street axis, so in shot 6 the tower sits right of the vanishing point instead of dead centre. I tried 70 m, as the review suggests, but the tower then disappeared behind the Southern Palace's street wall in shot 6, so the street still enters the enclosure's north gate rather than running fully along its east side. Esagila moved south of the peribolos.
+- **Paving** is darker (#CFC4B0 / #BFB299) with stronger wear variation.
+- **Grove floor.** Each date-palm template carries a dark green-brown grove-floor disc (r 3.7 m), so the gardens read as continuous cover from the air.
+- **Ground cover.** Grass and herb tufts grow along the foot of both walls on the military road.
+- **Shots:**
+  - Shot 1: 20 mm, pitched up about 17°, so the horizon sits below the top edge with a band of sky.
+  - Shot 2: opens at +0.9 EV, easing back. The egret skein flies at 11 m/s within about 40 m of the crane.
+  - Shot 4: ends with the target at z 13.5.
+  - Shot 5: ends on the raised head.
+  - Shot 7: ends at gate-local (16, 95, 45), aimed at (−300, −700, 0), with the whole gate in the lower third. The Euphrates still does not enter the frame at the preview check: the west-bank city fills the left edge.
+- **Animation ranges.** Every animated element (walkers, palanquin, donkeys, flocks, exposure ramp) is keyed from frame 1 in shot-local time and lasts at least as long as the longest shot (10 s).
+- **Not done here (outside the scene file):** the audio notes (cut sync, climax curve, crowd level in `closing_crane`, cue kettle) concern `audio/score.py`, which this builder must not edit.
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
-| 1 | aerial | 0–7 s | 22 mm | Descends 100 m (430→330 m) over the date gardens toward the gate. Shows the double circuit, moat, lion street, Etemenanki, the Euphrates and the walled west bank, with a band of sky. |
+| 1 | aerial | 0–7 s | 20 mm | Descends 100 m (430→330 m) over the date gardens toward the gate. Shows the double circuit, moat, lion street, Etemenanki, the Euphrates and the walled west bank, with a band of sky. |
 | 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol, donkeys and the chariot. An egret skein crosses as the crane clears the merlons. |
 | 3 | lions | 16–25 s | 55 mm | Slow dolly along the west lion frieze (sunlit), with crowds in front and the procession passing. The gate is off-frame. |
 | 4 | gate_reveal | 25–35 s | 28 mm | Low frontal approach in the forecourt; tilts up to the full facade, balanced on axis. The main gate's top registers rise above. |
 | 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu. Slides along the body to end on the head and horn on the right third, lit by sky and warm paving bounce. |
 | 6 | through_arch | 42–51 s | 35 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis. |
-| 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and rises 46 m over the gates to reveal the city, palace, ziggurat and river. |
+| 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and rises to about 45 m above the lion street. Ends with the whole gate in the lower third and the city and Etemenanki beyond. The river is not in frame. |
 
 ## Known weaknesses
 - **North facade in skylight:** with the gate only 8° off north, the facade gets no direct morning sun. Shot 5 therefore shows soft sky sheen, not sun glints; the glint light was disabled because it made halos.
 - **Street geometry at the gate:** the gate-frame paving meets the grid-aligned city street at a small angle just south of the main gate. The Southern Palace's NE corner tucks into the main gate's west tower.
 - **Glaze reads lighter at grazing angles:** the glazed walls still read lighter and more cyan there because of the sky reflection. The street walls use a satin glaze (roughness 0.32), which is rougher than the brief's 0.12–0.2, to avoid smeared reflections.
 - **Passage fill is cheated:** the fill inside the gate passages comes from hidden area lights standing in for bounce light.
-- **Relief animals:** the gate aurochs and dragons are moulded height-field reliefs. The 120 Processional Way lions are still the older flattened skin-modifier reliefs, with no modelled mane locks. The dragon's scales are a shader bump, not modelled scales.
+- **Relief animals:** all gate animals and the 120 lions are moulded height-field reliefs. The lion manes use a regular lock pattern rather than individually sculpted curls.
 - **Gate plan is simplified:** the passages are straight barrel-vaulted cuts, without the real gate chambers, and the forward gate's flanking towers are plain blocks. The forecourt layout and the street walls' outer towers are conjectural.
-- **Figures:** onlookers are static baked instances; the variety comes from 12 templates. Instruments and standards are rough props.
+- **Figures:** onlookers are static baked instances; the variety comes from 16 templates. Instruments and standards are rough props.
 - **Some animation is static:** the chariot horses do not move (they are parked). The chariot is a hand-built prop; the toolkit has no horse or chariot rig.
 - **City detail is coarse:** houses are grid-placed boxes, and the Southern Palace is schematic. The Hanging Gardens are deliberately omitted. The outer wall is only a silhouette.
 - **Build time:** ~3.5 min on the shared machine, with peak RAM ~3.5 GB at thumb resolution. The main costs are ~15k palm instances, ~1.4k understorey trees and ~100 rigged figures.

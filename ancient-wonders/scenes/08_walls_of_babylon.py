@@ -36,8 +36,8 @@ CITY_E, CITY_S, CITY_W = 1350.0, -2500.0, -305.0
 CITY_W2 = -1050.0                 # west wall of the west-bank quarter
 QUAY_W2 = -455.0                  # west-bank river quay
 WATER_Z = -2.2
-ZIG = (-70.0, -960.0)        # the Processional Way ran along the east side of the peribolos
-ESAG = (-70.0, -1235.0)
+ZIG = (-25.0, -960.0)        # off the street axis to the west (further would hide it behind the palace wall in shot 6)
+ESAG = (-25.0, -1235.0)
 
 _g = math.radians(GATE_DEG)
 
@@ -1733,6 +1733,6 @@ def build(quality):
                                    (9, G((0, -30, 1.9)), (0, -960, 52), 35)]),
         # 7. closing: crane up from the procession, over the forward gate, revealing the city to the river
         SH('closing_crane', 51, 9, [(0, G((7.5, 104, 5.5)), G((0, 40, 4.0)), 28),
-                                    (9, G((16.0, 95, 45.0)), (-200, -700, 0), 28)]),
+                                    (9, G((16.0, 95, 45.0)), (-300, -700, 0), 28)]),
     ]
     return shots
