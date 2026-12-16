@@ -220,13 +220,13 @@ def make_donkey(name, mat, load_mat, collection=None):
     B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (4, 6), (4, 7), (0, 8), (8, 9)]
     R = [(0.23, 0.25), (0.24, 0.26), (0.2, 0.23), (0.12, 0.14), (0.09, 0.1), (0.065, 0.075), (0.025, 0.045),
          (0.025, 0.045), (0.03, 0.03), (0.02, 0.02)]
-    b = W._skin_obj(name + '_body', J, B, R, mat, 1, collection); b.parent = root
+    b = W._skin_obj(name + '_body', J, B, R, mat, 2, collection); b.parent = root
     legs = []
     for (lx, ly) in [(0.11, 0.4), (-0.11, 0.4), (0.11, -0.32), (-0.11, -0.32)]:
         piv = bpy.data.objects.new(name + '_legp', None); W.link(piv, collection)
         piv.parent = root; piv.location = (lx, ly, 0.8)
         lg = W._skin_obj(name + '_leg', [(0, 0, 0), (0, 0.03, -0.42), (0, 0, -0.78)], [(0, 1), (1, 2)],
-                         [(0.09, 0.1), (0.05, 0.05), (0.045, 0.05)], mat, 1, collection)
+                         [(0.09, 0.1), (0.05, 0.05), (0.045, 0.05)], mat, 2, collection)
         lg.parent = piv
         legs.append(piv)
     bm = bmesh.new()
@@ -378,7 +378,7 @@ def build(quality):
     sail = W.mat('Sail', '#EADCBC', 0.8, translucent=0.35, var=0.1, var_scale=1.5, var_color='#D2BE96',
                  courses=dict(h=0.75, w=0.035, depth=0.18))
     rope = W.mat('Rope', '#8A7550', 0.9)
-    firewood = W.mat('Firewood', '#6A4E34', 0.85, var=0.3, var_scale=8, var_color='#3E2C1E')
+    firewood = W.mat('Firewood', '#9A7650', 0.85, var=0.35, var_scale=8, var_color='#5E4430', bump=0.4, bump_scale=30)
     donkey_m = W.mat('DonkeyCoat', '#857868', 0.9, var=0.15, var_scale=6, var_color='#9A8E80')
     house_m = [W.mat('HouseWhite', '#DCD3C0', 0.8, var=0.06, var_scale=0.05),
                W.mat('HouseOchre', '#CDB894', 0.85, var=0.08, var_scale=0.05),
@@ -552,8 +552,8 @@ def build(quality):
                                  (10, (23, 50, G + 98), (0, 0, G + 106), 24)],
                setup=mk_setup(elev=1.5, sun=5.5, kelvin=2700, sky=0.15, fog=(12000, '#D9A47E', 0.7, 400), exp=0.15)),
         # 4 keepers & donkeys hauling firewood up the ramp toward camera; sunset afterglow behind them
-        W.Shot('ramp', 29, 9, [(0, (-112, -8.8, 4.0), (-97, 3.0, G + 3.4), 50),
-                               (9, (-109.5, -8.4, 4.05), (-93.5, 3.0, G + 3.9), 50)],
+        W.Shot('ramp', 29, 9, [(0, (-112, -8.8, 4.0), (-97, 3.0, G + 2.2), 50),
+                               (9, (-109.5, -8.4, 4.05), (-93.5, 3.0, G + 2.7), 50)],
                fstop=5.6, shake=0.02,
                setup=mk_setup(elev=-1.2, sun=0.0, kelvin=2400, sky=0.6, tw=(0.3, '#E09060', '#7080B0', '#2A3B6E', 1.0),
                               fog=(8000, '#8A86A0', 0.6, 300), exp=0.7, door_lamp=True)),
@@ -899,7 +899,9 @@ def build_ramp(mat_arc, mat_top):
         W.box('RampJoint', (0.12, width - 1.0, 0.05), (x, 0, deck(x - RAMP_X0) + 0.12), mat_arc, rc)
     # deck paving surface
     pts = [(0, G + 0.02), (L, G + RAMP_TOP + 0.02), (L, G + RAMP_TOP + 0.12), (0, G + 0.12)]
-    extrude_profile('RampDeck', pts, width - 0.9, (RAMP_X0, 0, 0), 0.0, mat_top, rc)
+    deck_m = W.mat('RampPaving', '#CFC3A8', 0.85, var=0.18, var_scale=0.7, var_color='#A8987A', bump=0.35, bump_scale=4,
+                   dirt=0.0)
+    extrude_profile('RampDeck', pts, width - 0.9, (RAMP_X0, 0, 0), 0.0, deck_m, rc)
     # landing at the door
     W.box('RampLanding', (2.4, width, 0.6), (RAMP_X1 + 0.2, 0, G + RAMP_TOP - 0.3), mat_top, rc)
 
