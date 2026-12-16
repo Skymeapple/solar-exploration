@@ -100,7 +100,7 @@ def overlay(img, t):
         grad = np.zeros((OH, OW), np.uint8); grad[:len(gy)] = (gy * 255 * 0.42 * a).astype(np.uint8)
         dark = Image.new('RGBA', (OW, OH), (10, 8, 6, 0)); dark.putalpha(Image.fromarray(grad)); canvas = Image.alpha_composite(canvas, dark)
         def f(d):
-            y0 = OH * 0.205
+            y0 = OH * 0.185  # keeps the sub-line in the darkened sky, above the hazy horizon
             centered(d, y0, 'THE HANGING GARDENS', cinzel(78, 500), (246, 232, 200, 255), tracking=12)
             centered(d, y0 + 96 * S, 'OF BABYLON', cinzel(52, 500), (246, 232, 200, 255), tracking=18)
             centered(d, y0 + 172 * S, 'A reconstruction after the classical sources.', cormi(34, 500), (236, 224, 198, 255))
@@ -115,6 +115,10 @@ if __name__ == '__main__':
         for tt in map(float, only.split(',')):
             overlay(picture(tt), tt).save(os.path.join(out, f't{tt:05.1f}.png'))
         sys.exit(0)
+    # hard gate: refuse to cut a film from frames that contain a one-frame flash (FRAME_CHECK=0 to bypass)
+    if os.environ.get('FRAME_CHECK', '1') != '0':
+        rc = subprocess.call([sys.executable, os.path.join(here, 'frame_check.py'), src])
+        if rc: sys.exit('frame_check found outlier frames: re-render them before composing')
     cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{OW}x{OH}', '-r', str(FR), '-i', '-',
            '-i', audio, '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-tune', 'film',
            '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out]
