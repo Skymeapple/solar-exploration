@@ -13,7 +13,7 @@ const PALM_R = 2.6; // spacing radius of a date-palm crown at scale 1 (fronds ar
 export function buildPlanting(scene, { M, pav, city }) {
   const R = mulberry32(2024);
   const groups = Object.fromEntries(Object.keys(V.SPECIES).map((k) => [k, []]));
-  const palmSpots = [], palmFar = [], reedSpots = [], barReeds = [], vineSpots = [], ridges = [];
+  const palmSpots = [], palmFar = [], reedSpots = [], barReeds = [], vineSpots = [], ridges = [], tubs = [];
   const rnd = (a, b) => a + R() * (b - a);
   const pergolas = (pav && pav.vineSpots) || [];
   const keepOut = pergolas.map((s) => [Math.min(s.x0, s.x1) - 1.2, s.z0 - 1.2, Math.max(s.x0, s.x1) + 1.2, s.z1 + 1.2]);
@@ -82,7 +82,7 @@ export function buildPlanting(scene, { M, pav, city }) {
 
   /* ---- summit: the 'mountain' garden ---- */
   {
-    const t = L.TIERS[4]; const y = t.y1 + L.SOIL_TOP; const placed = [];
+    const t = L.TIERS[4]; const y = t.y1 + L.SOIL_TOP; const walkY = t.y1 + L.WALK; const placed = [];
     const beds = L.bedRects(4);
     // the beds flanking the processional axis, framed by the s5 camera (looking east from x ~12-16)
     for (const sg of [-1, 1]) {
@@ -98,10 +98,17 @@ export function buildPlanting(scene, { M, pav, city }) {
         const z = sg * rnd(12.3, 13.8); const sp = k % 2 ? 'pine' : 'cedar'; const s = sp === 'cedar' ? rnd(0.68, 0.8) : rnd(0.75, 0.9);
         groups[sp].push({ x, y, z, s }); placed.push({ x, z, rc: V.CROWN_R[sp] * s * 0.7 });
       }
-      // at the far end of the walk, framing the pavilion in the narrow s5 lens: a cypress pair, pomegranate standards, myrtle
-      groups.cypress.push({ x: x1 - 1.0, y, z: sg * 6.5, s: 0.72 }); placed.push({ x: x1 - 1.0, z: sg * 6.5, rc: 0.9 });
-      groups.pomegranate.push({ x: x1 - 4.2, y, z: sg * 6.6, s: 0.6 });
-      for (let x = 23.2; x < x1 - 1.8; x += 1.5) if (Math.abs(x - (x1 - 4.2)) > 1) groups.hedge.push({ x, y, z: sg * 6.15, s: 0.62 });
+      // at the far end of the walk, framing the pavilion in the narrow s5 lens (fov 20, ~ +-5 m at x 26): a cypress pair
+      // on the bed lip, pomegranate standards in terracotta tubs on the walk edge (tree pits along walks are attested in
+      // Neo-Assyrian / Achaemenid gardens) and a low myrtle hedge. The royal walk |z| < 2.5 and the arbour posts
+      // (z +-2.9) stay clear; the tubs stand outboard of the posts at |z| 4.6.
+      groups.cypress.push({ x: x1 - 0.9, y: walkY, z: sg * 4.9, s: 0.7, rot: sg > 0 ? 0.4 : 2.1 }); placed.push({ x: x1 - 0.9, z: sg * 4.9, rc: 0.9 });
+      // the +z middle tub sits east of the gardener working the bed at (24.6, 5.0); the priest stands at (29.3, 3.75)
+      for (const x of sg > 0 ? [21.5, 26.2, 28.0] : [21.5, 25, 28.5]) {
+        const tz = sg > 0 && x > 27 ? 4.75 : 4.6;
+        tubs.push({ x, z: sg * tz }); groups.pomegranate.push({ x, y: walkY + 0.58, z: sg * tz, s: 0.55, tilt: 0.02, autumn: false, tint: [1.05, 1.0, 0.9] });
+      }
+      for (let x = 22.2; x < x1 - 1.6; x += 1.25) groups.hedge.push({ x: x + (R() - 0.5) * 0.3, y: walkY, z: sg * 5.3, s: 0.5 + R() * 0.08 });
       // herb basins between the walk and the trees
       const za = sg > 0 ? 5.85 : -6.75, zb = sg > 0 ? 6.75 : -5.85;
       herbBasins(x0 + 0.5, za, 22, zb, y, 2.6);
@@ -120,15 +127,16 @@ export function buildPlanting(scene, { M, pav, city }) {
   for (const t of L.TIERS) {
     const nx = L.TIERS[t.i + 1]; const vy = t.y1 + L.PARAPET + 0.08;
     const kindAt = (s) => (Math.sin(s * 0.11 + t.i * 1.7) + (R() - 0.5) * 0.8 > 0 ? 'grape' : 'caper');
-    for (let z = -t.zh + 1.5; z < t.zh - 1.5; z += 2.1) {
-      if (Math.abs(z) < 5.5 || L.CASCADE_Z.some((c) => Math.abs(z - c) < 2.5) || R() < 0.18) continue;
-      vineSpots.push({ x: t.xw - 0.08, y: vy, z: z + (R() - 0.5) * 0.6, ry: -Math.PI / 2, len: 1.6 + R() * 3.1, kind: kindAt(z) });
+    const vlen = (kind) => (kind === 'caper' ? 0.6 + R() * 0.6 : 1.6 + R() * 3.1); // caper hangs in short rounded clumps
+    for (let z = -t.zh + 1.5; z < t.zh - 1.5; z += 1.4 + R() * 1.6) {
+      if (Math.abs(z) < 5.5 || L.CASCADE_Z.some((c) => Math.abs(z - c) < 3.0) || R() < 0.18) continue;
+      const kind = kindAt(z); vineSpots.push({ x: t.xw - 0.08, y: vy, z: z + (R() - 0.5) * 0.6, ry: -Math.PI / 2 + (R() - 0.5) * 0.5, len: vlen(kind), kind });
     }
     // flank parapets: only along each tier's exposed run; none on the north flank where the feeder wall stands (x > -36)
     const xe = nx ? nx.xw : t.xe;
-    for (const sgn of [-1, 1]) for (let x = t.xw + 1.5; x < xe - 1.5; x += 2.1) {
+    for (const sgn of [-1, 1]) for (let x = t.xw + 1.5; x < xe - 1.5; x += 1.4 + R() * 1.6) {
       if (R() < 0.3 || (sgn < 0 && x > -36)) continue;
-      vineSpots.push({ x, y: vy, z: sgn * (t.zh + 0.08), ry: sgn > 0 ? 0 : Math.PI, len: 1.4 + R() * 3.2, kind: kindAt(x + 50 * sgn) });
+      const kind = kindAt(x + 50 * sgn); vineSpots.push({ x, y: vy, z: sgn * (t.zh + 0.08), ry: (sgn > 0 ? 0 : Math.PI) + (R() - 0.5) * 0.5, len: kind === 'caper' ? vlen(kind) : 1.4 + R() * 3.2, kind });
     }
   }
 
@@ -144,10 +152,12 @@ export function buildPlanting(scene, { M, pav, city }) {
     const n = 2 + (R() < 0.5 ? 1 : 0);
     for (let k = 0; k < n; k++) { const w = -0.25 - R() * 0.62; const p = mudbarPoint(u, w); if (p.y < L.RIVER.level - 0.25) continue; barReeds.push({ x: p.x + (R() - 0.5) * 0.8, y: p.y - 0.15, z: p.z + (R() - 0.5) * 0.8, s: rnd(0.75, 1.05) }); }
   }
-  for (const [u, w] of [[0.05, -0.3], [0.09, 0.05], [0.16, -0.45], [0.31, -0.35]]) { const p = mudbarPoint(u, w); groups.tamarisk.push({ x: p.x, y: p.y - 0.1, z: p.z, s: rnd(0.8, 1.05), autumn: false }); }
+  for (const [u, w] of [[0.05, -0.3], [0.09, 0.05], [0.16, -0.45], [0.31, -0.35]]) { const p = mudbarPoint(u, w); groups.tamarisk.push({ x: p.x, y: p.y - 0.1, z: p.z, s: rnd(0.8, 1.05), autumn: false, tint: [1.1, 1.05, 0.95] }); }
   for (let k = 0; k < 10; k++) { const p = mudbarPoint(rnd(0.05, 0.6), rnd(-0.2, 0.25)); groups.shrub.push({ x: p.x, y: p.y - 0.15, z: p.z, s: rnd(0.4, 0.65), tint: [0.92, 0.95, 0.68] }); }
   // reed beds on the silt shelves north of the city (natural-looking banks beyond the walls)
+  const wallLines = [L.WALL_OUT ? L.WALL_OUT.z : -345, L.WALL_N2.z];
   for (let z = -900; z < L.WALL_N.z - 25; z += 1.2) {
+    if (wallLines.some((wz) => Math.abs(z - wz) < 9)) continue;
     if (R() < 0.8) reedSpots.push({ x: L.RIVER.xEast - 6 - 1 - R() * 3, y: L.RIVER.level - 0.2, z: z + R(), s: rnd(0.75, 1.05) });
     if (R() < 0.8) reedSpots.push({ x: L.RIVER.xWest + 3 + 1 + R() * 3, y: L.RIVER.level - 0.2, z: z + R(), s: rnd(0.75, 1.05) });
   }
@@ -178,6 +188,17 @@ export function buildPlanting(scene, { M, pav, city }) {
   scene.add(V.palms(palmSpots)); scene.add(V.palms(palmFar, { castShadow: false, lod: 1 }));
   scene.add(V.reeds(reedSpots)); scene.add(V.reeds(barReeds, { castShadow: false })); scene.add(V.vines(vineSpots));
   if (pergolas.length) scene.add(V.pergolaVines(pergolas));
+  if (tubs.length) { // terracotta planters: flared pot with a rolled rim and a dark soil top
+    const yT = L.TIERS[4].y1 + L.WALK; const tc = new THREE.Color(0xa8643a), rim = new THREE.Color(0xb87850), soil = new THREE.Color(0x3e2e20);
+    const col = (g, c) => { const n = g.toNonIndexed(); n.deleteAttribute('uv'); const a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
+    const gs = [];
+    for (const { x, z } of tubs) {
+      gs.push(col(new THREE.CylinderGeometry(0.45, 0.35, 0.6, 16).translate(x, yT + 0.3, z), tc));
+      gs.push(col(new THREE.TorusGeometry(0.45, 0.04, 6, 20).rotateX(Math.PI / 2).translate(x, yT + 0.6, z), rim));
+      gs.push(col(new THREE.CircleGeometry(0.43, 16).rotateX(-Math.PI / 2).translate(x, yT + 0.56, z), soil));
+    }
+    const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; m.name = 'tubs'; scene.add(m);
+  }
   if (ridges.length && M && M.soil) {
     const gs = ridges.map(([x0, z0, x1, z1, y]) => { const lx = Math.abs(x1 - x0) + 0.26, lz = Math.abs(z1 - z0) + 0.26; return new THREE.BoxGeometry(lx, 0.14, lz).translate((x0 + x1) / 2, y + 0.05, (z0 + z1) / 2); });
     const m = new THREE.Mesh(mergeGeometries(gs), M.soil); m.receiveShadow = true; m.name = 'basin-ridges'; scene.add(m);

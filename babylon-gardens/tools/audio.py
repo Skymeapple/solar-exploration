@@ -210,7 +210,7 @@ def lyre_string(f, ring=2.5, bright=0.5, pos=0.17, t60=3.6, seed=0):
     cents = 2.0 * np.exp(-tt / 0.014)                          # pitch glide down over ~40 ms
     warp = tt + np.cumsum(2 ** (cents / 1200) - 1) / SR
     y = np.interp(warp, tt, y)
-    y *= np.minimum(1, tt / 0.0012)
+    y *= np.minimum(1, tt / 0.003) ** 0.7                                 # 3 ms finger/plectrum attack
     y *= release_env(n, ring, 0.07)
     return y / (np.abs(y[:int(0.2 * SR)]).max() + 1e-9)
 
@@ -367,7 +367,7 @@ def cymbal(amp, seed, dur=2.4):
         a = rng.uniform(0.4, 1.0) * (900 / f) ** 0.25
         for ff in (f, f + rng.uniform(1, 3)):
             s += a * np.sin(2 * np.pi * ff * tt + rng.uniform(0, 6.28)) * np.exp(-6.9 * tt / T)
-    s = s / 25 + 0.8 * hp(rng.standard_normal(n), 4000) * np.exp(-tt / 0.004) \
+    s = s / 25 + 0.25 * hp(rng.standard_normal(n), 4000) * np.exp(-tt / 0.004) \
         + 0.08 * bp(rng.standard_normal(n), 3000, 9000) * np.exp(-tt / 0.08)
     s *= np.minimum(1, tt / 0.0005)
     s[-int(0.05 * SR):] *= np.linspace(1, 0, int(0.05 * SR))
@@ -439,9 +439,9 @@ for t, ds in [(29, [4, 7]), (31, [5, 8]), (33, [3, 6]), (35, [4, 7])]:
 strum('lyre', [4, 8], 37.0, 0.5, ring=0.6)                    # suspended A-E
 # ---- s5 (37.5-48): tutti on D-A at the summit cut, then drum out, retuned (B-flat) phrase for the couple
 for t in (37.5, 39.5):
-    strum('harp', [-7, -3, 0], t, 0.45, spread=0.03, ring=3.0)
-    strum('lyre', [0, 4, 7], t, 0.42, ring=1.8)
-strum('lyre', [4, 7], 40.5, 0.45, ring=1.0)
+    strum('harp', [-7, -3, 0], t, 0.4, spread=0.045, ring=3.0)    # wider sweep: attacks don't stack on one sample
+    strum('lyre', [0, 4, 7], t + 0.5, 0.32, spread=0.045, ring=1.8)   # lyre answers on the 'and': peaks don't stack
+strum('lyre', [4, 7], 41.0, 0.45, ring=1.0)
 phrase('pipe', 37.5, [(0, 0, 2, 'g'), (2, 4, 1, 'g'), (3, 3, .5), (3.5, 4, .5, 't')], 0)
 cym_hits.append((37.5, 0.7, 0.25, 0.03))                      # cymbal 30 ms after the strum: peaks don't stack
 # retuned phrase a (B-flat at 47.5 forms a pure fourth over F)
@@ -478,10 +478,11 @@ for c in range(19, 37, 2):
             drum_hits.append((c + off, kind, (0.45 if kind == 'dum' else 0.32) * (1.15 if s4 else 1.0)))
 drum_hits = [h for h in drum_hits if h[0] < 36.75] + [(36.0, 'slap', 0.6), (36.5, 'tap', 0.4)]
 for t in np.arange(37.5, 41.5, 1.0):
-    drum_hits.append((t, 'dum', 0.85))
-    drum_hits.append((t + 0.5, 'tap', 0.4))
-    if (t - 37.5) % 2 == 0:
-        drum_hits.append((t + 0.5, 'slap', 0.5))                 # slap on the off-beat (38.0, 40.0), not on the strum
+    drum_hits.append((t, 'dum', 0.7 if (t - 37.5) % 2 == 0 else 0.85))   # lighter on the strum downbeats
+    if (t - 37.5) % 2 == 1:
+        drum_hits.append((t + 0.5, 'slap', 0.4))                 # slap on the off-beats 39.0, 41.0 (clear of the strums)
+    else:
+        drum_hits.append((t + 0.5, 'tap', 0.3))
 for t, v in [(48.0, 0.5), (50.0, 0.4), (52.0, 0.3)]:                # farewell pulse, then silence
     drum_hits.append((t, 'dum', v))
 
@@ -518,7 +519,7 @@ for d in (0, 3, 4, 7):
 symp = lyre_body(hp(symp, 120)) * 0.11
 place(mus['symp'], symp, 0, -0.2)
 
-drone_env = env_lin([(0, 0), (2.0, 0), (6.0, 0.55), (9, 0.6), (18.5, 0.6), (27.5, 0.6), (37.5, 0.75), (41.5, 0.75),
+drone_env = env_lin([(0, 0), (2.0, 0), (6.0, 0.55), (9, 0.6), (18.5, 0.6), (27.5, 0.6), (37.5, 0.95), (41.5, 0.9),
                      (43, 0.55), (48, 0.55), (56, 0.6), (60, 0.6)])
 pmel, pdr = double_pipe(pipe_notes, drone_env)
 place(mus['pipe'], pmel * 0.19, 0, 0.08)
@@ -534,7 +535,7 @@ for i, (t, kind, v) in enumerate(drum_hits):
 mus['drum'] = hp(mus['drum'], 55, 2)
 # drum bus peak control (fast look-ahead, ~6 dB on the hardest slaps) so the master limiter stays light
 _pk = np.abs(mus['drum']).max(0)
-_c = 10 ** (-6 / 20) * _pk.max()
+_c = 10 ** (-9 / 20) * _pk.max()
 _g = minimum_filter1d(np.minimum(1, _c / np.maximum(_pk, 1e-12)), int(0.003 * SR))
 mus['drum'] *= uniform_filter1d(minimum_filter1d(_g, int(0.03 * SR)), int(0.003 * SR))[None]
 for i, (t, a, pn, dt) in enumerate(cym_hits):
@@ -546,6 +547,25 @@ arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 1.0), (18.1, 1.3), (18.9, 1.0), (27.
 duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-2 / 20)), (27.4, 10 ** (-2 / 20)), (27.8, 1), (60, 1)])
 music_dry = sum(mus.values()) * (arc * duck)[None]
 music_dry = lfilter(*rbj('hshelf', 6000, 2.5, 0.707), music_dry, axis=-1)   # air: +2.5 dB above 6 kHz
+
+
+def peak_ctrl(x, thr, att=0.005, rel=0.12):
+    """music-bus peak control: 5 ms look-ahead attack, 120 ms release, gain only where |x| > thr"""
+    pk = np.abs(x).max(0)
+    g = np.minimum(1.0, thr / np.maximum(pk, 1e-12))
+    A = int(att * SR)
+    g = minimum_filter1d(g, 2 * A + 1)
+    red = maximum_filter1d(1 - g, int(rel * SR), origin=-(int(rel * SR) // 2) + 1)
+    red = uniform_filter1d(red, int(0.03 * SR))                       # smooth release shape
+    return np.minimum(1 - uniform_filter1d(red, A + 1), 1.0)
+
+
+_env10 = maximum_filter1d(np.abs(music_dry).max(0), int(0.01 * SR))
+MUS_THR = np.percentile(_env10[int(9 * SR):], 99.6)
+MUS_GR = peak_ctrl(music_dry, MUS_THR)
+music_dry = music_dry * MUS_GR[None]
+print(f'music bus peak control: max GR {-20 * np.log10(MUS_GR.min()):.1f} dB at {np.argmin(MUS_GR) / SR:.2f} s, '
+      f'{(MUS_GR < 10 ** (-1 / 20)).sum() / SR:.2f} s over 1 dB')
 
 
 # ================================================================ reverbs
@@ -818,7 +838,7 @@ def creak_sound(rng, D, rising=True, strength=1.0):
     fs = rng.uniform(1300, 2200) * (1 + (0.12 * u if rising else -0.08 * u)) * (1 + 0.02 * noise1f(rng, n, (8, 25)))
     squeak_gate = np.clip(lp(imp, 40) * 30, 0, 1) * (rng.random() < 0.45) * np.clip(vel - 0.3, 0, 1)
     squeak = 0.25 * np.sin(2 * np.pi * np.cumsum(fs) / SR) * squeak_gate
-    e = np.clip(vel, 0, 1) ** 0.6 * np.minimum(1, tt / 0.03) * np.minimum(1, (D - tt) / 0.05)
+    e = np.clip(vel, 0, 1) ** 1.3 * np.minimum(1, tt / 0.03) * np.minimum(1, (D - tt) / 0.05)
     wood = wood / (np.sqrt(np.mean(wood[n // 4: 3 * n // 4] ** 2)) + 1e-12)          # unit RMS in the middle of the move
     sq = squeak / (np.abs(squeak).max() + 1e-9)
     return 0.1 * (wood + 0.35 * sq) * e * strength
@@ -895,7 +915,7 @@ for sh in shaduf_list():
         if win0 - 1 < T(u0) < win1:
             s, delay = pour_sound(rs, (u1 - u0) * Pd, sh['pour_h'])
             PLAN.append(dict(tag='pour', t0=T(u0), D=None, src=sh['upper'], make=(lambda s_: (lambda D: s_))(s), af=water_amp))
-# only the 2-3 nearest in-frame lifts sounding at a moment play at full level; the others drop 10 dB
+# only the 2 nearest in-frame lifts sounding at a moment play at full level; the others drop 10 dB
 for ev in PLAN:
     tm = ev['t0'] + (ev['D'] or 0.5) / 2
     x, y, z, d = project(S3[0], tm, ev['src'])
@@ -905,7 +925,7 @@ lifts = [e for e in PLAN if e['tag'] == 'lift']
 for e in lifts:
     tm = e['t0'] + e['D'] / 2
     rivals = [o for o in lifts if o is not e and o['inframe'] and o['t0'] <= tm <= o['t0'] + o['D'] and o['dist'] < e['dist']]
-    e['gain'] = 1.0 if (e['inframe'] and len(rivals) < 3) else 10 ** (-10 / 20)
+    e['gain'] = 1.0 if (e['inframe'] and len(rivals) < 2) else 10 ** (-10 / 20)
 for ev in PLAN:
     g = ev.get('gain', 1.0)
     af = (lambda f, g: (lambda d: f(d) * g))(ev['af'], g)
@@ -913,7 +933,7 @@ for ev in PLAN:
                events=EVENTS, tag=ev['tag'])
     EVENTS[-1]['gain_db'] = round(20 * np.log10(g), 1)
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 1.6, 3.5
+G_CREAK, G_WATER = 2.2, 2.8
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
 
@@ -1115,7 +1135,7 @@ VOICES = np.zeros((2, N))
 rv = R('voices')
 for t, pan, (f0a, f0b), d in [(20.0, 0.3, (150, 180), 0.6), (24.0, -0.2, (140, 165), 0.5)]:
     place(VOICES, worker_call(rv, d, f0a, f0b), q(t), pan)
-amb['voices'] = VOICES * 0.03
+amb['voices'] = VOICES * 0.2
 
 ambience_dry = sum(amb.values())
 ambience = convolve(ambience_dry, amb_ir(), 0.25)
@@ -1211,6 +1231,16 @@ if os.environ.get('AUDIO_STEMS'):
     for k, v in rows:
         print(f'  {k:10s}', ' '.join(f'{10 * np.log10(np.mean((v[:, int(a * SR):int(b * SR)] * gl) ** 2) + 1e-20):6.1f}'
                                       for a, b in [(0, 9), (9, 18.5), (18.5, 27.5), (27.5, 37.5), (37.5, 48), (48, 60)]))
+    _pm = maximum_filter1d(np.abs(mix_pre).max(0), int(0.05 * SR))
+    _top = []
+    for i in np.argsort(-np.abs(mix_pre).max(0))[:4000]:
+        if all(abs(i - j) > 0.1 * SR for j in _top):
+            _top.append(i)
+        if len(_top) == 6:
+            break
+    for i in _top:
+        print(f'  peak {i / SR:.3f} s {20 * np.log10(np.abs(mix_pre[:, i] * gl).max()):.1f} dB:',
+              ' '.join(f'{k}={v[np.argmax(np.abs(mix_pre[:, i])), i] * gl:+.2f}' for k, v in rows if abs(v[:, i]).max() * gl > 0.05))
     print('bus peaks (dBFS x master gain) in climax windows:')
     for w0, w1 in [(37.4, 37.8), (37.95, 38.2), (39.4, 39.7), (39.95, 40.2)]:
         i, j = int(w0 * SR), int(w1 * SR)

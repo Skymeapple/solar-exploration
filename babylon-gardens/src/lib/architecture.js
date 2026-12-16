@@ -19,6 +19,7 @@ export function makeMaterials() {
   const ishtar = T.glazedTextures({ rows: ['bull', 'dragon'], ground: [30, 80, 148], seed: 21 });
   const lions = T.glazedTextures({ rows: ['lion', 'lion'], ground: [32, 84, 150], seed: 22 });
   const throne = T.glazedTextures({ rows: ['palmette', 'lion'], ground: [26, 66, 146], seed: 23 });
+  const lime = T.plasterTextures({ base: [214, 202, 178], seed: 6 });
   const plainGlaze = T.glazedTextures({ rows: [], seed: 24, band: false, ground: [40, 78, 130] });
   const M = {
     brick: triplanar(new THREE.MeshStandardMaterial({ map: brick.map, normalMap: brick.normalMap, roughness: 0.92 }), 0.25, 1.0),
@@ -31,6 +32,7 @@ export function makeMaterials() {
     lions: triplanar(new THREE.MeshStandardMaterial({ map: lions.map, normalMap: lions.normalMap, roughness: 0.2 }), 1 / 8, 1.2),
     throne: triplanar(new THREE.MeshStandardMaterial({ map: throne.map, normalMap: throne.normalMap, roughness: 0.2 }), 1 / 8, 1.2),
     glaze: triplanar(new THREE.MeshStandardMaterial({ map: plainGlaze.map, normalMap: plainGlaze.normalMap, roughness: 0.18 }), 1 / 8, 0.6),
+    limestone: triplanar(new THREE.MeshStandardMaterial({ map: lime.map, normalMap: lime.normalMap, roughness: 0.8, color: 0xe6dccb }), 0.35, 0.7),
     bitumen: new THREE.MeshStandardMaterial({ color: 0x2c2520, roughness: 0.35 }),
     timber: new THREE.MeshStandardMaterial({ color: 0x4e3826, roughness: 0.85 }),
     cedar: new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.7 }),
@@ -86,9 +88,9 @@ function splitRun(a, b, gaps) {
 // galleries (royal lodgings) between buttress strips; stair on the axis; chutes on solid piers at z = CASCADE_Z.
 export function buildGardens(M) {
   const grp = new THREE.Group(); grp.name = 'gardens';
-  const walls = [], galleries = [], slabs = [], soil = [], paving = [], merl = [], steps = [], bitumen = [], kerbs = [];
+  const walls = [], galleries = [], slabs = [], soil = [], paving = [], merl = [], steps = [], bitumen = [], kerbs = [], stone = [], glz = [];
   const H = 5, P = L.PARAPET, D = 3, PT = 0.7, ZH = 60;
-  const notchGaps = [[0, L.STAIR_W / 2], ...L.CASCADE_Z.map((c) => [c, 0.6])];
+  const notchGaps = [[0, L.STAIR_W / 2], ...L.CASCADE_Z.map((c) => [c, 1.0])];
   // east wall joining the palace, full height, and bitumen plinth band along the river front & flanks
   walls.push(box(61.5, 0, -ZH, L.PALACE.x0, L.TIERS[4].y1, ZH));
   bitumen.push(box(L.TIERS[0].xw - 0.12, 0, -ZH - 0.12, 63, 0.55, -ZH + 0.5), box(L.TIERS[0].xw - 0.12, 0, ZH - 0.5, 63, 0.55, ZH + 0.12));
@@ -99,12 +101,19 @@ export function buildGardens(M) {
     walls.push(placeWall(sh, D, t.xw, t.y0, 0, -1, 0));
     bitumen.push(box(t.xw - 0.12, t.y0 + (t.i ? 0.4 : 0), -ZH, t.xw + 0.01, t.y0 + (t.i ? 0.75 : 0.55), ZH));
     const frames = sh.userData.centres;
-    for (const cz of frames) { // stepped (rebated) frame around each opening
+    for (const cz of frames) { // stepped (rebated) frame around each opening; limestone lintel over the outer member
+      const royal = t.i <= 2 && Math.abs(Math.abs(cz) - 12) < 1.5; // lodgings nearest the stair: blue-glazed inner frame
       for (const [d, w, top] of [[0.22, 0.45, 4.25], [0.44, 0.25, 4.05]]) {
-        walls.push(box(t.xw - d, t.y0 + 0.4, cz - 1.5 - w, t.xw, t.y0 + top, cz - 1.5), box(t.xw - d, t.y0 + 0.4, cz + 1.5, t.xw, t.y0 + top, cz + 1.5 + w));
-        walls.push(box(t.xw - d, t.y0 + top - 0.45, cz - 1.5 - w, t.xw, t.y0 + top, cz + 1.5 + w));
+        const tgt = d > 0.3 && royal ? glz : walls;
+        tgt.push(box(t.xw - d, t.y0 + 0.4, cz - 1.5 - w, t.xw, t.y0 + top - 0.45, cz - 1.5), box(t.xw - d, t.y0 + 0.4, cz + 1.5, t.xw, t.y0 + top - 0.45, cz + 1.5 + w));
+        if (d < 0.3) stone.push(box(t.xw - d - 0.04, t.y0 + top - 0.45, cz - 1.5 - w - 0.3, t.xw, t.y0 + top, cz + 1.5 + w + 0.3));
+        else tgt.push(box(t.xw - d, t.y0 + top - 0.45, cz - 1.5 - w, t.xw, t.y0 + top, cz + 1.5 + w));
       }
     }
+    // limestone socle course over the bitumen band (west face and flanks), broken at the openings and the stair
+    const sy0 = t.y0 + (t.i ? 0.75 : 0.55), sy1 = t.y0 + 1.6;
+    for (const [a, b] of splitRun(-ZH, ZH, [[0, L.STAIR_W / 2 + 0.6], ...L.CASCADE_Z.map((c) => [c, 0.7]), ...frames.map((c) => [c, 1.5 + 0.47])])) stone.push(box(t.xw - 0.32, sy0, a, t.xw, sy1, b));
+    for (const sg of [-1, 1]) stone.push(box(t.xw - 0.32, sy0, sg > 0 ? ZH : -ZH - 0.32, 61.5, sy1, sg > 0 ? ZH + 0.32 : -ZH));
     for (let z = -ZH + 1.5; z <= ZH - 1.5; z += 3) { // buttress strips, avoiding frames, stair and chutes
       if (Math.abs(z) < L.STAIR_W / 2 + 1.2 || frames.some((c) => Math.abs(z - c) < 2.6) || L.CASCADE_Z.some((c) => Math.abs(z - c) < 1.0)) continue;
       walls.push(box(t.xw - 0.25, t.y0, z - 0.3, t.xw, t.y1, z + 0.3));
@@ -144,6 +153,8 @@ export function buildGardens(M) {
     }
   }
   grp.add(mesh(walls, M.brick, { name: 'garden-walls' }));
+  grp.add(mesh(stone, M.limestone, { name: 'limestone' }));
+  grp.add(mesh(glz, M.glaze, { name: 'lodging-glaze' }));
   grp.add(mesh(galleries, M.gallery, { name: 'galleries' }));
   grp.add(mesh(slabs, M.brick, { name: 'slabs' }));
   grp.add(mesh(kerbs, M.brick, { name: 'kerbs' }));
@@ -173,14 +184,18 @@ export function buildPavilion(M) {
   wall.push(box(wx0, y, pz0 - 1.3, wx1, wTop, -1.9), box(wx0, y, 1.9, wx1, wTop, pz1 + 1.3), box(wx0, y + 3.4, -1.9, wx1, wTop, 1.9));
   glz.push(box(wx0 - 0.12, y, -2.6, wx0 + 0.01, y + 4.1, -1.9), box(wx0 - 0.12, y, 1.9, wx0 + 0.01, y + 4.1, 2.6), box(wx0 - 0.12, y + 3.4, -2.6, wx0 + 0.01, y + 4.1, 2.6));
   wall.push(box(wx0 - 0.22, y, -1.9, wx0, y + 3.4, -1.55), box(wx0 - 0.22, y, 1.55, wx0, y + 3.4, 1.9));
-  dark.push(box(wx0 + 0.3, y, -1.9, wx1 + 3, y + 3.4, 1.9));
+  // open doorway into a shadowed inner chamber: dark reveals, ceiling and back wall, cedar leaves swung inwards
+  dark.push(box(wx1, y, -3, wx1 + 1.8, y + 3.4, -1.9), box(wx1, y, 1.9, wx1 + 1.8, y + 3.4, 3), box(wx1, y + 3.4, -3, wx1 + 1.8, y + 3.7, 3), box(wx1 + 1.8, y, -3, wx1 + 2.4, y + 3.7, 3));
+  const leaves = [];
+  for (const sg of [-1, 1]) leaves.push(new THREE.BoxGeometry(0.08, 3.3, 1.75).translate(0, 1.65, -sg * 0.875).rotateY(sg * 70 * Math.PI / 180).translate(wx0 + 0.35, y + 0.02, sg * 1.86));
   grp.add(mesh(cols, M.palmPost || M.timber, { name: 'pav-cols' }));
   grp.add(mesh(bases, M.bitumen, { name: 'pav-bases' }));
   grp.add(mesh(beams, M.timber, { name: 'pav-beams' }));
   grp.add(mesh(roof, M.roof, { name: 'pav-roof' }));
   grp.add(mesh(wall, M.brick, { name: 'pav-back' }));
   grp.add(mesh(glz, M.throne, { name: 'pav-glaze' }));
-  grp.add(mesh(dark, M.gallery, { name: 'pav-door' }));
+  grp.add(mesh(dark, new THREE.MeshStandardMaterial({ color: 0x0e0b08, roughness: 1 }), { name: 'pav-door' }));
+  grp.add(mesh(leaves, M.cedar, { name: 'pav-door-leaves' }));
   grp.add(crenellations([[wx0 + 0.5, pz0 - 1.3, wx0 + 0.5, pz1 + 1.3, wTop]], M.brick, 0.6));
   // pergolas (vine walks) on tier 1 and summit
   // vine arbours: two on tier 1 (in the beds) and the royal walk on the summit axis (Garden Party relief)
@@ -239,6 +254,13 @@ export function buildPalace(M) {
   inner.push(box(200, 0, 26, 252, 20, 70));
   glaze.push(box(200, 0.5, 25.2, 252, 19.5, 26.1));
   merl.push([200, 26, 252, 26, 20]);
+  // palace service range south of the garden (stores, kitchens), between the river wall and the palace's south-west corner
+  { const r = mulberry32(55); let x = -70;
+    while (x < 60) { const w = Math.min(60 - x, 14 + r() * 10), h = 9 + r() * 2.2;
+      inner.push(box(x, 0, 64, x + w, h, 92)); merl.push([x, 64, x + w, 64, h], [x, 92, x + w, 92, h]);
+      if (r() < 0.6) inner.push(box(x + 3, h, 70 + r() * 8, x + 8, h + 2.6, 82));
+      wells.push(box(x + w * 0.3, h - 0.5, 74, x + w * 0.7, h + 0.02, 82)); x += w; }
+    walls.push(box(-70, 0, 92, 66, 11.5, 95)); merl.push([-70, 95, 66, 95, 11.5]); }
   grp.add(mesh(walls, M.brick, { name: 'palace-walls' }));
   grp.add(mesh(inner, M.mud, { name: 'palace-inner' }));
   grp.add(mesh(glaze, M.throne, { name: 'throne-facade' }));
@@ -259,11 +281,27 @@ export function buildWalls(M) {
       for (let x = a + 4; x < b; x += 20) { bw.push(box(x - 4, 0, W.z - W.thick / 2 - 2.5, x + 4, W.towerH, W.z + W.thick / 2 + 0.5)); merl.push([x - 4, W.z - W.thick / 2 - 2.5, x + 4, W.z - W.thick / 2 - 2.5, W.towerH], [x - 4, W.z - W.thick / 2 - 2.5, x - 4, W.z + W.thick / 2 + 0.5, W.towerH], [x + 4, W.z - W.thick / 2 - 2.5, x + 4, W.z + W.thick / 2 + 0.5, W.towerH]); }
     }
   }
+  // outer (Nebuchadnezzar) wall enclosing the Northern Palace, from the river to the east, with a gate on the Processional Way
+  { const W = L.WALL_OUT;
+    for (const [a, b] of [[L.RIVER.xEast + 2, L.PROC.x - 14], [L.PROC.x + 14, xs[1]]]) {
+      bw.push(box(a, 0, W.z - W.thick / 2, b, W.h, W.z + W.thick / 2)); merl.push([a, W.z - W.thick / 2, b, W.z - W.thick / 2, W.h]);
+      for (let x = a + 4; x < b; x += 22) { bw.push(box(x - 4, 0, W.z - W.thick / 2 - 2.5, x + 4, W.towerH, W.z + W.thick / 2 + 0.5)); merl.push([x - 4, W.z - W.thick / 2 - 2.5, x + 4, W.z - W.thick / 2 - 2.5, W.towerH]); }
+    }
+    for (const sx of [-1, 1]) { bw.push(box(L.PROC.x + sx * 14 - 5, 0, W.z - 8, L.PROC.x + sx * 14 + 5, W.towerH + 3, W.z + 6)); merl.push([L.PROC.x + sx * 14 - 5, W.z - 8, L.PROC.x + sx * 14 + 5, W.z - 8, W.towerH + 3]); }
+    // riverside wall continued north to the outer wall
+    bw.push(box(L.RIVER.xEast + 2, 0, W.z, L.RIVER.xEast + 7, 10, L.WALL_N2.z)); merl.push([L.RIVER.xEast + 2, W.z, L.RIVER.xEast + 2, L.WALL_N2.z, 10]);
+  }
   // riverside quay wall (Nabopolassar/Nebuchadnezzar baked brick in bitumen) and city wall along the river
-  bw.push(box(L.RIVER.xEast - 3, L.RIVER.level - 2, L.WALL_N.z, L.RIVER.xEast, 0.6, 2400));
+  bw.push(box(L.RIVER.xEast - 3, L.RIVER.level - 2, L.WALL_N.z, L.RIVER.xEast, 0, 2400)); // quay wall; coping cut at the two drain outfalls
+  for (const [a, b] of splitRun(L.WALL_N.z, 2400, L.CASCADE_Z.map((c) => [c, 0.45]))) bw.push(box(L.RIVER.xEast - 3, 0, a, L.RIVER.xEast, 0.6, b));
   bw.push(box(L.RIVER.xEast - 6, L.RIVER.level - 2, -2400, L.RIVER.xEast, 0.6, L.WALL_N.z));
   bw.push(box(L.RIVER.xWest, L.RIVER.level - 2, -2400, L.RIVER.xWest + 3, 0.6, 2400));
   // riverside city wall north of the garden & south of it (low, towered), leaving the garden front open to the river
+  // closing wall from the river wall to the garden's south flank, and a corner tower at its head
+  bw.push(box(L.RIVER.xEast + 2, 0, 60.2, L.TIERS[0].xw, 9, 62)); merl.push([L.RIVER.xEast + 2, 61.1, L.TIERS[0].xw, 61.1, 9]);
+  bw.push(box(L.RIVER.xEast + 0.5, 0, 60.2, L.RIVER.xEast + 9, 14, 68)); merl.push([L.RIVER.xEast + 0.5, 60.2, L.RIVER.xEast + 0.5, 68, 14], [L.RIVER.xEast + 0.5, 60.2, L.RIVER.xEast + 9, 60.2, 14]);
+  // low quay breastwork in front of the service range (keeps the garden's river front open to the river, as the Diodoran theatre requires)
+  bw.push(box(L.RIVER.xEast + 2, 0, 68, L.RIVER.xEast + 3.4, 2.0, 150)); merl.push([L.RIVER.xEast + 2.7, 68, L.RIVER.xEast + 2.7, 150, 2.0]);
   for (const [z0, z1] of [[150, 2400]]) {
     bw.push(box(L.RIVER.xEast + 2, 0, z0, L.RIVER.xEast + 8, 11, z1)); merl.push([L.RIVER.xEast + 2, z0, L.RIVER.xEast + 2, z1, 11]);
     for (let z = z0 + 10; z < z1; z += 22) { bw.push(box(L.RIVER.xEast + 0.5, 0, z - 3.5, L.RIVER.xEast + 8, 14, z + 3.5)); merl.push([L.RIVER.xEast + 0.5, z - 3.5, L.RIVER.xEast + 0.5, z + 3.5, 14]); }
@@ -417,11 +455,15 @@ export function buildWaterStair(M) {
   // short spill channel from each tank down to the next platform's tank is implicit (shaduf lifts it);
   // head tank spills into a bitumen-lined channel on a solid feeder wall built against the north flank
   const head = basins[W.stages]; const cy = head.y - 0.25; const C = L.CISTERN;
-  const fw = [], ch = [];
+  const fw = [], ch = [], fwMerl = [];
   // ramp block linking the head platform to the feeder wall
   fw.push(box(head.x - 2.3, 0, W.z + 4, head.x + 2.3, cy - 0.3, -60));
-  fw.push(box(head.x - 2.3, 0, -63.6, C.x0 + 4.4, cy - 0.3, -60));                // feeder wall (3.6 m thick)
-  for (let x = head.x + 1.2; x < C.x0 + 4; x += 3.5) fw.push(box(x - 0.3, 0, -63.85, x + 0.3, cy - 0.3, -63.6)); // buttress strips
+  { // feeder wall (3.6 m thick) carried on tall arches like an aqueduct, string course and merlons on the crown
+    const fx0 = head.x + 2.3, fx1 = C.x0 + 4.4, len = fx1 - fx0;
+    fw.push(placeWall(arcadeShape(len, cy - 0.3, 0, { archW: 4.6, archH: 20.5, spacing: 7.5 }), 3.6, (fx0 + fx1) / 2, 0, -63.6, 0, -1));
+    fw.push(box(fx0, cy - 1.0, -63.85, fx1, cy - 0.6, -63.6));
+    fwMerl.push([head.x - 1.0, -63.4, C.x0 + 4, -63.4, cy + 0.35]);
+  }
   // channel on the crown: bitumen lining + brick cheeks, then a right-angle turn south into the cistern
   ch.push(box(head.x - 1.0, cy - 0.3, -63.2, C.x0 + 4, cy - 0.2, -60.4));
   fw.push(box(head.x - 1.0, cy - 0.3, -63.6, C.x0 + 4, cy + 0.35, -63.2), box(head.x - 1.0, cy - 0.3, -60.4, C.x0 + 1.5, cy + 0.35, -60.0));
@@ -434,7 +476,7 @@ export function buildWaterStair(M) {
   fw.push(box(C.x0 + 1.1, cy - 0.3, -60.4, C.x0 + 1.5, cy + 0.35, C.z0 + 0.5), box(C.x0 + 4, cy - 0.3, -60.4, C.x0 + 4.4, cy + 0.35, C.z0 + 0.5));
   water.push([C.x0 + 1.5, -60.4, C.x0 + 4, C.z0 + 0.5, cy - 0.05], [C.x0 + 0.5, C.z0 + 0.5, C.x1 - 0.5, C.z1 - 0.5, top - 0.15]);
   const grp = new THREE.Group();
-  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(rims, M.paving, { name: 'basin-rims' })); grp.add(mesh(bit.concat(ch), M.bitumen, { name: 'basins' })); grp.add(mesh(fw, M.brick, { name: 'feeder-wall' }));
+  grp.add(mesh(g, M.brick, { name: 'waterstair' })); grp.add(mesh(rims, M.paving, { name: 'basin-rims' })); grp.add(mesh(bit.concat(ch), M.bitumen, { name: 'basins' })); grp.add(mesh(fw, M.brick, { name: 'feeder-wall' })); grp.add(crenellations(fwMerl, M.brick, 0.6));
   return { grp, basins, top: cy, water, cistern: { y: top - 0.15, outlet: { x: C.x0, z: C.z1 - 1.2 } } };
 }
 

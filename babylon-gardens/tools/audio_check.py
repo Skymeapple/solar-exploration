@@ -90,6 +90,14 @@ print('shaduf pan:', r.stdout.strip(), f'(audio.py camera from {E["cam_src"]})')
 d3 = lambda a, b: 10 * np.log10(np.mean(mus[:, int(a * SR):int(b * SR)] ** 2))
 print(f'music level dB: s2 {d3(9, 18.5):.1f}, s3 {d3(18.5, 27.5):.1f}, s4 {d3(27.5, 37.5):.1f}, s5 tutti {d3(37.5, 41.5):.1f}, s5 rest {d3(41.5, 48):.1f}, s6 {d3(48, 57.8):.1f}')
 
+# s3 balance: sfx vs music, and the creak envelope spread (gaps)
+seg = lambda v: v[:, int(19 * SR):int(27 * SR)]
+lev = lambda v: 10 * np.log10(np.mean(seg(v) ** 2) + 1e-20)
+e100 = lambda v: 10 * np.log10(np.mean(seg(v).mean(0)[:8 * SR].reshape(-1, 4800) ** 2, axis=1) + 1e-20)
+ec, es = e100(crk), e100(sfx)
+print(f's3 19-27 s: music {lev(mus):.1f} dB, sfx bus {lev(sfx):.1f} (creak {lev(crk):.1f}, water {lev(sfx - crk):.1f}); sfx - music {lev(sfx) - lev(mus):+.1f} dB; '
+      f'100 ms env p10/p50/p90: creak {np.percentile(ec, 10):.1f}/{np.percentile(ec, 50):.1f}/{np.percentile(ec, 90):.1f} '
+      f'(spread {np.percentile(ec, 90) - np.percentile(ec, 10):.1f} dB), sfx spread {np.percentile(es, 90) - np.percentile(es, 10):.1f} dB')
 # lyre / harp pitch accuracy: render isolated notes with the real instrument functions
 src = open(os.path.join(HERE, 'audio.py')).read()
 ns = {'__file__': os.path.join(HERE, 'audio.py')}

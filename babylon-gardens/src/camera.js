@@ -42,7 +42,7 @@ export function cameraForShot(s, t) {
   const fov = s.keys[i].fov + (s.keys[i + 1].fov - s.keys[i].fov) * ease(f);
   const sh = s.shadowAt ? s.shadowAt(ec) : { r: s.shadowRadius, c: s.shadowCenter };
   const sunAz = s.sunAzAt ? s.sunAzAt(t) : s.sunAz;
-  return { shot: s.name, envKey: s.name + (s.sunAzAt ? ':' + Math.round(sunAz) : ''), envT: s.t0, sunAz, pos, target, fov, shadowRadius: sh.r, shadowCenter: sh.c ? new THREE.Vector3(...sh.c) : null, dof: s.dofAt ? s.dofAt(t) : s.dof, exposure: s.exposureAt ? s.exposureAt(ec) : s.exposure, fade: s.fade ? s.fade(t) : 1 };
+  return { shot: s.name, envKey: s.name + (s.sunAzAt ? ':' + Math.round(sunAz) : ''), envT: s.t0, sunAz, pos, target, fov, shadowRadius: sh.r, shadowCenter: sh.c ? new THREE.Vector3(...sh.c) : null, near: s.name.startsWith('s2') ? 1.0 : s.name.startsWith('s6') ? Math.min(1.0, 0.3 + 1.4 * ec) : 0.3, dof: s.dofAt ? s.dofAt(t) : s.dof, exposure: s.exposureAt ? s.exposureAt(ec) : s.exposure, fade: s.fade ? s.fade(t) : 1 };
 }
 export function cameraAt(t) { const s = SHOTS.find((s) => t >= s.t0 && t < s.t1) || SHOTS[SHOTS.length - 1]; return cameraForShot(s, t); }
 // exported for the Node renderer (times only)

@@ -100,7 +100,7 @@ const anim = []; // functions(t)
   const mb = new THREE.Mesh(new THREE.BoxGeometry(14000, 4, 2).translate(L.RIVER.xEast + 7000, -2, L.MOAT.z1 + 1), M.brickFar); mb.receiveShadow = true; scene.add(mb);
   const mb2 = mb.clone(); mb2.position.z = L.MOAT.z0 - L.MOAT.z1 - 2; scene.add(mb2);
   // garden promenade paving between quay and garden front
-  const prom = new THREE.Mesh(new THREE.BoxGeometry(22, 0.1, 270).translate(-71, 0.05, 20), M.paving); prom.receiveShadow = true; scene.add(prom);
+  const prom = new THREE.Mesh(new THREE.BoxGeometry(22, 0.1, 177).translate(-71, 0.05, -26.5), M.paving); prom.receiveShadow = true; scene.add(prom);
 }
 
 const fogUniform = fog;
@@ -126,7 +126,7 @@ const casc = W.buildCascades(scene, stillWater, ws.cistern); scene.add(casc.grp)
 }
 
 const reserved = [
-  [-82, -260, 70, 160], [L.PALACE.x0 - 8, L.PALACE.z0 - 8, L.PALACE.x1 + 8, L.PALACE.z1 + 8],
+  [-82, -260, 70, 62], [-72, 62, 62, 94], [L.PALACE.x0 - 8, L.PALACE.z0 - 8, L.PALACE.x1 + 8, L.PALACE.z1 + 8],
   [L.ETEMENANKI.x - 205, L.ETEMENANKI.z - 205, L.ETEMENANKI.x + 205, L.ETEMENANKI.z + 205],
   [L.ESAGILA.x - 55, L.ESAGILA.z - 55, L.ESAGILA.x + 55, L.ESAGILA.z + 55],
   [L.PROC.x - 16, -2000, L.PROC.x + 16, L.BRIDGE_Z + 16], [L.RIVER.xEast, L.BRIDGE_Z - 16, L.PROC.x + 16, L.BRIDGE_Z + 16], [-2000, -2000, 3000, L.WALL_N.z + 6], [L.RIVER.xWest - 12, -3000, L.RIVER.xEast + 14, 3000],
@@ -188,9 +188,10 @@ gardenerSpots.forEach(([ti, z, act], i) => {
 const woman = P({ type: 'woman', robe: 0x8e2f26, trim: 0x2f4f8a, veil: 0xb8a37a, seed: 90, prop: 'jar' }, -74.6, 0.1, -18);
 anim.push(Life.walker(woman, [[-74.6, 0.1, -18], [-74.6, 0.1, 18]], 0.65, 9, true, { pingpong: true, dwell: 2.0, stride: 0.95 }));
 const donk = Fauna.makeDonkey(); scene.add(donk.g); donk.g.rotation.y = -Math.PI / 2;
-const driver = P({ type: 'labourer', robe: 0xa08a68, trim: 0x5a3a2a, seed: 91, headband: false }, -76.3, 0.1, 28.4);
-const drW = Life.walker(driver, [[-76.3, 0.1, 28.4], [-76.3, 0.1, 150]], 0.95, 0, false, { phaseOff: 0.2 });
-anim.push((t) => { const z = 30 + t * 0.95; donk.g.position.set(-77.2, 0.1, z); donk.walk(z * Math.PI * 2 / 1.1); drW(t); });
+// they walk north from z -1 and halt at z 56, short of the riverside wall closing the promenade at z 62
+const driver = P({ type: 'labourer', robe: 0xa08a68, trim: 0x5a3a2a, seed: 91, headband: false }, -76.3, 0.1, -2.6);
+const drW = Life.walker(driver, [[-76.3, 0.1, -2.6], [-76.3, 0.1, 54.4]], 0.95, 0, false, { phaseOff: 0.2 });
+anim.push((t) => { const z = Math.min(56, -1 + Math.max(0, t) * 0.95); donk.g.position.set(-77.2, 0.1, z); donk.walk(z * Math.PI * 2 / 1.1); drW(t); });
 for (const z of [-5.5, 5.5]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 95 + z }, -73.5, 0.1, z, -Math.PI / 2); anim.push((t) => g.stand(t)); }
 window.__people = people; window.__shadufs = shadufs;
 // wildlife (fauna.js): doves, swallows, egret line in s1; waders on the low-water mud bar; pelicans; coracles
@@ -263,7 +264,7 @@ function render(view, t) {
   setTime(t);
   camera.position.copy(view.pos); camera.up.set(0, 1, 0); camera.lookAt(view.target); sky.position.copy(view.pos);
   if (view.roll) camera.rotateZ(view.roll);
-  camera.fov = view.fov; camera.updateProjectionMatrix();
+  camera.fov = view.fov; camera.near = view.near ?? 0.3; camera.updateProjectionMatrix();
   frameShadow(view.shadowCenter || view.target, view.shadowRadius || 160);
   bokeh.enabled = !!view.dof; if (view.dof) { bokeh.uniforms.focus.value = view.dof.focus ?? view.pos.distanceTo(view.target); bokeh.uniforms.aperture.value = view.dof.aperture; bokeh.uniforms.maxblur.value = view.dof.maxblur ?? 0.006; }
   grade.uniforms.uFade.value = view.fade ?? 1;

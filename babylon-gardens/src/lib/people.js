@@ -28,17 +28,16 @@ function weave(ctx, w, h, seed, amt) {
   ctx.putImageData(img, 0, 0);
 }
 // Garment cloth. The canvas bottom is v = 0 (hem of a lathe / cuff of a sleeve): trim band + bead-like fringe.
-function garmentTex(base, trim, { hem = true, rosette = 0, stripe = 0 } = {}) {
-  return canvasTex(`g${base}-${trim}-${hem}-${rosette}-${stripe}`, 128, 128, (ctx, S) => {
+// q = (girth per u-repeat) / (height per v-span): rosettes are drawn squashed by q so they read round on the body.
+function garmentTex(base, trim, { hem = true, rosette = 0, stripe = 0, q = 0.42 } = {}) {
+  return canvasTex(`g${base}-${trim}-${hem}-${rosette}-${stripe}-${q}`, 128, 128, (ctx, S) => {
     ctx.fillStyle = hexs(base); ctx.fillRect(0, 0, S, S); weave(ctx, S, S, 7, 14);
     if (stripe) { ctx.globalAlpha = 0.35; ctx.fillStyle = hexs(stripe); for (let x = 0; x < S; x += 16) ctx.fillRect(x, 0, 2, S); ctx.globalAlpha = 1; }
     if (rosette) { // gold appliqué rosettes (Marduk-apla-iddina kudurru, Neo-Babylonian temple textile texts)
-      ctx.fillStyle = hexs(rosette);
-      // the lathe maps ~0.35 m of girth and ~1 m of height onto the square canvas: draw rosettes squashed 1:2.8
-      const q = 1 / 2.8;
-      for (let y = 4, row = 0; y < S * 0.8; y += 16 * q, row++) for (let x = (row % 2) * 8 + 4; x < S; x += 16) {
-        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4 * q, 1.2, 1.2 * q, 0, 0, 7); ctx.fill(); }
-        ctx.beginPath(); ctx.ellipse(x, y, 1.1, 1.1 * q, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = hexs(rosette); const qx = q > 1 ? 1 / q : 1, qy = q > 1 ? 1 : q;
+      for (let y = 4, row = 0; y < S * (hem ? 0.8 : 1); y += 16 * Math.min(1, q), row++) for (let x = (row % 2) * 8 + 4; x < S; x += 16) {
+        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 2.4 * qx, y + Math.sin(a) * 2.4 * qy, 1.2 * qx, 1.2 * qy, 0, 0, 7); ctx.fill(); }
+        ctx.beginPath(); ctx.ellipse(x, y, 1.1 * qx, 1.1 * qy, 0, 0, 7); ctx.fill();
       }
     }
     if (hem) {
@@ -66,6 +65,20 @@ function wickerTex() {
   });
 }
 
+// Beard: near-black with horizontal rows of small tight curls (the 'ribbed' Assyro-Babylonian beard).
+function beardTex(rows) {
+  return canvasTex(`beard${rows}`, 64, 128, (ctx, W, H) => {
+    ctx.fillStyle = '#1a120c'; ctx.fillRect(0, 0, W, H); const r = mulberry32(17 + rows); const rh = H / rows;
+    for (let k = 0; k < rows; k++) {
+      const yc = (k + 0.5) * rh; ctx.fillStyle = 'rgba(8,5,3,0.9)'; ctx.fillRect(0, Math.round((k + 1) * rh) - 2, W, 2);
+      for (let x = (k % 2) * 3 + 2; x < W; x += 6) {
+        ctx.strokeStyle = '#3a2a1e'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x + (r() - 0.5), yc + (r() - 0.5) * 2, Math.min(2.4, rh * 0.22), 0.3, 5.6); ctx.stroke();
+        ctx.fillStyle = '#4a3626'; ctx.fillRect(x - 0.5, yc - 0.5, 1, 1);
+      }
+    }
+  });
+}
+
 /* ------------------------------------------------------------------ body profiles (bottom -> top) */
 const V2 = (P) => P.map(([r, y]) => new THREE.Vector2(r, y));
 function radiusAt(P, y) { // P: [[r, y]...] sorted by y
@@ -78,6 +91,8 @@ function bodyProfile(female, hem, flare, w = 1) {
   if (female) return [[s(0.14) + flare, hem], [s(0.15) + flare * 0.6, hem + 0.14], [s(0.165), 0.72], [s(0.145), 0.95], [s(0.135), 1.05], [s(0.16), 1.2], [s(0.18), 1.3], [s(0.175), 1.38], [0.11, 1.43], [0.052, 1.47]];
   return [[s(0.15) + flare, hem], [s(0.145) + flare * 0.6, hem + 0.12], [s(0.155), 0.75], [s(0.152), 0.95], [s(0.15), 1.02], [s(0.165), 1.18], [s(0.2), 1.33], [s(0.19), 1.39], [0.12, 1.44], [0.055, 1.47]];
 }
+// lathe v follows the point index, so profiles are resampled to even height steps (texture not smeared)
+const even = (P, n = 12) => Array.from({ length: n + 1 }, (_, i) => { const y = P[0][1] + (P[P.length - 1][1] - P[0][1]) * i / n; return [radiusAt(P, y), y]; });
 const split = (P, y0, y1) => { // sub-profile between y0 and y1 with interpolated ends
   const out = [[radiusAt(P, y0), y0]]; for (const p of P) if (p[1] > y0 && p[1] < y1) out.push(p); out.push([radiusAt(P, y1), y1]); return out;
 };
@@ -141,11 +156,11 @@ export function makePerson(opts = {}) {
   const wJit = 0.95 + r() * 0.1;
   const robeCol = opts.robe ?? 0xb9a27a, trimCol = opts.trim ?? 0x7a4a2a;
   const skin = std(skinCol, 0.68), hair = std(HAIR, 0.55), dark = std(0x16100c, 0.5);
-  const robeTex = garmentTex(robeCol, trimCol, { rosette: opts.rosette || 0 }); robeTex.repeat.set(3, 1);
-  const bodTex = garmentTex(robeCol, trimCol, { hem: false, rosette: opts.rosette || 0 }); bodTex.repeat.set(3, 1);
+  const robeTex = garmentTex(robeCol, trimCol, { rosette: opts.rosette || 0, q: long ? 0.42 : 0.55 }); robeTex.repeat.set(3, 1);
+  const bodTex = garmentTex(robeCol, trimCol, { hem: false, rosette: opts.rosette || 0, q: 0.55 }); bodTex.repeat.set(3, 1);
   const robeMat = new THREE.MeshStandardMaterial({ map: robeTex, roughness: 0.92, side: THREE.DoubleSide });
   const bodMat = new THREE.MeshStandardMaterial({ map: bodTex, roughness: 0.92, side: THREE.DoubleSide });
-  const sleeveTex = garmentTex(robeCol, trimCol, { rosette: opts.rosette || 0 });
+  const sleeveTex = garmentTex(robeCol, trimCol, { rosette: opts.rosette || 0, q: 1.4 });
   const sleeveMat = new THREE.MeshStandardMaterial({ map: sleeveTex, roughness: 0.92 });
 
   const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
@@ -155,8 +170,11 @@ export function makePerson(opts = {}) {
   // garment: skirt (stays with the legs) + bodice (bends with the upper body)
   const hemY = long ? 0.05 : (type === 'guard' ? 0.52 : 0.48);
   const prof = bodyProfile(female, hemY, long ? (female ? 0.07 : 0.09) : 0.05, wJit);
-  const skirt = new THREE.Mesh(new THREE.LatheGeometry(V2(split(prof, hemY, 1.06)), 18), robeMat); body.add(skirt);
-  const bodiceP = split(prof, 0.88, 1.47); bodiceP.push([0.0, 1.475]);
+  // skirt and bodice overlap 0.82-1.12 so no seam opens when the upper body bends at the hip
+  // (each tucks 6 mm under the other on its far side of the belt, which hides the step)
+  const tuck = (y0, y1) => ([rr, y]) => [y > y0 && y < y1 ? rr - 0.006 : rr, y];
+  const skirt = new THREE.Mesh(new THREE.LatheGeometry(V2(even(split(prof, hemY, 1.12), Math.round((1.12 - hemY) / 0.045)).map(tuck(1.03, 9))), 18), robeMat); body.add(skirt);
+  const bodiceP = even(split(prof, 0.82, 1.47), 26).map(tuck(-9, 0.97)); bodiceP.push([0.0, 1.475]);
   const bodice = new THREE.Mesh(new THREE.LatheGeometry(V2(bodiceP.map(([rr, y]) => [rr, y - 0.95])), 18), bodMat); upper.add(bodice);
   // belt (broad on tunics)
   const beltW = long ? 0.06 : 0.09;
@@ -179,8 +197,11 @@ export function makePerson(opts = {}) {
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.019, 0.055, 6), skin); nose.rotation.x = Math.PI / 2 + 0.35; nose.position.set(0, 0.092, 0.105); head.add(nose);
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), skin); ear.scale.set(0.45, 1, 0.75); ear.position.set(s * 0.093, 0.095, 0); head.add(ear);
-    const scl = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 6), std(0xd9ccb0, 0.5)); scl.scale.set(1.7, 0.75, 0.35); scl.position.set(s * 0.036, 0.117, 0.09); head.add(scl);
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), dark); iris.position.set(s * 0.036, 0.117, 0.096); head.add(iris);
+    // large almond eye outlined in kohl, dull sclera (Babylonian/Assyrian convention), flat dark iris
+    const scl = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 6), std(0xb3a184, 0.7)); scl.scale.set(1.5, 0.62, 0.25); scl.position.set(s * 0.036, 0.117, 0.0935); head.add(scl);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 6), std(0x24160e, 0.5)); iris.scale.z = 0.35; iris.position.set(s * 0.036, 0.117, 0.0952); head.add(iris);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.006, 0.012), hair); lid.position.set(s * 0.036, 0.1255, 0.0935); lid.rotation.z = -s * 0.08; head.add(lid);
+    const low = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.003, 0.01), hair); low.position.set(s * 0.037, 0.1095, 0.0955); low.rotation.z = s * 0.06; head.add(low);
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.011, 0.014), type === 'priest' ? std(0x2a1d14, 0.6) : hair); brow.position.set(s * 0.036, 0.137, 0.093); brow.rotation.z = -s * 0.12; head.add(brow);
   }
   const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.008, 0.01), std(0x5a2a22, 0.6)); mouth.position.set(0, 0.058, 0.098); head.add(mouth);
@@ -191,16 +212,17 @@ export function makePerson(opts = {}) {
       const nape = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 8), hair); nape.scale.set(1.3, type === 'labourer' || type === 'gardener' ? 0.75 : 0.95, 0.8); nape.position.set(0, 0.0, -0.078); head.add(nape);
     }
   }
-  if (!beardless) { // squared beard in horizontal curl rows + moustache
+  if (!beardless) { // squared beard: one tapered block; the ribbed curl rows are in the texture (no proud ridges)
     const L = type === 'king' ? 0.25 : (type === 'courtier' ? 0.2 : type === 'guard' ? 0.15 : 0.12);
-    const rows = Math.max(3, Math.round(L / 0.05)); const top = 0.075;
-    for (let k = 0; k < rows; k++) {
-      const h = L / rows; const bx = new THREE.Mesh(new THREE.BoxGeometry(0.155 - k * 0.006, h - 0.007, 0.085 - k * 0.006), hair);
-      bx.position.set(0, top - (k + 0.5) * h, 0.058 - k * 0.002); head.add(bx);
-      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.15 - k * 0.006, 0.008, 0.01), std(0x2a1d14, 0.7)); ridge.position.set(0, top - (k + 1) * h + 0.004, 0.1 - k * 0.008); head.add(ridge);
-    }
-    for (const s of [-1, 1]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.09, 0.08), hair); sb.position.set(s * 0.083, 0.1, 0.035); head.add(sb); }
-    const mo = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.03), hair); mo.position.set(0, 0.07, 0.098); head.add(mo);
+    const rows = Math.max(3, Math.round(L / 0.045)); const top = 0.078;
+    const bMat = new THREE.MeshStandardMaterial({ map: beardTex(rows), roughness: 0.75 });
+    const bg = new THREE.BoxGeometry(0.15, L, 0.1, 1, 4, 1); const pa = bg.attributes.position;
+    for (let i = 0; i < pa.count; i++) { const k = (pa.getY(i) + L / 2) / L; pa.setX(i, pa.getX(i) * lerp(0.88, 1, k)); pa.setZ(i, pa.getZ(i) * lerp(0.85, 1, k) - (1 - k) * 0.006); }
+    bg.computeVertexNormals();
+    const bd = new THREE.Mesh(bg, bMat); bd.position.set(0, top - L / 2, 0.062); head.add(bd);
+    if (type === 'king') for (let k = 0; k < 8; k++) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), hair); c.position.set(-0.058 + k * 0.0166, top - L + 0.004, 0.1); head.add(c); }
+    for (const s of [-1, 1]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.13, 0.1), bMat); sb.position.set(s * 0.08, 0.105, 0.025); head.add(sb); }
+    const mo = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.03), hair); mo.position.set(0, 0.07, 0.1); head.add(mo);
     mouth.visible = false;
   }
   // ---- headgear
@@ -230,7 +252,7 @@ export function makePerson(opts = {}) {
     vMat.map.repeat.set(2, 1);
     const hp = [[0.215, -0.13], [0.19, -0.075], [0.152, -0.03], [0.132, 0.04], [0.13, 0.12], [0.114, 0.19], [0.072, 0.238], [0.0, 0.252]];
     const hood = new THREE.Mesh(new THREE.LatheGeometry(V2(hp), 24, Math.PI * 0.3, Math.PI * 1.4), vMat); head.add(hood);
-    const mp = [[0.27, 0.55], [0.285, 0.85], [0.29, 1.15], [0.285, 1.3], [0.25, 1.38], [0.2, 1.42]].map(([rr, y]) => [rr, y - 0.95]);
+    const mp = even([[0.27, 0.55], [0.285, 0.85], [0.29, 1.15], [0.285, 1.3], [0.25, 1.38], [0.2, 1.42]], 16).map(([rr, y]) => [rr, y - 0.95]);
     const mantle = new THREE.Mesh(new THREE.LatheGeometry(V2(mp), 20, Math.PI * 0.56, Math.PI * 0.88), vMat); upper.add(mantle);
     if (type === 'queen') {
       const di = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.134, 0.04, 22, 1, true), gold); di.position.y = 0.155; head.add(di);
@@ -241,7 +263,7 @@ export function makePerson(opts = {}) {
   }
 
   // ---- arms (shoulder pivots in the upper body)
-  const sleeveLen = long ? 0.27 : 0.13;
+  const sleeveLen = type === 'king' ? 0.31 : (long ? 0.27 : 0.13);
   const arm = (side) => {
     const sh = new THREE.Group(); sh.position.set(side * 0.2 * wJit, 1.36 - 0.95, 0); upper.add(sh);
     sh.add(new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), sleeveMat));
@@ -249,15 +271,19 @@ export function makePerson(opts = {}) {
     const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, long ? 0.058 : 0.056, sleeveLen, 10, 1, true).translate(0, -sleeveLen / 2, 0), sleeveMat); sh.add(sl);
     const el = new THREE.Group(); el.position.y = -ARM_A; sh.add(el);
     el.add(new THREE.Mesh(new THREE.SphereGeometry(0.043, 8, 6), skin));
-    el.add(new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.032, 0.26, 8).translate(0, -0.13, 0), skin));
-    if (elite) { const bang = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.007, 4, 12), gold); bang.rotation.x = Math.PI / 2; bang.position.y = -0.23; el.add(bang); }
+    const fa = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.032, 0.26, 8).translate(0, -0.13, 0), skin); el.add(fa);
+    if (type === 'king') { // long sleeves to the wrist (dossier sec. 6): a second sleeve over the forearm
+      fa.visible = false; const s2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.043, 0.24, 10, 1, true).translate(0, -0.12, 0), sleeveMat); el.add(s2);
+      const wr = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 8).translate(0, -0.25, 0), skin); el.add(wr);
+    }
+    if (elite && type !== 'king') { const bang = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.007, 4, 12), gold); bang.rotation.x = Math.PI / 2; bang.position.y = -0.23; el.add(bang); }
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), skin); hand.scale.set(0.8, 1.3, 0.6); hand.position.y = -ARM_B; el.add(hand);
     return { sh, el, hand, side };
   };
   const aL = arm(1), aR = arm(-1);
 
   // ---- legs: hip -> knee -> ankle; feet bare (labour) or in sandals with heel caps (elites, guards)
-  const sandal = std(0x4a3220, 0.8);
+  const sandal = std(0x6a4a30, 0.8);
   const shod = elite || type === 'guard' || type === 'woman';
   const leg = (side) => {
     const hip = new THREE.Group(); hip.position.set(side * 0.085 * wJit, 0.86, 0); body.add(hip);
@@ -268,7 +294,7 @@ export function makePerson(opts = {}) {
     const ankle = new THREE.Group(); ankle.position.y = -LEG_B; knee.add(ankle);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.2), skin); foot.position.set(0, -ANKLE + 0.0275 + (shod ? 0.014 : 0), 0.045); ankle.add(foot);
     if (shod) {
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.014, 0.225), sandal); sole.position.set(0, -ANKLE + 0.007, 0.045); ankle.add(sole);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.014, 0.2), sandal); sole.position.set(0, -ANKLE + 0.007, 0.042); ankle.add(sole);
       const heel = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.03), sandal); heel.position.set(0, -ANKLE + 0.035, -0.055); ankle.add(heel);
       const strap = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.012, 0.02), sandal); strap.position.set(0, -ANKLE + 0.055, 0.06); ankle.add(strap);
     }
@@ -318,16 +344,19 @@ export function makePerson(opts = {}) {
   }
   let parasol = null;
   if (opts.prop === 'parasol') {
-    // small domed royal parasol with knob finial and a fringed rear flap (Assyrian royal reliefs)
+    // Assyrian royal parasol (Ashurnasirpal II, Sennacherib at Lachish): small steep cone, knob finial,
+    // a fringe of tassels round the rim (no drum valance) and a narrow cloth flap hanging at the rear
     parasol = new THREE.Group(); const red = 0x8e2a20;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1, 6).translate(0, 0.5, 0), std(0x5a3a22)); parasol.add(pole);
     const top = new THREE.Group(); parasol.add(top);
-    const cMat = new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { rosette: 0xd8b050 }), roughness: 0.85, side: THREE.DoubleSide });
-    const can = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.2, 20, 1, true), cMat); top.add(can);
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), cMat); crown.scale.y = 0.6; crown.position.y = 0.07; top.add(crown);
-    const fin = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), gold); fin.position.y = 0.21; top.add(fin);
-    const val = new THREE.Mesh(new THREE.CylinderGeometry(0.585, 0.585, 0.09, 20, 1, true), new THREE.MeshStandardMaterial({ map: garmentTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide })); val.position.y = -0.14; top.add(val);
-    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.6).translate(0, -0.3, 0), new THREE.MeshStandardMaterial({ map: garmentTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.12, -0.55); top.add(flap);
+    const cMat = new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { rosette: 0xd8b050, q: 0.8 }), roughness: 0.85, side: THREE.DoubleSide });
+    const can = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.36, 20, 1, true), cMat); top.add(can);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.06, 10), gold); crown.position.y = 0.19; top.add(crown);
+    const fin = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), gold); fin.position.y = 0.25; top.add(fin);
+    const tMat = new THREE.MeshStandardMaterial({ map: bandTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.5 });
+    tMat.map = tMat.map.clone(); tMat.map.repeat.set(4, 1); tMat.map.needsUpdate = true;
+    const val = new THREE.Mesh(new THREE.CylinderGeometry(0.465, 0.47, 0.08, 24, 1, true), tMat); val.position.y = -0.18 - 0.032; top.add(val);
+    const flap = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.7).translate(0, -0.35, 0), new THREE.MeshStandardMaterial({ map: garmentTex(0x7a2a20, 0xd8b050, { q: 0.6 }), roughness: 0.85, side: THREE.DoubleSide })); flap.position.set(0, -0.17, -0.44); flap.rotation.x = 0.06; top.add(flap);
     g.add(parasol); parasol.userData = { pole, top, flap };
     rigParasol(parasol, new V3(0.0, 0.58, 0.27), new V3(opts.parasolOffset ?? 0.45, 2.46, opts.parasolAhead ?? 0.78));
   }
@@ -337,7 +366,7 @@ export function makePerson(opts = {}) {
     const st = new THREE.Group(); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 1.62, 7).translate(0, 0.81, 0), std(0x4a2a1a, 0.55)); st.add(sh);
     const k = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), gold); k.position.y = 1.64; st.add(k);
     const f = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.02, 0.05, 8), gold); f.position.y = 0.02; st.add(f);
-    st.position.set(0.29, 0.13, 0.17); g.add(st); hold.L = new V3(0.29, 1.0, 0.17);
+    st.position.set(0.24, 0.0, 0.26); g.add(st); hold.L = new V3(0.24, 1.12, 0.26); // gripped at chest height, forearm forward
   }
   g.scale.setScalar(scale);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

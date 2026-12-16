@@ -205,7 +205,34 @@ export function gardenGroundTexture({ size = 1024, seed = 13 } = {}) {
 }
 
 /* ---------- Foliage cards (alpha) ---------- */
-export function leafCardTexture({ size = 256, seed = 31, hue = [70, 110, 45], leaf = [9, 4], count = 140, fruit = null, lobed = false, yellow = 0 } = {}) {
+// Alpha-tested cards lose coverage in the box-filtered mips (alpha averages below the test threshold), so distant
+// canopies thin to bare twigs and sparkle. Build the chain by hand: each level's alpha is rescaled so the share of
+// texels passing the test matches level 0 (Castano's coverage-preserving mips), and transparent texels take the
+// mean leaf colour so bilinear filtering does not pull dark fringes in. Uploaded as ImageData (unpremultiplied).
+function coverageMips(t, thr = 0.3) {
+  const c = t.image; const W = c.width, H = c.height; const T8 = thr * 255;
+  const cov = (d, s) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] * s > T8) n++; return n / (d.length / 4); };
+  const fix = (id, s) => {
+    const d = id.data; let r = 0, g = 0, b = 0, w = 0;
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (a > 8) { r += d[i] * a; g += d[i + 1] * a; b += d[i + 2] * a; w += a; } }
+    if (w) { r /= w; g /= w; b /= w; }
+    for (let i = 0; i < d.length; i += 4) { if (s !== 1) d[i + 3] = Math.min(255, d[i + 3] * s); if (d[i + 3] < 8) { d[i] = r; d[i + 1] = g; d[i + 2] = b; } }
+    return id;
+  };
+  const id0 = c.getContext('2d').getImageData(0, 0, W, H); const target = cov(id0.data, 1);
+  const mips = [fix(id0, 1)]; let w = W, h = H;
+  while (w > 1 || h > 1) {
+    w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
+    const m = canvas(w, h), x = m.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h);
+    const id = x.getImageData(0, 0, w, h); let lo = 1, hi = 1;
+    if (cov(id.data, 1) < target) { hi = 16; for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2; if (cov(id.data, mid) < target) lo = mid; else hi = mid; } }
+    mips.push(fix(id, hi));
+  }
+  t.mipmaps = mips; t.generateMipmaps = false; t.needsUpdate = true; return t;
+}
+const cardTex = (c, thr = 0.3) => coverageMips(tex(c, { repeat: false }), thr);
+
+export function leafCardTexture({ size = 256, seed = 31, hue = [70, 110, 45], leaf = [9, 4], count = 140, fruit = null, lobed = false, yellow = 0, under = null } = {}) {
   const r = mulberry32(seed); const c = canvas(size, size), ctx = c.getContext('2d');
   ctx.clearRect(0, 0, size, size);
   // twig
@@ -215,6 +242,7 @@ export function leafCardTexture({ size = 256, seed = 31, hue = [70, 110, 45], le
     const a = r() * Math.PI * 2, rad = Math.sqrt(r()) * size * 0.42; const x = size / 2 + Math.cos(a) * rad, y = size * 0.46 + Math.sin(a) * rad * 0.95;
     const shade = 0.6 + r() * 0.6; let [h0, h1, h2] = hue;
     if (yellow && r() < yellow) { const k = r(); h0 = 165 + k * 45; h1 = 135 + k * 25; h2 = 45 + k * 10; }
+    else if (under && r() < 0.3) [h0, h1, h2] = under; // felted grey leaf backs turned up
     ctx.fillStyle = `rgb(${clamp(h0 * shade + (r() - 0.5) * 20)},${clamp(h1 * shade + (r() - 0.5) * 20)},${clamp(h2 * shade)})`;
     ctx.save(); ctx.translate(x, y); ctx.rotate(r() * Math.PI * 2);
     ctx.beginPath();
@@ -232,9 +260,14 @@ export function leafCardTexture({ size = 256, seed = 31, hue = [70, 110, 45], le
     const g = ctx.createRadialGradient(x - rx * 0.35, y - ry * 0.3, 1, x, y, Math.max(rx, ry)); g.addColorStop(0, fruit.hi); g.addColorStop(0.55, fruit.col); g.addColorStop(1, fruit.rim || fruit.col);
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, (r() - 0.5) * 0.4, 0, 7); ctx.fill();
     if (fruit.calyx) { ctx.fillStyle = fruit.calyx; ctx.beginPath(); ctx.moveTo(x - 3, y + ry - 1); ctx.lineTo(x, y + ry + 4); ctx.lineTo(x + 3, y + ry - 1); ctx.closePath(); ctx.fill(); }
-    if (fruit.pear) { ctx.strokeStyle = 'rgba(70,52,34,1)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - ry); ctx.lineTo(x + 1, y - ry - 4); ctx.stroke(); }
+    if (fruit.pear) { // quince: lumpy pear neck above the body, dark calyx eye below, short stalk
+      const g2 = ctx.createRadialGradient(x - rx * 0.2, y - ry * 0.75, 1, x, y - ry * 0.7, rx * 0.65); g2.addColorStop(0, fruit.hi); g2.addColorStop(1, fruit.col);
+      ctx.fillStyle = g2; ctx.beginPath(); ctx.ellipse(x + (r() - 0.5) * 2, y - ry * 0.7, rx * 0.6, ry * 0.55, (r() - 0.5) * 0.5, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(60,40,14,0.9)'; ctx.beginPath(); ctx.arc(x, y + ry - 2, 2, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(70,52,34,1)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - ry * 1.2); ctx.lineTo(x + 1, y - ry * 1.2 - 4); ctx.stroke();
+    }
   }
-  const t = tex(c, { repeat: false }); return t;
+  return cardTex(c, 0.3);
 }
 
 export function needleCardTexture({ size = 256, seed = 41, col = [52, 78, 46], density = 900, len = 10, lw = 1.6 } = {}) {
@@ -244,7 +277,7 @@ export function needleCardTexture({ size = 256, seed = 41, col = [52, 78, 46], d
     const s = 0.55 + r() * 0.7; ctx.strokeStyle = `rgba(${clamp(col[0] * s) | 0},${clamp(col[1] * s) | 0},${clamp(col[2] * s) | 0},1)`; ctx.lineWidth = lw + r() * lw;
     const b = r() * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(b) * len, y + Math.sin(b) * len); ctx.stroke();
   }
-  return tex(c, { repeat: false });
+  return cardTex(c, 0.3);
 }
 
 export function palmFrondTexture({ size = 512, seed = 51 } = {}) {
@@ -264,7 +297,7 @@ export function palmFrondTexture({ size = 512, seed = 51 } = {}) {
       ctx.beginPath(); ctx.moveTo(W / 2 + s * 2, yy - 1); ctx.lineTo(ex - s * 2, ey + 1); ctx.stroke();
     }
   }
-  return tex(c, { repeat: false });
+  return cardTex(c, 0.4);
 }
 
 export function palmTrunkTexture({ size = 256 } = {}) {
@@ -310,7 +343,7 @@ export function reedTexture({ size = 256, seed = 71 } = {}) {
       ctx.strokeStyle = 'rgba(228,214,196,0.6)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(ex - side * 4, ey - 6); ctx.lineTo(ex, ey); ctx.stroke();
     }
   }
-  return tex(c, { repeat: false });
+  return cardTex(c, 0.4);
 }
 
 export function vineTexture({ size = 512, seed = 81, kind = 'grape' } = {}) {
@@ -320,8 +353,8 @@ export function vineTexture({ size = 512, seed = 81, kind = 'grape' } = {}) {
     if (!grape) { const sh = 0.7 + r() * 0.5; return `rgb(${96 * sh | 0},${128 * sh | 0},${100 * sh | 0})`; }
     const k = r(), sh = 0.65 + r() * 0.55;
     if (k < 0.74) return `rgb(${66 * sh | 0},${98 * sh | 0},${44 * sh | 0})`;
-    if (k < 0.92) return `rgb(${clamp(146 * sh) | 0},${clamp(128 * sh) | 0},${54 * sh | 0})`;
-    return `rgb(${clamp(128 * sh) | 0},${58 * sh | 0},${38 * sh | 0})`;
+    if (k < 0.96) return `rgb(${clamp(146 * sh) | 0},${clamp(128 * sh) | 0},${54 * sh | 0})`;
+    return `rgb(${clamp(110 * sh) | 0},${82 * sh | 0},${50 * sh | 0})`; // dull russet: a brighter red read as flowers
   };
   const leaf = (x, y, s) => {
     ctx.fillStyle = leafCol(); ctx.beginPath();
@@ -330,20 +363,30 @@ export function vineTexture({ size = 512, seed = 81, kind = 'grape' } = {}) {
     ctx.fill();
   };
   const strands = grape ? 9 : 13;
+  // strands wander, ~30 % fork into a Y, and leaf clusters thin and shrink toward the tips (no blunt tassel ends);
+  // caper is drawn as short rounded clumps
+  const all = [];
   for (let s = 0; s < strands; s++) {
-    let x = W * (0.08 + r() * 0.84), y = 0; const len = H * (0.45 + r() * 0.55);
+    let x = W * (0.08 + r() * 0.84), y = 0; const len = H * (grape ? 0.45 + r() * 0.55 : 0.6 + r() * 0.4); let drift = (r() - 0.5) * 1.5;
     ctx.strokeStyle = grape ? 'rgba(84,62,40,1)' : 'rgba(92,104,80,1)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y);
-    const pts = []; while (y < len) { x += (r() - 0.5) * 6; y += 6; ctx.lineTo(x, y); pts.push([x, y]); } ctx.stroke();
-    for (const [px, py] of pts) {
-      if (r() < 0.25) continue; const k = 2 + r() * 3 | 0;
-      for (let j = 0; j < k; j++) leaf(px + (r() - 0.5) * 16, py + (r() - 0.5) * 8, grape ? 8 + r() * 6 : 5 + r() * 3);
+    const pts = []; while (y < len) { drift += (r() - 0.5) * 0.6; x += (r() - 0.5) * 6 + drift; y += 6; ctx.lineTo(x, y); pts.push([x, y, y / len]); } ctx.stroke();
+    all.push(...pts);
+    if (r() < 0.3 && pts.length > 8) { // Y-fork from a third of the way down
+      const [fx, fy] = pts[Math.floor(pts.length * (0.25 + r() * 0.2))]; let bx = fx, by = fy; const sd = r() < 0.5 ? -1 : 1; const bl = (len - fy) * (0.5 + r() * 0.4);
+      ctx.beginPath(); ctx.moveTo(bx, by); while (by < fy + bl) { bx += sd * (1.5 + r() * 2.5); by += 6; ctx.lineTo(bx, by); all.push([bx, by, 0.4 + 0.6 * (by - fy) / bl]); } ctx.stroke();
+    }
+  }
+  {
+    for (const [px, py, u] of all) {
+      if (r() < 0.25 + 0.45 * u * u) continue; const k = 1 + r() * (3 - 1.5 * u) | 0; const sc = 1 - 0.45 * u;
+      for (let j = 0; j < k; j++) leaf(px + (r() - 0.5) * 16 * sc, py + (r() - 0.5) * 8, (grape ? 8 + r() * 6 : 5 + r() * 3) * sc);
       if (grape && r() < 0.06) { ctx.fillStyle = r() < 0.7 ? '#3e2440' : '#5a3a52'; for (let g = 0; g < 12; g++) { const row = g < 4 ? 0 : g < 7 ? 1 : g < 9 ? 2 : g < 11 ? 3 : 4; ctx.beginPath(); ctx.arc(px + ((g % 4) - 1.5 + row * 0.3) * 2.6, py + 6 + row * 2.8, 1.9, 0, 7); ctx.fill(); } }
       if (!grape && r() < 0.012) { ctx.fillStyle = '#f1e6ea'; ctx.beginPath(); ctx.arc(px + (r() - 0.5) * 10, py, 3, 0, 7); ctx.fill(); }
     }
   }
   // dense mat at the top where the plant roots in the parapet bed
   for (let i = 0; i < 380; i++) leaf(r() * W, r() * H * 0.12, grape ? 7 + r() * 5 : 4 + r() * 3);
-  return tex(c, { repeat: false });
+  return cardTex(c, 0.4);
 }
 
 // Moving water sheet for cascades: streaks, alpha varying
