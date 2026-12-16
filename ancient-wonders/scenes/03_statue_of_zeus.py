@@ -828,7 +828,7 @@ def build_cella(M):
     fo.rotation_euler = Vector((-1, 0, 0.12)).to_track_quat('-Z', 'Y').to_euler()
 
     # thin dust in the door shaft (cheap homogeneous scatter, confined to the beam corridor)
-    vol = None and W.box('ShaftDust', (CX1 - POOL_X0 + 0.3, 5.6, DOOR_H + 0.6), ((CX1 + POOL_X0) / 2 - 0.1, -1.6, SZ + (DOOR_H + 0.6) / 2), M['dust'])
+    # (a homogeneous dust volume in the shaft was tried and dropped: noisy and slow at thumb spp)
     return lamps
 
 
@@ -1506,7 +1506,6 @@ def build(quality):
     M['panainos_blue'] = W.mat('PanainosBlue', '#1B2E66', rough=0.7)
     M['panainos_paint'] = W.mat('PanainosPaint', '#1B2E66', rough=0.7, var=0.6, var_scale=1.2, var_color='#B07A3A')
     M['flame'] = W.mat_emission('Flame', W.blackbody_rgb(1800) + (1,), 25.0)
-    M['dust'] = mat_volume('ShaftDust', 0.012, anis=0.35)
     M['smoke'] = mat_smoke('AltarSmoke')
     M['embers'] = W.mat_emission('Embers', '#FF6A1E', 6.0, fog=True)
     M['ash'] = W.mat('Ash', '#9D978C', rough=0.95, var=0.2, var_scale=0.8, bump=0.4, bump_scale=3)

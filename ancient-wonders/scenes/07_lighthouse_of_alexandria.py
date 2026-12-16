@@ -355,7 +355,7 @@ def build(quality):
 
     # ---------------- materials ----------------
     lime = W.mat('Limestone', '#E9E1CF', rough=0.65, var=0.04, var_scale=0.15, bump=0.04, bump_scale=4,
-                 courses=dict(h=0.9, w=0.03, depth=0.12, vjoint=1.8, block_var=0.05), dirt=0.25, dirt_color='#C9BEA6')
+                 courses=dict(h=0.9, w=0.035, depth=0.3, vjoint=1.8, block_var=0.07), dirt=0.25, dirt_color='#C9BEA6')
     lime_plain = W.mat('LimestonePlain', '#E6DECB', rough=0.65, var=0.05, var_scale=0.3)
     lime_weath = W.mat('LimestoneWeathered', '#C9BEA6', rough=0.8, var=0.08, var_scale=0.2,
                        courses=dict(h=0.8, w=0.03, depth=0.15, vjoint=1.6, block_var=0.06), dirt=0.3, dirt_color='#9A927F')
@@ -369,16 +369,17 @@ def build(quality):
                  courses=dict(h=1e6, w=0, depth=0), bump=0.05)
     wall_m = W.mat('CourtWall', '#DDD3BD', rough=0.75, var=0.06, var_scale=0.2,
                    courses=dict(h=0.7, w=0.03, depth=0.12, vjoint=1.4, block_var=0.05), dirt=0.3, dirt_color='#B5A98E')
-    ground = W.mat_ground('IslandGround', ['#CDBB97', '#B9A57F', '#A99470'], scale=0.01, detail_scale=0.15,
-                          slope_rock='#9E8F74', bump=0.35, bump_scale=0.6, low=(0.4, 1.6, '#6E6454', '#7E725C'))
+    ground = W.mat_ground('IslandGround', ['#CDBB97', '#A8916A', '#8E8466'], scale=0.02, detail_scale=0.6,
+                          slope_rock='#9E8F74', bump=0.6, bump_scale=2.5, low=(0.4, 1.6, '#6E6454', '#7E725C'))
     water = W.mat_water('HarbourWater', color='#1F4A5C', rough=0.05, wave_scale=0.25, wave_strength=0.25, anim_speed=0.01)
     seawater = W.mat_water('SeaWater', color='#1D4656', rough=0.06, wave_scale=0.6, wave_strength=0.12, anim_speed=0.02)
     rock_m = W.mat('ShoreRock', '#A89A80', rough=0.85, var=0.25, var_scale=1.2, var_color='#6E6656', bump=0.6, bump_scale=3)
     wood = W.mat('ShipWood', '#4E3826', 0.7, var=0.2, var_scale=6, var_color='#2E2219')
-    sail = W.mat('Sail', '#E6DCC6', 0.85, translucent=0.3, var=0.08, var_scale=3)
+    sail = W.mat('Sail', '#EADCBC', 0.8, translucent=0.35, var=0.1, var_scale=1.5, var_color='#D2BE96',
+                 courses=dict(h=0.75, w=0.035, depth=0.18))
     rope = W.mat('Rope', '#8A7550', 0.9)
     firewood = W.mat('Firewood', '#6A4E34', 0.85, var=0.3, var_scale=8, var_color='#3E2C1E')
-    donkey_m = W.mat('DonkeyCoat', '#5E554C', 0.9, var=0.15, var_scale=6, var_color='#9A8E80')
+    donkey_m = W.mat('DonkeyCoat', '#857868', 0.9, var=0.15, var_scale=6, var_color='#9A8E80')
     house_m = [W.mat('HouseWhite', '#DCD3C0', 0.8, var=0.06, var_scale=0.05),
                W.mat('HouseOchre', '#CDB894', 0.85, var=0.08, var_scale=0.05),
                W.mat('HouseGrey', '#C3B9A6', 0.85, var=0.06, var_scale=0.05),
@@ -436,6 +437,42 @@ def build(quality):
     # fire, lights, embers, smoke
     build_fire(bronze, granite)
     build_smoke()
+
+    # ground dressing round the ramp foot: saltbush / sea-lavender clumps, limestone rubble, a cart track
+    shrub_m = W.mat_leaf('Saltbush', '#7C8466', 0.2, var_color='#9AA07E')
+    lav_m = W.mat_leaf('SeaLavender', '#6E6A86', 0.2, var_color='#8A86A0')
+    shrubs = []
+    for i in range(4):
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.5)
+        for v in bm.verts:
+            v.co *= 1 + 0.35 * random.uniform(-1, 1)
+            v.co.z = max(v.co.z * 0.6, -0.05)
+        o = W.bm_to_obj('ShrubT%d' % i, bm, shrub_m if i < 3 else lav_m); W.hide_template(o); shrubs.append(o)
+    pebbles = []
+    for i in range(3):
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.25)
+        for v in bm.verts:
+            v.co *= 1 + 0.3 * random.uniform(-1, 1)
+            v.co.z *= 0.5
+        o = W.bm_to_obj('PebbleT%d' % i, bm, rock_m); W.hide_template(o); pebbles.append(o)
+    gd = W.coll('GroundDressing')
+    rg = random.Random(17)
+    for i in range(700):
+        x = rg.uniform(-170, -72); y = rg.uniform(-60, 60)
+        if abs(y) < 4.5 or (x > -74 and abs(y) < 74):
+            continue
+        h = float(height_fn(np.array([x]), np.array([y]))[0])
+        if h < 1.2:
+            continue
+        if rg.random() < 0.45:
+            W.instance(rg.choice(shrubs), (x, y, h - 0.05), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.5, 1.4), gd)
+        else:
+            W.instance(rg.choice(pebbles), (x, y, h - 0.05), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.6, 2.5), gd)
+    track = W.mat('CartTrack', '#9C8A6A', 0.95, var=0.25, var_scale=0.8, var_color='#7E6E52', bump=0.4, bump_scale=3)
+    for k in range(9):
+        x = -122 - k * 6
+        h = float(height_fn(np.array([x]), np.array([0.0]))[0])
+        W.box('Track', (6.2, 4.2, 0.3), (x, 0, h - 0.1), track, gd)
 
     # ---------------- harbour, mole, city ----------------
     build_heptastadion(wall_m, lime_plain)
@@ -507,18 +544,18 @@ def build(quality):
                setup=mk_setup(elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(16000, '#E2B48A', 0.75, 400), exp=0.0)),
         # 3 crane up the seaward (north) face: square -> octagon -> lantern; Tritons, inscription
         W.Shot('tiers', 19, 10, [(0, (17, 40, G + 1.8), (0, 14, G + 26), 24),
-                                 (5, (21, 46, G + 50), (0, 6, G + 72), 24),
+                                 (5, (27, 33, G + 66), (8, 9, G + 72), 24),
                                  (10, (23, 50, G + 98), (0, 0, G + 106), 24)],
                setup=mk_setup(elev=1.5, sun=5.5, kelvin=2700, sky=0.15, fog=(12000, '#D9A47E', 0.7, 400), exp=0.15)),
         # 4 keepers & donkeys hauling firewood up the ramp toward camera; sunset afterglow behind them
-        W.Shot('ramp', 29, 9, [(0, (-26, -1.3, rd(-26) + 1.65), (-92, 0.8, rd(-92) + 0.6), 50),
-                               (9, (-29, -1.0, rd(-29) + 1.6), (-95, 0.6, rd(-95) + 0.8), 50)],
+        W.Shot('ramp', 29, 9, [(0, (-111, -15.5, 4.1), (-91, 0, G + 5.5), 50),
+                               (9, (-106, -15.0, 4.15), (-85, 0, G + 6.5), 50)],
                fstop=5.6, shake=0.02,
                setup=mk_setup(elev=-1.2, sun=0.0, kelvin=2400, sky=0.6, tw=(0.3, '#E09060', '#7080B0', '#2A3B6E', 1.0),
                               fog=(8000, '#8A86A0', 0.6, 300), exp=0.7, door_lamp=True)),
         # 5 lantern orbit: the fire is lit, embers rise, bronze Zeus lit from below
-        W.Shot('ignite', 38, 8, [(0, (8.5, 12.0, G + 97.4), (0, 0, G + 96.9), 35),
-                                 (8, (24.0, 10.5, G + 108.0), (0, 0, G + 113.0), 35)],
+        W.Shot('ignite', 38, 8, [(0, (9.0, 12.0, G + 97.6), (0, 0, G + 96.6), 35),
+                                 (8, (39.0, 22.0, G + 103.5), (0, 0, G + 107.3), 35)],
                setup=mk_setup(elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
                               fog=(6000, '#2C3A5E', 0.6, 300), exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
                               lamps=0.4, glare=0.5)),
@@ -606,7 +643,7 @@ def set_fire(env, nframes=240, gain=1.0):
         fl = flick(f)
         em.inputs['Strength'].default_value = W.S['fire_base'] * gain * lv * fl
         em.inputs['Strength'].keyframe_insert('default_value', frame=f)
-        em_e.inputs['Strength'].default_value = 60.0 * lv
+        em_e.inputs['Strength'].default_value = 18.0 * lv
         em_e.inputs['Strength'].keyframe_insert('default_value', frame=f)
         for i, l in enumerate(lights):
             l.data.energy = l['base'] * lv * flick(f, i * 1.7)
@@ -753,7 +790,7 @@ def build_tower(lime, lime_plain, lime_weath, granite, bronze, paint_red, paint_
     for s in (-1, 1):
         W.box('T1Parapet', (27.6, 0.6, 1.2), (0, s * 13.5, G + COR_Z1 + 0.6), lime_plain, tw)
         W.box('T1Parapet', (0.6, 27.6, 1.2), (s * 13.5, 0, G + COR_Z1 + 0.6), lime_plain, tw)
-    triton = make_triton(bronze, 1.7, 'TritonT')
+    triton = make_triton(bronze, 1.85, 'TritonT')
     W.hide_template(triton)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -762,12 +799,16 @@ def build_tower(lime, lime_plain, lime_weath, granite, bronze, paint_red, paint_
     # inscription on the seaward (north) face
     try:
         lines = ['ΣΩΣΤΡΑΤΟΣ ΔΕΞΙΦΑΝΟΥ ΚΝΙΔΙΟΣ', 'ΘΕΟΙΣ ΣΩΤΗΡΣΙΝ ΥΠΕΡ ΤΩΝ ΠΛΩΙΖΟΜΕΝΩΝ']
+        zb = T1_Z0 + 9.7
+        W.box('InscrBand', (21.5, 0.12, 3.4), (0, t1_half(zb + 1.7) + 0.01, G + zb + 1.7), lime_plain, tw)
+        for zz in (zb, zb + 3.4):
+            W.box('InscrBorder', (21.9, 0.2, 0.22), (0, t1_half(zz) + 0.03, G + zz), paint_red, tw)
         for i, txt in enumerate(lines):
             cu = bpy.data.curves.new('Inscr%d' % i, 'FONT')
             cu.body = txt; cu.size = 0.95; cu.align_x = 'CENTER'; cu.extrude = 0.03
             ob = bpy.data.objects.new('Inscr%d' % i, cu)
             z = T1_Z0 + 11.0 - i * 1.5
-            ob.location = (0, t1_half(z) + 0.05, G + z)
+            ob.location = (0, t1_half(z) + 0.1, G + z)
             ob.rotation_euler = (math.radians(90), 0, math.radians(180))
             cu.materials.append(letters)
             W.link(ob, tw)
@@ -846,8 +887,12 @@ def build_ramp(mat_arc, mat_top):
         s = s1
     # parapets
     for sy in (-1, 1):
-        pts = [(0, G + 0.0), (L, G + RAMP_TOP), (L, G + RAMP_TOP + 1.0), (0, G + 1.0)]
-        extrude_profile('RampParapet', pts, 0.45, (RAMP_X0, sy * (width / 2 - 0.22), 0), 0.0, mat_top, rc)
+        s0 = 0.0 if sy > 0 else 24.0     # the low first stretch is open on the south side
+        pts = [(s0, deck(s0)), (L, G + RAMP_TOP), (L, G + RAMP_TOP + 1.0), (s0, deck(s0) + 1.0)]
+        extrude_profile('RampParapet', pts, 0.45, (RAMP_X0, sy * (width / 2 - 0.22), 0), 0.0, mat_arc, rc)
+    for k in range(int(L / 3)):    # paving joints across the deck (darker setts every 3 m)
+        x = RAMP_X0 + 1.5 + k * 3.0
+        W.box('RampJoint', (0.12, width - 1.0, 0.05), (x, 0, deck(x + RAMP_X0 * 0 - RAMP_X0 + 0) + 0.12), mat_arc, rc)
     # deck paving surface
     pts = [(0, G + 0.02), (L, G + RAMP_TOP + 0.02), (L, G + RAMP_TOP + 0.12), (0, G + 0.12)]
     extrude_profile('RampDeck', pts, width - 0.9, (RAMP_X0, 0, 0), 0.0, mat_top, rc)
@@ -887,7 +932,7 @@ def build_fire(bronze, granite):
     mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.05; mr.inputs['From Max'].default_value = 0.3
     Ln.new(sub.outputs[0], mr.inputs['Value'])
     cr = n.new('ShaderNodeValToRGB')
-    cr.color_ramp.elements[0].color = W.hexc('#C2410E'); cr.color_ramp.elements[1].color = W.hexc('#FFC877')
+    cr.color_ramp.elements[0].color = W.hexc('#9A2A08'); cr.color_ramp.elements[1].color = W.hexc('#FFB45A')
     e3 = cr.color_ramp.elements.new(0.5); e3.color = W.hexc('#FF8A2A')
     Ln.new(mr.outputs['Result'], cr.inputs['Fac'])
     em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 0.0
@@ -896,7 +941,7 @@ def build_fire(bronze, granite):
     ms = n.new('ShaderNodeMixShader')
     Ln.new(mr.outputs['Result'], ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
     W._finish_material(m, ms.outputs[0], fog=False)
-    W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 40.0
+    W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 14.0
     objs = []
     for i in range(9):
         h = random.uniform(2.0, 3.6) if i else 3.8
@@ -914,9 +959,9 @@ def build_fire(bronze, granite):
     ee.inputs['Color'].default_value = W.hexc('#FF9A3A'); ee.inputs['Strength'].default_value = 0.0
     W._finish_material(me, ee.outputs[0], fog=False)
     W.S['ember_mat'] = me; W.S['ember_emit'] = ee
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.035)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.02)
     et = W.bm_to_obj('EmberT', bm, me, fc); W.hide_template(et)
-    for i in range(24):
+    for i in range(12):
         e = W.instance(et, (0, 0, 0), collection=fc)
         a = random.uniform(0, 6.3); a2 = a + random.uniform(-0.5, 0.5)
         period = random.uniform(40, 90)
@@ -936,18 +981,18 @@ def build_fire(bronze, granite):
     lights = []
     ld = bpy.data.lights.new('FireCore', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 1.2
     lo = bpy.data.objects.new('FireCore', ld); lo.location = (0, 0, FIRE_Z + 1.4); W.link(lo, fc)
-    lo['base'] = 15000.0; lights.append(lo)
+    lo['base'] = 5000.0; lights.append(lo)
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
         ld = bpy.data.lights.new('FireSpill', 'POINT'); ld.color = W.blackbody_rgb(1850); ld.shadow_soft_size = 1.0
         lo = bpy.data.objects.new('FireSpill', ld); lo.location = (6.6 * math.cos(a), 6.6 * math.sin(a), G + T3_Z0 + 7.6)
-        W.link(lo, fc); lo['base'] = 2500.0; lights.append(lo)
+        W.link(lo, fc); lo['base'] = 500.0; lights.append(lo)
     # glow escaping above the entablature round the cap: lights the bronze Zeus from below
     for k in range(4):
         a = k * math.pi / 2
         ld = bpy.data.lights.new('StatueUplight', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 0.8
-        lo = bpy.data.objects.new('StatueUplight', ld); lo.location = (5.6 * math.cos(a), 5.6 * math.sin(a), G + T3_Z1 + 1.2)
-        W.link(lo, fc); lo['base'] = 1800.0; lights.append(lo)
+        lo = bpy.data.objects.new('StatueUplight', ld); lo.location = (9.0 * math.cos(a), 9.0 * math.sin(a), G + CAP_Z1 - 0.5)
+        W.link(lo, fc); lo['base'] = 900.0; lights.append(lo)
     W.S['fire_lights'] = lights
     # an oil lamp at the entrance door
     ld = bpy.data.lights.new('DoorLamp', 'POINT'); ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 0.2
@@ -1141,6 +1186,51 @@ def temple(cc, cx, cy, w, l, colh, lime_plain, roof_tile, rot):
         p.parent = root
 
 
+def dress_merchant(tpl, L, sailed, wood, rope):
+    """Add Hellenistic merchantman details to the toolkit hull: goose-neck (chenoskiskos) stern post,
+    wales, after-deckhouse, forestay and brails on the square sail (bow +X, as make_boat)."""
+    beam, depth, sheer = L * 0.22, L * 0.07, 0.08
+    hz = -depth * 0.55
+    parts = []
+    def gun(t, side):
+        w = beam / 2 * (math.sin(math.pi * t) ** 0.55) + 0.02
+        rise = sheer * L * 0.2 * ((2 * t - 1) ** 2)
+        d = depth * (0.3 + 0.7 * math.sin(math.pi * t) ** 0.4)
+        return Vector(((t - 0.5) * L, side * (w + 0.04), hz + rise + d))
+    bm = bmesh.new()
+    for side in (-1, 1):
+        for dz in (0.0, -0.45):
+            pts = [gun(t, side) + Vector((0, 0, dz)) for t in np.linspace(0.03, 0.97, 16)]
+            W._tube(bm, pts, [0.09] * len(pts), 5)
+    # goose-neck stern ornament curling forward over the stern
+    st = gun(0.0, 0) + Vector((0.2, 0, -0.1))
+    neck = [st + Vector(v) for v in [(0, 0, 0), (-0.5, 0, 0.9), (-0.55, 0, 1.9), (-0.2, 0, 2.6), (0.35, 0, 2.75), (0.6, 0, 2.5)]]
+    W._tube(bm, neck, [0.22, 0.2, 0.17, 0.15, 0.13, 0.1], 8)
+    bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.2,
+                              matrix=Matrix.Translation(neck[-1] + Vector((0.12, 0, -0.05))) @ Matrix.Diagonal((1.6, 0.8, 0.8, 1)))
+    # stem post at the bow
+    bw = gun(1.0, 0)
+    W._tube(bm, [bw + Vector((-0.2, 0, -0.2)), bw + Vector((0.35, 0, 0.9)), bw + Vector((0.3, 0, 1.4))], [0.16, 0.13, 0.1], 6)
+    parts.append(W.bm_to_obj(tpl.name + '_orn', bm, wood, smooth=True))
+    parts.append(W.box(tpl.name + '_cabin', (L * 0.14, beam * 0.5, 1.3), (-L * 0.33, 0, hz + depth * 0.9), wood))
+    if sailed:
+        mast_h = L * 0.6; sw, sh = L * 0.55, mast_h * 0.55; top = mast_h * 0.95
+        bm = bmesh.new()
+        for k in range(1, 8):
+            yy = (k / 8 - 0.5) * sw
+            i = k / 8
+            pts = []
+            for j in np.linspace(0, 1, 7):
+                bil = 0.9 * math.sin(math.pi * i) * math.sin(math.pi * j)
+                pts.append((0.3 + bil + 0.06, yy, top - j * sh))
+            W._tube(bm, pts, [0.03] * 7, 4)
+        W._tube(bm, [(0.1, 0, mast_h), (L * 0.5, 0, hz + depth + 0.6)], [0.03, 0.03], 4)       # forestay
+        for side in (-1, 1):
+            W._tube(bm, [(0.0, 0, mast_h), (-L * 0.1, side * beam * 0.48, hz + depth)], [0.025, 0.025], 4)  # shrouds
+        parts.append(W.bm_to_obj(tpl.name + '_rig', bm, rope, smooth=True))
+    return W.join([tpl] + parts, tpl.name)
+
+
 def build_ships(wood, sail, rope, lamp_m):
     sc = W.coll('Ships')
     mats = dict(wood=wood, sail=sail, rope=rope)
@@ -1150,6 +1240,7 @@ def build_ships(wood, sail, rope, lamp_m):
               for i, (L, s) in enumerate([(24, True), (20, False), (28, False)])]
     galT = [W.make_boat('GalleyT%d' % i, 'galley', L, mats=mats, sail=False, oars=n, collection=sc)
             for i, (L, n) in enumerate([(36, 22), (42, 26)])]
+    merchT = [dress_merchant(t, L, sl, wood, rope) for t, (L, sl) in zip(merchT, [(24, True), (20, False), (28, False)])]
     for o in merchT + galT:
         W.hide_template(o)
 
@@ -1177,9 +1268,9 @@ def build_ships(wood, sail, rope, lamp_m):
     s1 = put(merchT[0], 420, 520, 210)
     s2 = put(merchT[0], -900, 900, 120, scale=0.9)
     # shot 1 foreground merchantman crossing the frame, gulls following
-    hero = W.instance(merchT[0], (-2205, 2735, 0.55), heading_rot(185), 1.0, sc)
+    hero = W.instance(merchT[0], (-2190, 2752, 0.55), heading_rot(190), 1.0, sc)
     hero.keyframe_insert('location', frame=1)
-    hero.location = (-2205 + 2.7 * 9 * math.sin(math.radians(185)), 2735 + 2.7 * 9 * math.cos(math.radians(185)), 0.55)
+    hero.location = (-2190 + 1.6 * 9 * math.sin(math.radians(190)), 2752 + 1.6 * 9 * math.cos(math.radians(190)), 0.55)
     hero.keyframe_insert('location', frame=217)
     W._linear_fcurves(hero)
     for fcv in W.fcurves_of(hero):
@@ -1206,8 +1297,8 @@ def build_people(firewood, donkey_m):
     # keepers in exomis tunics leading donkeys loaded with firewood up the ramp; some carry bundles
     bundleT = None
     k = 0
-    for i, x0 in enumerate([-92.0, -84.0, -76.0, -68.0, -60.0, -52.0, -45.0]):
-        y = 0.9 if i % 2 else -0.9
+    for i, x0 in enumerate([-117.0, -111.0, -104.5, -98.0, -91.5, -85.0, -78.0]):
+        y = 1.1 if i % 2 else 0.2
         p = W.make_person('Keeper%d' % i, height=RNG.uniform(1.62, 1.74), skin=RNG.choice(egy_skin + greek_skin),
                           garment='tunic', cloth=RNG.choice(['#E6DCC6', '#C9BBA0', '#9E3B2E']), beard=i % 2 == 0,
                           headgear=RNG.choice([None, 'cap', None]), headgear_color='#8A7A5E', mats_cache=mc, collection=pc, seed=10 + i)
@@ -1220,8 +1311,8 @@ def build_people(firewood, donkey_m):
         b = W.bm_to_obj('KeeperLoad%d' % i, bm, firewood, pc); b.parent = p
         if i % 2 == 0:
             d = make_donkey('Donkey%d' % i, donkey_m, firewood, pc)
-            dx = x0 - 3.0
-            walk_donkey(d, (dx, -y * 0.9, deck(dx)), (dx + 8.5, -y * 0.9, deck(dx + 8.5)), speed=0.85)
+            dx = x0 + 1.8
+            walk_donkey(d, (dx, -1.3, deck(dx)), (dx + 8.5, -1.3, deck(dx + 8.5)), speed=0.85)
     # two keepers at the door, with an amphora of oil
     for i in range(2):
         p = W.make_person('DoorKeeper%d' % i, 1.68, skin=RNG.choice(egy_skin), garment='tunic', cloth='#E6DCC6',
@@ -1257,6 +1348,8 @@ def build_people(firewood, donkey_m):
             if max(abs(x), abs(y)) > 33 and not (x < -30 and abs(y) < 5):
                 break
         W.instance(rnd.choice(baked), (x, y, G + 0.05), (0, 0, rnd.uniform(0, 6.3)), 1.0, pc)
+    for (x, y, fx, fy) in [(-121, -5.0, 1, 0.3), (-118.5, -8.5, 0.2, 1), (-124, 6.5, 1, -0.5), (-116, -11, -0.3, 1)]:
+        W.instance(rnd.choice(baked), (x, y, float(height_fn(np.array([x]), np.array([y]))[0])), face_rot(fx, fy), 1.0, pc)
     for i in range(14):    # on the podium terrace looking out to sea
         x, y = rnd.uniform(-27, 27), rnd.uniform(17, 28)
         W.instance(rnd.choice(baked), (x, y, G + POD_H), face_rot(rnd.uniform(-0.4, 0.4), 1), 1.0, pc)

@@ -795,12 +795,12 @@ def _armature(bm, axes, r_col, seed, rod_out=0.05):
             stone.append(M)
         # iron bars: rings of radial ties + a few long bars running past the break, bent outward
         side = dn.orthogonal().normalized(); side2 = dn.cross(side)
-        for i in range(n_ + 1):
-            c = a + d * (i / n_)
+        for i in (n_ - 1, n_):                     # radial ties just inside the break
+            c = a + d * (i / n_) - dn * 0.01
             for k in range(4):
                 ang = k * math.pi / 2 + i * 0.4
                 rr = side * math.cos(ang) + side2 * math.sin(ang)
-                iron.append([c + rr * r_col * 0.6, c + rr * r_col * 2.3])
+                iron.append([c + rr * r_col * 0.6, c + rr * r_col * 1.5])
         for k in range(5):
             ang = rnd.uniform(0, 6.28)
             rr = side * math.cos(ang) + side2 * math.sin(ang)
