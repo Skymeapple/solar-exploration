@@ -815,7 +815,7 @@ def build_tower(lime, lime_plain, lime_weath, granite, bronze, paint_red, paint_
             W.instance(triton, (sx * 12.6, sy * 12.6, G + COR_Z1 + 1.6), face_rot(sx, sy), 1.0, tw)
     # inscription on the seaward (north) face
     try:
-        lines = ['ΣΩΣΤΡΑΤΟΣ ΔΕΞΙΦΑΝΟΥ ΚΝΙΔΙΟΣ', 'ΘΕΟΙΣ ΣΩΤΗΡΣΙΝ ΥΠΕΡ ΤΩΝ ΠΛΩΙΖΟΜΕΝΩΝ']
+        lines = ['ΣΩΣΤΡΑΤΟΣ ΔΕΞΙΦΑΝΟΥΣ ΚΝΙΔΙΟΣ', 'ΘΕΟΙΣ ΣΩΤΗΡΣΙΝ ΥΠΕΡ ΤΩΝ ΠΛΩΙΖΟΜΕΝΩΝ']
         zb = T1_Z0 + 9.7
         W.box('InscrBand', (21.5, 0.12, 3.4), (0, t1_half(zb + 1.7) + 0.01, G + zb + 1.7), lime_plain, tw)
         for zz in (zb, zb + 3.4):
