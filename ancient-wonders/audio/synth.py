@@ -195,7 +195,7 @@ VOWELS = {'a': ((730, 1090, 2440), (80, 90, 120)), 'o': ((570, 840, 2410), (70, 
           'i': ((270, 2290, 3010), (60, 100, 120))}
 
 
-def voice(f, dur, amp=1.0, vowel='a', voices=1, vib=5.0):
+def voice(f, dur, amp=1.0, vowel='a', voices=1, vib=5.0, formant_shift=1.0):
     t = t_axis(dur); n = len(t)
     out = np.zeros(n)
     for v in range(voices):
@@ -205,7 +205,7 @@ def voice(f, dur, amp=1.0, vowel='a', voices=1, vib=5.0):
         saw = 2 * (ph - np.floor(ph + 0.5))
         src = lp(saw, 4000) + bp(RNG.normal(0, 1, n), 1000, 5000) * 0.03
         fs, bws = VOWELS[vowel]
-        y = sum(resonator(src, ff, ff / bw, g) for ff, bw, g in zip(fs, bws, (1.0, 0.6, 0.25)))
+        y = sum(resonator(src, ff * formant_shift, ff * formant_shift / bw, g) for ff, bw, g in zip(fs, bws, (1.0, 0.6, 0.25)))
         out += y
     out *= env_adsr(n, 0.15, 0.1, 0.9, min(0.4, dur * 0.3))
     return amp * out / (np.max(np.abs(out)) + 1e-9)
@@ -394,7 +394,9 @@ def apply_reverb(st, ir, wet=0.25):
     out = np.zeros((st.shape[0], 2))
     for ch in range(2):
         w = fftconvolve(st[:, ch], ir[ch])[:st.shape[0]]
-        out[:, ch] = st[:, ch] * (1 - wet) + w * wet * 3.0
+        # wet normalised to the dry signal's level, so `wet` is a true dry/wet balance
+        w *= (np.sqrt(np.mean(st[:, ch] ** 2)) + 1e-12) / (np.sqrt(np.mean(w ** 2)) + 1e-12)
+        out[:, ch] = st[:, ch] * (1 - wet) + w * wet
     return out
 
 
@@ -416,8 +418,12 @@ def master(st, target_rms_db=-19.0, ceiling=0.93):
     rms = np.sqrt(np.mean(st ** 2)) + 1e-12
     g = 10 ** (target_rms_db / 20) / rms
     st = st * g
-    # soft limiter
-    st = np.tanh(st / ceiling) * ceiling
+    # soft-knee limiter: linear below the knee (-6 dBFS), tanh compression above it
+    knee = 0.5
+    a = np.abs(st)
+    over = a > knee
+    room = ceiling - knee
+    st = np.where(over, np.sign(st) * (knee + room * np.tanh((a - knee) / room)), st)
     return st
 
 
@@ -428,3 +434,110 @@ def write_wav(path, st):
     with wave.open(path, 'wb') as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes(pcm.tobytes())
+
+
+# --------------------------------------------------------------------------- round-2 additions
+
+def bed2(fn, dur, amp, **kw):
+    """Independent noise realisations per channel (no rolled copies -> mono-compatible width)."""
+    return np.stack([fn(dur, amp, **kw), fn(dur, amp, **kw)], 1)
+
+
+def hooves(dur, amp=0.2, rate=3.0):
+    """Hoof clops on paving: pairs of short band-passed knocks (donkey/horse walk)."""
+    def clop():
+        m = int(0.09 * SR); t = np.arange(m) / SR
+        k = bp(RNG.normal(0, 1, m), 700, 2600) * np.exp(-t / 0.012)
+        k += 0.5 * np.sin(2 * np.pi * RNG.uniform(320, 420) * t) * np.exp(-t / 0.02)
+        g = np.zeros(int(0.32 * SR)); g[:m] += k; d = int(RNG.uniform(0.11, 0.17) * SR); g[d:d + m] += 0.8 * k
+        return g
+    return scatter_events(dur, rate, clop, amp)
+
+
+def creak(dur, amp=0.15, period=2.5):
+    """Wooden windlass/shaduf creak: friction noise through a sweeping resonator, periodic."""
+    n = int(dur * SR); out = np.zeros((n, 2))
+    t0 = RNG.uniform(0, period)
+    while t0 < dur:
+        m = int(RNG.uniform(0.5, 0.9) * SR); t = np.arange(m) / SR
+        src = RNG.normal(0, 1, m) * (0.6 + 0.4 * np.sin(2 * np.pi * RNG.uniform(25, 45) * t) > 0.7)
+        f = np.linspace(RNG.uniform(280, 360), RNG.uniform(700, 950), m)
+        y = np.zeros(m)
+        for seg in range(8):
+            a, b = seg * m // 8, (seg + 1) * m // 8
+            y[a:b] = resonator(src[a:b], float(f[(a + b) // 2]), 9)
+        y *= np.sin(np.pi * t / t[-1]) ** 0.7
+        y /= np.max(np.abs(y)) + 1e-9
+        place(out, y, t0, amp, RNG.uniform(0.35, 0.65))
+        t0 += period * RNG.uniform(0.93, 1.07)
+    return out
+
+
+def cascade(dur, amp=0.15):
+    """Running water / small falls: broadband splash bed."""
+    return np.stack([noise_bed(dur, 800, 6000, amp, 0.6, 0.25) + noise_bed(dur, 250, 1100, amp * 0.5, 0.3, 0.3)
+                     for _ in range(2)], 1)
+
+
+def dove(f0=None):
+    """Collared/turtle-dove coo, rhythm 1-2-1."""
+    f0 = f0 or RNG.uniform(430, 560)
+    parts = []
+    for L in (0.35, 0.55, 0.3):
+        m = int(L * SR); t = np.arange(m) / SR
+        f = f0 * (1 + 0.06 * np.sin(np.pi * t / L))
+        y = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / L) ** 1.5
+        parts += [y, np.zeros(int(0.12 * SR))]
+    return lp(np.concatenate(parts), 1400)
+
+
+def steps(dur, amp=0.1, rate=1.8):
+    """Sandal steps/scuffs on stone."""
+    def st():
+        m = int(0.07 * SR); t = np.arange(m) / SR
+        return bp(RNG.normal(0, 1, m), 250, 2500) * np.exp(-t / 0.018)
+    return scatter_events(dur, rate, st, amp)
+
+
+def rumble(dur, amp=0.3, t0=0.0, length=3.0):
+    """Earthquake/collapse rumble: 30-120 Hz noise swell with debris crackle."""
+    n = int(dur * SR); out = np.zeros((n, 2))
+    m = int(length * SR); t = np.arange(m) / SR
+    y = lp(RNG.normal(0, 1, m), 120) * np.sin(np.pi * np.clip(t / length, 0, 1)) ** 0.6
+    y += 0.25 * bp(RNG.normal(0, 1, m), 400, 3000) * (RNG.random(m) > 0.995) * np.exp(-t / length)
+    y /= np.max(np.abs(y)) + 1e-9
+    place(out, y, t0, amp, 0.5)
+    return out
+
+
+def haul_chant(dur, amp=0.15, period=2.5, f=105.0):
+    """Work-gang call-and-response grunts on a pulling cycle."""
+    n = int(dur * SR); out = np.zeros((n, 2))
+    t0 = 0.3
+    k = 0
+    while t0 < dur:
+        L = 0.55 if k % 2 == 0 else 0.4
+        y = voice(f * (1.0 if k % 2 == 0 else 0.9), L, 1.0, 'o' if k % 2 == 0 else 'a', voices=6 if k % 2 else 1)
+        place(out, y, t0, amp * (0.8 if k % 2 == 0 else 1.0), 0.4 if k % 2 == 0 else 0.6)
+        t0 += period / 2
+        k += 1
+    return out
+
+
+def ibis_call():
+    """Low nasal croak (sacred ibis / waders)."""
+    m = int(0.45 * SR); t = np.arange(m) / SR
+    f = 260 * (1 - 0.15 * t / t[-1])
+    ph = np.cumsum(f) / SR
+    y = np.sign(np.sin(2 * np.pi * ph)) * 0.5 + np.sin(4 * np.pi * ph) * 0.5
+    return bp(y, 300, 2200) * np.sin(np.pi * t / t[-1]) ** 0.5
+
+
+def keleustes(dur, amp=0.12, period=4.8):
+    """Rowing master's call over the oar stroke."""
+    n = int(dur * SR); out = np.zeros((n, 2))
+    t0 = 0.4
+    while t0 < dur:
+        place(out, voice(RNG.uniform(140, 165), 0.45, 1.0, 'o'), t0, amp, 0.4)
+        t0 += period
+    return out

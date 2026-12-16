@@ -1,1 +1,1 @@
-{"duration": 60.0, "peak_dbfs": -3.64, "rms_dbfs": -18.7, "clipped_fraction": 0.0, "loudness_range_db": 10.8, "stereo_correlation": 0.139, "band_db": {"sub<60": -73.0, "low60-250": -50.2, "mid250-2k": -55.0, "hi2k-6k": -70.0, "air6k+": -88.8}}
+{"duration": 60.0, "peak_dbfs": -3.59, "rms_dbfs": -18.5, "clipped_fraction": 0.0, "loudness_range_db": 9.9, "stereo_correlation": 0.774, "band_db": {"sub<60": -76.2, "low60-250": -50.0, "mid250-2k": -52.5, "hi2k-6k": -67.2, "air6k+": -83.7}}
