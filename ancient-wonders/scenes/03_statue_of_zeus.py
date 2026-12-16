@@ -2640,7 +2640,7 @@ def build(quality):
                                 (8, (115, -175, 46), (-5, 25, 8), 24)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT1)),
         # 2: east facade - slow dolly up the axis behind pilgrims, tilting up to the pediment and Nike acroterion
         W.Shot('east_front', 8, 9, [(0, (84, -9, 2.2), (32, 0, 8.0), 35),
-                                    (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 0.3), 35)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT2)),
+                                    (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 1.8), 35)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT2)),
         # 3: threshold - push through the bronze doors; exposure adapts to the dark cella
         W.Shot('threshold', 17, 7, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
                                     (7, (12.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
@@ -2663,9 +2663,9 @@ def build(quality):
                setup=set_exposure(SIDE_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
                                   focus=[(1, nike_face), (36, nike_face), (120, zeus_eye), (168, zeus_eye)])),
         # 7: closing - wide and low behind the praying pilgrims (orans) at the north-east pool corner: a slow
-        #    pull-back and tilt-up until the god towers over his worshippers (22 mm, camera at eye level)
+        #    pull-back and tilt-up until the god towers over his worshippers (20 mm, camera at eye level)
         W.Shot('closing', 51, 9, [(0, (6.0, 3.0, Z + 1.6), (-6.5, 0.6, Z + 2.8), 24),
-                                  (9, (7.6, 3.0, Z + 1.7), (head.x, 0.2, Z + 6.4), 22)],
+                                  (9, (7.6, 2.4, Z + 1.7), (head.x, 0.2, Z + 5.6), 20)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
     ]
     return shots
