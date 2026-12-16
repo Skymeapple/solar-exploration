@@ -132,8 +132,8 @@ def mat_paving(name='Paving'):
     return m
 
 
-def mat_glaze(name, color, color2=None, rough=0.16, coat=0.35, tilt=0.5, scales=0.0, joint='#0E1626',
-              ch=0.088, cw=0.34, jw=0.011, jitter=0.12, ref=None, rjit=0.06, runs=None, line=None):
+def mat_glaze(name, color, color2=None, rough=0.16, coat=0.35, tilt=0.5, scales=0.0, joint='#6E6A62',
+              ch=0.088, cw=0.34, jw=0.011, jitter=0.12, ref=None, rjit=0.06, runs=None, line=None, scale_col=None, jdepth=0.25):
     """Glazed baked brick: per-brick colour jitter and per-brick facet tilt (breaks up mirror-like
     reflections the way hand-laid glazed bricks do), dark joints, optional moulded scale pattern."""
     m = W._new_mat(name)
@@ -200,7 +200,7 @@ def mat_glaze(name, color, color2=None, rough=0.16, coat=0.35, tilt=0.5, scales=
     # facet tilt + joint groove
     tu = math_('MULTIPLY', math_('SUBTRACT', fu, 0.5), math_('SUBTRACT', rgb.outputs['Red'], 0.5))
     tv = math_('MULTIPLY', math_('SUBTRACT', fv, 0.5), math_('MULTIPLY', math_('SUBTRACT', rgb.outputs['Green'], 0.5), 0.3))
-    hgt = math_('SUBTRACT', math_('MULTIPLY', math_('ADD', tu, tv), tilt), math_('MULTIPLY', jm, 0.25))
+    hgt = math_('SUBTRACT', math_('MULTIPLY', math_('ADD', tu, tv), tilt), math_('MULTIPLY', jm, jdepth))
     if scales > 0:
         vo = n.new('ShaderNodeTexVoronoi'); vo.feature = 'F1'
         vo.inputs['Scale'].default_value = 52.0
@@ -223,6 +223,15 @@ def mat_glaze(name, color, color2=None, rough=0.16, coat=0.35, tilt=0.5, scales=
         rm = n.new('ShaderNodeMix'); rm.data_type = 'RGBA'
         L.new(mk, rm.inputs['Factor']); L.new(colout, rm.inputs['A']); rm.inputs['B'].default_value = W.hexc(runs)
         colout = rm.outputs['Result']
+    if scale_col is not None:   # scale rims glazed ochre (attribute 'scl' from the moulded scale rows)
+        sa = n.new('ShaderNodeAttribute'); sa.attribute_name = 'scl'
+        mr_ = n.new('ShaderNodeMapRange'); mr_.inputs['From Min'].default_value = 0.45; mr_.inputs['From Max'].default_value = 0.85
+        mr_.interpolation_type = 'SMOOTHSTEP'
+        L.new(sa.outputs['Fac'], mr_.inputs['Value'])
+        smx = n.new('ShaderNodeMix'); smx.data_type = 'RGBA'
+        L.new(math_('MULTIPLY', mr_.outputs['Result'], 0.85), smx.inputs['Factor'])
+        L.new(colout, smx.inputs['A']); smx.inputs['B'].default_value = W.hexc(scale_col)
+        colout = smx.outputs['Result']
     if line is not None:     # dark glaze contour from the relief's interpolated 'line' attribute
         la = n.new('ShaderNodeAttribute'); la.attribute_name = 'line'
         lm = math_('LESS_THAN', la.outputs['Fac'], 0.0)
@@ -274,24 +283,25 @@ def build_mats(ref=None):
     M['lionyellow'] = mat_glaze('GlazeLionYellow', '#D8A43E', '#CF9A36', rough=0.18, coat=0.5, tilt=0.3, joint='#5A4020', jitter=0.05, ref=ref)
     M['outline'] = W.mat('GlazeOutline', '#1C1A1E', rough=0.25, coat=0.3)
     # moulded-relief glazes (r3): cream body with yellow-ochre details, warm runs at the edges
-    M['r_cream'] = mat_glaze('GlazeReliefCream', '#EFE3C0', '#E8D6A6', rough=0.16, coat=0.5, tilt=0.35, scales=0.14,
-                             joint='#3A3428', jitter=0.05, ref=ref, line='#1E1B1A', runs='#C9A456')
-    M['r_ochre'] = mat_glaze('GlazeReliefOchre', '#D49A30', '#C98C2A', rough=0.17, coat=0.5, tilt=0.3, joint='#4A3010',
-                             jitter=0.05, ref=ref, line='#1E1B1A', runs='#9A6A1E')
-    M['r_bull'] = mat_glaze('GlazeReliefBull', '#C8913C', '#BC8432', rough=0.18, coat=0.5, tilt=0.3, joint='#3A2A14',
-                            jitter=0.06, ref=ref, line='#1E1B1A', runs='#8E5E22')
-    M['r_bg'] = mat_glaze('GlazeReliefBlueGreen', '#2C8A86', '#3A9C90', rough=0.17, coat=0.5, tilt=0.3, joint='#123030',
-                          jitter=0.05, ref=ref, line='#1E1B1A')
-    M['r_lionwhite'] = mat_glaze('GlazeReliefLionWhite', '#EDE6D2', '#E6DCC2', rough=0.16, coat=0.5, tilt=0.3, joint='#3A3428',
-                                 jitter=0.05, ref=ref, line='#1E1B1A', runs='#C9A456')
-    M['r_lionyellow'] = mat_glaze('GlazeReliefLionYellow', '#D8A43E', '#CF9A36', rough=0.18, coat=0.5, tilt=0.3, joint='#3A2A14',
-                                  jitter=0.05, ref=ref, line='#1E1B1A', runs='#9A6A1E')
-    M['r_mane_y'] = mat_glaze('GlazeReliefManeYellow', '#E2B23A', '#D8A836', rough=0.18, coat=0.5, tilt=0.3, joint='#4A3010',
-                              jitter=0.05, ref=ref, line='#1E1B1A')
-    M['r_mane_r'] = mat_glaze('GlazeReliefManeRed', '#C2502A', '#B84A26', rough=0.18, coat=0.5, tilt=0.3, joint='#3A1A0A',
-                              jitter=0.05, ref=ref, line='#1E1B1A')
-    M['r_line'] = mat_glaze('GlazeReliefLine', '#1E1B1A', '#2A2420', rough=0.22, coat=0.5, tilt=0.2, joint='#0A0A0A',
-                            jitter=0.05, ref=ref)
+    MORTAR = '#6E6A62'      # lime-bitumen mortar, mid-tone: same on the plain wall and the reliefs
+    M['r_cream'] = mat_glaze('GlazeReliefCream', '#EFE3C0', '#E8D6A6', rough=0.16, coat=0.5, tilt=0.35, scales=0.0, scale_col='#C8922E',
+                             joint=MORTAR, jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#C9A456')
+    M['r_ochre'] = mat_glaze('GlazeReliefOchre', '#D49A30', '#C98C2A', rough=0.17, coat=0.5, tilt=0.3, joint=MORTAR,
+                             jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#9A6A1E')
+    M['r_bull'] = mat_glaze('GlazeReliefBull', '#C8913C', '#BC8432', rough=0.18, coat=0.5, tilt=0.3, joint=MORTAR,
+                            jitter=0.06, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#8E5E22')
+    M['r_bg'] = mat_glaze('GlazeReliefBlueGreen', '#2C8A86', '#3A9C90', rough=0.17, coat=0.5, tilt=0.3, joint=MORTAR,
+                          jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E')
+    M['r_lionwhite'] = mat_glaze('GlazeReliefLionWhite', '#EDE6D2', '#E6DCC2', rough=0.16, coat=0.5, tilt=0.3, joint=MORTAR,
+                                 jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#C9A456')
+    M['r_lionyellow'] = mat_glaze('GlazeReliefLionYellow', '#D8A43E', '#CF9A36', rough=0.18, coat=0.5, tilt=0.3, joint=MORTAR,
+                                  jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#9A6A1E')
+    M['r_mane_y'] = mat_glaze('GlazeReliefManeYellow', '#E2B23A', '#D8A836', rough=0.18, coat=0.5, tilt=0.3, joint=MORTAR,
+                              jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E')
+    M['r_mane_r'] = mat_glaze('GlazeReliefManeRed', '#C2502A', '#B84A26', rough=0.18, coat=0.5, tilt=0.3, joint=MORTAR,
+                              jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E')
+    M['r_line'] = mat_glaze('GlazeReliefLine', '#1E1B1A', '#2A2420', rough=0.22, coat=0.5, tilt=0.2, joint=MORTAR,
+                            jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E')
     M['bitbrick'] = W.mat('BitumenBrick', '#5C4636', rough=0.7, var=0.25, var_scale=0.6, var_color='#2E241C',
                           courses=dict(h=0.088, w=0.012, depth=0.5, vjoint=0.34, block_var=0.2))
     M['reedmat'] = W.mat('ReedMatLayer', '#6E5A3C', rough=0.9, bump=0.4, bump_scale=60)
@@ -552,7 +562,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     z1 = max(p[1] + p[2] for p in pts) + 0.03
     xs = _lines_x(x0, x1, step=step_x); zs = _lines_z(0.0, z1, step=step_z)
     PX, PZ = np.meshgrid(xs, zs)
-    hs, ss, mats_g, rs, ds = [], [], [], [], []
+    hs, ss, mats_g, rs, ds, tvs = [], [], [], [], [], []
     hbody = None
     for g in G:
         hg = np.full(PX.shape, -1.0); dg = np.full(PX.shape, 9.0); rg = np.full(PX.shape, 0.05)
@@ -567,10 +577,13 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
         for ((ax, az), (bx, bz), dep, wd) in g.get('creases', []):
             d, _ = _seg(PX, PZ, (ax * sc, az * sc, 0), (bx * sc, bz * sc, 0))
             hg = np.where(hg > 0, hg - dep * np.exp(-(d / (wd * sc)) ** 2), hg)
+        tv = np.zeros(PX.shape)
         if g.get('texture'):     # moulded scales / locks, faded out toward the contour
             tw, th, ta = g['texture']
             fade = np.clip(-dg / 0.02, 0, 1)
-            hg = np.where(hg > 0, hg + fade * _tex_scales(PX, PZ, tw, th, ta), hg)
+            ts = _tex_scales(PX, PZ, tw, th, ta)
+            hg = np.where(hg > 0, hg + fade * ts, hg)
+            tv = fade * (1 - ts / ta)          # 1 at scale rims, 0 at scale centres
         if g.get('body'):
             for (bx, bz, sg, amp) in spec.get('bumps', []):    # shoulder, haunch: anatomical modelling
                 hg = np.where(hg > 0, hg + amp * np.exp(-((PX - bx * sc) ** 2 + (PZ - bz * sc) ** 2) / (2 * (sg * sc) ** 2)), hg)
@@ -582,7 +595,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
         if g.get('leg'):     # a leg's contour stops where it enters the body (no 'bubble' at the shoulder)
             c0 = g['chains'][0][0]
             sg_ = np.where(PZ > c0[1] - 1.3 * c0[2], np.maximum(sg_, 0.02), sg_)
-        hs.append(hg); ss.append(sg_); mats_g.append(g.get('mat', 0)); rs.append(rg); ds.append(-dg)
+        hs.append(hg); ss.append(sg_); mats_g.append(g.get('mat', 0)); rs.append(rg); ds.append(-dg); tvs.append(tv)
     for i, g in enumerate(G):
         if g.get('ride') and hbody is not None:      # near legs, horn, crest lie ON the body
             hs[i] = np.where(hs[i] > 0, hs[i] + 0.85 * hbody, hs[i])
@@ -590,15 +603,18 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     Hs = np.stack(hs); win = np.argmax(Hs, axis=0); h = np.max(Hs, axis=0)
     s_w = np.take_along_axis(np.stack(ss), win[None], 0)[0]
     r_w = np.take_along_axis(np.stack(rs), win[None], 0)[0]
+    t_w = np.take_along_axis(np.stack(tvs), win[None], 0)[0]
     inside = h > 0
     label = np.array(mats_g)[win]
     # dark contour glaze line, as an interpolated attribute so the line is smooth, not stair-stepped:
     # 'line' < 0 inside the line. Thin parts (horn, toes) get a thinner line.
-    line = s_w - np.minimum(0.004, 0.22 * r_w)
+    # (animal pass: no contour line any more -- the silhouette is the modelled rounded edge; the
+    # attribute only marks the eye's dark pupil)
+    line = np.ones(PX.shape)
     for (ex, ez, er) in spec.get('eyes', []):
         de = np.hypot(PX - ex * sc, PZ - ez * sc)
         h = np.where(inside & (de < er * sc * 1.6), h + 0.006 * np.exp(-(de / (er * sc)) ** 2), h)
-        line = np.minimum(line, de - er * sc)
+        line = np.minimum(line, de - 0.55 * er * sc)
     # joints of the wall's brick bond cut into the relief (moulded bricks)
     row = np.floor((PZ + 1e-6) / CH)
     hj = (np.mod(PZ + 1e-6, CH) <= JW + 2e-6)
@@ -609,9 +625,9 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     # boundary is an interpolated iso-line (smooth), not the stair-step of grid cells
     s_all = np.max(np.stack(ds), 0)
     y = np.where(inside, h, np.clip(s_all + 0.005, -0.03, 0.0) - 0.001)
-    y = np.where(joint & (h > 0.012), y - 0.0065, y)
+    # brick joints on the relief: thin (3 mm) mid-tone mortar in the glaze shader, no geometric groove
     edge = np.where(inside, np.clip(1 - s_w / 0.035, 0, 1), 1.0)
-    lab = np.where(inside, label, 2)
+    lab = label
     nz, nx = PX.shape
     idx = -np.ones((nz, nx), dtype=np.int64)
     keep = np.zeros((nz, nx), bool)
@@ -628,7 +644,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     Y4 = np.stack([y[fi[:, 0], fi[:, 1]], y[fi[:, 0], fi[:, 1] + 1], y[fi[:, 0] + 1, fi[:, 1] + 1], y[fi[:, 0] + 1, fi[:, 1]]], 1)
     n2 = (L4 == 2).sum(1)
     top = np.take_along_axis(L4, np.argmax(Y4, 1)[:, None], 1)[:, 0]
-    fmat = np.where(n2 >= 3, 2, np.where(top == 2, 0, top))
+    fmat = top
     me = bpy.data.meshes.new(name)
     me.vertices.add(len(verts)); me.vertices.foreach_set('co', verts.astype(np.float32).ravel())
     me.loops.add(len(faces) * 4); me.loops.foreach_set('vertex_index', faces.astype(np.int32).ravel())
@@ -641,6 +657,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     me.polygons.foreach_set('material_index', fmat.astype(np.int32))
     at = me.attributes.new('edge', 'FLOAT', 'POINT'); at.data.foreach_set('value', edge[keep].astype(np.float32))
     at = me.attributes.new('line', 'FLOAT', 'POINT'); at.data.foreach_set('value', line[keep].astype(np.float32))
+    at = me.attributes.new('scl', 'FLOAT', 'POINT'); at.data.foreach_set('value', t_w[keep].astype(np.float32))
     me.shade_smooth()
     try:
         me.set_sharp_from_angle(angle=math.radians(42))
@@ -652,49 +669,54 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
 
 
 def _talons(fx, fz, back=False):
-    s = -1 if back else 1
-    return [[(fx, fz, 0.022), (fx + s * 0.07, fz - 0.025, 0.014), (fx + s * 0.13, fz - 0.045, 0.008), (fx + s * 0.14, fz - 0.07, 0.004)],
-            [(fx, fz, 0.02), (fx + s * 0.05, fz - 0.045, 0.012), (fx + s * 0.08, fz - 0.07, 0.004)],
-            [(fx, fz, 0.018), (fx - s * 0.06, fz - 0.035, 0.011), (fx - s * 0.085, fz - 0.065, 0.004)]]
+    """Raptor foot: three spread forward toes ending in hooked claws, one hind toe (ochre)."""
+    return [[(fx, fz, 0.03), (fx + 0.07, fz - 0.04, 0.021), (fx + 0.13, fz - 0.07, 0.013), (fx + 0.165, fz - 0.085, 0.007),
+             (fx + 0.18, fz - 0.095, 0.003)],
+            [(fx, fz, 0.028), (fx + 0.04, fz - 0.05, 0.018), (fx + 0.07, fz - 0.08, 0.011), (fx + 0.085, fz - 0.095, 0.004)],
+            [(fx, fz, 0.026), (fx - 0.06, fz - 0.04, 0.017), (fx - 0.10, fz - 0.07, 0.01), (fx - 0.115, fz - 0.09, 0.004)]]
 
 
-DRAGON_SPEC = dict(   # mushhushshu after the Ishtar Gate panels (Berlin / Istanbul)
+DRAGON_SPEC = dict(   # mushhushshu after the Ishtar Gate panels (Pergamon Museum, Berlin)
     groups=[
-        dict(body=True, mat=0, texture=(0.03, 0.024, 0.0045), chains=[
-            # scorpion tail rising and curving forward to a barbed sting
-            [(-0.645, 1.25, 0.007), (-0.67, 1.29, 0.014), (-0.71, 1.33, 0.022), (-0.78, 1.32, 0.03), (-0.84, 1.23, 0.038),
-             (-0.87, 1.08, 0.046), (-0.84, 0.93, 0.056), (-0.75, 0.80, 0.075), (-0.60, 0.71, 0.11),
-             # deep, scaly body
-             (-0.45, 0.67, 0.14), (-0.15, 0.65, 0.13), (0.12, 0.665, 0.135), (0.32, 0.71, 0.145),
-             # long slender serpent neck rising in an S (~45 deg over ~0.3 body-length)
-             (0.43, 0.80, 0.10), (0.50, 0.89, 0.09), (0.54, 0.97, 0.082), (0.58, 1.03, 0.074), (0.63, 1.07, 0.066),
-             # snake head held high above the shoulder, closed mouth
-             (0.69, 1.085, 0.058), (0.77, 1.085, 0.049), (0.85, 1.072, 0.038), (0.91, 1.06, 0.026)],
-            [(-0.67, 1.29, 0.01), (-0.62, 1.30, 0.004)]]),                                   # sting barb
-        dict(mat=0, ride=True, chains=[                                                     # curls behind the head
-            [(0.64, 1.10, 0.022), (0.58, 1.14, 0.019), (0.53, 1.15, 0.016), (0.50, 1.13, 0.013), (0.505, 1.105, 0.01), (0.53, 1.10, 0.008)],
-            [(0.585, 1.03, 0.02), (0.52, 1.05, 0.017), (0.475, 1.04, 0.014), (0.465, 1.01, 0.011), (0.485, 0.995, 0.008)]]),
-        dict(mat=1, ride=True, lift=0.004, chains=[[(0.71, 1.12, 0.022), (0.68, 1.2, 0.016), (0.655, 1.28, 0.012),   # horn
-                                                    (0.64, 1.33, 0.009), (0.652, 1.362, 0.008), (0.68, 1.36, 0.007), (0.686, 1.338, 0.005)]]),
-        dict(mat=1, chains=[[(0.905, 1.057, 0.008), (0.955, 1.05, 0.006), (1.0, 1.066, 0.004)],         # forked tongue
-                            [(0.955, 1.05, 0.006), (1.0, 1.034, 0.004)]]),
-        dict(mat=0, layer=0.7, chains=[[(0.26, 0.66, 0.09), (0.2, 0.47, 0.075), (0.16, 0.29, 0.058), (0.14, 0.12, 0.05),
-                                        (0.15, 0.055, 0.045), (0.255, 0.048, 0.04)]],                   # far foreleg (feline)
-             creases=[((0.205, 0.015), (0.21, 0.07), 0.006, 0.006), ((0.235, 0.015), (0.24, 0.065), 0.006, 0.006)]),
-        dict(mat=0, layer=0.7, chains=[[(-0.52, 0.64, 0.11), (-0.58, 0.46, 0.08), (-0.64, 0.31, 0.052),
-                                        (-0.67, 0.16, 0.047), (-0.67, 0.1, 0.045)]]),                   # far hind leg (eagle)
-        dict(mat=1, layer=0.7, chains=_talons(-0.67, 0.1)),
-        dict(mat=0, ride=True, leg=True, chains=[[(0.34, 0.68, 0.10), (0.44, 0.49, 0.085), (0.49, 0.31, 0.065), (0.52, 0.13, 0.058),
-                                                  (0.535, 0.055, 0.046), (0.645, 0.048, 0.04)]],        # near foreleg + lion paw
-             bumps=[(0.6, 0.05, 0.02, 0.008), (0.63, 0.045, 0.016, 0.006)],
-             creases=[((0.585, 0.012), (0.59, 0.075), 0.007, 0.006), ((0.618, 0.012), (0.622, 0.07), 0.007, 0.006)]),
-        dict(mat=0, ride=True, leg=True, chains=[[(-0.40, 0.64, 0.12), (-0.33, 0.47, 0.09), (-0.36, 0.31, 0.058),
-                                                  (-0.45, 0.16, 0.05), (-0.47, 0.1, 0.045)]]),          # near hind leg, heavy shank
-        dict(mat=1, chains=_talons(-0.47, 0.1)),
+        dict(body=True, mat=0, texture=(0.04, 0.032, 0.006), chains=[
+            # scorpion tail: thick at the rump, rising in an S, tapering to the sting
+            [(-0.62, 1.29, 0.012), (-0.66, 1.30, 0.018), (-0.73, 1.27, 0.025), (-0.80, 1.19, 0.034), (-0.84, 1.07, 0.045),
+             (-0.82, 0.93, 0.058), (-0.74, 0.80, 0.075), (-0.60, 0.72, 0.10),
+             # lean, muscular body: haunch, tucked loins, deep chest, shoulder (depth ~0.37 of length)
+             (-0.42, 0.70, 0.15), (-0.20, 0.73, 0.115), (0.05, 0.71, 0.13), (0.25, 0.68, 0.165), (0.36, 0.73, 0.16),
+             # long neck tapering from a thick base in a smooth S
+             (0.45, 0.84, 0.12), (0.52, 0.96, 0.098), (0.56, 1.07, 0.082), (0.60, 1.15, 0.07), (0.65, 1.20, 0.062),
+             # flat serpent head held level, closed mouth
+             (0.71, 1.225, 0.058), (0.79, 1.23, 0.05), (0.87, 1.22, 0.038), (0.94, 1.205, 0.025), (0.975, 1.198, 0.016)]]),
+        dict(mat=1, lift=0.004, chains=[[(-0.63, 1.29, 0.014), (-0.585, 1.31, 0.009), (-0.56, 1.345, 0.004)]]),   # upturned sting
+        dict(mat=1, ride=True, chains=[                                                     # two curls behind the head
+            [(0.68, 1.25, 0.018), (0.62, 1.29, 0.015), (0.575, 1.285, 0.012), (0.565, 1.255, 0.01), (0.59, 1.245, 0.007)],
+            [(0.64, 1.19, 0.017), (0.58, 1.20, 0.014), (0.535, 1.18, 0.011), (0.535, 1.15, 0.009), (0.56, 1.145, 0.006)]]),
+        dict(mat=1, ride=True, lift=0.004, chains=[[(0.76, 1.26, 0.019), (0.745, 1.33, 0.014), (0.735, 1.40, 0.011),   # straight horn,
+                                                    (0.745, 1.445, 0.009), (0.775, 1.462, 0.007), (0.80, 1.45, 0.005)]]),  # tip curls forward
+        dict(mat=1, chains=[[(0.97, 1.198, 0.008), (1.02, 1.198, 0.006), (1.06, 1.212, 0.0045)],          # forked tongue
+                            [(1.02, 1.198, 0.006), (1.06, 1.183, 0.0045)]]),
+        dict(mat=0, layer=0.7, chains=[[(0.24, 0.62, 0.10), (0.24, 0.46, 0.08), (0.22, 0.34, 0.062), (0.20, 0.22, 0.05),
+                                        (0.19, 0.13, 0.04), (0.20, 0.06, 0.042), (0.25, 0.05, 0.042), (0.32, 0.045, 0.036)]],  # far foreleg
+             bumps=[(0.23, 0.40, 0.04, 0.008)],
+             creases=[((0.265, 0.012), (0.27, 0.07), 0.006, 0.006), ((0.295, 0.012), (0.30, 0.065), 0.006, 0.006)]),
+        dict(mat=0, layer=0.7, texture=(0.02, 0.016, 0.003), chains=[[(-0.55, 0.62, 0.11), (-0.52, 0.46, 0.08), (-0.56, 0.35, 0.056),
+                                        (-0.61, 0.23, 0.042), (-0.63, 0.13, 0.038), (-0.635, 0.10, 0.037)]]),   # far hind leg (raptor)
+        dict(mat=1, layer=0.7, chains=_talons(-0.635, 0.10)),
+        dict(mat=0, ride=True, leg=True, chains=[[(0.37, 0.68, 0.13), (0.42, 0.50, 0.095), (0.45, 0.38, 0.075), (0.48, 0.26, 0.055),
+                                                  (0.50, 0.14, 0.042), (0.52, 0.065, 0.044), (0.58, 0.05, 0.045), (0.65, 0.045, 0.038)]],
+             bumps=[(0.44, 0.42, 0.045, 0.012), (0.60, 0.055, 0.02, 0.007), (0.635, 0.05, 0.016, 0.006)],   # forearm muscle, pads
+             creases=[((0.585, 0.012), (0.59, 0.08), 0.007, 0.006), ((0.618, 0.012), (0.622, 0.075), 0.007, 0.006),
+                      ((0.485, 0.15), (0.515, 0.15), 0.005, 0.008)]),                                        # wrist
+        dict(mat=0, ride=True, leg=True, texture=(0.02, 0.016, 0.003), chains=[[(-0.36, 0.64, 0.135), (-0.28, 0.47, 0.095),
+                                                  (-0.31, 0.36, 0.065), (-0.37, 0.24, 0.045), (-0.40, 0.13, 0.04), (-0.41, 0.10, 0.04)]],
+             bumps=[(-0.33, 0.58, 0.06, 0.012)]),                                                  # near hind leg, scaled shank
+        dict(mat=1, chains=_talons(-0.41, 0.10)),
     ],
-    bumps=[(0.32, 0.70, 0.09, 0.016), (-0.42, 0.66, 0.1, 0.018), (0.05, 0.66, 0.15, 0.006)],
-    creases=[((0.28, 0.6), (-0.4, 0.57), 0.006, 0.012), ((0.77, 1.072), (0.9, 1.056), 0.006, 0.006)],
-    eyes=[(0.755, 1.098, 0.012)])
+    bumps=[(0.36, 0.73, 0.10, 0.02), (-0.42, 0.71, 0.11, 0.022), (0.26, 0.60, 0.09, 0.012), (0.50, 0.92, 0.07, 0.008)],
+    creases=[((0.20, 0.55), (-0.36, 0.60), 0.005, 0.012), ((0.80, 1.207), (0.965, 1.196), 0.006, 0.006),
+             ((0.34, 0.82), (0.30, 0.62), 0.004, 0.012)],
+    eyes=[(0.80, 1.242, 0.013)])
 
 LION_SPEC = dict(    # striding lion of the Processional Way, mouth open, mane in moulded locks
     groups=[
@@ -717,26 +739,38 @@ LION_SPEC = dict(    # striding lion of the Processional Way, mouth open, mane i
     creases=[((0.35, 0.55), (-0.55, 0.53), 0.006, 0.015)],
     eyes=[(0.97, 0.92, 0.014)])
 
-BULL_SPEC = dict(    # aurochs: yellow-brown body, blue-green horns, hooves, tail tuft, belly hair
+BULL_SPEC = dict(    # striding aurochs (rimu): yellow-brown body, blue-green horn, hair tufts and hooves
     groups=[
         dict(body=True, mat=0, chains=[
-            [(-0.95, 0.30, 0.028), (-0.95, 0.5, 0.03), (-0.88, 0.76, 0.04), (-0.72, 0.8, 0.2)],
-            [(-0.68, 0.78, 0.24), (-0.15, 0.79, 0.25), (0.38, 0.83, 0.28), (0.75, 0.82, 0.18), (0.95, 0.78, 0.13), (1.08, 0.6, 0.095)],
-            [(0.38, 0.86, 0.26), (0.28, 0.99, 0.16)], [(0.38, 0.8, 0.26), (0.52, 0.6, 0.22)]]),
-        dict(mat=0, ride=True, chains=[[(0.96, 0.82, 0.04), (0.86, 0.93, 0.035)]]),                           # ear
-        dict(mat=1, ride=True, chains=[[(0.97, 0.9, 0.05), (1.1, 1.05, 0.04), (1.26, 1.085, 0.016)]]),         # horn
-        dict(mat=1, chains=[[(-0.95, 0.34, 0.045), (-0.95, 0.2, 0.06), (-0.94, 0.15, 0.04)]]),                 # tail tuft
-        dict(mat=1, ride=True, chains=[[(0.6, 0.58, 0.045), (0.75, 0.64, 0.04), (0.88, 0.68, 0.03)]]),         # dewlap hair
-        dict(mat=0, layer=0.7, chains=[[(-0.8, 0.55, 0.12), (-0.9, 0.3, 0.06), (-0.94, 0.12, 0.05)]]),
-        dict(mat=0, layer=0.7, chains=[[(0.55, 0.5, 0.09), (0.66, 0.24, 0.058), (0.71, 0.12, 0.05)]]),
-        dict(mat=1, layer=0.7, chains=[[(-0.94, 0.12, 0.06), (-0.92, 0.03, 0.065)], [(0.71, 0.12, 0.058), (0.73, 0.03, 0.062)]]),
-        dict(mat=0, ride=True, leg=True, chains=[[(-0.58, 0.55, 0.12), (-0.5, 0.3, 0.06), (-0.46, 0.12, 0.05)]]),
-        dict(mat=0, ride=True, leg=True, chains=[[(0.36, 0.5, 0.09), (0.3, 0.24, 0.058), (0.3, 0.12, 0.05)]]),
-        dict(mat=1, chains=[[(-0.46, 0.12, 0.06), (-0.44, 0.03, 0.065)], [(0.3, 0.12, 0.058), (0.32, 0.03, 0.062)]]),
+            [(-0.66, 0.80, 0.22), (-0.30, 0.82, 0.215), (0.05, 0.80, 0.245), (0.38, 0.84, 0.27), (0.60, 0.88, 0.20),
+             (0.80, 0.86, 0.15), (0.93, 0.80, 0.13), (1.04, 0.68, 0.10), (1.10, 0.60, 0.085)],
+            [(0.38, 0.86, 0.25), (0.28, 1.0, 0.15)],                     # shoulder hump
+            [(0.38, 0.80, 0.25), (0.50, 0.62, 0.20)],                    # brisket
+            [(0.56, 0.66, 0.08), (0.72, 0.66, 0.06), (0.84, 0.70, 0.04)],  # dewlap
+            [(-0.82, 0.92, 0.03), (-0.92, 0.80, 0.028), (-0.97, 0.55, 0.026), (-0.98, 0.36, 0.025)]]),   # tail
+        dict(mat=0, ride=True, chains=[[(0.88, 0.90, 0.035), (0.80, 0.95, 0.03), (0.76, 0.96, 0.02)]]),     # ear
+        dict(mat=1, ride=True, lift=0.004, chains=[[(0.93, 0.90, 0.04), (0.96, 1.0, 0.034), (1.02, 1.08, 0.026),   # horn, curving
+                                                    (1.10, 1.12, 0.018), (1.18, 1.11, 0.011), (1.22, 1.08, 0.006)]]),   # forward
+        dict(mat=1, texture=(0.03, 0.03, 0.007), chains=[[(-0.98, 0.37, 0.04), (-0.99, 0.25, 0.06), (-0.98, 0.18, 0.04)]]),  # tail tuft
+        dict(mat=1, ride=True, texture=(0.03, 0.03, 0.007), chains=[                       # blue-green hair: dewlap fringe,
+            [(0.55, 0.58, 0.05), (0.70, 0.59, 0.045), (0.84, 0.64, 0.035)],                 # belly, nape
+            [(-0.12, 0.60, 0.035), (0.10, 0.575, 0.042), (0.26, 0.57, 0.04)],
+            [(0.36, 1.06, 0.05), (0.55, 1.04, 0.045), (0.74, 0.98, 0.035)]]),
+        dict(mat=0, layer=0.7, chains=[[(0.30, 0.58, 0.10), (0.27, 0.40, 0.07), (0.22, 0.26, 0.05), (0.19, 0.14, 0.043),
+                                        (0.18, 0.10, 0.04)]], bumps=[(0.28, 0.44, 0.04, 0.008)]),          # far foreleg (back)
+        dict(mat=0, layer=0.7, chains=[[(-0.70, 0.62, 0.13), (-0.74, 0.45, 0.085), (-0.83, 0.30, 0.055), (-0.80, 0.15, 0.044),
+                                        (-0.78, 0.10, 0.04)]]),                                             # far hind leg
+        dict(mat=1, layer=0.7, chains=[[(0.18, 0.09, 0.047), (0.17, 0.03, 0.055)], [(-0.78, 0.09, 0.047), (-0.77, 0.03, 0.055)]]),
+        dict(mat=0, ride=True, leg=True, chains=[[(0.40, 0.60, 0.12), (0.44, 0.42, 0.08), (0.46, 0.27, 0.055), (0.47, 0.14, 0.045),
+                                                  (0.48, 0.10, 0.04)]], bumps=[(0.43, 0.46, 0.045, 0.012)]),  # near foreleg
+        dict(mat=0, ride=True, leg=True, chains=[[(-0.55, 0.66, 0.16), (-0.48, 0.45, 0.10), (-0.55, 0.30, 0.06), (-0.53, 0.15, 0.045),
+                                                  (-0.52, 0.10, 0.04)]], bumps=[(-0.52, 0.56, 0.07, 0.012)]),  # near hind leg
+        dict(mat=1, chains=[[(0.48, 0.09, 0.05), (0.50, 0.03, 0.058)], [(-0.52, 0.09, 0.05), (-0.51, 0.03, 0.058)]]),   # hooves
     ],
-    bumps=[(0.38, 0.86, 0.15, 0.012), (-0.62, 0.8, 0.15, 0.012)],
-    creases=[((0.4, 0.62), (-0.6, 0.6), 0.006, 0.014)],
-    eyes=[(0.99, 0.8, 0.014)])
+    bumps=[(0.38, 0.82, 0.15, 0.018), (-0.60, 0.82, 0.14, 0.018), (0.62, 0.88, 0.10, 0.01), (1.07, 0.64, 0.03, 0.006)],
+    creases=[((0.36, 0.58), (-0.50, 0.62), 0.005, 0.014), ((1.03, 0.61), (1.12, 0.59), 0.006, 0.006),
+             ((0.22, 0.95), (0.30, 0.70), 0.004, 0.014)],
+    eyes=[(0.96, 0.84, 0.014)])
 
 
 def rosette_strip(name, length, mats, spacing=0.62, r=0.2, depth=0.05, border=True):
@@ -1044,9 +1078,10 @@ def build(quality):
     lionA = W.hide_template(moulded_relief('LionReliefA', LION_SPEC, 1.0, (M['r_lionwhite'], M['r_mane_y'], M['r_line']), H=0.1))
     lionB = W.hide_template(moulded_relief('LionReliefB', LION_SPEC, 1.0, (M['r_lionyellow'], M['r_mane_r'], M['r_line']), H=0.1))
     # gate animals: moulded-brick reliefs (scale baked in so the cut joints are true brick size)
-    bull = W.hide_template(moulded_relief('AurochsRelief', BULL_SPEC, 0.95, (M['r_bull'], M['r_bg'], M['r_line'])))
+    bull = W.hide_template(moulded_relief('AurochsRelief', BULL_SPEC, 0.95, (M['r_bull'], M['r_bg'], M['r_line']),
+                                          H=0.11, step_x=0.008, step_z=0.007))
     dragon = W.hide_template(moulded_relief('MushhushshuRelief', DRAGON_SPEC, 0.9, (M['r_cream'], M['r_ochre'], M['r_line']),
-                                            H=0.125, step_x=0.006, step_z=0.005))
+                                            H=0.11, step_x=0.006, step_z=0.005))
     ros10 = W.hide_template(rosette_strip('Rosettes10', 10.0, M))
     ros4 = W.hide_template(rosette_strip('Rosettes4', 4.5, M))
 
