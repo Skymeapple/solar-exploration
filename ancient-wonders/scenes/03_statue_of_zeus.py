@@ -1968,7 +1968,9 @@ def build_people(M):
 QUAL = ['thumb']
 
 
-def set_exposure(v, keys=None, spp_mult=1.0):
+def set_exposure(v, keys=None, spp_mult=1.0, fog=None, focus=None, cam=None):
+    """Per-shot setup: exposure (optionally keyed), samples, interior clamping, aerial fog, and an
+    optional rack focus (focus = list of (frame, xyz) for a keyed focus empty on camera `cam`)."""
     def f():
         sc = bpy.context.scene
         sc.cycles.samples = int(round(W.QUALITY[QUAL[0]][2] * spp_mult))
@@ -1982,7 +1984,21 @@ def set_exposure(v, keys=None, spp_mult=1.0):
             for fr, val in keys:
                 sc.view_settings.exposure = val
                 sc.view_settings.keyframe_insert('exposure', frame=fr)
+        W.set_fog(**(fog or FOG_INT))
+        if focus and cam:
+            co = bpy.data.objects.get(cam)
+            fe = bpy.data.objects.get(cam + '_focus') or bpy.data.objects.new(cam + '_focus', None)
+            if fe.name not in sc.collection.objects:
+                sc.collection.objects.link(fe)
+            W.ease_keys(fe, 'location', [(fr, Vector(p_)) for fr, p_ in focus])
+            co.data.dof.use_dof = True
+            co.data.dof.focus_object = fe
     return f
+
+
+FOG_EXT1 = dict(dist=5000.0, color='#D9CBB0', maxf=0.6, start=250.0, far=(5000.0, 14000.0))
+FOG_EXT2 = dict(dist=8000.0, color='#D9CBB0', maxf=0.5, start=300.0, far=(5000.0, 14000.0))
+FOG_INT = dict(dist=8000.0, color='#D9CBB0', maxf=0.5, start=300.0, far=(5000.0, 14000.0))
 
 
 def build(quality):
@@ -1990,7 +2006,7 @@ def build(quality):
     QUAL[0] = quality
     W.sky(elev=SUN_ELEV, azim=SUN_AZ, sky_strength=0.12, sun_strength=5.0, aerosol=2.4, air=1.0,
           ground_color='#B8A27A', sun_kelvin=3900)
-    W.set_fog(dist=2600, color='#D9CBB0', strength=1.0, maxf=0.85, start=120)
+    W.set_fog(**FOG_EXT1)
 
     M = {}
     M['stucco'] = W.mat('Stucco', '#E6DECD', rough=0.7, var=0.05, var_scale=0.6, bump=0.05, bump_scale=6,
@@ -2067,46 +2083,46 @@ def build(quality):
     build_vegetation(M)
     build_people(M)
 
-    # birds: black kite circling, swallows over the Altis
-    rt, wg = W.make_bird('Kite', span=1.5, color='#2E241C')
-    W.fly_circle(rt, wg, (30, -40), 70, 70, period_s=26, glide=True, flap_hz=0.4)
-    for i in range(6):
-        rt, wg = W.make_bird('Swallow%d' % i, span=0.32, color='#1C2030')
-        W.fly_circle(rt, wg, (random.uniform(20, 70), random.uniform(-20, 20)), random.uniform(8, 18), random.uniform(6, 14),
-                     period_s=random.uniform(4, 7), phase=random.uniform(0, 6), flap_hz=5)
+    # birds: a black kite crossing the valley shot at ~50 m, swallows skimming the forecourt in shot 2
+    W.flock('kite', 1, (125, -254, 71), heading=(0.89, 0.4), mode='line', frames=192, seed=3)
+    W.flock('kite', 1, (60, 30, 55), mode='circle', radius=30, frames=192, seed=4, name='Kite2')
+    W.flock('swallow', 7, (63, 1.5, 6.5), heading=100, mode='loose', frames=216, seed=5)
 
     # ---------------- shots (60 s) ----------------
     Z = SZ
     head = UH(0.02, 0, 0.80)
     nike = U(0.38, -0.29, 0.43) + Vector((0, 0, 1.1))
     eagle_p = Vector((U(0.10, 0.42, 0.58).x, U(0.10, 0.42, 0.58).y, SZ + 11.7))
+    nike_face = Vector((-6.87, -2.18, SZ + 10.55))
+    zeus_eye = UH(0.1, 0, 0.81)
     shots = [
-        # 1: valley establishing - descending drone from over the Alpheios toward the Altis
-        W.Shot('valley', 0, 9, [(0, (175, -420, 118), (-5, 40, 4), 24),
-                                (9, (115, -175, 46), (-5, 25, 8), 24)], setup=set_exposure(EXT_EXPOSURE)),
+        # 1: valley establishing - descending drone from over the Alpheios toward the Altis (kite crosses)
+        W.Shot('valley', 0, 8, [(0, (175, -420, 118), (-5, 40, 4), 24),
+                                (8, (115, -175, 46), (-5, 25, 8), 24)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT1)),
         # 2: east facade - slow dolly up the axis behind pilgrims, tilting up to the pediment and Nike acroterion
-        W.Shot('east_front', 9, 9, [(0, (84, -9, 2.2), (32, 0, 8.0), 35),
-                                    (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 2.0), 35)], setup=set_exposure(EXT_EXPOSURE)),
+        W.Shot('east_front', 8, 9, [(0, (84, -9, 2.2), (32, 0, 8.0), 35),
+                                    (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 1.0), 35)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT2)),
         # 3: threshold - push through the bronze doors; exposure adapts to the dark cella
-        W.Shot('threshold', 18, 8, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
-                                    (8, (11.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
-               setup=set_exposure(EXT_EXPOSURE, [(1, 0.3), (70, 0.6), (192, INT_EXPOSURE)], spp_mult=INT_SPP)),
-        # 4: cella and pool - low crane over the oil; the gold is seen reflected before the god himself
-        W.Shot('pool', 26, 10, [(0, (6.6, -1.3, Z + 1.7), (-2.6, -0.2, Z + 0.9), 35),
-                                (5, (6.9, -1.1, Z + 2.3), (-3.2, 0, Z + 1.8), 35),
-                                (10, (7.8, -0.6, Z + 3.8), (-8.0, 0, Z + 7.6), 35)],
+        W.Shot('threshold', 17, 7, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
+                                    (7, (12.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
+               setup=set_exposure(EXT_EXPOSURE, [(1, -0.1), (60, 0.2), (168, INT_EXPOSURE)], spp_mult=INT_SPP)),
+        # 4: the oil pool - low lateral move along the east kerb; the oil mirrors base, lions and lamps
+        W.Shot('pool', 24, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 2.0), 35),
+                               (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 2.3), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
-        # 5: reveal - 18 mm at eye height on the pool kerb, tilt from the footstool lions to the face
-        W.Shot('reveal', 36, 10, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
-                                  (10, (-1.6, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 1.6), 18)],
+        # 5: reveal - from the gold sandals and lions, pulling back over the pool to a centred heroic low angle
+        W.Shot('reveal', 33, 11, [(0, (-2.3, -2.75, Z + 1.75), (-4.6, -0.3, Z + 1.5), 18),
+                                  (11, (1.9, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 0.5), 24)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
-        # 6: detail - 85 mm crane at gallery height: Nike on the palm, rack across to the eagle sceptre
-        W.Shot('detail', 46, 8, [(0, (4.6, -3.5, Z + 9.4), tuple(nike.lerp(head, 0.62)), 50),
-                                 (8, (2.4, -3.3, Z + 9.7), tuple(nike.lerp(head, 0.68)), 50)], fstop=5.6,
-               setup=set_exposure(INT_EXPOSURE - 0.55, spp_mult=INT_SPP)),
-        # 7: pull back to the door - the god fills the cella
-        W.Shot('pullback', 54, 6, [(0, (3.0, 0, Z + 2.2), (-8.5, 0, Z + 8.6), 30),
-                                   (6, (14.3, 0, Z + 2.4), (-8.5, 0, Z + 7.4), 30)],
-               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
+        # 6: detail - 85 mm from the south gallery, lateral dolly; rack focus from the Nike's wreath to the face
+        W.Shot('detail', 44, 7, [(0, (-3.4, -5.9, Z + 9.4), tuple(nike_face.lerp(zeus_eye, 0.3) - Vector((0, 0, 0.25))), 85),
+                                 (7, (-5.8, -5.9, Z + 9.8), tuple(nike_face.lerp(zeus_eye, 0.72) - Vector((0, 0, 0.2))), 85)],
+               fstop=2.8,
+               setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
+                                  focus=[(1, nike_face), (30, nike_face), (110, zeus_eye), (168, zeus_eye)])),
+        # 7: closing - from the north aisle behind praying pilgrims, slow crane up to the god between the columns
+        W.Shot('aisle', 51, 9, [(0, (6.6, 5.25, Z + 1.55), (-8.5, 0.0, Z + 6.4), 32),
+                                (9, (5.0, 5.0, Z + 3.3), (-8.5, 0.0, Z + 9.0), 32)],
+               setup=set_exposure(INT_EXPOSURE - 0.15, spp_mult=INT_SPP)),
     ]
     return shots
