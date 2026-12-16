@@ -42,9 +42,10 @@ WL = -0.55                              # water level of pools / lagoon (marsh ~
 # column axes
 XS = [-56.3 + i * 5.63 for i in range(21)]          # flank bays 5.63 m
 Y_OUT = 26.0
-FRONT_Y = [-26.0, -19.5, -12.6, -4.8, 4.8, 12.6, 19.5, 26.0]   # graded W front (9.6, 7.8, 6.9, 6.5)
+_k = 26.0 / (4.3 + 7.2 + 6.4 + 5.3)   # brief ratios 8.6 / 7.2 / 6.4 / 5.3 scaled to the 52 m axis
+FRONT_Y = [round(v * _k, 3) for v in (-23.2, -17.9, -11.5, -4.3, 4.3, 11.5, 17.9, 23.2)]   # bays 9.64 / 8.07 / 7.17 / 5.94
 REAR_Y = [-26.0 + 6.5 * i for i in range(9)]                    # 9 equal bays on the E rear
-Y_IN = 19.5
+Y_IN = FRONT_Y[6]                       # inner flank rows align with the 2nd front column
 WALL_IN, WALL_OUT = 12.0, 13.5           # sekos side walls (inner / outer face)
 SEKOS_X0, SEKOS_X1 = -25.0, 30.0         # door wall / back wall
 ANTA_W, ANTA_E = -46.6, 47.2
@@ -126,6 +127,25 @@ def bm_lathe(bm, profile, segs=48, mi=0, cap=True):
 
 def bm_xform(bm, verts, mat):
     bmesh.ops.transform(bm, matrix=mat, verts=verts)
+
+
+def add_veins(m, scale=0.3, color='#A8A49C', amount=0.4):
+    """Thin, meandering grey veins (distorted wave bands) mixed into the marble's base colour."""
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+    tc = n.new('ShaderNodeTexCoord')
+    wv = n.new('ShaderNodeTexWave'); wv.wave_type = 'BANDS'; wv.bands_direction = 'DIAGONAL'
+    wv.inputs['Scale'].default_value = scale
+    wv.inputs['Distortion'].default_value = 9.0
+    wv.inputs['Detail'].default_value = 6.0
+    wv.inputs['Detail Scale'].default_value = 1.5
+    L.new(tc.outputs['Object'], wv.inputs['Vector'])
+    cr = n.new('ShaderNodeValToRGB')
+    els = cr.color_ramp.elements
+    els[0].position = 0.9; els[0].color = (0, 0, 0, 1)
+    els[1].position = 0.985; els[1].color = (1, 1, 1, 1)
+    L.new(wv.outputs['Fac'], cr.inputs['Fac'])
+    W._mix_into_colors(m, cr.outputs['Color'], color, fac_scale=amount)
+    return m
 
 
 def new_obj(name, bm, mats, smooth_all=False):
@@ -326,104 +346,161 @@ def _loft(bm, rings, mi, cap_top=True, cap_bot=True):
     return vr
 
 
-def relief_fig(bm, M, h, rnd, depth=0.6):
-    """Draped standing figure for the sculpted drums, built in local coords (front = -Y),
-    flattened in depth and transformed by M. Materials: 2 drapery, 3 skin, 4 mantle A, 5 mantle B."""
-    before = set(bm.verts)
+def _mi_new(bm, before, mi, smooth=True):
+    for f in bm.faces:
+        if any(v not in before for v in f.verts) and f.material_index == 0:
+            f.material_index = mi; f.smooth = smooth
+
+
+def relief_fig(bm, M, h, rnd, depth=0.6, kind='draped', turn=0.0):
+    """Relief figure for the sculpted drums / pedestals, built in local coords (front = -Y), flattened
+    in depth and transformed by M. kind: 'draped' (chiton + optional mantle), 'veiled' (mantle drawn
+    over the head: Alcestis type), 'hermes' (nude youth, chlamys, petasos), 'thanatos' (nude winged
+    youth with a sword), 'nude' (nude youth with chlamys).
+    Materials: 2 drapery, 3 skin, 4 mantle A, 5 mantle B, 6 painted hair."""
     s = h / 1.7
-    sway = rnd.uniform(-0.05, 0.05)
-    female = rnd.random() < 0.5
+    sway = rnd.uniform(-0.04, 0.04)
     ph = rnd.uniform(0, 6.3)
     segs = 28
-    # chiton: loft from hem to shoulders with deep vertical folds on the front
-    prof = [(0.02, 0.2), (0.1, 0.205), (0.3, 0.18), (0.5, 0.165), (0.62, 0.17 if female else 0.16), (0.7, 0.15),
-            (0.78, 0.165), (0.83, 0.2), (0.86, 0.14), (0.875, 0.06)]
-    rings = []
-    for t, w in prof:
-        z = t * 1.7 * s
-        ring = []
-        for k in range(segs):
-            th = 2 * math.pi * k / segs
-            front = max(0.0, -math.sin(th))
-            fold = 1 + (0.13 * (1 - t) + 0.03) * math.sin(11 * th + ph + t * 2) * front
-            x = math.cos(th) * w * s * fold + sway * math.sin(math.pi * t) * s
-            y = math.sin(th) * w * s * 0.62 * fold * depth
-            ring.append(Vector((x, y, z)))
-        rings.append(ring)
-    _loft(bm, rings, 2)
-    # mantle (himation) draped diagonally over one shoulder down to the knees
-    if rnd.random() < 0.65:
-        mi = 4 if rnd.random() < 0.5 else 5
+    nude = kind in ('hermes', 'thanatos', 'nude')
+    female = (kind == 'veiled') or (kind == 'draped' and rnd.random() < 0.5)
+    all_new = set(bm.verts)
+    def mark(before, mi):
+        _mi_new(bm, before, mi)
+    def ring_loft(prof, mi, fold_amp=0.13, fold_k=11, scale=1.0, tilt=0.0, front_only=False):
         rings = []
-        tilt = rnd.choice((-1, 1)) * 0.12
-        for t, w in [(0.3, 0.205), (0.42, 0.195), (0.55, 0.19), (0.68, 0.18), (0.8, 0.215), (0.84, 0.18)]:
+        for t, w in prof:
             ring = []
             for k in range(segs):
                 th = 2 * math.pi * k / segs
                 front = max(0.0, -math.sin(th))
-                z = (t + tilt * math.cos(th) * (1 if t < 0.8 else 0.3)) * 1.7 * s
-                fold = 1 + 0.07 * math.sin(7 * th - 4 * t + ph) * front
-                x = math.cos(th) * w * s * fold * 1.06 + sway * math.sin(math.pi * t) * s
-                y = math.sin(th) * w * s * 0.66 * fold * depth
+                fold = 1 + (fold_amp * (1 - t) + 0.03) * math.sin(fold_k * th + ph + t * 2) * front
+                z = (t + tilt * math.cos(th)) * 1.7 * s
+                x = math.cos(th) * w * s * fold * scale + sway * math.sin(math.pi * t) * s
+                y = math.sin(th) * w * s * 0.62 * fold * depth * scale
                 ring.append(Vector((x, y, z)))
             rings.append(ring)
         _loft(bm, rings, mi)
-    # neck + head + hair
+    if not nude:
+        ring_loft([(0.02, 0.2), (0.1, 0.205), (0.3, 0.18), (0.5, 0.165), (0.62, 0.17 if female else 0.16), (0.7, 0.15),
+                   (0.78, 0.165), (0.83, 0.2), (0.86, 0.14), (0.875, 0.06)], 2)
+        if kind == 'veiled' or rnd.random() < 0.65:
+            mi = 4 if rnd.random() < 0.5 else 5
+            tilt = rnd.choice((-1, 1)) * 0.12
+            ring_loft([(0.3, 0.205), (0.42, 0.195), (0.55, 0.19), (0.68, 0.18), (0.8, 0.215), (0.84, 0.18)], mi,
+                      fold_amp=0.07, fold_k=7, scale=1.06, tilt=tilt)
+    else:
+        # nude youth: torso, legs in contrapposto
+        b0 = set(bm.verts)
+        ring_loft([(0.5, 0.13), (0.56, 0.145), (0.62, 0.13), (0.7, 0.125), (0.78, 0.16), (0.83, 0.18), (0.855, 0.11), (0.87, 0.05)],
+                  0, fold_amp=0.0)
+        rest = rnd.choice((-1, 1))
+        for side in (-1, 1):
+            hip = Vector((side * 0.085 * s, 0, 0.88 * s))
+            knee = Vector((side * 0.08 * s + (0.04 * s if side == rest else 0), -0.02, 0.47 * s))
+            ank = Vector((side * 0.07 * s + (0.07 * s if side == rest else 0), 0.0, 0.07 * s))
+            W._tube(bm, [hip, knee, ank], [0.08 * s, 0.05 * s, 0.035 * s], 8)
+            bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.05 * s,
+                                      matrix=Matrix.Translation(ank + Vector((0, -0.05 * s, -0.04 * s))) @ Matrix.Diagonal((0.8, 1.7 * depth, 0.5, 1)))
+        mark(b0, 3)
+        # chlamys pinned on the right shoulder, falling down the back and over one arm
+        b0 = set(bm.verts)
+        ring_loft([(0.55, 0.2), (0.68, 0.19), (0.8, 0.21), (0.85, 0.17)], 4 if kind == 'hermes' else 5,
+                  fold_amp=0.1, fold_k=6, scale=1.08, tilt=0.15)
+        if kind == 'thanatos':
+            b0 = set(bm.verts)
+            for side in (-1, 1):
+                for j in range(3):
+                    L = 0.75 - 0.15 * j
+                    a_ = math.radians(35 + 18 * j)
+                    c = Vector((side * (0.18 + 0.5 * L * math.sin(a_)) * s, 0.08, (1.38 + 0.5 * L * math.cos(a_) - 0.12 * j) * s))
+                    bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0,
+                                              matrix=Matrix.Translation(c) @ Matrix.Rotation(-side * a_, 4, 'Y') @
+                                              Matrix.Diagonal((0.07 * s, 0.03, L * 0.5 * s, 1)))
+            mark(b0, 2)
+    # neck, head, painted hair
+    b0 = set(bm.verts)
     hz_ = 1.6 * s
-    r = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.105 * s,
-                                  matrix=Matrix.Translation((sway * 0.2, -0.01, hz_)) @ Matrix.Diagonal((0.9, 1.0 * depth + 0.25, 1.15, 1)))
-    for v in r['verts']:
-        for f in v.link_faces:
-            f.material_index = 3; f.smooth = True
-    r = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.112 * s,
-                                  matrix=Matrix.Translation((sway * 0.2, 0.02, hz_ + 0.04 * s)) @ Matrix.Diagonal((0.95, 0.9 * depth + 0.2, 1.0 if not female else 1.1, 1)))
-    for v in r['verts']:
-        for f in v.link_faces:
-            f.material_index = 2; f.smooth = True
+    bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.105 * s,
+                              matrix=Matrix.Translation((sway * 0.2, -0.01, hz_)) @ Matrix.Rotation(turn, 4, 'Z') @
+                              Matrix.Diagonal((0.9, 1.0 * depth + 0.25, 1.15, 1)))
     W._tube(bm, [Vector((0, 0, 1.45 * s)), Vector((0, -0.01, 1.53 * s))], [0.05 * s, 0.045 * s], 8)
-    # arms: one hanging, one bent across the body or raised
+    mark(b0, 3)
+    b0 = set(bm.verts)
+    if kind == 'veiled':
+        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.13 * s,
+                                  matrix=Matrix.Translation((sway * 0.2, 0.035, hz_ + 0.02 * s)) @ Matrix.Diagonal((1.0, 0.9 * depth + 0.2, 1.15, 1)))
+        mark(b0, 4)
+    else:
+        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.112 * s,
+                                  matrix=Matrix.Translation((sway * 0.2, 0.02, hz_ + 0.035 * s)) @ Matrix.Diagonal((0.97, 0.9 * depth + 0.2, 1.0 if not female else 1.12, 1)))
+        if female:
+            bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.07 * s,
+                                      matrix=Matrix.Translation((0, 0.07, hz_ + 0.02 * s)))
+        mark(b0, 6)
+    if kind == 'hermes':      # petasos
+        b0 = set(bm.verts)
+        bmesh.ops.create_cone(bm, segments=18, radius1=0.2 * s, radius2=0.09 * s, depth=0.06 * s, cap_ends=True,
+                              matrix=Matrix.Translation((0, 0.01, hz_ + 0.11 * s)) @ Matrix.Diagonal((1, depth + 0.1, 1, 1)))
+        mark(b0, 4)
+    # arms (elbows ~120 deg, forearms forward), mitten hands
+    b0 = set(bm.verts)
     for side in (-1, 1):
         sh = Vector((side * 0.19 * s, 0, 1.42 * s))
-        el = Vector((side * 0.23 * s, -0.03, 1.12 * s))
         pose = rnd.random()
-        if pose < 0.4:
-            hand = Vector((side * 0.06 * s, -0.12 * depth, 1.05 * s))
-        elif pose < 0.6 and side > 0:
-            el = Vector((side * 0.32 * s, -0.04, 1.4 * s)); hand = Vector((side * 0.34 * s, -0.06, 1.7 * s))
-        else:
-            hand = Vector((side * 0.22 * s, -0.04, 0.86 * s))
-        a0 = len(bm.verts)
+        if kind == 'thanatos' and side > 0:
+            el = Vector((side * 0.25 * s, -0.04, 1.14 * s)); hand = Vector((side * 0.2 * s, -0.16 * depth, 0.9 * s))
+        elif pose < 0.35:          # forearm across the waist
+            el = Vector((side * 0.24 * s, -0.03, 1.13 * s)); hand = Vector((side * 0.08 * s, -0.14 * depth, 0.98 * s))
+        elif pose < 0.55:          # gesture forward-out
+            el = Vector((side * 0.27 * s, -0.04, 1.16 * s)); hand = Vector((side * 0.36 * s, -0.12 * depth, 1.02 * s))
+        elif pose < 0.68 and side > 0:   # raised to the mantle / veil
+            el = Vector((side * 0.3 * s, -0.05, 1.3 * s)); hand = Vector((side * 0.16 * s, -0.08, 1.58 * s))
+        else:                      # hanging, slightly bent
+            el = Vector((side * 0.23 * s, -0.02, 1.13 * s)); hand = Vector((side * 0.25 * s, -0.06 * depth, 0.86 * s))
         W._tube(bm, [sh, el, hand], [0.065 * s, 0.052 * s, 0.042 * s], 7)
-    for f in bm.faces:
-        if f.material_index == 0 and all(v not in before for v in f.verts):
-            pass
-    new = [v for v in bm.verts if v not in before]
-    for v in new:
-        for f in v.link_faces:
-            if f.material_index == 0:
-                f.material_index = 3
-                f.smooth = True
-    bmesh.ops.transform(bm, matrix=M @ Matrix.Diagonal((1, 1, 1, 1)), verts=new)
+        d = (hand - el).normalized()
+        bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.05 * s,
+                                  matrix=Matrix.Translation(hand + d * 0.06 * s) @ Matrix.Diagonal((0.75, 0.6, 1.2, 1)))
+        if kind == 'thanatos' and side > 0:      # sword
+            W._tube(bm, [hand + d * 0.05 * s, hand + d * 0.65 * s], [0.02 * s, 0.008 * s], 5)
+    mark(b0, 3)
+    new = [v for v in bm.verts if v not in all_new]
+    bmesh.ops.transform(bm, matrix=M @ Matrix.Rotation(turn, 4, 'Z'), verts=new)
+
+
+# Narrative compositions for the drums (BM 1206: Hermes Psychopompos, Thanatos, Alcestis), repeated
+DRUM_COMPOSITIONS = [
+    ['hermes', 'veiled', 'thanatos', 'draped', 'draped', 'veiled', 'draped', 'nude', 'draped'],
+    ['draped', 'veiled', 'draped', 'nude', 'draped', 'draped', 'veiled', 'draped', 'hermes'],
+    ['veiled', 'draped', 'draped', 'thanatos', 'draped', 'veiled', 'draped', 'draped'],
+]
 
 
 def drum_obj(name, mats, mc, seed):
-    """Sculpted lowest drum: a ring of life-size draped figures standing proud (~0.15-0.2 m) of the drum."""
+    """Sculpted lowest drum: a continuous narrative frieze of life-size figures in high relief,
+    overlapping in groups (front figures stand proud ~0.2 m, those behind ~0.1 m)."""
     bm = bmesh.new()
-    bm_lathe(bm, [(0.95, 0.0), (0.95, 0.07), (0.9, 0.11), (0.84, 0.13), (0.84, DRUM_H - 0.13), (0.9, DRUM_H - 0.11),
+    bm_lathe(bm, [(0.95, 0.0), (0.95, 0.07), (0.9, 0.11), (0.82, 0.13), (0.82, DRUM_H - 0.13), (0.9, DRUM_H - 0.11),
                   (0.93, DRUM_H - 0.07), (0.93, DRUM_H - 0.02), (R_LOW - 0.02, DRUM_H)], 72, 1)
-    # mouldings stay marble: re-assign the top/bottom bands
     for f in bm.faces:
         zc = f.calc_center_median().z
         if zc < 0.12 or zc > DRUM_H - 0.12:
             f.material_index = 0
     rnd = random.Random(seed)
-    n = 7
-    for i in range(n):
-        a = 2 * math.pi * (i + rnd.uniform(-0.12, 0.12)) / n
+    comp = DRUM_COMPOSITIONS[seed % len(DRUM_COMPOSITIONS)]
+    n = len(comp)
+    a = rnd.uniform(0, 6.3)
+    for i, kind in enumerate(comp):
+        # groups: tight spacing inside a group (overlap), wider gap between groups
+        gap = 2 * math.pi / n * (0.78 if (i % 3) != 2 else 1.44)
+        layer = 0.0 if i % 2 == 0 else -0.06
         h = rnd.uniform(1.5, 1.62)
-        loc = Vector((math.cos(a) * 0.86, math.sin(a) * 0.86, 0.13))
+        rr = 0.86 + layer
+        loc = Vector((math.cos(a) * rr, math.sin(a) * rr, 0.13))
         M = Matrix.Translation(loc) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z')
-        relief_fig(bm, M, h, rnd, depth=0.75)
+        relief_fig(bm, M, h, rnd, depth=0.8 if layer == 0 else 0.6, kind=kind, turn=rnd.uniform(-0.35, 0.35))
+        a += gap
     return new_obj(name, bm, list(mats))
 
 
@@ -443,155 +520,266 @@ def pedestal_obj(name, mats, mc, seed):
         for j in range(3):
             loc = out * 1.1 + tang * (-0.7 + 0.7 * j) + Vector((0, 0, 0.3))
             M = Matrix.Translation(loc) @ Matrix.Rotation(a + math.pi / 2, 4, 'Z')
-            relief_fig(bm, M, rnd.uniform(1.18, 1.26), rnd, depth=0.7)
+            relief_fig(bm, M, rnd.uniform(1.18, 1.26), rnd, depth=0.7,
+                       kind=['draped', 'veiled', 'hermes', 'draped', 'nude', 'veiled'][(side * 3 + j + seed) % 6], turn=rnd.uniform(-0.3, 0.3))
     return new_obj(name, bm, list(mats))
 
 
 # ----------------------------------------------------------------------------
 # figures, animals
 # ----------------------------------------------------------------------------
+# people, animals, birds (built BEFORE the large instancing: hold()/join slow down with many objects)
+# ----------------------------------------------------------------------------
 
 SKINS = ['#C99A78', '#B98563', '#D2A583', '#A87652', '#BF8E6A']
 CLOTHS = ['#EDE6D6', '#D9A43A', '#A4373A', '#3E5A8C', '#B5823C', '#EDE6D6', '#E4DCCB']
+HAIRS = ['#2A1E16', '#3A2A1C', '#1E1712', '#5A4030']
+NX = 21.0                                # naiskos centre (x)
+SX0, SZ0 = NX + 1.6, Z0 + 1.5            # cult statue position / naiskos floor
+HERO = (-262.0, -52.0)                   # shot-2 reed bed by the hero pool (SW of the altar)
 
 
-def add_veil(root, color, mc, height=1.62):
-    s = height / 1.7
-    key = ('veil', color)
-    if key not in mc:
-        mc[key] = W.mat('veil_' + color, color, 0.9, translucent=0.1, var=0.08, var_scale=20)
-    m = mc[key]
-    bm = bmesh.new()
-    rings = []
-    prof = [(0.0, 1.735), (0.07, 1.725), (0.106, 1.67), (0.112, 1.6), (0.122, 1.52), (0.17, 1.44), (0.2, 1.32), (0.2, 1.12)]
-    segs = 18
-    for r, z in prof:
-        ring = []
-        for k in range(segs):
-            th = 2 * math.pi * k / segs
-            # open in front of the face (front = -Y)
-            ring.append(bm.verts.new((math.cos(th) * r * s, (math.sin(th) * r * 1.05 + 0.02) * s, z * s)))
-        rings.append(ring)
-    for j in range(len(rings) - 1):
-        for k in range(segs):
-            th = 2 * math.pi * (k + 0.5) / segs
-            if j >= 1 and math.sin(th) < -0.42:      # face opening
-                continue
-            if j >= 4 and math.sin(th) < -0.05:     # open in front of the chest
-                continue
-            bm.faces.new((rings[j][k], rings[j][(k + 1) % segs], rings[j + 1][(k + 1) % segs], rings[j + 1][k]))
-    o = W.bm_to_obj(root.name + '_veil', bm, m, smooth=True)
-    sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.01
-    o.parent = root
-    return o
-
-
-def worshipper(name, mc, seed, coll=None, role='lay'):
+def worshipper(name, mc, seed, coll=None, role='lay', pose=None):
     rnd = random.Random(seed)
     female = rnd.random() < 0.5
     h = rnd.uniform(1.55, 1.66) if female else rnd.uniform(1.64, 1.78)
-    kw = dict(height=h, skin=rnd.choice(SKINS), mats_cache=mc, collection=coll, seed=seed, female=female,
-              hair=rnd.choice(['#2A1E16', '#3A2A1C', '#1E1712', '#5A4030']))
-    if role == 'priest':      # the Megabyzos
-        p = W.make_person(name, height=1.74, skin='#C99A78', garment='robe', cloth='#6B1F3A', cloth2='#6B1F3A',
-                          headgear='polos', headgear_color='#E8D9B0', mats_cache=mc, collection=coll, seed=seed)
-        bm = bmesh.new(); W._tube(bm, [(0.26, -0.12, 0.0), (0.26, -0.14, 2.05)], [0.022, 0.018], 6)
-        st = W.bm_to_obj(name + '_staff', bm, mc['gold']); st.parent = p
+    com = dict(mats_cache=mc, collection=coll, seed=seed, sandals=True, pose=pose)
+    if role == 'priest':      # the Megabyzos: eunuch priest with a Persian title -> tall soft tiara
+        p = W.make_person(name, height=1.74, skin='#C99A78', garment='robe', cloth='#6B1F3A', cloth2='#E8D9B0',
+                          headgear='tiara_persian', headgear_color='#E8D9B0', beard=False, hair='#2A1E16',
+                          hair_style='greek_short', belt_color='#D4AF37', **com)
+        p['female'] = False
         return p
-    if role == 'melissa':
-        p = W.make_person(name, height=rnd.uniform(1.52, 1.62), skin=rnd.choice(SKINS[:3]), garment='chiton', cloth='#F3EEE2',
-                          headgear='fillet', headgear_color='#D4AF37', female=True, mats_cache=mc, collection=coll, seed=seed,
-                          belt_color='#D9A43A')
+    if role == 'melissa':     # priestesses ("bees"): white chiton, gold fillet
+        p = W.make_person(name, height=rnd.uniform(1.52, 1.62), skin=rnd.choice(SKINS[:3]), garment='chiton',
+                          cloth='#F3EEE2', cloth2='#E9DFC6', headgear='fillet', headgear_color='#D4AF37', female=True,
+                          belt_color='#D9A43A', hair=rnd.choice(HAIRS), **com)
+        p['female'] = True
+        return p
+    if role == 'piper':       # aulos player: short chiton, wreath-like fillet
+        p = W.make_person(name, height=rnd.uniform(1.66, 1.74), skin=rnd.choice(SKINS), garment='chiton',
+                          cloth=rnd.choice(['#A4373A', '#EDE6D6']), headgear='fillet', headgear_color='#6E8A3A',
+                          hair_style='greek_short', beard=False, hair=rnd.choice(HAIRS), **com)
+        p['female'] = False
         return p
     if female:
         c1 = rnd.choice(CLOTHS); c2 = rnd.choice([c for c in CLOTHS if c != c1])
-        p = W.make_person(name, garment='chiton', cloth=c1, cloth2=c2, **kw)
-        if rnd.random() < 0.8:
-            add_veil(p, c2, mc, h)
+        p = W.make_person(name, height=h, skin=rnd.choice(SKINS), garment='chiton', cloth=c1, cloth2=c2, female=True,
+                          head_shawl=(c2 if rnd.random() < 0.75 else None), hair=rnd.choice(HAIRS), **com)
     else:
         c1 = rnd.choice(['#EDE6D6', '#E4DCCB', '#D9A43A', '#EDE6D6'])
         c2 = rnd.choice(['#A4373A', '#3E5A8C', '#B5823C', '#EDE6D6', '#6E6A5C'])
-        p = W.make_person(name, garment=rnd.choice(['himation', 'chiton']), cloth=c1, cloth2=c2,
-                          beard=rnd.random() < 0.65, **kw)
+        g = rnd.choice(['himation', 'chiton', 'chiton', 'himation', 'exomis'])
+        hg = rnd.choice([None, None, None, 'petasos', 'pilos']) if g != 'himation' else None
+        p = W.make_person(name, height=h, skin=rnd.choice(SKINS), garment=g, cloth=c1,
+                          cloth2=(c2 if g != 'exomis' else None), headgear=hg, headgear_color='#8A7350',
+                          beard=rnd.random() < 0.65, hair_style='greek_short', hair=rnd.choice(HAIRS), **com)
+    p['female'] = female
     return p
 
 
-def walk_turning(root, path, speed=1.0, fps=24):
-    """W.walk plus heading keys at every corner (W.walk only orients along the first segment)."""
-    W.walk(root, path, speed=speed, fps=fps)
-    pts = [Vector(p) for p in path]
-    f = 1.0
-    prev = None
-    for i in range(len(pts) - 1):
-        dv = pts[i + 1] - pts[i]
-        L = dv.length
-        h = math.atan2(-dv.x, dv.y) + math.pi
-        if prev is not None:
-            while h - prev > math.pi: h -= 2 * math.pi
-            while h - prev < -math.pi: h += 2 * math.pi
-        f1 = f + L / speed * fps
-        tr = min(12, (f1 - f) / 3)
-        root.rotation_euler = (0, 0, h)
-        root.keyframe_insert('rotation_euler', index=2, frame=f + (tr if i else 0))
-        root.keyframe_insert('rotation_euler', index=2, frame=f1 - tr)
-        prev = h; f = f1
-    return root
+def flame_mat(name='Flame', strength=3.0):
+    """Film 07 approach: lathe tongues; 4D noise minus height -> #9A2A08..#FF8A2A..#FFB45A emission,
+    transparent where the noise falls off (soft ragged edges, no hard cones)."""
+    m = W._new_mat(name)
+    nt = m.node_tree; n = nt.nodes; Ln = nt.links
+    tc = n.new('ShaderNodeTexCoord')
+    nz = n.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'
+    nz.inputs['Scale'].default_value = 1.8; nz.inputs['Detail'].default_value = 4
+    mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1, 1, 0.45)
+    Ln.new(tc.outputs['Object'], mp.inputs['Vector']); Ln.new(mp.outputs[0], nz.inputs['Vector'])
+    sep = n.new('ShaderNodeSeparateXYZ'); Ln.new(tc.outputs['Generated'], sep.inputs[0])
+    hgt = n.new('ShaderNodeMapRange'); hgt.inputs['To Min'].default_value = 0.0; hgt.inputs['To Max'].default_value = 0.55
+    Ln.new(sep.outputs['Z'], hgt.inputs['Value'])
+    sub = n.new('ShaderNodeMath'); sub.operation = 'SUBTRACT'
+    Ln.new(nz.outputs['Fac'], sub.inputs[0]); Ln.new(hgt.outputs['Result'], sub.inputs[1])
+    mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.05; mr.inputs['From Max'].default_value = 0.3
+    Ln.new(sub.outputs[0], mr.inputs['Value'])
+    cr = n.new('ShaderNodeValToRGB')
+    cr.color_ramp.elements[0].color = W.hexc('#9A2A08'); cr.color_ramp.elements[1].color = W.hexc('#FFB45A')
+    e3 = cr.color_ramp.elements.new(0.5); e3.color = W.hexc('#FF8A2A')
+    Ln.new(mr.outputs['Result'], cr.inputs['Fac'])
+    em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = strength
+    Ln.new(cr.outputs['Color'], em.inputs['Color'])
+    tr = n.new('ShaderNodeBsdfTransparent')
+    ms = n.new('ShaderNodeMixShader')
+    Ln.new(mr.outputs['Result'], ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
+    W._finish_material(m, ms.outputs[0], fog=False)
+    # flicker: move through the 4th noise dimension
+    wv = nz.inputs['W']
+    wv.default_value = 0.0; wv.keyframe_insert('default_value', frame=1)
+    wv.default_value = 30.0; wv.keyframe_insert('default_value', frame=361)
+    try:
+        W._linear_fcurves(nt)
+        for fc in W.fcurves_of(nt):
+            fc.modifiers.new('CYCLES')
+    except Exception:
+        pass
+    return m
 
 
-def deer(name, mats, stag=False, coll=None):
-    """Fallow deer: skin-modifier body + separately pivoted neck/head (for the head-lift)."""
-    m_coat, m_dark = mats
-    J = [(-0.45, 0, 0.86), (0.0, 0, 0.9), (0.38, 0, 0.92),               # 0 rump 1 belly 2 chest
-         (0.36, -0.1, 0.8), (0.38, -0.1, 0.45), (0.36, -0.1, 0.03),      # 3-5 front L
-         (0.36, 0.1, 0.8), (0.34, 0.1, 0.45), (0.36, 0.1, 0.03),         # 6-8 front R
-         (-0.45, -0.1, 0.8), (-0.55, -0.1, 0.45), (-0.47, -0.1, 0.03),   # 9-11 hind L
-         (-0.45, 0.1, 0.8), (-0.52, 0.1, 0.45), (-0.47, 0.1, 0.03),      # 12-14 hind R
-         (-0.6, 0, 0.9)]                                                  # 15 tail
-    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (2, 6), (6, 7), (7, 8), (0, 9), (9, 10), (10, 11), (0, 12), (12, 13), (13, 14), (0, 15)]
-    R = [(0.17, 0.2), (0.17, 0.2), (0.15, 0.2), (0.06, 0.06), (0.03, 0.03), (0.022, 0.022), (0.06, 0.06), (0.03, 0.03),
-         (0.022, 0.022), (0.08, 0.08), (0.035, 0.035), (0.022, 0.022), (0.08, 0.08), (0.035, 0.035), (0.022, 0.022), (0.04, 0.03)]
-    body = W.skeleton_statue(name + '_body', J, B, R, m_coat, subdiv=1)
-    root = bpy.data.objects.new(name, None); W.link(root, coll)
-    body.parent = root
-    piv = bpy.data.objects.new(name + '_neckP', None); W.link(piv, coll)
-    piv.parent = root; piv.location = (0.42, 0, 0.98)
-    hj = [(0, 0, 0), (0.14, 0, 0.22), (0.21, 0, 0.3), (0.4, 0, 0.24)]
-    hr = [(0.1, 0.09), (0.065, 0.06), (0.07, 0.06), (0.03, 0.035)]
-    head = W.skeleton_statue(name + '_head', hj, [(0, 1), (1, 2), (2, 3)], hr, m_coat, subdiv=1)
-    head.parent = piv
+def add_flames(name, center, n, h, r, mat, rnd, spread=(1.0, 1.0), coll=None):
+    out = []
+    for i in range(n):
+        hh = rnd.uniform(*h) if i else h[1] * 1.08
+        rr = rnd.uniform(*r) if i else r[1]
+        prof = [(0.001, 0), (rr * 0.8, hh * 0.08), (rr, hh * 0.22), (rr * 0.75, hh * 0.5), (rr * 0.35, hh * 0.8), (0.0, hh)]
+        fl = W.lathe('%s%d' % (name, i), prof, segs=12, mat=mat, collection=coll)
+        a = rnd.uniform(0, 6.3); d = 0 if i == 0 else math.sqrt(rnd.random())
+        fl.location = (center[0] + d * math.cos(a) * spread[0], center[1] + d * math.sin(a) * spread[1], center[2])
+        fl.rotation_euler = (rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), rnd.uniform(0, 6.3))
+        out.append(fl)
+    return out
+
+
+def build_life(S, M):
+    """People, held props, bull, deer and birds."""
+    mc = M['mc']
+    ppl = W.coll('People')
+    jar_m = W.mat('HydriaClay', '#B5653A', 0.45, var=0.08, var_scale=10, spec=0.5)
+    basket_m = W.mat('Wicker', '#B08A52', 0.85, var=0.25, var_scale=60, var_color='#8A6A3A')
+    pipe_m = W.mat('AulosReed', '#C9B27A', 0.45, var=0.1, var_scale=30)
+    wood = W.mat('StaffWood', '#5E4430', 0.6)
+
+    def hydria(nm):
+        o = W.lathe(nm, [(0.0, 0.0), (0.07, 0.01), (0.13, 0.12), (0.15, 0.22), (0.11, 0.32), (0.05, 0.36),
+                         (0.045, 0.42), (0.07, 0.44)], 14, jar_m, collection=ppl)
+        return o
+
+    def kanoun(nm):
+        o = W.lathe(nm, [(0.0, 0.0), (0.16, 0.0), (0.24, 0.07), (0.26, 0.1), (0.0, 0.1)], 16, basket_m, collection=ppl)
+        return o
+
+    # procession route: sacred way -> past the altar court (north side) -> up the 13 steps -> pronaos
+    route = [(-190.0, 4.0, 0.12), (-124.0, 4.0, 0.12), (-120.0, 24.0, 0.05), (-90.0, 24.5, 0.05), (-72.0, 9.0, 0.05),
+             (-63.9, 6.0, 0.0), (-59.2, 6.0, Z0), (-52.0, 6.0, Z0), (-42.0, 6.2, Z0)]
+    route = [Vector(p) for p in route]
+    seglen = [(route[i + 1] - route[i]).length for i in range(len(route) - 1)]
+    total = sum(seglen)
+
+    def route_from(s0):
+        out = []; acc = 0.0
+        for i, L in enumerate(seglen):
+            if acc + L > s0:
+                if not out:
+                    out.append(route[i].lerp(route[i + 1], (s0 - acc) / L))
+                out.append(route[i + 1])
+            acc += L
+        return [tuple(p) for p in out] if len(out) > 1 else None
+    rp = random.Random(33)
+    s_vals = []
+    s = 60.0
+    while s < total - 22:
+        s_vals.append(s)
+        s += rp.uniform(1.6, 3.4)
+    roles = ['melissa', 'melissa', 'melissa', 'lay', 'lay']
+    for i, s0 in enumerate(s_vals[:34]):
+        pth = route_from(s0)
+        if pth is None:
+            continue
+        lat = rp.uniform(-1.4, 1.4)
+        pth = [(p[0], p[1] + lat, p[2]) for p in pth]
+        role = roles[i] if i < len(roles) else 'lay'
+        p = worshipper('Pilgrim%d' % i, mc, 500 + i, ppl, role)
+        k = i % 4
+        if role == 'lay' and k == 1 and p['female']:
+            W.hold(hydria('Hydria%d' % i), p, 'L', pose='shoulder', offset=(0, 0.12, 0.1))
+        elif role == 'lay' and k == 2:
+            W.hold(kanoun('Kanoun%d' % i), p, 'L', pose='front', offset=(0, -0.05, 0.0))
+        W.walk(p, pth, speed=rp.uniform(0.85, 1.05), knee=True, turn=True, seed=i)
+
+    # the sacrificial bull: white, gilded horns, garland; led into the altar court by two attendants,
+    # the two aulos players walk ahead of it and step aside south of the altar steps
+    BY = -3.5
+    bull = W.make_cattle('Bull', height=1.42, coat='white', horn_len=0.5, collection=ppl, seed=7)
+    hn = bpy.data.objects.get('Bull_horns')
+    if hn is not None:
+        for sl in hn.material_slots:
+            sl.material = M['gold']
+    u = 1.42
     bm = bmesh.new()
+    pts = [(0.2 * u * math.cos(a), -0.1 * u + 0.04 * u * math.sin(a), 0.06 * u + 0.21 * u * math.sin(a))
+           for a in np.linspace(0, 2 * math.pi, 17)]
+    W._tube(bm, pts, [0.045 * u] * len(pts), 6)
+    gl = W.bm_to_obj('BullGarland', bm, W.mat('Garland', '#7E8E3A', 0.8, var=0.45, var_scale=40, var_color='#D9B040'), ppl, smooth=True)
+    gl.parent = bull.neck
+    bull.root.location = (-119.0, BY, 0.1)
+    W.walk_quadruped(bull, [(-119.0, BY, 0.1), (-111.6, BY, 0.1)], speed=0.68, end_frame=1440)
+    for j, (dy, sd) in enumerate(((1.0, 'L'), (-1.0, 'R'))):
+        p = worshipper('BullLeader%d' % j, mc, 702 + j * 3, ppl)
+        W.hold(None, p, sd, pose='front')
+        W.walk(p, [(-118.3, BY + dy, 0.1), (-110.9, BY + dy, 0.1)], speed=0.68, knee=True, turn=True, seed=70 + j)
+    for j, (y0, y1) in enumerate(((BY - 0.7, -7.4), (BY + 0.7, -8.6))):
+        p = worshipper('Piper%d' % j, mc, 720 + j, ppl, 'piper')
+        for sd, xo in (('L', 0.05), ('R', -0.05)):
+            pp = W.box('Aulos%d%s' % (j, sd), (0.025, 0.025, 0.42), (0, 0, 0), pipe_m, rot=(math.radians(-55), 0, 0))
+            W.link(pp, ppl)
+            W.hold(pp, p, sd, pose='front', offset=(xo, -0.05, 0.12))
+        W.walk(p, [(-115.2, y0, 0.1), (-113.0, y0, 0.1), (-111.4 + 0.6 * j, y1, 0.1)], speed=0.68, knee=True,
+               turn=True, seed=80 + j)
+
+    # static crowd templates with varied poses (baked)
+    poses = ['arms_down', 'greet', 'raised', 'arms_down', 'hand_on_hip', 'arm_forward', 'arms_down', 'greet',
+             'raised', 'arms_down', 'arm_forward', 'arms_down']
+    static_tpl = []
+    for i, ps in enumerate(poses):
+        st = worshipper('StaticT%d' % i, mc, 800 + i, ppl, pose=ps)
+        static_tpl.append(W.bake_person(st, 'StaticP%d' % i))
+    for t in static_tpl:
+        W.hide_template(t)
+    S['static_tpl'] = static_tpl
+
+    # the Megabyzos on the altar steps with two Melissai, facing the arriving victim (west)
+    mg = worshipper('Megabyzos', mc, 900, ppl, 'priest')
+    staff = W.box('MegabyzosStaff', (0.03, 0.03, 1.9), (0, 0, 0), M['gold']); W.link(staff, ppl)
+    W.hold(staff, mg, 'L', pose='front', offset=(0, 0, 0.35))
+    mg.location = (ALTAR_X - 2.0, 0.4, 1.5); mg.rotation_euler = (0, 0, -math.pi / 2)
+    for j, yy in enumerate((-2.0, 2.0)):
+        m_ = worshipper('Melissa%d' % j, mc, 910 + j, ppl, 'melissa', pose=('arm_forward' if j else 'greet'))
+        m_.location = (ALTAR_X - 3.0, yy, 1.5); m_.rotation_euler = (0, 0, -math.pi / 2 + (0.3 if yy < 0 else -0.3))
+    # kosmeteirai (dressers of the goddess) before the naiskos
+    for j, yy in enumerate((-1.6, 1.8)):
+        k_ = worshipper('Kosmeteira%d' % j, mc, 950 + j, ppl, 'melissa', pose=('raised' if j else 'greet'))
+        k_.location = (NX - 5.6, yy, Z0); k_.rotation_euler = (0, 0, math.pi / 2)
+
+    # ---- animals ----
+    ani = W.coll('Animals')
+    # the goddess's deer: gilded statuettes flanking the cult image
     for s in (-1, 1):
-        W._tube(bm, [(0.18, s * 0.04, 0.35), (0.14, s * 0.13, 0.43)], [0.025, 0.01], 5)     # ears
-        if stag:
-            W._tube(bm, [(0.2, s * 0.03, 0.35), (0.16, s * 0.1, 0.58), (0.1, s * 0.2, 0.73), (0.02, s * 0.22, 0.8)], [0.018, 0.014, 0.03, 0.01], 5)
-    ex = W.bm_to_obj(name + '_ears', bm, m_dark, smooth=True); ex.parent = piv
-    root['neck'] = piv.name
-    return root
+        dr = W.make_deer('StatueDeer%d' % s, height=0.72, sex='doe', collection=ani, seed=40 + s)
+        for o in [dr.root] + list(dr.root.children_recursive):
+            if o.type == 'MESH':
+                for sl in o.material_slots:
+                    sl.material = M['statue_gold']
+        dr.root.location = (SX0 - 0.1, s * 0.95, SZ0 + 1.1); dr.root.rotation_euler = (0, 0, -math.pi / 2)
+    # tame sacred fallow deer grazing in the meadow ~125 m SW of the altar (shot 2)
+    dcam = Vector((HERO[0] - 4.0, HERO[1] + 1.0, 0))
+    dvec = (Vector((-30.0, 0.0, 0)) - dcam).normalized()
+    dperp = Vector((dvec.y, -dvec.x, 0))
+    for i, (dd, off, sex, rz) in enumerate([(31, 3.4, 'buck', 2.6), (34, 5.2, 'doe', 3.4), (38, 2.4, 'doe', 1.9),
+                                            (36, 7.0, 'doe', 3.0), (41, 5.0, 'doe', 2.3)]):
+        d = W.make_deer('Deer%d' % i, height=(0.92 if sex == 'buck' else 0.8), sex=sex, collection=ani, seed=60 + i)
+        pp = dcam + dvec * dd + dperp * off
+        d.root.location = (pp.x, pp.y, hz(pp.x, pp.y) - 0.02)
+        d.root.rotation_euler = (0, 0, rz + math.pi / 2)
+        W.graze(d, 1, 1440, seed=i)
 
-
-def bull(name, mats, coll=None):
-    m_hide, m_horn, m_garland = mats
-    J = [(-0.75, 0, 1.15), (0.0, 0, 1.18), (0.62, 0, 1.3), (0.62, 0, 1.05),
-         (0.55, -0.16, 0.9), (0.55, -0.16, 0.45), (0.55, -0.16, 0.03),
-         (0.55, 0.16, 0.9), (0.55, 0.16, 0.45), (0.55, 0.16, 0.03),
-         (-0.7, -0.16, 0.9), (-0.78, -0.16, 0.45), (-0.72, -0.16, 0.03),
-         (-0.7, 0.16, 0.9), (-0.78, 0.16, 0.45), (-0.72, 0.16, 0.03),
-         (0.95, 0, 1.3), (1.2, 0, 1.12), (-0.95, 0, 1.1), (-1.0, 0, 0.6)]
-    B = [(0, 1), (1, 2), (2, 3), (2, 4), (4, 5), (5, 6), (2, 7), (7, 8), (8, 9), (0, 10), (10, 11), (11, 12),
-         (0, 13), (13, 14), (14, 15), (2, 16), (16, 17), (0, 18), (18, 19)]
-    R = [(0.32, 0.36), (0.33, 0.38), (0.3, 0.4), (0.18, 0.2), (0.1, 0.1), (0.06, 0.06), (0.05, 0.05), (0.1, 0.1),
-         (0.06, 0.06), (0.05, 0.05), (0.12, 0.12), (0.06, 0.06), (0.05, 0.05), (0.12, 0.12), (0.06, 0.06), (0.05, 0.05),
-         (0.16, 0.16), (0.12, 0.12), (0.05, 0.05), (0.03, 0.03)]
-    b = W.skeleton_statue(name + '_b', J, B, R, m_hide, subdiv=1)
-    bm = bmesh.new()
-    for s in (-1, 1):
-        W._tube(bm, [(1.0, s * 0.12, 1.42), (1.0, s * 0.32, 1.52), (1.08, s * 0.38, 1.66)], [0.05, 0.035, 0.015], 6)
-    hn = W.bm_to_obj(name + '_horns', bm, m_horn, smooth=True)
-    bm = bmesh.new()
-    pts = [(0.85 + 0.12 * math.cos(a), 0.3 * math.sin(a), 1.12 + 0.1 * math.cos(a)) for a in np.linspace(0, 2 * math.pi, 14)]
-    W._tube(bm, pts, [0.07] * len(pts), 6)
-    gl = W.bm_to_obj(name + '_garland', bm, m_garland, smooth=True)
-    return W.join([b, hn, gl], name)
+    # ---- birds ----
+    birds = W.coll('Birds')
+    W.flock('duck', 9, (-1592, -480, WL), mode='raft', seed=3, collection=birds, total_frames=1500)
+    W.flock('egret', 7, (-1470, -445, 24), heading=70, mode='v', frames=192, start=1, seed=4, collection=birds)
+    W.flock('egret', 3, (-253.3, -51.6, WL - 0.08), mode='stand', spread=1.6, seed=5, collection=birds)
+    W.flock('stork', 5, (-220, -70, 70), mode='circle', radius=40, seed=6, collection=birds, total_frames=1500)
+    W.flock('egret', 5, (-60, 40, 60), mode='circle', radius=55, seed=9, collection=birds, total_frames=1500, name='EgretHigh')
+    W.flock('duck', 6, (-92, 14, 36), heading=100, mode='v', frames=216, start=1, seed=7, collection=birds, name='DuckDusk')
+    # honeybees by the reeds (shot 2 foreground)
+    bee_m = W.mat('Bee', '#C08A2A', 0.6)
+    rb = random.Random(8)
+    for i in range(6):
+        root, wings = W.make_bird('Bee%d' % i, span=0.03, color='#2A2014', mat_=bee_m, collection=birds)
+        c0 = Vector((HERO[0] + 3.0 + i * 0.4, HERO[1] - 1.5 + (i % 3) * 0.9, 1.0 + 0.2 * i))
+        W.fly_line(root, wings, c0.to_tuple(), (c0 + Vector((rb.uniform(-2, 2), rb.uniform(-2, 2), 0.5))).to_tuple(),
+                   24 * 9, flap_hz=12)
 
 
 # ----------------------------------------------------------------------------
@@ -606,12 +794,17 @@ def build(quality):
     W.set_fog(dist=6500, color='#F2D7A6', strength=0.9, maxf=0.72, start=300)
 
     # ---------------- materials ----------------
-    marble = W.mat('Marble', '#E9E4DA', rough=0.35, spec=0.5, var=0.06, var_scale=0.9, var_color='#B8B4AC',
-                   bump=0.03, bump_scale=6)
-    shaft_m = W.mat('ShaftMarble', '#EAE5DB', rough=0.33, spec=0.5, var=0.05, var_scale=0.7, var_color='#BDB8AF',
-                    courses=dict(h=1.92, w=0.012, depth=0.12), bump=0.02, bump_scale=8)
-    wall_m = W.mat('WallMarble', '#E6E0D4', rough=0.42, var=0.06, var_scale=0.6, var_color='#C2BCB0',
-                   courses=dict(h=0.62, w=0.012, depth=0.14, vjoint=1.55, block_var=0.04))
+    # Ephesian marble: warm white, faint grey veining, a little translucency (no flat white plastic)
+    marble = add_veins(W.mat('Marble', '#E6DFD2', rough=0.33, spec=0.5, var=0.08, var_scale=0.9, var_color='#CFC6B6',
+                             bump=0.03, bump_scale=6, sss=0.08, sss_radius=(0.9, 0.55, 0.35), dirt=0.08, dirt_color='#C9BCA4'),
+                       scale=0.35, color='#A8A49C', amount=0.45)
+    shaft_m = add_veins(W.mat('ShaftMarble', '#E8E1D4', rough=0.32, spec=0.5, var=0.07, var_scale=0.7, var_color='#D2C8B6',
+                              courses=dict(h=1.92, w=0.012, depth=0.12), bump=0.02, bump_scale=8, sss=0.08,
+                              sss_radius=(0.9, 0.55, 0.35), dirt=0.12, dirt_color='#C4B69C'),
+                        scale=0.25, color='#A9A59D', amount=0.4)
+    wall_m = add_veins(W.mat('WallMarble', '#E3DCCF', rough=0.42, var=0.07, var_scale=0.6, var_color='#C8BFAF',
+                             courses=dict(h=0.62, w=0.012, depth=0.14, vjoint=1.55, block_var=0.05)),
+                       scale=0.2, color='#ABA79F', amount=0.3)
     step_m = W.mat('Steps', '#DDD6C8', rough=0.5, var=0.07, var_scale=0.5, var_color='#C7BFAF',
                    courses=dict(h=0.2, w=0.008, depth=0.18, vjoint=1.6, block_var=0.05), dirt=0.25, dirt_color='#B8AD98')
     floor_m = W.mat('Pavement', '#E2DCCF', rough=0.4, var=0.08, var_scale=0.4, var_color='#CFC8BA',
@@ -681,17 +874,25 @@ def build(quality):
                 W.mat('ReliefDrapery', '#E8E1D4', rough=0.4, var=0.05, var_scale=2, var_color='#D2CABA'),
                 W.mat('ReliefSkin', '#D9B08A', rough=0.45, var=0.05, var_scale=3),
                 W.mat('ReliefMantleA', '#C4A08C', rough=0.5, var=0.06, var_scale=3),
-                W.mat('ReliefMantleB', '#AEB6BE', rough=0.5, var=0.06, var_scale=3))
-    drums = [drum_obj('Drum%d' % i, rel_mats, mc, 100 + i) for i in range(2)]
+                W.mat('ReliefMantleB', '#AEB6BE', rough=0.5, var=0.06, var_scale=3),
+                W.mat('ReliefHair', '#4A3222', rough=0.6, var=0.1, var_scale=8))
+    drums = [drum_obj('Drum%d' % i, rel_mats, mc, 100 + i) for i in range(3)]
     peds = [pedestal_obj('Pedestal%d' % i, rel_mats, mc, 200 + i) for i in range(2)]
+    # corner capital: volutes on both outer faces (the two-faced capital crossed with its 90 deg copy)
+    c2 = cap_ob.copy(); c2.data = cap_ob.data; W.link(c2); c2.rotation_euler = (0, 0, math.pi / 2)
+    c1 = cap_ob.copy(); c1.data = cap_ob.data; W.link(c1)
+    bpy.context.view_layer.update()
+    cap_corner = W.join([c1, c2], 'CapitalCorner')
     col_A = assemble('ColA', [(base_ob, 0), (sh_full, BASE_H), (cap_ob, BASE_H + SHAFT_H)])
-    col_B = [assemble('ColB%d' % i, [(base_ob, 0), (drums[i], BASE_H), (sh_drum, BASE_H + DRUM_H), (cap_ob, BASE_H + SHAFT_H)]) for i in range(2)]
-    pz = PED_H - 0.35       # pedestal replaces the plinth; spira+torus sit on it
-    col_C = [assemble('ColC%d' % i, [(peds[i], 0), (base_np, PED_H), (drums[1 - i], PED_H + 1.0),
+    col_Ak = assemble('ColAcorner', [(base_ob, 0), (sh_full, BASE_H), (cap_corner, BASE_H + SHAFT_H)])
+    col_B = [assemble('ColB%d' % i, [(base_ob, 0), (drums[i], BASE_H), (sh_drum, BASE_H + DRUM_H), (cap_ob, BASE_H + SHAFT_H)]) for i in range(3)]
+    col_C = [assemble('ColC%d' % i, [(peds[i], 0), (base_np, PED_H), (drums[(i + 1) % 3], PED_H + 1.0),
                                      (sh_ped, PED_H + 1.0 + DRUM_H), (cap_ob, BASE_H + SHAFT_H)]) for i in range(2)]
-    for o in [cap_ob, base_ob, base_np, sh_full, sh_drum, sh_ped] + drums + peds:
+    col_Ck = assemble('ColCcorner', [(peds[0], 0), (base_np, PED_H), (drums[2], PED_H + 1.0),
+                                     (sh_ped, PED_H + 1.0 + DRUM_H), (cap_corner, BASE_H + SHAFT_H)])
+    for o in [cap_ob, cap_corner, base_ob, base_np, sh_full, sh_drum, sh_ped] + drums + peds:
         W.hide_template(o)
-    for o in [col_A] + col_B + col_C:
+    for o in [col_A, col_Ak, col_Ck] + col_B + col_C:
         W.hide_template(o)
     S['colA'] = col_A
 
@@ -726,12 +927,13 @@ def build(quality):
         x, y = k
         o = pos[k]
         rot = (math.pi / 2 if o == 'F' else 0.0) + rnd.choice([0, math.pi])
+        corner = abs(abs(y) - Y_OUT) < 0.01 and (abs(x - XS[0]) < 0.01 or abs(x - XS[20]) < 0.01)
         if abs(x - XS[0]) < 0.01:
-            src = col_C[rnd.randint(0, 1)]
+            src = col_Ck if corner else col_C[rnd.randint(0, 1)]
         elif k in caelatae:
-            src = col_B[rnd.randint(0, 1)]
+            src = col_B[rnd.randint(0, 2)]
         else:
-            src = col_A
+            src = col_Ak if corner else col_A
         W.instance(src, (x, y, Z0), (0, 0, rot), 1.0, cols)
 
     # ---------------- entablature ----------------

@@ -591,8 +591,10 @@ def figure(name, role, mats, mc, coll, seed=0, height=None, pose=None):
         sp = shaft(name + '_sp', 0.016, -1.15, 1.25, mats['wood'])
         tip = cyl(name + '_spt', 0.03, 0.22, (0, 0, 1.25), mats['bronze'], 6, r2=0.002, coll=coll); tip.parent = sp
         held.append((sp, 'L', 'front', (0, 0, 0)))
-        sh = dish_shield(name + '_sh', 0.4, mats['wicker'] if seed % 2 else mats['bronze'])
-        held.append((sh, 'R', 'front', (0, -0.06, 0.05)))
+        # round shield (shallow dish) slung on the left forearm at the side, boss facing outward
+        sh = dish_shield(name + '_sh', 0.38, mats['wicker'] if seed % 3 else mats['bronze'], depth=0.07)
+        sh.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z'))
+        held.append((sh, 'R', 'carry', (0.07, 0.0, 0.1)))
     elif role == 'priest':
         p = W.make_person(name, h, skin=skin, garment='robe', cloth='#F2EDE0', hair_style='shaved', beard=False,
                           belt_color='#E8DCC0', **common)
@@ -1232,9 +1234,9 @@ def build(quality):
     head = (hx, dg[1] + 0.08, hz)
     cam5 = (head[0] + 1.6, head[1] + 4.3, head[2] - 0.25)
     gd = bpy.data.lights.new('GlazeGlint', 'AREA'); gd.shape = 'DISK'; gd.size = 0.35
-    gd.energy = 9.0; gd.color = W.blackbody_rgb(5200)
+    gd.energy = 4.0; gd.color = W.blackbody_rgb(5200)
     glint = bpy.data.objects.new('GlazeGlint', gd); W.link(glint, arch)
-    glint.location = (2 * head[0] - cam5[0] - 0.6, cam5[1] + 0.5, 2 * head[2] - cam5[2] + 0.9)
+    glint.location = (2 * head[0] - cam5[0], cam5[1], 2 * head[2] - cam5[2])
     tr = glint.location - Vector(head)
     glint.rotation_euler = tr.to_track_quat('Z', 'Y').to_euler()
     glint.visible_camera = False; glint.visible_diffuse = False; glint.visible_transmission = False

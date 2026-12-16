@@ -79,11 +79,11 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 |---|---|---|---|---|
 | 1 | valley | 0–8 s | 24 mm | Drone descent from 118 m over the Alpheios toward the Altis: Kronos hill pines, olive groves in rows, the temple, the Heraion, treasuries and the Bouleuterion. A black kite crosses at about 50 m. |
 | 2 | east_front | 8–17 s | 35 mm | Dolly up the axis behind pilgrims on the ramp, tilting to the east pediment, the Nike acroterion and the gilt cauldrons. Swallows cross. |
-| 3 | threshold | 17–24 s | 28 mm | Push through the bronze doors as exposure adapts (−0.1 → +0.6). The god appears at the end of the nave, with the Nike's wings seen from behind. |
+| 3 | threshold | 17–24 s | 28 mm | Push through the bronze doors as exposure adapts (−0.8 → −0.1, about 0.7 EV darker than r2). The god appears at the end of the nave, with the Nike's wings seen from behind. |
 | 4 | pool | 24–33 s | 35 mm | Low lateral move (Z+1.2) along the east kerb. The oil fills the lower third and mirrors the base relief, lions and lamps. |
-| 5 | reveal | 33–44 s | 22→24 mm | Starts on the gold sandals and toes on the footstool, then pulls back over the pool to a centred heroic low angle with the face visible. |
-| 6 | detail | 44–51 s | 85 mm f/2.8 | From the south colonnade at gallery height, a short lateral dolly. Rack focus from the Nike's profile and the wreath she lifts to Zeus, onto his face as it emerges from behind her. |
-| 7 | closing | 51–60 s | 28 mm | Diagonal from the north-east pool corner behind pilgrims praying with raised hands. A slow crane over the oil up to the face in three-quarter view, framed by the north colonnade (not a pull-back). |
+| 5 | reveal | 33–44 s | 32→24 mm | Opens low on the south footstool lion and the gold relief frieze (the feet only at the top edge), then pulls back over the pool to a centred heroic low angle with the face visible. |
+| 6 | detail | 44–51 s | 32 mm f/0.14 | Mid-distance (about 13 m) from the north side of the nave at gallery height, with a slow drift. The Nike is lower left and in focus. Zeus's head and shoulders are upper right at about 25% of frame height, side-lit from the south gallery lamps. Rack focus to his face; the Nike stays in frame throughout. |
+| 7 | closing | 51–60 s | 28→40 mm | Diagonal from the north-east pool corner behind pilgrims praying with raised hands. A slow crane over the oil eases in to the face in three-quarter view: about 25–30% of frame height, in the upper third, shadow side toward camera. Exposure eases to −0.2. |
 
 ## Known weaknesses
 - **Face:** it now follows the Elean-coin type, but it is still a displaced ellipsoid with a stylised mask-like finish.
@@ -142,3 +142,24 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 - **People:** Greek short hair, sandals and pose variants. A pilgrim group prays with raised hands (Greek prayer gesture) in the closing shot. The phaidryntes was moved off the pool-shot path.
 - **Not done:** the west pediment poses are unchanged (they already use fight/centaur poses), and there is no relief-composition helper (toolkit request).
 
+
+## r3 changes (second pass on the coordinator's notes)
+- **Ivory:** #B39878 (warm cream to honey, darker than the coordinator's (0.80, 0.68, 0.50) so it is never brighter than the gold). Roughness 0.35, warm SSS 0.12 with a small radius (6 / 3 / 1.5 mm), coat 0.06.
+- **Eyes:** the sclera is cream stone (#A08A6A) close to the ivory value, and the pupil dot is removed. The iris is now a wide warm-brown halo with a raised dark-brown core, which gives a soft edge. Gaze is 0.16 down, toward the worshipper.
+- **Light:**
+  - `HeadKey` is a low warm side key from the south-gallery lamps (the Nike side): 900 W disk, 2500 K mixed, below and to the side of the face, also visible in glossy so the gold catches it.
+  - `CeilingSkyBounce` 70 → 28 W and `CellaFill` 110 → 55 W, so the far half of the face falls into shadow. `PoolBounce` 350 → 180 W.
+  - New `SIDE_EXPOSURE = -0.2` for shot 6 and for the end of shot 7.
+- **Arms:**
+  - The right hand now rests on the lap by the knee (offset `RH_D`); the elbow is lower and the forearm masses follow. The Nike stands on that hand, scaled to 2.4 m and turned out toward the worshipper.
+  - The left hand holds the eagle sceptre as before. A new himation sleeve wraps the left shoulder and upper arm, with a loose fold hanging under the arm.
+  - The shoulder band is wider and thicker, and the lap sheet and leg covers are thicker, so less bare limb shows.
+- **Himation inlays:** a dense, small motif (Voronoi scale 5, about 3 cm flowers at about 20 cm spacing) in muted blue, green and cream glass instead of large cyan spots.
+- **Footstool:**
+  - The lion's mane is now three rows of swept locks plus a chest ruff, fused by voxel remesh.
+  - The frieze uses a rougher, darker gold relief so the pool light does not turn it into a light box.
+- **Shot 6 composition (deviation from the brief):**
+  - The Nike is only about 3 m from Zeus's head and is about the same size (both about 2–2.4 m).
+  - At 85–100 mm from 12–16 m the head alone is about 55–70% of frame height, and it cannot be 20–25% of a frame that also holds the Nike. That size needs about 30 mm from about 13 m.
+  - From any camera in front of the statue, the Nike (on his right hand, the −Y side) falls to the viewer's left. A Nike-lower-right framing needs a camera south of the Nike looking north, and there is no room for one inside the colonnade. The shot is therefore mirrored: the Nike lower left, Zeus upper right.
+  - With the two only about 2 m apart in depth, a visible rack needs a very wide aperture (f/0.14 in Cycles).

@@ -878,9 +878,17 @@ def build_cella(M):
     head_c = U(0.0, 0, 0.79)
     hko.location = head_c + Vector((1.6, -4.9, -3.0))
     hko.rotation_euler = (head_c - hko.location).to_track_quat('-Z', 'Y').to_euler()
-    for o_ in (ao, fo, sko, hko):
+    hk.spread = math.radians(20)          # a beam on the head and beard only: the ivory chest stays darker
+    # a second, smaller beam from the same lamps picks out the Nike on the right hand
+    nk = bpy.data.lights.new('NikeKey', 'AREA'); nk.shape = 'DISK'; nk.size = 0.6
+    nk.energy = 160.0; nk.color = hk.color; nk.spread = math.radians(24)
+    nko = bpy.data.objects.new('NikeKey', nk); W.link(nko, col)
+    nike_c = U(0.31, -0.215, 0.42)
+    nko.location = nike_c + Vector((1.8, -3.6, -0.6))
+    nko.rotation_euler = (nike_c - nko.location).to_track_quat('-Z', 'Y').to_euler()
+    for o_ in (ao, fo, sko, hko, nko):
         o_.visible_camera = False
-        o_.visible_glossy = o_ in (ao, hko)
+        o_.visible_glossy = o_ in (ao, hko, nko)
 
     # thin dust in the door shaft (cheap homogeneous scatter, confined to the beam corridor)
     # (a homogeneous dust volume in the shaft was tried and dropped: noisy and slow at thumb spp)
