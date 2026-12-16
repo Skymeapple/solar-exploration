@@ -222,7 +222,7 @@ def build_statue(granite, nemes_mat, name='KingStatue'):
     blk = bmesh.new(); org = bmesh.new(); nm = bmesh.new()
     _hexa(blk, 0.0, 0.24, (0.95, 0.52), (0.95, 0.52), (0.33, 0), (0.33, 0))               # plinth
     _hexa(blk, 0.24, 1.02, (0.42, 0.46), (0.42, 0.46), (-0.15, 0), (-0.15, 0))            # throne block
-    _hexa(blk, 1.02, 1.5, (0.07, 0.46), (0.07, 0.46), (-0.5, 0), (-0.5, 0))               # low back
+    _hexa(blk, 1.02, 1.5, (0.07, 0.46), (0.07, 0.46), (-0.27, 0), (-0.27, 0))             # low back, against the torso
     for sy in (-1, 1):                                                                     # sema-tawy panels
         _hexa(blk, 0.38, 0.9, (0.3, 0.012), (0.3, 0.012), (-0.15, sy * 0.465), (-0.15, sy * 0.465))
     # legs: shins (vertical) and thighs (horizontal), feet on the plinth
@@ -686,12 +686,12 @@ def build(quality):
     statue, nemes = build_statue(statue_granite, nemes_m)
     statue.location = (0, 0, 0.56)
     sl_parts.append(statue)
-    # lashings: two ropes from the runners over the plinth, one over the throne back, a band round
+    # lashings: two ropes from the runners over the plinth before the throne, one over the throne back, a band round
     # throne and shins
     bm = bmesh.new()
-    for sx in (-0.3, 0.95):
+    for sx in (0.45, 0.95):                                   # over the plinth in front of the throne / the feet
         W._tube(bm, [(sx, -0.8, 0.3), (sx, -0.56, 0.82), (sx, 0.56, 0.82), (sx, 0.8, 0.3)], [0.035] * 4, 5)
-    W._tube(bm, [(-0.62, -0.8, 0.3), (-0.62, -0.5, 2.08), (-0.62, 0.5, 2.08), (-0.62, 0.8, 0.3)], [0.035] * 4, 5)
+    W._tube(bm, [(-0.38, -0.8, 0.3), (-0.38, -0.5, 2.08), (-0.38, 0.5, 2.08), (-0.38, 0.8, 0.3)], [0.035] * 4, 5)
     W._tube(bm, [(0.12 + 0.76 * math.cos(a), 0.53 * math.sin(a), 1.2) for a in np.linspace(0, 2 * math.pi, 21)], [0.04] * 21, 5)
     sl_parts.append(W.bm_to_obj('Lashing', bm, rope, people, smooth=True))
     # wet strip in front of the runners (water is poured there continuously)
@@ -699,7 +699,7 @@ def build(quality):
     bmesh.ops.create_circle(bm, cap_ends=True, segments=20, radius=1.0)
     for v in bm.verts:
         v.co.x *= 1.6; v.co.y *= 1.2
-    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(3.5, 0.6, 0.03)))
+    sl_parts.append(W.bm_to_obj('WetPatch', bm, wet_m, people, loc=(3.3, -0.5, 0.03)))
     # dust kicked up at the runners and under the crew: thin, low volumes that travel with the sledge
     dust = bpy.data.materials.new('Dust'); dust.use_nodes = True
     nt = dust.node_tree; nt.nodes.clear()
@@ -766,53 +766,55 @@ def build(quality):
         W._tube(bm, pts_r, [0.032] * len(pts_r), 6)
         r_o = W.bm_to_obj('HaulRope%d' % int(ry * 10), bm, rope, people, smooth=True)
         r_o.parent = sled_root
-    # water-pourer walking ahead of the runners on the camera side, jar tipped, a stream to the sand
+    # water-pourer riding on the front of the sledge (Djehutihotep): standing on the toggle bar over the
+    # camera-side runner, bent forward, jar tipped so the water falls ~0.3 m ahead of the runner tips
     wp = person('WaterPourer', 1.66, skin='#7A4E33', garment='kilt', cloth='#F1ECDF', hair_style='cropped',
                        mats_cache=mc, collection=people, seed=91)
     jar = W.lathe('PourJar', [(0.0, 0.0), (0.1, 0.02), (0.17, 0.15), (0.16, 0.29), (0.08, 0.4), (0.06, 0.46),
                               (0.075, 0.49)], 14, jar_m)
     W.link(jar, people)
-    W.hold(jar, wp, side='L', pose='front', rot=(1.9, 0, 0), offset=(0.0, -0.05, -0.05))
-    jar.scale = (1.35, 1.35, 1.35)
-    wp.rotation_euler = (0, 0, heading + 0.8)
-    bpy.context.view_layer.update()
-    wbase = L3(4.0, 1.5)
-    W.walk(wp, [tuple(wbase), tuple(wbase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22, arm_deg=6)
-    wp.rotation_euler.z = heading + 0.8                      # half turned toward the camera side as he pours
-    wp.location = wbase
+    W.hold(jar, wp, side='L', pose='front', rot=(2.2, 0, 0), offset=(0.0, -0.08, -0.05))
+    W.hold(None, wp, side='R', pose='front')
+    wp.parent = sled_root
+    wp.location = (2.3, -0.62, 0.51)
+    wp.rotation_euler = (math.radians(28), 0, math.pi / 2)            # front (-Y) along +X, bent forward
     bpy.context.view_layer.update()
     mouth = jar.matrix_world @ Vector((0, 0, 0.49))
     gnd = mouth.copy(); gnd.z = HAUL_Z + 0.02
-    gnd += (mouth - wp.matrix_world.translation).normalized() * 0.0
     bm = bmesh.new()
-    W._tube(bm, [mouth, mouth.lerp(gnd, 0.5) + Vector((0, 0, 0.03)), gnd], [0.03, 0.025, 0.04], 6)
+    W._tube(bm, [mouth, mouth.lerp(gnd, 0.5) + Vector((0, 0, 0.02)), gnd], [0.03, 0.025, 0.045], 6)
     st_o = W.bm_to_obj('PourStream', bm, water_pour, people, smooth=True)
     st_o.parent = sled_root
     st_o.matrix_parent_inverse = sled_root.matrix_world.inverted()
-    # time-caller standing on the sledge deck before the statue's feet, facing the crew, arms raised
+    # time-caller standing on the deck before the statue's feet, facing the crew, clapping the rhythm
+    # (forearms up, hands meeting and parting once per stroke of the chant, 1 s)
     tc = person('TimeCaller', 1.7, skin='#8D5A3B', garment='kilt', cloth='#F4F0E4', hair_style='cropped',
-                       mats_cache=mc, collection=people, seed=93, pose='raised')
-    W.set_pose(tc, 'raised', side='R')
+                       mats_cache=mc, collection=people, seed=93)
     tc.parent = sled_root; tc.location = (1.7, 0.45, 0.6); tc.rotation_euler = (0, 0, math.pi / 2)
+    for sd_, sg in (('L', -1), ('R', 1)):
+        W._arm_pose(tc, sd_, (-1.25, -0.45, 0.0), (-0.95, 0.0, 0.0), hold_tag='clap')
+        arm_, _el = W._arm_objs(tc, sd_)
+        arm_.keyframe_insert('rotation_euler', index=1, frame=1)
+        _sine_mod(arm_, 'rotation_euler', 1, 0.28 * sg, 24, phase=0.0)
     # overseer with staff on the near side, ahead
     ov = person('Overseer', 1.72, skin='#8D5A3B', garment='long_kilt', cloth='#F2EEE2', headgear='wig',
                        headgear_color='#14100C', collar_color='#3D8C8A', sandals=True, mats_cache=mc, collection=people, seed=92)
     staff = W.box('Staff', (0.035, 0.035, 1.9), (0, 0, 0), wood)
     W.link(staff, people)
     W.hold(staff, ov, side='L', pose='front', offset=(0, 0, 0.35))
-    obase = L3(12.0, 4.4)
+    obase = L3(12.0, -4.4)
     W.walk(ov, [tuple(obase), tuple(obase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22)
-    # water-carriers with laden donkeys beside the crew on the camera side, walking a little faster
+    # laden donkeys beside the crew on the camera (east) side, walking a little faster
     for i in range(3):
         dk = W.make_donkey('Donkey%d' % i, height=1.05 + 0.05 * i, load='panniers' if i != 1 else 'sacks',
                            collection=people, seed=70 + i)
-        a3 = L3(5.0 + i * 3.6, 6.2 + 0.5 * i); b3 = a3 + hd * 9.0
+        a3 = L3(5.0 + i * 3.6, -6.2 - 0.5 * i); b3 = a3 + hd * 9.0
         W.walk_quadruped(dk, [(a3.x, a3.y, HAUL_Z), (b3.x, b3.y, HAUL_Z)], speed=0.62, end_frame=T3 + 10)
     kp = person('DonkeyKeeper', 1.64, skin='#6E4428', garment='loincloth', hair_style='shaved', mats_cache=mc,
                        collection=people, seed=95)
     stick = W.box('Stick', (0.025, 0.025, 1.1), (0, 0, 0), wood); W.link(stick, people)
     W.hold(stick, kp, side='L', pose='carry', offset=(0, 0, -0.1), rot=(0.4, 0, 0))
-    kbase = L3(3.6, 7.4)
+    kbase = L3(3.6, -7.4)
     W.walk(kp, [tuple(kbase), tuple(kbase + hd * 9.0)], speed=0.62, stride_deg=20)
     # a relief gang waiting beside the road on the far side (static)
     rest_t = []
@@ -824,16 +826,26 @@ def build(quality):
     for o in rest_t:
         W.hide_template(o)
     for i in range(10):
-        q3 = L3(random.uniform(4, 22), -random.uniform(6, 10))
+        q3 = L3(random.uniform(4, 22), random.uniform(6, 10))
         W.instance(random.choice(rest_t), (q3.x, q3.y, HAUL_Z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
-    # a few of the relief gang on the near side, by their water jars, watching the sledge pass
+    # water-carriers on the near side: one walks up with a jar on his shoulder, two by their jars turn
+    # toward the haulers
     rnd3 = random.Random(31)
-    for i, (lx, ly) in enumerate([(5.0, 13.0), (6.6, 12.1), (8.2, 13.4), (3.9, 14.2)]):
+    wc = person('WaterCarrier', 1.64, skin='#6E4428', garment='kilt', cloth=whites[3], hair_style='cropped',
+                mats_cache=mc, collection=people, seed=97)
+    sj = W.lathe('ShoulderJar', [(0.0, 0.0), (0.1, 0.02), (0.17, 0.15), (0.16, 0.29), (0.08, 0.4), (0.06, 0.46),
+                                 (0.075, 0.49)], 14, jar_m)
+    W.link(sj, people); sj.scale = (1.2, 1.2, 1.2)
+    W.hold(sj, wc, side='R', pose='shoulder', offset=(0, 0.12, 0.0), rot=(0.3, 0, 0))
+    cb = L3(-3.0, -6.8)
+    W.walk(wc, [tuple(cb), tuple(cb + hd * 9.0 + lt * 3.0)], speed=0.85, stride_deg=22)
+    for i, (lx, ly) in enumerate([(4.5, -9.2), (6.3, -9.8)]):
         q3 = L3(lx, ly)
-        face = math.atan2(lt.x, -lt.y) + math.pi + rnd3.uniform(-0.6, 0.6)   # roughly facing the sledge
-        W.instance(rest_t[i], (q3.x, q3.y, HAUL_Z), (0, 0, face), 1.0, people)
-    for i in range(5):
-        q3 = L3(6.0 + rnd3.uniform(-1.0, 1.0), 14.4 + rnd3.uniform(-0.5, 0.5))
+        tgt3 = L3(lx + 4.0, -2.8)                                    # the nearest haulers
+        face = math.atan2(-(tgt3.x - q3.x), tgt3.y - q3.y) + math.pi
+        W.instance(rest_t[1 + i], (q3.x, q3.y, HAUL_Z), (0, 0, face), 1.0, people)
+    for i in range(4):
+        q3 = L3(5.4 + rnd3.uniform(-0.8, 0.8), -10.4 + rnd3.uniform(-0.4, 0.4))
         jr = W.lathe('RestJar%d' % i, [(0.0, 0.0), (0.1, 0.02), (0.17, 0.15), (0.16, 0.29), (0.08, 0.4), (0.06, 0.46),
                                        (0.075, 0.49)], 14, jar_m)
         W.link(jr, people); jr.location = (q3.x, q3.y, HAUL_Z); jr.scale = (1.3, 1.3, 1.3)
@@ -1015,16 +1027,18 @@ def build(quality):
     a6 = c6 + u6 * 43 + p6 * 3.6
     W.walk_quadruped(dk6, [(a6.x, a6.y), ((a6 + u6 * 18).x, (a6 + u6 * 18).y)], speed=1.05, height_fn=height_fn,
                      end_frame=12 * 24 + 5)
-    # shot 3: from the sunlit (west) side of the sledge, ~58 deg off its rear axis, low, looking up the
-    # track: the statue in three-quarter rear profile on the right, the crew leading the eye to the
-    # pyramid on the left; a slow push (2.5 m) while the sledge moves ~5 m
+    # shot 3: from the east side, ~45 deg off the sledge's rear axis, 2.4 m up, 28 mm: the statue large on
+    # the left third (rim-lit by the low sun ahead-left), the ropes and crew running up the track to the
+    # pyramid on the right third. 6 m push along the track while the sledge moves ~5 m.
     hd3 = Vector((math.cos(HAUL_HEAD), math.sin(HAUL_HEAD), 0))
     S3 = Vector((HAUL_S0[0], HAUL_S0[1], HAUL_Z))
     lt3 = Vector((-hd3.y, hd3.x, 0))
-    C3a = S3 - hd3 * 7.0 + lt3 * 11.0 + Vector((0, 0, 1.8))
-    C3b = S3 - hd3 * 4.5 + lt3 * 10.6 + Vector((0, 0, 1.85))
-    A3a = S3 + hd3 * 16.0 + lt3 * 3.5 + Vector((0, 0, 3.5))
-    A3b = S3 + hd3 * (16.0 + D3) + lt3 * 3.5 + Vector((0, 0, 3.5))
+    C3a = S3 - hd3 * 10.0 - lt3 * 10.0 + Vector((0, 0, 2.4))
+    C3b = S3 - hd3 * 4.0 - lt3 * 9.0 + Vector((0, 0, 2.3))
+    y3 = math.radians(134.0)
+    A3a = C3a + Vector((100 * math.cos(y3), 100 * math.sin(y3), 100 * math.tan(math.radians(4.0))))
+    A3b = A3a + hd3 * 6.0 + lt3 * 1.0
+
     shots = [
         # 1: low over the flood: the stone barge rows downstream, sail struck; the camera trucks slower
         #    than the barge, so the barge overtakes across the frame; pyramid on the left third, ibis close
@@ -1035,9 +1049,9 @@ def build(quality):
                                   (4.5, (1214, 78, Z + 13), (700, -30, Z + 24), 46),
                                   (10, (1235, 40, Z + 60), (0, 0, 52), 40)],
                setup=light(-0.75)),
-        # 3: the statue transport, from behind on the sunlit side, the track and crew leading to the
-        #    pyramid
-        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 18), (12, C3b, A3b, 18)], fstop=11.0, shake=0.008,
+        # 3: the statue transport: statue large on the left third, the crew pulling up the track to the
+        #    pyramid on the right third
+        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 28), (12, C3b, A3b, 28)], fstop=11.0, shake=0.008,
                setup=light(-0.6)),
         # 4: from a bench in the quarry over the quarrymen at the half-cut blocks, craning up and back
         #    out of the pit to the pyramid beyond the north rim

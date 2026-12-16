@@ -1570,6 +1570,26 @@ class HeadFrame:
                     rad.append(rl * (0.17 - 0.04 * u))
                 W._tube(bm, pts, rad, 7)
         if long_locks:
+            # volume (Elean coin): thick rolled locks along the wreath line, above and below it, so the
+            # wreath sits IN the hair, and a full mass at the temples (+0.06-0.08 head-heights)
+            for row, (zb, lift, rr) in enumerate(((0.46, 1.1, 0.2), (0.62, 1.12, 0.19), (0.8, 1.08, 0.17))):
+                for k in range(26):
+                    th0 = math.radians(-160 + 320 * k / 25)
+                    pts, rad = [], []
+                    for i in range(7):
+                        u = i / 6
+                        th = th0 + 0.16 * u * (1 if th0 > 0 else -1)          # S-lock sweeping back
+                        zz = zb + 0.08 * math.sin(math.pi * u) * (1 if k % 2 else -1) - 0.04 * u
+                        d = Vector((math.sin(th), -math.cos(th), zz))
+                        pts.append(self.scalp(d, lift + 0.025 * math.sin(math.pi * u)))
+                        rad.append(rl * rr * (0.75 + 0.35 * math.sin(math.pi * u)))
+                    W._tube(bm, pts, rad, 7)
+            for s in (-1, 1):                            # temple masses over the ears
+                for k in range(4):
+                    c = self.scalp(Vector((s * 0.9, -0.42 + 0.16 * k, 0.22 - 0.1 * k)), 1.08)
+                    r = rl * 0.24
+                    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0,
+                                               matrix=Matrix.Translation(c) @ Matrix.Diagonal((r, r * 0.8, r * 1.1, 1)))
             for k in range(14):                          # long locks behind the neck onto the shoulders
                 xk = -0.78 + k * (1.56 / 13)
                 pts, rad = [], []
@@ -1603,62 +1623,73 @@ class HeadFrame:
 
     def beard_pt(self, u, v, lift):
         z = -0.22 - 1.45 * v
-        hw = 0.99 - 0.3 * min(1.0, max(0.0, v)) ** 1.6                # full jaw width, flowing onto the chest
+        vv = min(1.0, max(0.0, v))
+        # jaw width at the top, swelling to ~1.3x the jaw below the chin (Elean coin: broad rounded beard)
+        hw = 0.99 + 0.32 * min(1.0, max(0.0, (v - 0.35) / 0.45)) ** 1.2 - 0.12 * max(0.0, v - 0.95) / 0.2
         x = u * hw
-        ff = self.face_fwd(x, z) if z > -0.97 else None
-        fm = (0.66 + 0.45 * min(1.0, max(0.0, v))) * math.sqrt(max(0.0, 1 - min(1.0, abs(u)) ** 2))
+        ff = self.face_fwd(x, z) if (z > -0.97 and abs(x) < 0.99) else None
+        fm = (0.66 + 0.45 * vv) * math.sqrt(max(0.0, 1 - min(1.0, abs(u)) ** 2))
         f = max(ff + 0.02 if ff is not None else -1.0, fm)
         return self.w(Vector((x, -(f + lift), z)))
 
+    @staticmethod
+    def beard_top(u):
+        """Upper beard boundary (v) along the line ear lobe -> nostril base: low at the front, rising a
+        little toward the ear; the cheeks above stay ivory."""
+        return 0.06 + 0.08 * (1 - min(1.0, abs(u)))
+
     def beard(self, name, mat, col, voxel=0.013):
-        """Full beard of layered curling locks in four tiers (cheeks -> chin -> onto the chest), the
-        upper tiers lying over the lower like tiles, roots sunk into the jaw; drooping moustache."""
+        """Full rounded beard of S-shaped locks in three main tiers (each ~0.03 head-heights proud of the
+        next) below a cheek band that starts on the ear-lobe -> nostril line; the lower edge is a convex U
+        reaching ~0.15 head-heights onto the chest; drooping moustache with an ivory gap above the lip."""
         bm = bmesh.new()
         rnd = random.Random(11)
-        tiers = [(-0.12, (0.7, 0.8, 0.9, 0.98), 0.3, 0.07),
-                 (0.0, (0.5, 0.6, 0.7, 0.8, 0.9), 0.32, 0.068),
-                 (0.16, (0.42, 0.55, 0.68, 0.81, 0.94), 0.34, 0.06),
-                 (0.3, (0.06, 0.19, 0.32, 0.45, 0.58, 0.71, 0.84, 0.95), 0.4, 0.06),
-                 (0.53, (0.04, 0.19, 0.34, 0.49, 0.64, 0.79, 0.92), 0.38, 0.036),
-                 (0.74, (0.08, 0.25, 0.42, 0.59, 0.75, 0.9), 0.3, 0.022),
-                 (0.9, (0.05, 0.22, 0.4, 0.58, 0.76), 0.28, 0.012)]
-        for (v0, us, L, lf) in tiers:
+        # (v0, u positions, length, lift): cheek band then three tiers from the chin downward
+        tiers = [(None, (0.62, 0.74, 0.86, 0.96), 0.3, 0.05),
+                 (0.3, (0.05, 0.18, 0.31, 0.44, 0.57, 0.7, 0.83, 0.95), 0.42, 0.1),
+                 (0.55, (0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92), 0.42, 0.07),
+                 (0.8, (0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.93), 0.38, 0.04)]
+        for (v0_, us, L, lf) in tiers:
             for s in (-1, 1):
                 for u0 in us:
                     u0s = s * u0 + rnd.uniform(-0.02, 0.02)
+                    v0 = self.beard_top(u0) if v0_ is None else (v0_ + (0.05 if (v0_ == 0.3 and u0 < 0.35) else 0.0))
                     ph = rnd.uniform(0, 6.3)
-                    LL = L * rnd.uniform(0.9, 1.1)
+                    # convex U-shaped lower edge: locks shorten toward the sides
+                    LL = L * rnd.uniform(0.92, 1.08) * (1 - 0.38 * u0 * u0 if v0_ is not None else 1.0)
                     pts, rad = [], []
-                    n = 11
+                    n = 12
                     for i in range(n + 1):
                         t = i / n
                         v = v0 + LL * t
-                        u = u0s * (1 - 0.16 * t) + 0.045 * math.sin(5.5 * t + ph) * t
-                        lift = lf - 0.1 * (1 - t) ** 3 + 0.03 * math.sin(math.pi * t)
+                        # S-lock: a full sine period across the lock
+                        u = u0s * (1 - 0.12 * t) + 0.06 * math.sin(2 * math.pi * t + ph) * (0.4 + 0.6 * t)
+                        lift = lf - 0.08 * (1 - t) ** 3 + 0.03 * math.sin(math.pi * t)
                         pts.append(self.beard_pt(u, v, lift))
-                        rad.append(self.rl * 0.16 * (0.5 + 0.5 * math.sin(math.pi * min(1.0, 0.3 + t * 1.2))))
-                    # curl: the lock end turns forward and up
+                        rad.append(self.rl * 0.15 * (0.55 + 0.45 * math.sin(math.pi * min(1.0, 0.3 + t * 1.2))))
                     ve = v0 + LL
-                    for (dv, dl, rr) in ((0.025, 0.03, 0.62), (0.01, 0.055, 0.52), (-0.015, 0.05, 0.42)):
+                    for (dv, dl, rr) in ((0.025, 0.03, 0.6), (0.01, 0.055, 0.5), (-0.015, 0.05, 0.4)):
                         pts.append(self.beard_pt(u, ve + dv, lf + dl))
-                        rad.append(self.rl * 0.16 * rr)
+                        rad.append(self.rl * 0.15 * rr)
                     W._tube(bm, pts, rad, 7)
-        for vi in range(14):                               # core mass under the locks (keeps the mouth free)
-            v = -0.08 + vi * 0.095
-            for ui in range(9):
-                u = -0.9 + ui * 0.225
-                if (abs(u) < 0.34 and v < 0.24) or (abs(u) < 0.5 and v < 0.05):
+        for vi in range(13):                               # core mass under the locks (keeps cheeks and lips free)
+            v = 0.1 + vi * 0.075
+            for ui in range(11):
+                u = -1.0 + ui * 0.2
+                if v < self.beard_top(u) + 0.04 or (abs(u) < 0.36 and v < 0.3):
                     continue
-                c = self.beard_pt(u, v, -0.03)
+                if v > 1.05 - 0.3 * u * u:                  # inside the U
+                    continue
+                c = self.beard_pt(u, v, -0.04)
                 r = self.rl * 0.17
                 bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(c) @ Matrix.Diagonal((r, r, r * 1.2, 1)))
         for s in (-1, 1):                                  # moustache: from under the nose past the mouth corners
-            xz = [(0.03, -0.375), (0.14, -0.405), (0.25, -0.455), (0.34, -0.535), (0.41, -0.64), (0.46, -0.76)]
+            xz = [(0.04, -0.355), (0.15, -0.375), (0.26, -0.41), (0.35, -0.47), (0.42, -0.56), (0.47, -0.68)]
             pts, rad = [], []
             for i, (x, z) in enumerate(xz):
                 ff = self.face_fwd(s * x, z) or 0.6
                 pts.append(self.w(Vector((s * x, -(ff + 0.035), z))))
-                rad.append(self.rl * (0.075 - 0.007 * i))
+                rad.append(self.rl * (0.058 - 0.005 * i))
             W._tube(bm, pts, rad, 8)
         ob = W.bm_to_obj(name, bm, mat, collection=col, smooth=True)
         return remesh_smooth(ob, voxel, 6, 0.5)
@@ -1937,7 +1968,7 @@ def build_zeus(M, col):
     HF.eyes('Zeus', M['eye_white'], M['eye'], M['eye_pupil'], col, gaze_down=0.16)
     hair = HF.hair('Zeus_hair', M['gold_hair'], col, long_locks=True, voxel=0.014)
     HF.beard('Zeus_beard', M['gold_hair'], col, voxel=0.013)
-    HF.wreath('Zeus_wreath', M['olive_leaf'], gold, col, n_side=17, leaf_len=0.42, leaf_w=0.11)
+    HF.wreath('Zeus_wreath', M['olive_leaf'], gold, col, n_side=17, leaf_len=0.42, leaf_w=0.11, lift=1.16)
     # ---- gold sandals (Paus. 5.11.1: "golden are the sandals of the god") and separated toes ----
     SOLE_TOP = (SZ + 2.02 - P0.z) / K          # U-z of the sole top (sole 0.12 m thick on the footstool top)
     sa = Acc(); sl = Acc(); toes = Acc(); nails = Acc()

@@ -1485,9 +1485,222 @@ def _blob_bounds(blobs):
     return centre, rad, flat
 
 
+LOBED_KINDS = ('broadleaf', 'acacia', 'olive', 'sycomore_fig', 'white_poplar', 'multistem')
+
+# crown='lobed' profiles: (default lobe count range, lobe radius / R, lobe-centre height range as a
+# fraction of the crown depth above base_h, vertical flattening, limb radius / trunk radius, top lobe)
+_LOBE_PROFILE = {
+    'broadleaf': ((5, 7), 0.3, (0.22, 0.62), 0.75, 0.55, True),
+    'acacia': ((5, 7), 0.32, (0.6, 0.85), 0.45, 0.5, True),
+    'olive': ((5, 7), 0.3, (0.4, 0.75), 0.6, 0.5, True),
+    'sycomore_fig': ((6, 8), 0.31, (0.3, 0.6), 0.62, 0.5, True),
+    'white_poplar': ((6, 8), 0.29, (0.25, 0.78), 0.95, 0.55, True),
+    'multistem': ((7, 9), 0.27, (0.42, 0.85), 0.9, 1.0, False),
+}
+
+
+def _lobed_scaffold(bm, rnd, kind, top, H, R, base_h, trunk_r, crown_flat, n=None):
+    """Open lobed crown for make_tree(crown='lobed'): N foliage lobes on a shell at 0.6-0.9 R around
+    an empty core, each fed by a curved scaffold limb from the trunk top (multistem: from 3-5 stems
+    rising from the ground) plus a few twigs inside the lobe. Adds the wood to bm; returns
+    (blobs, lobes) with lobes = [(centre, radius, flat)] for _set_lobe_ao."""
+    (n0, n1), lrf, (z0, z1), fl, limb_f, top_lobe = _LOBE_PROFILE[kind]
+    N = int(n) if n else rnd.randint(n0, n1)
+    N = max(3, N)
+    blobs = []; lobes = []
+    if kind == 'multistem':
+        sr = min(trunk_r, 0.025 * H + 0.02)
+        ns = rnd.randint(3, 5)
+        anchors = []
+        for s in range(ns):
+            a = 2 * math.pi * s / ns + rnd.uniform(-0.4, 0.4)
+            base = Vector((math.cos(a) * sr * 1.5, math.sin(a) * sr * 1.5, 0))
+            tip = Vector((math.cos(a) * R * 0.2, math.sin(a) * R * 0.2, H * rnd.uniform(0.22, 0.34)))
+            _ptube(bm, [base, base.lerp(tip, 0.5) + Vector((rnd.uniform(-1, 1) * sr, rnd.uniform(-1, 1) * sr, 0)), tip],
+                   [sr * 1.1, sr * 0.95, sr * 0.8], 6)
+            anchors.append((tip, a, sr * 0.8))
+        limb_r = sr * 0.75
+        crown_lo, crown_hi = 0.0, H
+    else:
+        anchors = [(Vector(top), None, trunk_r)]
+        tr_ = max(trunk_r, 0.055 * H) if kind == 'sycomore_fig' else trunk_r
+        limb_r = tr_ * limb_f
+        crown_lo, crown_hi = base_h, H
+    depth = crown_hi - crown_lo
+    a0 = rnd.uniform(0, 2 * math.pi)
+    n_ring = N - (1 if (top_lobe and N >= 6) else 0)
+    lr0 = R * lrf * (6.0 / max(N, 4)) ** 0.35
+    for i in range(N):
+        is_top = i >= n_ring
+        lr = lr0 * rnd.uniform(0.85, 1.12) * (0.9 if is_top else 1.0)
+        lz = lr * fl * crown_flat / 0.7
+        if is_top:
+            a = rnd.uniform(0, 2 * math.pi); rr = R * rnd.uniform(0.12, 0.3)
+            zc = crown_hi - lz * 0.95
+        else:
+            a = a0 + 2 * math.pi * i / n_ring + rnd.uniform(-0.25, 0.25) * 2 * math.pi / n_ring
+            rr = R * rnd.uniform(0.6, 0.9) - lr * 0.15
+            zc = crown_lo + depth * rnd.uniform(z0, z1)
+            zc = min(zc, crown_hi - lz * 0.9)
+            if kind == 'multistem':
+                zc += rnd.uniform(-0.6, 0.6) * min(1.0, H / 4.0) * 0.5
+                zc = max(H * 0.36, min(zc, crown_hi - lz * 0.9))
+        c = Vector((math.cos(a) * rr, math.sin(a) * rr, zc))
+        if anchors[0][1] is None:
+            p0 = anchors[0][0] - Vector((0, 0, rnd.uniform(0.0, 0.18) * max(base_h, 0.5)))
+            r0 = limb_r
+        else:   # nearest stem by azimuth
+            p0, _, r0 = min(anchors, key=lambda t: abs(math.atan2(math.sin(t[1] - a), math.cos(t[1] - a))))
+            r0 = limb_r
+        # curved scaffold limb: rises, then reaches out under the lobe to just inside it
+        end = c + Vector((0, 0, -lz * 0.35)) - Vector((c.x, c.y, 0)).normalized() * lr * 0.25 \
+            if (c.x or c.y) else c - Vector((0, 0, lz * 0.3))
+        ctrl = Vector((p0.x + (end.x - p0.x) * 0.3, p0.y + (end.y - p0.y) * 0.3, p0.z + (end.z - p0.z) * 0.75))
+        pts = []; rs = []
+        for k in range(6):
+            t = k / 5
+            q = p0 * (1 - t) ** 2 + ctrl * 2 * t * (1 - t) + end * t * t
+            q += Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.5, 0.5))) * 0.04 * R * math.sin(math.pi * t)
+            pts.append(q); rs.append(r0 * (1.0 - 0.6 * t))
+        _ptube(bm, pts, rs, 6 if kind != 'multistem' else 5)
+        # twigs into the lobe: visible through the gaps, carry the foliage
+        dd = (pts[-1] - pts[-2]).normalized()
+        tips = []
+        _grow(bm, pts[-1], (dd + Vector((0, 0, 0.6))).normalized(), lr * 0.75, rs[-1] * 0.8, 1, rnd, tips,
+              kids=(2, 3), spread=0.75, decay=0.6, wob=0.25, segs=4, nseg=3)
+        # the lobe itself: a flattened main mass with 3-5 offset sub-clouds (ragged, drooping
+        # outline rather than a ball); the outward sub-clouds hang a little lower
+        f_ = fl * crown_flat / 0.7
+        blobs.append((c, (lr * 0.78, lr * 0.78 * rnd.uniform(0.85, 1.1), lz * 0.8)))
+        out_ = Vector((c.x, c.y, 0)).normalized() if (c.x or c.y) else Vector((1, 0, 0))
+        ns_ = rnd.randint(3, 5)
+        b0 = rnd.uniform(0, 2 * math.pi)
+        for k in range(ns_):
+            ang = b0 + 2 * math.pi * k / ns_ + rnd.uniform(-0.5, 0.5)
+            o = Vector((math.cos(ang), math.sin(ang), 0)) * lr * rnd.uniform(0.38, 0.68)
+            o.z = lz * rnd.uniform(-0.35, 0.3) - 0.25 * lz * max(0.0, o.normalized().dot(out_))
+            sr_ = lr * rnd.uniform(0.42, 0.6)
+            blobs.append((c + o, (sr_, sr_ * rnd.uniform(0.85, 1.1), sr_ * f_ * rnd.uniform(0.8, 1.05))))
+        lobes.append((c, lr * 1.25, fl * crown_flat / 0.7))
+    return blobs, lobes
+
+
+def _set_lobe_ao(ob, lobes, strength, R):
+    """leaf_ao for lobed crowns: each lobe darkens toward its own centre and underside, faces of a
+    lobe that look into the crown interior are darker, and the lower crown is darker overall."""
+    me = ob.data
+    n = len(me.vertices)
+    if n == 0 or not lobes:
+        return
+    co = np.empty(n * 3, dtype=np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    C = np.array([l[0] for l in lobes], dtype=np.float32)
+    LR = np.array([l[1] for l in lobes], dtype=np.float32)
+    FL = np.array([max(0.2, l[2]) for l in lobes], dtype=np.float32)
+    d = co[:, None, :] - C[None, :, :]
+    dn = np.sqrt(d[..., 0] ** 2 + d[..., 1] ** 2 + (d[..., 2] / FL[None, :]) ** 2) / LR[None, :]
+    j = np.argmin(dn, axis=1)
+    rows = np.arange(n)
+    dj = dn[rows, j]; vj = d[rows, j]; cj = C[j]; lrj = LR[j]
+    v = 0.7 * strength * np.clip(1.0 - dj, 0.0, 1.0) ** 0.8
+    v += 0.6 * strength * np.clip(-vj[:, 2] / lrj, 0.0, 1.0)                    # lobe underside
+    ax = np.stack([-cj[:, 0], -cj[:, 1]], axis=1)                              # toward the crown axis
+    axn = np.linalg.norm(ax, axis=1) + 1e-6
+    facing = (vj[:, 0] * ax[:, 0] + vj[:, 1] * ax[:, 1]) / axn / lrj
+    v += 0.5 * strength * np.clip(facing, 0.0, 1.0)
+    z_lo, z_hi = float((C[:, 2] - LR).min()), float((C[:, 2] + LR).max())
+    v += 0.35 * strength * np.clip((z_hi - co[:, 2]) / max(z_hi - z_lo, 1e-3), 0.0, 1.0) ** 2
+    at = me.attributes.get(LEAF_AO_ATTR)
+    if at is not None and at.domain == 'POINT' and at.data_type == 'FLOAT':
+        old = np.empty(n, dtype=np.float32); at.data.foreach_get('value', old)
+        v = v + old
+    else:
+        at = me.attributes.new(LEAF_AO_ATTR, 'FLOAT', 'POINT')
+    at.data.foreach_set('value', np.clip(v, 0.0, 0.85).astype(np.float32))
+
+
+def lod_crown_scale(crown_r, distance, lens=35.0, res_x=960, sensor=36.0, min_px=3.0, base=1.3):
+    """Crown scale for a far template so that a crown of radius crown_r seen at `distance` m with
+    a lens (mm) / sensor width (mm) / image width (px) is at least min_px pixels wide:
+    max(base, min_px / projected_width_px). Pass it as make_tree(..., far_lod=True, lod_scale=...)."""
+    px = 2.0 * crown_r / max(distance, 1e-3) * lens / sensor * res_x
+    return max(base, min_px / max(px, 1e-6))
+
+
+# far_lod crown shape per kind: (crown bottom / H, crown top / H, radius / R, (rx/rz) style)
+_FAR_SHAPE = {
+    'broadleaf': (0.3, 1.0, 1.0, 'round'), 'olive': (0.25, 1.0, 1.0, 'round'),
+    'sycomore_fig': (0.25, 1.0, 1.0, 'round'), 'white_poplar': (0.28, 1.0, 0.95, 'round'),
+    'multistem': (0.12, 1.0, 1.0, 'round'), 'tamarisk': (0.12, 1.0, 1.0, 'round'),
+    'acacia': (0.5, 1.0, 1.0, 'flat'), 'stone_pine': (0.58, 1.0, 1.0, 'flat'),
+    'pine': (0.35, 1.0, 0.85, 'round'), 'cypress': (0.06, 1.0, 0.6, 'flame'), 'poplar': (0.1, 1.0, 1.0, 'column'),
+}
+
+
+def _far_tree(name, height, crown_r, kind, seed, mats, trunk_r, crown_flat, ao, lod_scale):
+    """make_tree(far_lod=True): solid irregular crown mass (lod_scale x the near crown, leaf
+    material, no cards) on a short bole whose radius is at least 6 % of the crown width."""
+    if kind not in _FAR_SHAPE:
+        raise ValueError('make_tree: unknown kind %r (choose from %s)' % (kind, ', '.join(TREE_KINDS)))
+    rnd = random.Random(seed)
+    mt, ml = mats[0], mats[1]
+    if ml is not None:
+        leaf_ao(ml)
+    H, R, s = float(height), float(crown_r), float(lod_scale)
+    zb, zt, rf, style = _FAR_SHAPE[kind]
+    rw = R * rf * s
+    if style == 'flame':
+        rw = max(rw, 0.8)
+    elif style == 'column':
+        rw = max(rw, 0.9)
+    z_top = H * (1.0 + 0.04 * (s - 1.0))
+    z_bot = H * zb
+    if style in ('round',):
+        # scaling the crown 1.3x grows it downward as well (the bole shrinks, not the tree height)
+        z_bot = max(H * 0.08, z_top - (z_top - z_bot) * s)
+    hz = (z_top - z_bot) / 2
+    zc = z_bot + hz
+    bm = bmesh.new()
+    if style in ('flame', 'column'):
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
+        for v in bm.verts:
+            z = v.co.z
+            taper = (1 - (z + 1) / 2 * 0.8) if style == 'flame' else (1 - abs(z) ** 3 * 0.5)
+            v.co.x *= rw * taper; v.co.y *= rw * taper
+            v.co.z = zc + z * hz
+    else:
+        hz_ = hz if style == 'round' else max(0.6, hz) * min(1.0, crown_flat / 0.7)
+        zc_ = zc if style == 'round' else z_top - hz_
+        nb = rnd.randint(4, 6)
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0,
+                                   matrix=Matrix.Translation((0, 0, zc_)) @ Matrix.Diagonal((rw * 0.78, rw * 0.78, hz_ * 0.85, 1)))
+        for i in range(nb):
+            a = 2 * math.pi * i / nb + rnd.uniform(-0.4, 0.4)
+            rr = rw * rnd.uniform(0.3, 0.45)
+            r_ = rw * rnd.uniform(0.5, 0.62)
+            c = (math.cos(a) * rr, math.sin(a) * rr, zc_ + hz_ * rnd.uniform(-0.25, 0.3))
+            bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0,
+                                       matrix=Matrix.Translation(c) @ Matrix.Diagonal((r_, r_, hz_ * rnd.uniform(0.55, 0.75), 1)))
+        z_bot = zc_ - hz_
+    cr = bm_to_obj(name + '_c', bm, ml, smooth=True)
+    d = cr.modifiers.new('d', 'DISPLACE')
+    tex = bpy.data.textures.new(name + '_tx', 'CLOUDS'); tex.noise_scale = max(0.4, rw * 0.35)
+    d.texture = tex; d.strength = rw * 0.16; d.mid_level = 0.5
+    apply_modifiers(cr)
+    bm2 = bmesh.new()
+    rt = max(trunk_r * 1.2, 0.06 * 2 * rw)
+    top_z = z_bot + (zc - z_bot) * 0.5 + 0.2
+    _ptube(bm2, [(0, 0, -0.3), (0, 0, top_z * 0.5), (0, 0, top_z)], [rt * 1.15, rt, rt * 0.85], 6)
+    tr = bm_to_obj(name + '_t', bm2, mt, smooth=True)
+    ob = join([tr, cr], name)
+    if ao:
+        _set_ao(ob, (0, 0, zc), max(rw, hz), ao * 0.6, zfac=0.6, flat=hz / max(rw, 0.1))
+    return ob
+
+
 def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None, trunk_r=0.3,
               clumps=14, crown_flat=0.7, cards=None, card_density=1.0, leaf_size=None, ao=0.55,
-              bloom=None, max_cards=None, disp=None, core_ao=None):
+              bloom=None, max_cards=None, disp=None, core_ao=None, tuft_scale=1.0, crown=None, lobes=None,
+              leaf_shape=None, far_lod=False, lod_scale=1.3):
     """Procedural tree template (base at origin). mats = (bark, leaf[, bloom]).
 
     kind:
@@ -1512,7 +1725,38 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
       the smooth crown core seen between the cards (default 1.25*ao). The leaf material is patched
       with leaf_ao() so the darkening shows.
     disp: crown displacement strength (default per kind).
-    Crowns are smooth-shaded subdivision-3 cores; the old faceted low-poly crowns are gone."""
+    Crowns are smooth-shaded subdivision-3 cores; the old faceted low-poly crowns are gone.
+
+    tuft_scale ('pine', 'stone_pine'): size of the needle tufts / umbrella pads relative to the
+      default (1.0 = unchanged look). ~1.6-1.8 gives full hero pines (pine tufts 0.17-0.29 R, a
+      fuller core and denser needle cards) instead of 'niwaki' pom-poms on bare twigs. The card
+      budget grows with it (max_cards default 8000*tuft_scale).
+    crown: None / 'solid' (default, unchanged) | 'lobed' -- open crown for 'broadleaf', 'acacia',
+      'olive', 'sycomore_fig', 'white_poplar' and 'multistem': `lobes` (default 5-8) separated
+      foliage masses on a shell at 0.6-0.9 R around an empty core, each reached by a visible
+      scaffold limb (multistem: 3-5 stems from the ground), with sky gaps between them and inner /
+      underside darkening per lobe. Plane trees, pomegranates, sycomores, oaks and figs stop reading
+      as topiary domes. Card count stays at or below the solid crown's (same card_density).
+    leaf_shape: override the leaf-card shape ('leaf', 'leaf6', 'round', 'lobed', 'needle', 'spray',
+      'blade'); e.g. leaf_shape='lobed' for plane / fig / vine leaves.
+    far_lod: far-distance variant (see _far_tree): one solid, slightly irregular crown mass,
+      lod_scale (1.3) times the near crown, no cards, a short bole no thinner than ~6 % of the
+      crown width hidden mostly under the crown. Use it for hill / far scatters (>~400 m), where
+      card trees and card-less skeleton crowns turn into bare poles and lollipops:
+          far = [W.make_tree('OakFar%d' % i, 9, 4.5, 'broadleaf', seed=i, mats=(bark, leaf),
+                             far_lod=True) for i in range(2)]
+          W.scatter(far, 8000, hill_region, height_fn, mode='cluster', cluster_sigma=30)
+      Leave the near / mid templates as they are and only swap the samples whose every instance is
+      beyond ~400 m. For very far hills (crowns under ~3 px) raise lod_scale with
+      lod_crown_scale(crown_r, distance, lens, res_x). Kinds 'cypress' / 'poplar' keep a flame /
+      column (min 0.8 m radius), 'stone_pine' / 'acacia' an umbrella on a thickened bole."""
+    if far_lod:
+        return _far_tree(name, height, crown_r, kind, seed, mats, trunk_r, crown_flat, ao, lod_scale)
+    lobed = crown == 'lobed'
+    if crown not in (None, 'solid', 'lobed'):
+        raise ValueError("make_tree: crown must be None, 'solid' or 'lobed', not %r" % (crown,))
+    if lobed and kind not in LOBED_KINDS:
+        raise ValueError("make_tree: crown='lobed' supports %s, not %r" % (', '.join(LOBED_KINDS), kind))
     rnd = random.Random(seed)
     mt, ml = mats[0], mats[1]
     bloom_m = mats[2] if len(mats) > 2 else None
@@ -1522,8 +1766,9 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         leaf_ao(ml)
     H, R = float(height), float(crown_r)
     if max_cards is None:
-        max_cards = 8000
-    core_ao = ao * 1.25 if core_ao is None else core_ao
+        max_cards = int(8000 * max(1.0, tuft_scale))
+    if core_ao is None:
+        core_ao = 0.0 if lobed else ao * 1.25
     bm = bmesh.new()
     blobs = []
     extra = []            # extra objects to join (bloom, cones...)
@@ -1570,14 +1815,14 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
             trunk_pts.append((tilt * t * base_h + rnd.uniform(-wob, wob), rnd.uniform(-wob, wob), t * base_h))
         _tube(bm, trunk_pts, [trunk_r * (1.25 - 0.4 * i / 4) for i in range(5)], 8)
         top = Vector(trunk_pts[-1])
-        for b in range(5):
+        for b in range(0 if lobed else 5):
             a = 2 * math.pi * b / 5 + rnd.uniform(-0.4, 0.4)
             spread = R * (0.75 if kind != 'acacia' else 1.0)
             rise = (H - base_h) * (0.55 if kind != 'acacia' else 0.25)
             end = top + Vector((math.cos(a) * spread * 0.7, math.sin(a) * spread * 0.7, rise))
             mid = top.lerp(end, 0.5) + Vector((0, 0, rise * 0.15))
             _ptube(bm, [top, mid, end], [trunk_r * 0.6, trunk_r * 0.4, trunk_r * 0.2], 6)
-        for i in range(clumps):
+        for i in range(0 if lobed else clumps):
             a = rnd.uniform(0, 2 * math.pi); rr = R * math.sqrt(rnd.uniform(0.05, 1)) * 0.8
             zc = base_h + (H - base_h) * (0.55 + rnd.uniform(-0.25, 0.3)) * (0.75 if kind == 'acacia' else 1)
             c = Vector((math.cos(a) * rr + tilt * base_h, math.sin(a) * rr, zc))
@@ -1606,7 +1851,7 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
                                    matrix=Matrix.Diagonal((trunk_r * 1.5, trunk_r * 1.4, trunk_r * 0.5, 1)))
         top = Vector((lean.x * base_h * 0.6, lean.y * base_h * 0.6, base_h))
         tips = []
-        nl = rnd.randint(3, 4)
+        nl = 0 if lobed else rnd.randint(3, 4)
         for b in range(nl):
             a = 2 * math.pi * b / nl + rnd.uniform(-0.5, 0.5)
             d = Vector((math.cos(a), math.sin(a), rnd.uniform(0.7, 1.4)))
@@ -1651,12 +1896,12 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         # needle tufts: on the outer part of each twig, in loose tiers
         pts = [(p, dd) for p, dd, _ in tips] + [(p, dd) for p, dd, dep in nodes if dep == 0 and rnd.random() < 0.9]
         for (p, dd) in pts:
-            rad = R * rnd.uniform(0.1, 0.17)
+            rad = R * rnd.uniform(0.1, 0.17) * tuft_scale
             off = Vector((dd.x, dd.y, 0)) * rad * 0.4
             z = p.z + rad * 0.2
             blobs.append((Vector((p.x, p.y, z)) + off, (rad, rad * rnd.uniform(0.8, 1.1), rad * 0.55 * crown_flat / 0.7)))
-        card.update(shape='needle', size=float(np.clip(0.12 * R, 0.28, 0.65)), elong=0.09, droop=0.05,
-                    spread=1.0, density=3.0)
+        card.update(shape='needle', size=float(np.clip(0.12 * R, 0.28, 0.65)) * tuft_scale ** 0.5, elong=0.09,
+                    droop=0.05, spread=1.0, density=3.0 * tuft_scale ** 0.5)
         dsp = 0.25 if disp is None else disp
         noise = 0.4
 
@@ -1681,11 +1926,11 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
             for k in range(cnt):
                 a = 2 * math.pi * k / cnt + rnd.uniform(-0.2, 0.2)
                 rr = rf * R * rnd.uniform(0.9, 1.05)
-                rad = R * rs_ * rnd.uniform(0.85, 1.1)
+                rad = R * rs_ * rnd.uniform(0.85, 1.1) * (1.0 + 0.25 * (tuft_scale - 1.0))
                 blobs.append((Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, zc + rnd.uniform(-0.1, 0.15) * rz - 0.25 * rf * rz)),
                               (rad, rad, rz * rnd.uniform(0.85, 1.1))))
-        card.update(shape='needle', size=float(np.clip(0.08 * R, 0.25, 0.55)), elong=0.08, droop=0.0,
-                    spread=0.9, density=2.2)
+        card.update(shape='needle', size=float(np.clip(0.08 * R, 0.25, 0.55)) * tuft_scale ** 0.25, elong=0.08,
+                    droop=0.0, spread=0.9, density=2.2 * tuft_scale ** 0.5)
         dsp = 0.25 if disp is None else disp
         noise = 0.5
 
@@ -1714,7 +1959,7 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     elif kind == 'multistem':
         sr = min(trunk_r, 0.025 * H + 0.02)
         tips = []; nodes = []
-        ns = rnd.randint(3, 6)
+        ns = 0 if lobed else rnd.randint(3, 6)
         for s in range(ns):
             a = 2 * math.pi * s / ns + rnd.uniform(-0.4, 0.4)
             tilt = rnd.uniform(0.2, 0.55)
@@ -1745,7 +1990,7 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
                         Vector((math.cos(a) * tr_ * 2.2, math.sin(a) * tr_ * 2.2, -0.1))], [tr_ * 0.45, tr_ * 0.35, tr_ * 0.15], 6)
         top = tpts[-1]
         tips = []
-        nl = rnd.randint(5, 7)
+        nl = 0 if lobed else rnd.randint(5, 7)
         for b in range(nl):
             a = 2 * math.pi * b / nl + rnd.uniform(-0.3, 0.3)
             elev = rnd.uniform(0.3, 0.75)
@@ -1755,8 +2000,8 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         for (p, dd, r) in tips:
             rad = R * rnd.uniform(0.3, 0.4)
             blobs.append((p + Vector((0, 0, rad * 0.35)), (rad, rad, rad * crown_flat * 0.8)))
-        tz = max(p.z for p, _, _ in tips)
-        nc = max(clumps, 10)
+        tz = max(p.z for p, _, _ in tips) if tips else top.z
+        nc = 0 if lobed else max(clumps, 10)
         for i in range(nc):
             a = rnd.uniform(0, 2 * math.pi); rf = math.sqrt(rnd.uniform(0.0, 1.0))
             rr = rf * R * 0.6
@@ -1774,7 +2019,7 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         _ptube(bm, tpts, [trunk_r * (1.25 - 0.3 * i / 5) for i in range(6)], 8)
         top = tpts[-1]
         tips = []; nodes = []
-        nl = rnd.randint(3, 4)
+        nl = 0 if lobed else rnd.randint(3, 4)
         for b in range(nl):
             a = 2 * math.pi * b / nl + rnd.uniform(-0.6, 0.6)
             d = Vector((math.cos(a) * rnd.uniform(0.7, 1.1), math.sin(a) * rnd.uniform(0.7, 1.1), 1.0))
@@ -1795,9 +2040,23 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     else:
         raise ValueError('make_tree: unknown kind %r (choose from %s)' % (kind, ', '.join(TREE_KINDS)))
 
+    lobes_info = None
+    if lobed:
+        blobs, lobes_info = _lobed_scaffold(bm, rnd, kind, top if kind != 'multistem' else None, H, R,
+                                            base_h if kind != 'multistem' else 0.0, trunk_r, crown_flat, lobes)
+        lr_m = float(np.mean([l[1] for l in lobes_info])) / 1.25
+        dsp = min(dsp, 0.22 * lr_m) if disp is None else disp
+        noise = 0.45 * lr_m
+        card['density'] *= 1.35            # same leaf budget on less crown surface
     tr = bm_to_obj(name + '_t', bm, mt, smooth=True)
     shrink = ({'multistem': 0.8, 'olive': 0.8, 'tamarisk': 0.8, 'pine': 0.55,
                'stone_pine': 0.78}.get(kind, 0.88)) if cards else 1.0
+    if cards and lobed:
+        shrink = 0.8
+    if cards and kind == 'pine' and tuft_scale > 1.0:
+        shrink = 0.55 + 0.1 * min(1.0, (tuft_scale - 1.0) / 0.7)       # fuller tuft cores, kept under the needles
+    if leaf_shape:
+        card['shape'] = leaf_shape
     cr = _crown(name, [(c, (r[0] * shrink, r[1] * shrink, r[2] * shrink)) for c, r in blobs], leaf_m, dsp * shrink, noise)
     _set_const_ao(cr, core_ao)
     if cards:
@@ -1812,7 +2071,10 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
                 cr = leafify(cr, leaf_m, int(max_cards * 0.08 * card_density), sz * 0.7, seed + 2, elong=0.9,
                              shape='round', droop=0.0, card_mat=bloom_m, spread=0.8)
     ob = join([tr, cr], name)
-    if ao and blobs:
+    if lobes_info is not None:
+        if ao:
+            _set_lobe_ao(ob, lobes_info, ao, R)
+    elif ao and blobs:
         c, rad, flat = _blob_bounds(blobs)
         _set_ao(ob, c, rad * 1.05, ao, flat=flat)
     return ob
