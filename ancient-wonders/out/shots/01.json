@@ -17,16 +17,16 @@
  {
   "name": "orbit",
   "start": 30,
-  "dur": 7
+  "dur": 10
  },
  {
   "name": "slope",
-  "start": 37,
+  "start": 40,
   "dur": 8
  },
  {
   "name": "silhouette",
-  "start": 45,
-  "dur": 15
+  "start": 48,
+  "dur": 12
  }
 ]

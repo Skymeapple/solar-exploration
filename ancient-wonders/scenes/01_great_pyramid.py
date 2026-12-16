@@ -5,8 +5,8 @@ Moment: just after completion (yr ~27 of Khufu), mid-October, late inundation,
 16:30 solar time: sun elevation ~15 deg, azimuth ~251 deg.
 No Khafre/Menkaure pyramids, no Sphinx (later). No camels, horses, wheels, pulleys.
 
-r2: the haulers drag a red-granite royal statue on a sledge for the mortuary temple (Djehutihotep
-model: water poured before the runners, a time-caller on the sledge); the Tura stone barge rows
+r3: the haulers drag a seated red-granite king (Khafre type, 2.75 m) on a sledge up a prepared
+track toward the pyramid (water poured before the runners, a time-caller on the sledge); the Tura stone barge rows
 downstream (north) with its mast and sail struck; varied shot lengths; closing shot is a slow
 push from the east into the pyramid's silhouette as the sun slips behind the pyramidion.
 """
@@ -308,7 +308,7 @@ def build(quality):
     tree_bark = W.mat('Bark', '#5A4A3A', 0.9)
     syc_leaf = W.mat_leaf('SycLeaf', '#4A5E2C', 0.3, var_color='#647A35')
     acacia_leaf = W.mat_leaf('AcaciaLeaf', '#6B7A3A', 0.3, var_color='#8A8C4B')
-    papyrus = W.mat_leaf('Papyrus', '#6F8A3A', 0.4, var_color='#91A04C')
+    papyrus = W.mat_leaf('Papyrus', '#5E7A30', 0.4, var_color='#7E9440')
     reed_m = W.mat_leaf('Reed', '#7A8A45', 0.4, var_color='#9A9A55')
     jar_m = W.mat('JarClay', '#9A5A38', 0.8, var=0.1, var_scale=8)
     water_pour = W.mat('PourWater', '#B8B6A8', rough=0.05, spec=0.6, translucent=0.5)
@@ -467,10 +467,12 @@ def build(quality):
     syc = [W.make_tree('Sycomore%d' % i, height=random.uniform(9, 11), crown_r=6.0, kind='sycomore_fig', seed=20 + i,
                        trunk_r=0.7, crown_flat=0.55, mats=(tree_bark, syc_leaf), card_density=0.5) for i in range(2)]
     aca = [W.make_tree('Acacia%d' % i, height=7, crown_r=4.5, kind='acacia', seed=30 + i, mats=(tree_bark, acacia_leaf),
-                       card_density=0.4) for i in range(2)]
+                       card_density=1.0, disp=0.6) for i in range(2)]
     pap = [W.make_reeds('Papyrus%d' % i, n=40, radius=2.0, height=3.2, mat=papyrus, seed=40 + i, kind='papyrus', rays=60)
            for i in range(2)]
-    reeds = [W.make_reeds('Reeds%d' % i, n=50, radius=2.3, height=2.4, mat=reed_m, seed=50 + i) for i in range(2)]
+    reed_plume = W.mat_leaf('ReedPlume', '#B49A6A', 0.6, var_color='#9C8258')
+    reeds = [W.make_reeds('Reeds%d' % i, n=50, radius=2.3, height=2.4, mat=reed_m, seed=50 + i, plume_mat=reed_plume)
+             for i in range(2)]
     templates = date_p + dom_p + syc + aca + pap + reeds
     for o in templates:
         W.hide_template(o)
@@ -519,7 +521,7 @@ def build(quality):
             if hz(x, y) > WATER_Z + 0.4:
                 return x, y
         return 20000, 20000
-    W.scatter_herbs(500, grove_floor, height_fn, seed=12, collection=veg, kinds=('tuft', 'halfa', 'halfa', 'dry'),
+    W.scatter_herbs(1500, grove_floor, height_fn, seed=12, collection=veg, kinds=('tuft', 'halfa', 'halfa', 'dry'),
                     cluster_sigma=5.0)
 
     # fallen limestone along the escarpment
@@ -1039,13 +1041,13 @@ def build(quality):
                setup=light(-0.6)),
         # 4: from a bench in the quarry over the quarrymen at the half-cut blocks, craning up and back
         #    out of the pit to the pyramid beyond the north rim
-        W.Shot('orbit', 30, 10, [(0, (6, -366, -7.0), (-15, -250, 6), 24),
-                                 (4.5, (8, -379, 2.0), (-15, -250, 14), 24),
+        W.Shot('orbit', 30, 10, [(0, (8, -359.8, -6.8), (4, -338, -13.5), 24),
+                                 (4.5, (9, -378, 2.0), (-12, -260, 8), 24),
                                  (10, (15, -410, 22), (-20, -220, 26), 24)],
                setup=light(-0.6)),
         # 5: ground level at the north face, looking up the 51.8 deg slope; priests for scale
         W.Shot('slope', 40, 8, [(0, (-HALF - 19, HALF + 19, 1.1), (-HALF + 15, HALF - 15, 9), 20),
-                                (8, (-HALF - 17.5, HALF + 17.5, 1.2), (-88, 62, 30), 20)], shake=0.006,
+                                (8, (-HALF - 17.5, HALF + 17.5, 1.2), (-88, 62, 22), 20)], shake=0.006,
                setup=light(-0.55)),
         # 6: closing: slow push and crane-down from the east into the pyramid's silhouette; the sun
         #    slips behind the pyramidion (contre-jour), causeway and temple in the foreground

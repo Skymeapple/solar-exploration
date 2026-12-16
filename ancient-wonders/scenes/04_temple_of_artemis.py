@@ -16,6 +16,7 @@ import numpy as np
 import bpy, bmesh
 import wonders as W
 from wonders import Vector, Matrix
+from mathutils import Euler
 
 SUN_ELEV, SUN_AZ = 12.0, 262.0
 RENDER = dict(exposure=0.0)
@@ -366,10 +367,10 @@ def relief_field(X, Z, kind, f, s, mantle, seed):
     cx = 0.03 * wl * np.clip(1 - np.abs(Z - 0.95) / 0.55, 0, 1)      # contrapposto hip shift
     zh = 1.53
     hx = 0.012 * f
-    if kind == 'thanatos':                   # wings behind (lower relief), feathers in rows
+    if kind == 'thanatos':                   # r3: big high-relief wings rising behind the shoulders, feathered
         for sd in (-1, 1):
-            w_, zl = _rell(X, Z, sd * 0.3, 1.18, 0.15, 0.44, -sd * 0.38, 0.075)
-            w_ = w_ + np.where(w_ > 0, _folds(zl / 0.055, 0.008), 0)
+            w_, zl = _rell(X, Z, sd * 0.33, 1.12, 0.21, 0.58, -sd * 0.4, 0.118)
+            w_ = w_ + np.where(w_ > 0, _folds(zl / 0.06, 0.012), 0)
             put(np.clip(w_, 0, None), R_OCHRE)
     if not nude:
         wz = np.interp(Z, [0.0, 0.04, 0.25, 0.55, 0.9, 1.05, 1.2, 1.32, 1.38],
@@ -493,17 +494,23 @@ def _blur1(a, sig, axis, wrap):
 
 
 def relief_heights(U, Zs, figs, wrap_L=None, depth=1.0, fillet=0.03):
-    """Combine figures on a U x Z grid. figs: (u0, z0, kind, f, s, mantle, seed)."""
+    """Combine figures on a U x Z grid. figs: (u0, z0, kind, f, s, mantle, seed[, dmul[, turn]]).
+    dmul scales a figure's relief (a figure set behind its overlapping neighbour gets ~0.7); turn < 1 narrows
+    the body as a three-quarter / profile turn (the head facing f already follows)."""
     UU, ZZ = np.meshgrid(U, Zs, indexing='ij')
     H = np.zeros(UU.shape); REG = np.full(UU.shape, -1, np.int8)
-    for (u0, z0, kind, f, s, mantle, seed) in figs:
+    for fg in figs:
+        (u0, z0, kind, f, s, mantle, seed) = fg[:7]
+        dmul = fg[7] if len(fg) > 7 else 1.0
+        turn = fg[8] if len(fg) > 8 else 1.0
         X = UU - u0
         if wrap_L:
             X = (X + wrap_L / 2) % wrap_L - wrap_L / 2
-        rows = np.where(np.abs(X[:, 0]) < 0.62 * s)[0]
+        rows = np.where(np.abs(X[:, 0]) < 0.78 * s * turn)[0]
         if len(rows) == 0:
             continue
-        h, r = relief_field(X[rows], ZZ[rows] - z0, kind, f, s, mantle, seed)
+        h, r = relief_field(X[rows] / turn, ZZ[rows] - z0, kind, f, s, mantle, seed)
+        h = h * dmul
         sub = H[rows]; rs = REG[rows]
         m = h > sub
         sub[m] = h[m]; rs[m] = r[m]
@@ -569,9 +576,16 @@ def drum_obj(name, mats, seed, cell=0.0085):
     comp = DRUM_SETS[seed % len(DRUM_SETS)]
     figs = []
     u = rnd.uniform(0, L)
+    # r3: three overlapping pairs (BM 1206 groups): the second figure of each pair steps ~25 % behind the
+    # first (lower relief), profile-facing figures get a narrowed three-quarter body
+    pair_d = 0.46
+    gap = L / 3 - pair_d
     for i, (kind, f) in enumerate(comp):
-        figs.append((u % L, 0.012, kind, f, rnd.uniform(0.97, 1.0), MANTLES[(i + seed) % 3], seed * 31 + i))
-        u += L / len(comp) * rnd.uniform(0.85, 1.15)
+        behind = (i % 2 == 1)
+        turn = 0.74 if abs(f) >= 0.9 else 1.0
+        figs.append((u % L, 0.012, kind, f, rnd.uniform(0.97, 1.0), MANTLES[(i + seed) % 3], seed * 31 + i,
+                     0.72 if behind else 1.0, turn))
+        u += (pair_d if not behind else gap) * rnd.uniform(0.94, 1.06)
     H, REG = relief_heights(U, Zs, figs, wrap_L=L)
     TH, ZZ = np.meshgrid(U / R, Zs, indexing='ij')
     rr = R + H
@@ -596,14 +610,20 @@ def pedestal_obj(name, mats, seed, cell=0.0085):
     bm_box(bm, (0, 0, PED_H - 0.17), (2.4, 2.4, 0.06))
     bm_box(bm, (0, 0, PED_H - 0.07), (2.5, 2.5, 0.14))
     parts = [new_obj(name + '_core', bm, list(mats))]
-    kinds = ['draped', 'female', 'veiled', 'hermes', 'draped', 'female']
+    # r3: each face is a composed group, not a row of identical frontal types: a nude Hermes or winged
+    # Thanatos in front at the centre, two draped figures turned three-quarter toward him, overlapping
+    # him from behind (lower relief)
+    flank = ['draped', 'female', 'veiled']
     for side in range(4):
         a = side * math.pi / 2
         nrm = (math.cos(a), math.sin(a), 0.0)
-        figs = []
-        for j in range(3):
-            figs.append((-0.72 + 0.72 * j + rnd.uniform(-0.05, 0.05), 0.02, kinds[(side * 3 + j + seed) % 6],
-                         rnd.choice((-1.0, -0.4, 0.4, 1.0)), 1.18 / 1.65, MANTLES[(side + j + seed) % 3], seed * 53 + side * 7 + j))
+        sf = 1.18 / 1.65
+        centre = ('hermes', 'thanatos')[(side + seed) % 2]
+        figs = [(rnd.uniform(-0.04, 0.04), 0.02, centre, rnd.choice((-0.5, 0.5)), sf, MANTLES[(side + seed) % 3],
+                 seed * 53 + side * 7, 1.0, 1.0)]
+        for j, sx in enumerate((-1, 1)):
+            figs.append((sx * rnd.uniform(0.5, 0.58), 0.02, flank[(side + j + seed) % 3], -sx * 1.0, sf,
+                         MANTLES[(side + j + 1 + seed) % 3], seed * 53 + side * 7 + 1 + j, 0.8, 0.76))
         org = (nrm[0] * 1.122, nrm[1] * 1.122, 0.3)
         parts.append(plane_relief('%s_f%d' % (name, side), org, nrm, 2.24, PED_H - 0.6, figs, mats, cell=cell, depth=0.65))
     bpy.context.view_layer.update()
@@ -615,11 +635,24 @@ def pedestal_obj(name, mats, seed, cell=0.0085):
 # ----------------------------------------------------------------------------
 
 SKINS = ['#C99A78', '#B98563', '#D2A583', '#A87652', '#BF8E6A']
-CLOTHS = ['#EDE6D6', '#D9A43A', '#A4373A', '#3E5A8C', '#B5823C', '#EDE6D6', '#E4DCCB']
+# undyed wool/linen (~65 %) and muted vegetable dyes (madder, woad, weld, walnut) - no saturated primaries
+UNDYED = ['#E6DFCF', '#DCD3BF', '#CFC5AE', '#E9E3D5', '#D6CCB6']
+DYED = ['#9A5A48', '#6E7488', '#B09A5E', '#8A6A4E', '#7E6A72']
+CLOTHS = UNDYED + DYED
+
+
+def cloth_pick(rnd, avoid=None):
+    for _ in range(8):
+        c = rnd.choice(UNDYED) if rnd.random() < 0.65 else rnd.choice(DYED)
+        if c != avoid:
+            return c
+    return c
 HAIRS = ['#2A1E16', '#3A2A1C', '#1E1712', '#5A4030']
 NX = 21.0                                # naiskos centre (x)
 SX0, SZ0 = NX + 1.6, Z0 + 1.5            # cult statue position / naiskos floor
+STAT_S = 1.4                             # cult image scale (2.1 m model -> ~2.9 m)
 HERO = (-262.0, -52.0)                   # shot-2 reed bed by the hero pool (SW of the altar)
+HERO_SIDE = 1.2                          # shot-2 camera offset across the reed lane (m)
 
 
 def worshipper(name, mc, seed, coll=None, role='lay', pose=None):
@@ -641,29 +674,36 @@ def worshipper(name, mc, seed, coll=None, role='lay', pose=None):
         return p
     if role == 'piper':       # aulos player: short chiton, wreath-like fillet
         p = W.make_person(name, height=rnd.uniform(1.66, 1.74), skin=rnd.choice(SKINS), garment='chiton',
-                          cloth=rnd.choice(['#A4373A', '#EDE6D6']), headgear='fillet', headgear_color='#6E8A3A',
+                          cloth=rnd.choice(['#9A5A48', '#E6DFCF']), headgear='fillet', headgear_color='#6E8A3A',
                           hair_style='greek_short', beard=False, hair=rnd.choice(HAIRS), **com)
         p['female'] = False
         return p
+    if role == 'attendant':   # sacrificial attendant / porter: short work tunic, bare head
+        p = W.make_person(name, height=rnd.uniform(1.66, 1.76), skin=rnd.choice(SKINS), garment='exomis',
+                          cloth=rnd.choice(UNDYED), beard=rnd.random() < 0.5, hair_style='greek_short',
+                          hair=rnd.choice(HAIRS), **com)
+        p['female'] = False
+        return p
     if female:
-        c1 = rnd.choice(CLOTHS); c2 = rnd.choice([c for c in CLOTHS if c != c1])
+        c1 = cloth_pick(rnd); c2 = cloth_pick(rnd, c1)
         p = W.make_person(name, height=h, skin=rnd.choice(SKINS), garment='chiton', cloth=c1, cloth2=c2, female=True,
                           head_shawl=(c2 if rnd.random() < 0.75 else None), hair=rnd.choice(HAIRS), **com)
     else:
-        c1 = rnd.choice(['#EDE6D6', '#E4DCCB', '#D9A43A', '#EDE6D6'])
-        c2 = rnd.choice(['#A4373A', '#3E5A8C', '#B5823C', '#EDE6D6', '#6E6A5C'])
-        g = rnd.choice(['himation', 'chiton', 'chiton', 'himation', 'exomis'])
+        c1 = cloth_pick(rnd); c2 = cloth_pick(rnd, c1)
+        g = rnd.choice(['himation', 'chiton', 'chiton', 'himation'])     # festival dress: no work exomis
         hg = rnd.choice([None, None, None, 'petasos', 'pilos']) if g != 'himation' else None
         p = W.make_person(name, height=h, skin=rnd.choice(SKINS), garment=g, cloth=c1,
-                          cloth2=(c2 if g != 'exomis' else None), headgear=hg, headgear_color='#8A7350',
+                          cloth2=c2, headgear=hg, headgear_color='#8A7350',
                           beard=rnd.random() < 0.65, hair_style='greek_short', hair=rnd.choice(HAIRS), **com)
     p['female'] = female
     return p
 
 
-def flame_mat(name='Flame', strength=3.0):
+def flame_mat(name='Flame', strength=3.0, alpha_gain=1.0):
     """Film 07 approach: lathe tongues; 4D noise minus height -> #9A2A08..#FF8A2A..#FFB45A emission,
-    transparent where the noise falls off (soft ragged edges, no hard cones)."""
+    transparent where the noise falls off (soft ragged edges, no hard cones).
+    alpha_gain > 1 makes the tongue opaque further out than its colour ramp, so the dark-red #8A2406 rim is
+    drawn at full alpha and the silhouette holds against sunlit marble (r3 light review)."""
     m = W._new_mat(name)
     nt = m.node_tree; n = nt.nodes; Ln = nt.links
     tc = n.new('ShaderNodeTexCoord')
@@ -687,7 +727,9 @@ def flame_mat(name='Flame', strength=3.0):
     Ln.new(cr.outputs['Color'], em.inputs['Color'])
     tr = n.new('ShaderNodeBsdfTransparent')
     ms = n.new('ShaderNodeMixShader')
-    Ln.new(mr.outputs['Result'], ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
+    ag = n.new('ShaderNodeMath'); ag.operation = 'MULTIPLY'; ag.use_clamp = True
+    ag.inputs[1].default_value = alpha_gain; Ln.new(mr.outputs['Result'], ag.inputs[0])
+    Ln.new(ag.outputs[0], ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
     W._finish_material(m, ms.outputs[0], fog=False)
     # flicker: move through the 4th noise dimension
     wv = nz.inputs['W']
@@ -714,6 +756,32 @@ def add_flames(name, center, n, h, r, mat, rnd, spread=(1.0, 1.0), coll=None):
         fl.rotation_euler = (rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), rnd.uniform(0, 6.3))
         out.append(fl)
     return out
+
+
+# aulos-playing arm: hand raised to the mouth (toolkit _HOLD_ARMS has no such pose; found by a small search
+# so the hand socket lands ~6 cm off the centre line just below the chin; applied with the toolkit's _arm_pose)
+MOUTH_ARM = ((-0.6, -0.15, 0.0), (-2.0, 0.0, -0.6))   # elbow z brings the hand in under the chin
+
+
+def hold_mouth(prop, root, side):
+    """Parent an aulos pipe to the hand socket with the arm raised to the mouth: the pipe's upper end sits at
+    the lips, the bell end points forward-down through the hand."""
+    W.hold(None, root, side, pose='front')
+    W._arm_pose(root, side, MOUTH_ARM[0], MOUTH_ARM[1], hold_tag='front')
+    sock = W.hand_socket(root, side)
+    bpy.context.view_layer.update()
+    s_ = root.get('s', 1.0)
+    mouth = root.matrix_world @ Vector((0.0, -0.1 * s_, 1.56 * s_))
+    hand = sock.matrix_world.translation.copy()
+    # pipe runs from the lips through the fingering hand (so the two pipes splay into the aulos 'V')
+    axis = (mouth - hand).normalized()
+    rot = axis.to_track_quat('Z', 'Y').to_matrix()
+    ctr = mouth - axis * 0.23
+    desired = Matrix.Translation(ctr) @ rot.to_4x4()
+    prop.parent = sock
+    prop.matrix_parent_inverse = Matrix.Identity(4)
+    prop.matrix_basis = sock.matrix_world.inverted() @ desired
+    return sock
 
 
 def build_life(S, M):
@@ -789,16 +857,35 @@ def build_life(S, M):
     gl.parent = bull.neck
     bull.root.location = (-118.0, BY, 0.1)
     W.walk_quadruped(bull, [(-118.0, BY, 0.1), (-111.6, BY, 0.1)], speed=0.68, end_frame=1440)
+    # halter + lead ropes (film 07 method): unit rope along +Y parented to the attendant's hand socket,
+    # Stretch-To an empty on the bull's halter ring (head, below the horn base), so it stays taut as both walk
+    rope_m = W.mat('LeadRope', '#8A6E48', 0.85, var=0.2, var_scale=80)
+    bm = bmesh.new()
+    W._tube(bm, [(0, 0, 0), (0, 0.5, -0.05), (0, 1.0, 0)], [0.011, 0.011, 0.011], 5)
+    rope_me = W.bm_to_obj('LeadRopeT', bm, rope_m, ppl).data
+    bpy.data.objects.remove(bpy.data.objects['LeadRopeT'])
+    bm = bmesh.new()      # halter: noseband + cheek straps
+    pts = [(0.085 * u * math.cos(a), -0.2 * u + 0.05 * u * math.sin(a), -0.16 * u + 0.03 * u * math.sin(a))
+           for a in np.linspace(0, 2 * math.pi, 13)]
+    W._tube(bm, pts, [0.012] * len(pts), 5)
+    hal = W.bm_to_obj('BullHalter', bm, rope_m, ppl); hal.parent = bull.head
     for j, (dy, sd) in enumerate(((1.0, 'L'), (-1.0, 'R'))):
-        p = worshipper('BullLeader%d' % j, mc, 702 + j * 3, ppl)
+        p = worshipper('BullLeader%d' % j, mc, 702 + j * 3, ppl, 'attendant')
         W.hold(None, p, sd, pose='front')
-        W.walk(p, [(-117.3, BY + dy, 0.1), (-110.9, BY + dy, 0.1)], speed=0.68, knee=True, turn=True, seed=70 + j)
+        W.walk(p, [(-116.6, BY + 0.85 * dy, 0.1), (-110.2, BY + 0.85 * dy, 0.1)], speed=0.68, knee=True, turn=True,
+               seed=70 + j)
+        sock = W.hand_socket(p, sd)
+        tgt = bpy.data.objects.new('HalterRing%d' % j, None); W.link(tgt, ppl)
+        tgt.parent = bull.head; tgt.location = (0.085 * u * dy, -0.2 * u, -0.16 * u)
+        ro = bpy.data.objects.new('LeadRope%d' % j, rope_me); W.link(ro, ppl)
+        ro.parent = sock
+        c = ro.constraints.new('STRETCH_TO'); c.target = tgt; c.volume = 'NO_VOLUME'; c.rest_length = 1.0
     for j, (y0, y1) in enumerate(((BY - 0.7, -7.4), (BY + 0.7, -8.6))):
         p = worshipper('Piper%d' % j, mc, 720 + j, ppl, 'piper')
-        for sd, xo in (('L', 0.05), ('R', -0.05)):
-            pp = W.box('Aulos%d%s' % (j, sd), (0.025, 0.025, 0.42), (0, 0, 0), pipe_m, rot=(math.radians(-55), 0, 0))
+        for sd in ('L', 'R'):
+            pp = W.box('Aulos%d%s' % (j, sd), (0.022, 0.022, 0.46), (0, 0, 0), pipe_m)
             W.link(pp, ppl)
-            W.hold(pp, p, sd, pose='front', offset=(xo, -0.05, 0.12))
+            hold_mouth(pp, p, sd)
         W.walk(p, [(-115.2, y0, 0.1), (-113.0, y0, 0.1), (-111.4 + 0.6 * j, y1, 0.1)], speed=0.68, knee=True,
                turn=True, seed=80 + j)
 
@@ -853,7 +940,8 @@ def build_life(S, M):
     W.flock('duck', 9, (-1592, -480, WL), mode='raft', seed=3, collection=birds, total_frames=1500)
     W.flock('egret', 7, (-1470, -445, 24), heading=70, mode='v', frames=192, start=1, seed=4, collection=birds)
     W.flock('egret', 3, (-253.3, -51.6, WL - 0.08), mode='stand', spread=1.6, seed=5, collection=birds)
-    W.flock('stork', 5, (-220, -70, 70), mode='circle', radius=40, seed=6, collection=birds, total_frames=1500)
+    # a late pair of storks thermalling high (most have left Ionia by mid-September; no heron species in the kit)
+    W.flock('stork', 2, (-220, -70, 120), mode='circle', radius=50, seed=6, collection=birds, total_frames=1500)
     W.flock('egret', 5, (-60, 40, 60), mode='circle', radius=55, seed=9, collection=birds, total_frames=1500, name='EgretHigh')
     W.flock('duck', 6, (-92, 14, 36), heading=100, mode='v', frames=216, start=1, seed=7, collection=birds, name='DuckDusk')
     # honeybees by the reeds (shot 2 foreground)
@@ -903,11 +991,24 @@ def build(quality):
     dark = W.mat('Opening', '#0E0B09', rough=0.95, spec=0.1)
     statue_wood = W.mat('StatueWood', '#2B1D14', rough=0.4, spec=0.5, var=0.15, var_scale=20)
     statue_gold = W.mat('StatueGold', '#C9A23A', rough=0.25, metal=1.0)
-    ground = W.mat_ground('Marsh', ['#62703A', '#4E5E2E', '#86844C'], scale=0.008, detail_scale=0.15, rough=0.92,
+    # September plain: sun-cured buff and olive grass; the wet margins stay green
+    ground = W.mat_ground('Marsh', ['#8C8650', '#6A6C3C', '#A4966A'], scale=0.008, detail_scale=0.15, rough=0.92,
                           bump=0.3, bump_scale=1.5, slope_rock='#8C8068', low=(WL + 0.3, WL + 1.0, '#4E5C2E', '#66683A'))
+    # dark maquis mask on the hills (Pion / Koressos / Ayasoluk): patchy evergreen scrub above ~8 m
+    nt_ = ground.node_tree; n_ = nt_.nodes; L_ = nt_.links
+    tc_ = n_.new('ShaderNodeTexCoord'); sz_ = n_.new('ShaderNodeSeparateXYZ'); L_.new(tc_.outputs['Object'], sz_.inputs[0])
+    hm_ = n_.new('ShaderNodeMapRange'); hm_.inputs['From Min'].default_value = 8.0; hm_.inputs['From Max'].default_value = 30.0
+    L_.new(sz_.outputs['Z'], hm_.inputs['Value'])
+    pn_ = n_.new('ShaderNodeTexNoise'); pn_.inputs['Scale'].default_value = 0.015; pn_.inputs['Detail'].default_value = 5
+    L_.new(tc_.outputs['Object'], pn_.inputs['Vector'])
+    pm_ = n_.new('ShaderNodeMapRange'); pm_.inputs['From Min'].default_value = 0.4; pm_.inputs['From Max'].default_value = 0.56
+    L_.new(pn_.outputs['Fac'], pm_.inputs['Value'])
+    mk_ = n_.new('ShaderNodeMath'); mk_.operation = 'MULTIPLY'
+    L_.new(hm_.outputs['Result'], mk_.inputs[0]); L_.new(pm_.outputs['Result'], mk_.inputs[1])
+    W._mix_into_colors(ground, mk_.outputs[0], '#3A4226', fac_scale=0.85)
     temenos = W.mat('TemenosEarth', '#B4A27C', rough=0.9, var=0.15, var_scale=0.08, var_color='#9C8E68', bump=0.2, bump_scale=2)
     water = W.mat_water('Lagoon', color='#3E5E60', rough=0.05, wave_scale=0.25, wave_strength=0.18, anim_speed=0.01)
-    reed_m = W.mat_leaf('Reed', '#8A8C4E', 0.35, var_color='#B6A66A')
+    reed_m = W.mat_leaf('Reed', '#6C7A3A', 0.35, var_color='#8A8A4A')     # Phragmites is still green in September
     bark = W.mat('Bark', '#6A5A48', 0.9, bump=0.3, bump_scale=10)
     plane_leaf = W.mat_leaf('PlaneLeaf', '#566B30', 0.3, var_color='#6E7E38')
     poplar_leaf = W.mat_leaf('PoplarLeaf', '#5E7238', 0.35, var_color='#7C8A48', under_color='#C9CDBE')
@@ -927,8 +1028,10 @@ def build(quality):
 
     # ---------------- people, props, animals, birds (before the large instancing) ----------------
     build_life(S, dict(mc=mc, gold=gold, statue_gold=statue_gold))
-    flame = flame_mat('Flame', 2.6)
+    flame = flame_mat('Flame', 2.6, alpha_gain=2.2)            # outer tongues: dark-red rim at full alpha
     S['flame_emit'] = flame.node_tree.nodes[flame['emit_node']]
+    flame_core = flame_mat('FlameCore', 5.0, alpha_gain=1.6)   # hot core: brighter, stays saturated orange
+    S['flame_core_emit'] = flame_core.node_tree.nodes[flame_core['emit_node']]
 
     # ---------------- crepidoma (13 steps) ----------------
     bm = bmesh.new()
@@ -1239,6 +1342,22 @@ def build(quality):
         roof_piece('RoofW', -gx, SEKOS_X0, 0.0, gy, s)
         roof_piece('RoofE', SEKOS_X1, gx, 0.0, gy, s)
         roof_piece('RoofMid', SEKOS_X0, SEKOS_X1, WALL_IN, gy, s)
+    # r3: 0.6 m marble fascia (sima strip) round the hypaethral opening, so its edges read as thick roof, not
+    # knife-edged tile sheets; long sides over the sekos walls, short sides following the 14 deg slope
+    def zr(yy):
+        return EAVE + (gy - abs(yy)) * tanp
+    for s in (-1, 1):
+        yy = s * (WALL_IN - 0.12)
+        W.box('OpeningFascia', (SEKOS_X1 - SEKOS_X0 + 0.5, 0.25, 0.8), ((SEKOS_X0 + SEKOS_X1) / 2, yy, zr(WALL_IN) - 0.2), marble)
+    for xx in (SEKOS_X0 + 0.12, SEKOS_X1 - 0.12):
+        vv = []
+        for dx in (-0.125, 0.125):
+            vv += [(xx + dx, -WALL_IN, zr(WALL_IN) - 0.6), (xx + dx, 0.0, zr(0.0) - 0.6),
+                   (xx + dx, WALL_IN, zr(WALL_IN) - 0.6), (xx + dx, WALL_IN, zr(WALL_IN) + 0.2),
+                   (xx + dx, 0.0, zr(0.0) + 0.2), (xx + dx, -WALL_IN, zr(WALL_IN) + 0.2)]
+        ff = [(0, 1, 4, 5), (1, 2, 3, 4), (6, 11, 10, 7), (7, 10, 9, 8),
+              (0, 6, 7, 1), (1, 7, 8, 2), (2, 8, 9, 3), (3, 9, 10, 4), (4, 10, 11, 5), (5, 11, 6, 0)]
+        quad_mesh('OpeningFascia', vv, ff, marble)
     # ridge tiles
     W.box('RidgeW', (SEKOS_X0 + gx, 0.5, 0.25), ((SEKOS_X0 - gx) / 2, 0, ridge_z + 0.12), tiles)
     W.box('RidgeE', (gx - SEKOS_X1, 0.5, 0.25), ((SEKOS_X1 + gx) / 2, 0, ridge_z + 0.12), tiles)
@@ -1395,26 +1514,28 @@ def build(quality):
                     bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(c) @ rot @ Matrix.Translation((0, s_ * 0.035, 0.03)) @ Matrix.Diagonal((0.015, 0.02, 0.035, 1)))
     ob = new_obj('ArtemisGold', bm, [statue_gold, W.mat('StatueAmber', '#8A5A30', 0.4, spec=0.6)], smooth_all=True)
     ob.location = (sx0, 0, sb)
+    # scale the image to ~2.9 m (the size of the Roman marble copies, e.g. the 'Great Artemis' in Selcuk) so it
+    # holds its own inside the 6.4 m naiskos instead of reading as a doll in the 18 m-high court
+    srig = bpy.data.objects.new('StatueRig', None); W.link(srig); srig.location = (sx0, 0, sb)
+    srig.scale = (STAT_S,) * 3
+    for nm in ('Artemis', 'ArtemisArms', 'Fillets', 'ArtemisGold'):
+        o = bpy.data.objects[nm]; o.parent = srig; o.location = (0, 0, 0)
     # warm lamp directly before the statue to model it
-    ld = bpy.data.lights.new('StatueKey', 'POINT'); ld.energy = 220; ld.color = W.blackbody_rgb(2200); ld.shadow_soft_size = 0.2
-    lo = bpy.data.objects.new('StatueKey', ld); W.link(lo); lo.location = (sx0 - 1.6, -0.6, sb + 2.3)
+    ld = bpy.data.lights.new('StatueKey', 'POINT'); ld.energy = 320; ld.color = W.blackbody_rgb(2200); ld.shadow_soft_size = 0.25
+    lo = bpy.data.objects.new('StatueKey', ld); W.link(lo); lo.location = (sx0 - 2.4, -0.4, sb + 3.6)   # frontal-high
     # warm reflector card before the statue: invisible to camera/diffuse, seen only in glossy (gold highlights)
-    card = W.box('GoldReflector', (0.05, 3.0, 3.5), (sx0 - 3.2, 0.8, sb + 1.6), W.mat_emission('ReflectorCard', '#FFE6C0', 4.0))
+    card = W.box('GoldReflector', (0.05, 3.0, 3.5), (sx0 - 3.2, 0.8, sb + 2.0), W.mat_emission('ReflectorCard', '#FFE6C0', 10.0))
     card.visible_camera = False; card.visible_diffuse = False; card.visible_shadow = False
     card.visible_transmission = False; card.visible_volume_scatter = False
     # deer flanking the goddess (small, gilded-bronze statuettes)
     for s in (-1, 1):
         W.box('DeerBase', (1.0, 0.5, 1.1), (sx0 - 0.1, s * 0.95, sz0 + 0.55), marble)
-    # lamps: bronze stands with flames + warm point lights
-    rfl = random.Random(17)
+    # lampstands: bronze, UNLIT (daylight cult; burning torches in the open court were anachronistic dressing)
     for (lx, ly) in [(NX - 4.5, -2.6), (NX - 4.5, 2.6), (NX - 10, -6), (NX - 10, 6)]:
         bm = bmesh.new()
         W._tube(bm, [(0, 0, 0), (0, 0, 1.9)], [0.04, 0.03], 6)
         bmesh.ops.create_cone(bm, segments=12, radius1=0.08, radius2=0.25, depth=0.15, cap_ends=True, matrix=Matrix.Translation((0, 0, 1.95)))
         st = new_obj('LampStand', bm, [bronze]); st.location = (lx, ly, Z0)
-        add_flames('LampFlame', (lx, ly, Z0 + 2.02), 3, (0.28, 0.42), (0.06, 0.09), flame, rfl, spread=(0.08, 0.08))
-        ld = bpy.data.lights.new('Lamp', 'POINT'); ld.energy = 200; ld.color = W.blackbody_rgb(2000); ld.shadow_soft_size = 0.3
-        lo = bpy.data.objects.new('Lamp', ld); W.link(lo); lo.location = (lx, ly, Z0 + 2.6)
     # faint volumetric haze in the open court (light shafts) - only enabled for the sekos shot
     bm = bmesh.new()
     bm_box(bm, ((SEKOS_X0 + SEKOS_X1) / 2, 0, (Z0 + WALL_TOP_SIDE + 6) / 2), (SEKOS_X1 - SEKOS_X0 - 0.2, 2 * WALL_IN - 0.2, WALL_TOP_SIDE + 6 - Z0))
@@ -1463,13 +1584,14 @@ def build(quality):
     # colonnade on the podium (small Ionic columns = scaled instances of the temple column)
     acol = W.coll('AltarColumns')
     sc = 0.24
+    scv = (0.36, 0.36, sc)      # r3: x/y thickened 1.5x -> ~1:9 stoa proportions instead of ~1:14
     for i in range(9):
         x = ax0 + 1.3 + i * 2.75
         for s in (-1, 1):
-            W.instance(col_A, (x, s * 19.3, 2.7), (0, 0, 0), sc, acol)
+            W.instance(col_A, (x, s * 19.3, 2.7), (0, 0, 0), scv, acol)
     for j in range(13):
         y = -17.0 + j * 2.83
-        W.instance(col_A, (ax1 - 0.7, y, 2.7), (0, 0, math.pi / 2), sc, acol)
+        W.instance(col_A, (ax1 - 0.7, y, 2.7), (0, 0, math.pi / 2), scv, acol)
     hc = 2.7 + COL_H * sc
     bm = bmesh.new()
     for s in (-1, 1):
@@ -1504,7 +1626,9 @@ def build(quality):
     W.box('AltarVolute', (0.4, 4.0, 0.5), (ALTAR_X + 2.2 - 3.2, 0, 2.95), marble)
     W.box('AltarVolute', (0.4, 4.0, 0.5), (ALTAR_X + 2.2 + 3.2, 0, 2.95), marble)
     W.box('Embers', (3.0, 1.8, 0.15), (ALTAR_X + 2.2, 0, 2.85), W.mat_emission('Embers', '#C8400E', 2.0))
-    add_flames('AltarFire', (ALTAR_X + 2.2, 0, 2.86), 11, (1.2, 2.3), (0.3, 0.55), flame, random.Random(3), spread=(1.2, 0.6))
+    add_flames('AltarFire', (ALTAR_X + 2.2, 0, 2.86), 9, (1.0, 2.0), (0.3, 0.55), flame, random.Random(3), spread=(1.25, 0.65))
+    add_flames('AltarFireCore', (ALTAR_X + 2.2, 0, 2.86), 3, (1.5, 2.3), (0.22, 0.34), flame_core, random.Random(5),
+               spread=(0.5, 0.25))
     ld = bpy.data.lights.new('AltarFireL', 'POINT'); ld.energy = 6000; ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 1.0
     lo = bpy.data.objects.new('AltarFireL', ld); W.link(lo); lo.location = (ALTAR_X + 2.2, 0, 4.2)
     S['fire_light'] = ld
@@ -1551,8 +1675,8 @@ def build(quality):
                 return x, y
         return 40000, 40000
     # reed beds: clustered thickets along the water's edge (Phragmites belts)
-    W.scatter(reed_beds, 900, wet_edge, height_fn, seed=4, scale=(0.8, 1.3), collection=veg, mode='cluster',
-              cluster_sigma=18.0, exclude_bboxes=sanct)
+    W.scatter(reed_beds, 2500, wet_edge, height_fn, seed=4, scale=(0.8, 1.3), collection=veg, mode='cluster',
+              cluster_n=160, cluster_sigma=18.0, exclude_bboxes=sanct)
 
     def damp(rnd):
         for _ in range(60):
@@ -1564,10 +1688,10 @@ def build(quality):
                 return x, y
         return 40000, 40000
     # tamarisk thickets and riparian belts of white poplar / plane behind the reeds
-    W.scatter(tamar, 700, damp, height_fn, seed=5, scale=(0.8, 1.3), collection=veg, mode='cluster', cluster_sigma=10.0,
+    W.scatter(tamar, 2400, damp, height_fn, seed=5, scale=(0.8, 1.3), collection=veg, mode='cluster', cluster_sigma=30.0,
               exclude_bboxes=sanct)
-    W.scatter(wpop * 2 + planes, 420, damp, height_fn, seed=7, scale=(0.85, 1.2), collection=veg, mode='cluster',
-              cluster_sigma=22.0, exclude_bboxes=sanct)
+    W.scatter(wpop * 2 + planes, 1400, damp, height_fn, seed=7, scale=(0.85, 1.2), collection=veg, mode='cluster',
+              cluster_sigma=32.0, exclude_bboxes=sanct)
 
     def hills(rnd):
         for _ in range(60):
@@ -1577,7 +1701,14 @@ def build(quality):
                 return x, y
         return 40000, 40000
     # maquis and pine on Pion / Koressos / Ayasoluk; olive groves on the lower slopes
-    W.scatter(maquis * 3 + pines * 2 + spine + cypr[:1], 2600, hills, height_fn, seed=6, scale=(0.8, 1.3), collection=veg,
+    # far hill cover: card-less crowns (every hill is >1 km from every camera), 16k instances
+    far = [W.make_tree('MaquisFar%d' % i, height=3.0, crown_r=2.4, kind='multistem', seed=95 + i,
+                       mats=(bark, maquis_leaf), cards=False) for i in range(2)]
+    far += [W.make_tree('PineFar%d' % i, height=random.uniform(10, 14), crown_r=4.5, kind='pine', seed=97 + i,
+                        mats=(bark, pine_leaf), cards=False) for i in range(2)]
+    for o in far:
+        W.hide_template(o)
+    W.scatter(far[:2] * 3 + far[2:] * 2 + cypr[:1], 16000, hills, height_fn, seed=6, scale=(0.8, 1.4), collection=veg,
               mode='cluster', cluster_sigma=35.0)
 
     def low_slopes(rnd):
@@ -1609,15 +1740,22 @@ def build(quality):
     hc_ = Vector((hero[0] - 4.0, hero[1] + 1.0, 0))
     hv_ = (Vector((-30.0, 0.0, 0)) - hc_).normalized()
     hp_ = Vector((hv_.y, -hv_.x, 0))
+    cone_t = math.tan(math.radians(8.0))     # facade half-width seen from the shot-2 camera is ~6.5 deg
     for i in range(120):
         along = rg.uniform(-6, 30); side = rg.uniform(-14, 14)
         if along > 5 and -3.5 < side < 9:
             continue
         if along > 0.3 and -2.6 < side < 2.2:
             continue
+        sc_r = rg.uniform(0.9, 1.4); rz_ = rg.uniform(0, 6.3); tpl = rg.choice(reeds)
+        # r3: no clump whose 2.4 m footprint reaches into the facade's view cone from the shot-2 camera
+        # (defocused stems crossed the centre columns after the rack focus)
+        lat = side - HERO_SIDE
+        if along > -0.5 and abs(lat) - 2.4 * sc_r < max(0.0, along) * cone_t + 0.4:
+            continue
         pp = hc_ + hv_ * along + hp_ * side
         x, y = pp.x, pp.y
-        W.instance(rg.choice(reeds), (x, y, max(WL, hz(x, y)) - 0.15), (0, 0, rg.uniform(0, 6.3)), rg.uniform(0.9, 1.4), veg)
+        W.instance(tpl, (x, y, max(WL, hz(x, y)) - 0.15), (0, 0, rz_), sc_r, veg)
     S['hero'] = hero
 
     # ground cover (grass tufts, herbs) where the cameras are close to the ground
@@ -1734,6 +1872,7 @@ def build(quality):
         S['wall_sun'].hide_render = True
         S['fire_light'].energy = 5000
         S['flame_emit'].inputs['Strength'].default_value = 2.6
+        S['flame_core_emit'].inputs['Strength'].default_value = 5.0
         bpy.context.scene.view_settings.exposure = 0.0
 
     def lagoon_setup():
@@ -1769,19 +1908,20 @@ def build(quality):
         S['wall_sun'].hide_render = True
         S['fire_light'].energy = 4000
         S['flame_emit'].inputs['Strength'].default_value = 1.3
-        bpy.context.scene.view_settings.exposure = 0.15
+        S['flame_core_emit'].inputs['Strength'].default_value = 2.4
+        bpy.context.scene.view_settings.exposure = 0.45      # r3: +0.3 EV, the plain was near-black
 
     # ---------------- shots (60 s: 8 / 7 / 10 / 6 / 11 / 9 / 9) ----------------
     hcx, hcy = hero[0] - 4.0, hero[1] + 1.0
     hcz = max(WL, hz(hcx, hcy)) + 1.15
     tdir = (Vector((-30.0, 0.0, 15.0)) - Vector((hcx, hcy, hcz)))
-    side_ = Vector((tdir.y, -tdir.x, 0)).normalized() * 0.4         # stems frame the edges, not the facade
+    side_ = Vector((tdir.y, -tdir.x, 0)).normalized() * HERO_SIDE   # stems frame the edges, not the facade
     hcx, hcy = hcx + side_.x, hcy + side_.y
     near = Vector((hcx, hcy, hcz)) + tdir.normalized() * 6.5
     shots = [
         # 1: low over the lagoon past a raft of ducks, egrets crossing; rising toward the distant temple
         W.Shot('lagoon', 0, 8, [(0, (-1640, -500, 4.0), (-40, 0, 14), 40),
-                                (8, (-1400, -420, 58), (-40, 0, 6), 40)], setup=lagoon_setup),
+                                (8, (-1400, -420, 58), (-40, 0, 6), 70)], setup=lagoon_setup),
         # 2: reeds, tame deer graze, egrets wade; rack focus from the reeds to the temple (85 mm f/2.8)
         W.Shot('reeds', 8, 7, [(0, (hcx, hcy, hcz), near.to_tuple(), 85),
                                (1.8, (hcx, hcy, hcz), near.to_tuple(), 85),
@@ -1789,7 +1929,7 @@ def build(quality):
                                (7.0, (hcx + 0.35, hcy + 0.12, hcz + 0.05), (-30.0, 0.0, 14.5), 85)], fstop=2.8, setup=day),
         # 3: the bull led in to the altar fire; crane up, the swing to the facade completes by t=6.5
         W.Shot('altar', 15, 10, [(0, (ALTAR_X - 20, 4.0, 2.2), (ALTAR_X + 2.2, -1.0, 3.0), 28),
-                                 (3, (ALTAR_X - 17, 8, 7), (ALTAR_X + 3, 0, 4), 28),
+                                 (3, (ALTAR_X - 16, 10, 12), (ALTAR_X + 3, 0, 4), 28),
                                  (6.5, (ALTAR_X - 13, 20, 15.5), (-58, 2, 10), 28),
                                  (10, (ALTAR_X - 2, 31, 18), (-56, 2, 12), 28)], setup=day),
         # 4: lateral dolly along the sculpted drums and pedestals of the west front
@@ -1797,12 +1937,12 @@ def build(quality):
                                 (6, (-62.6, -9, 2.5), (-55.5, 0, 2.5), 40)], fstop=5.6, shake=0.005, setup=drums_setup),
         # 5: walking into the forest of columns (between the double front rows), looking up to a volute
         W.Shot('forest', 31, 11, [(0, (-58.6, -8.7, Z0 + 1.65), (-20, -8.4, Z0 + 1.65), 20),
-                                  (11, (-53.4, -8.3, Z0 + 1.7), (-20, -9.4, Z0 + 1.2), 18)], shake=0.006, setup=forest_setup),
+                                  (11, (-53.4, -8.3, Z0 + 1.7), (-20, -9.4, Z0 + 3.2), 18)], shake=0.006, setup=forest_setup),
         # 6: through the great door into the daylit open sekos, the cult statue in its naiskos
         W.Shot('sekos', 42, 9, [(0, (-33.5, -0.6, Z0 + 1.7), (sx0, 0, Z0 + 5.5), 40),
-                                (9, (-6.0, -0.4, Z0 + 1.8), (sx0, 0, Z0 + 4.0), 40)], shake=0.004, setup=sekos),
+                                (9, (0.5, -0.4, Z0 + 2.0), (sx0, 0, Z0 + 5.4), 40)], shake=0.004, setup=sekos),
         # 7: dusk crane-DOWN over the altar court, the fire coming into the foreground before the glowing facade
         W.Shot('dusk', 51, 9, [(0, (-178, 40, 44), (-60, 0, 16), 35),
-                               (9, (-170, 26, 12.0), (-60, 0, 15.5), 35)], setup=dusk),
+                               (9, (-170, 26, 16.0), (-60, 0, 13.5), 35)], setup=dusk),
     ]
     return shots
