@@ -397,7 +397,7 @@ export function makePerson(opts = {}) {
   let instr = null; const wood = std(0x5a3a22, 0.6);
   // Plucking: note onsets per hand (sorted times). A synthetic rhythm is used unless rig.setCues(times) is given
   // the score's onsets (build/music_cues.json). Each onset: the hand moves to its string just before, then flicks
-  // out through it (60 ms) and relaxes back (~150 ms), a 7-9 cm motion that reads at film scale.
+  // out through it (60 ms) and relaxes back (~200 ms), a 10-14 cm motion that reads at film scale.
   const ons = { R: [], L: [] };
   const synth = (twoHands) => { const rr = mulberry32((opts.seed || 0) * 31 + 7); ons.R = []; ons.L = []; let t = rr() * 0.3, n = 0;
     while (t < 90) { if (rr() < 0.82) { (twoHands && n % 2 ? ons.L : ons.R).push(t); n++; if (twoHands && rr() < 0.12) (n % 2 ? ons.L : ons.R).push(t + 0.01); } t += [0.3, 0.3, 0.45, 0.15, 0.3][Math.floor(rr() * 5)]; }
@@ -407,7 +407,7 @@ export function makePerson(opts = {}) {
   // returns { k: string coordinate 0..n-1 (blended toward the next note), f: flick 0..1 }
   const pluckState = (arr, t, n) => {
     const i = lastOn(arr, t); const dt = i < 0 ? 9 : t - arr[i]; const next = arr[i + 1];
-    const f = dt < 0.06 ? dt / 0.06 : Math.exp(-(dt - 0.06) / 0.15);
+    const f = dt < 0.06 ? dt / 0.06 : Math.exp(-(dt - 0.06) / 0.2);
     let k = i < 0 ? n / 2 : strIdx(i, n); if (next !== undefined) { const kn = strIdx(i + 1, n); k = lerp(k, kn, smooth(next - 0.14, next - 0.02, t)); }
     return { k, f };
   };
@@ -425,8 +425,8 @@ export function makePerson(opts = {}) {
     synth(true); instr.userData.twoHands = true;
     instr.userData.hands = (t) => { // right hand plucks from the -x side of the string plane, left hand from the +x side
       const R = pluckState(ons.R, t, 6), Lh = pluckState(ons.L, t, 6);
-      return { R: new V3(0.03 - 0.035 - 0.085 * R.f, 1.16 + 0.025 * R.k - 0.035 * R.f, 0.24 + 0.05 * R.k + 0.02 * R.f),
-        L: new V3(0.03 + 0.035 + 0.085 * Lh.f, 1.22 + 0.025 * Lh.k - 0.035 * Lh.f, 0.26 + 0.045 * Lh.k + 0.02 * Lh.f) }; };
+      return { R: new V3(0.03 - 0.035 - 0.12 * R.f, 1.16 + 0.025 * R.k - 0.05 * R.f, 0.24 + 0.05 * R.k + 0.03 * R.f),
+        L: new V3(0.03 + 0.035 + 0.12 * Lh.f, 1.22 + 0.025 * Lh.k - 0.05 * Lh.f, 0.26 + 0.045 * Lh.k + 0.03 * Lh.f) }; };
   }
   if (opts.prop === 'lyre') { // box resonator at the chest, two diverging arms and a yoke, held tilted outward
     instr = new THREE.Group(); const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.17, 0.07), wood); box.position.y = 0.085; instr.add(box);
@@ -436,7 +436,7 @@ export function makePerson(opts = {}) {
     instr.position.set(0.1, 1.0, 0.3); instr.rotation.set(-0.35, 0, 0.42); g.add(instr);
     synth(false); instr.userData.twoHands = false;
     instr.userData.hands = (t) => { instr.updateMatrix(); const R = pluckState(ons.R, t, 6); const xs = -0.1 + 0.04 * R.k;
-      return { L: new V3(0.2, 0.42 + 0.01 * R.f, -0.02).applyMatrix4(instr.matrix), R: new V3(xs * 1.15 + 0.03 * R.f, 0.33 - 0.03 * R.f, 0.05 + 0.09 * R.f).applyMatrix4(instr.matrix) }; };
+      return { L: new V3(0.2, 0.42 + 0.01 * R.f, -0.02).applyMatrix4(instr.matrix), R: new V3(xs * 1.15 + 0.06 * R.f, 0.33 - 0.05 * R.f, 0.05 + 0.13 * R.f).applyMatrix4(instr.matrix) }; };
   }
   let whisk = null;
   if (opts.prop === 'whisk') { // fly-whisk held up over the shoulder (attendants behind the king on Assyrian reliefs)
