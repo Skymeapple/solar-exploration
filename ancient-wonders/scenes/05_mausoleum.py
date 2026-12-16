@@ -178,92 +178,143 @@ def hip_roof(bm, cx, cy, sx, sy, z, h, ov=0.35):
 # relief friezes (figures in low relief on a flat ground, facing -Y, along X)
 # ----------------------------------------------------------------------------
 
-def _relief_human(bm, u, H, d, rnd, lunge=1.0, shield=True, fallen=False):
-    s = H * 0.8 / 1.7
-    lean = rnd.uniform(0.15, 0.45) * d
-    if fallen:
-        add_box(bm, (u, -0.06, 0.16 * s / 0.47), (0.62 * s / 0.47 * 0.47, 0.1, 0.12), (0, 0.15 * d, 0))
-        add_ball(bm, (u + 0.33 * d * s / 0.47 * 0.47, -0.07, 0.2), 0.06, sub=1)
-        return
-    hip = Vector((u, -0.07, 0.42 * H))
-    torso_c = hip + Vector((math.sin(lean) * 0.14 * H, 0, math.cos(lean) * 0.14 * H))
-    add_box(bm, torso_c, (0.16 * H, 0.1, 0.3 * H), (0, lean, 0))
-    head = hip + Vector((math.sin(lean) * 0.36 * H, -0.01, math.cos(lean) * 0.36 * H))
-    add_ball(bm, head, 0.075 * H, (1, 0.8, 1.1), 1)
-    # legs: lunge
-    for k, a in enumerate((-0.55 * lunge * d, 0.4 * lunge * d)):
-        L = 0.44 * H
-        c = hip + Vector((-math.sin(a) * L / 2, -0.01 * k, -math.cos(a) * L / 2))
-        add_box(bm, c, (0.07 * H, 0.08, L), (0, -a, 0))
-    # arms: one raised with weapon, one forward
-    sh = head + Vector((0, 0, -0.12 * H))
-    a1 = d * rnd.uniform(1.9, 2.6)
-    add_box(bm, sh + Vector((math.sin(a1) * 0.16 * H, -0.02, -math.cos(a1) * 0.16 * H)), (0.05 * H, 0.06, 0.32 * H), (0, -a1, 0))
-    a2 = d * rnd.uniform(0.9, 1.4)
-    hand = sh + Vector((math.sin(a2) * 0.3 * H, -0.04, -math.cos(a2) * 0.3 * H))
-    add_box(bm, sh + Vector((math.sin(a2) * 0.15 * H, -0.03, -math.cos(a2) * 0.15 * H)), (0.05 * H, 0.06, 0.3 * H), (0, -a2, 0))
-    if shield:
-        add_cyl(bm, hand + Vector((0, -0.04, 0)), 0.15 * H, 0.04, axis='Y', segs=14)
+def _limb(bm, pts, r0, r1=None):
+    """Rounded limb in relief: tube through 2D points (u, z) at relief depth + end caps."""
+    r1 = r0 if r1 is None else r1
+    P = [Vector((u, -0.06, z)) for u, z in pts]
+    rr = [r0 + (r1 - r0) * i / max(1, len(P) - 1) for i in range(len(P))]
+    W._tube(bm, P, rr, 7)
+    for p_, r in zip(P, rr):
+        add_ball(bm, p_, r, sub=1)
+
+
+def _relief_fighter(bm, u, d, rnd, kind='greek', H=0.9):
+    """Striding/lunging fighter ~0.78 of band height. d = facing (+1/-1)."""
+    k = H * 0.82 / 1.7
+    def P(x, z):
+        return (u + d * x * k, z * k)
+    lunge = rnd.uniform(0.8, 1.15)
+    hip, neck, head = P(0.0, 0.95), P(0.1, 1.45), P(0.14, 1.6)
+    _limb(bm, [P(0.0, 0.95), P(0.05, 1.2), neck], 0.11 * k, 0.12 * k)                       # torso
+    add_ball(bm, Vector((head[0], -0.065, head[1])), 0.1 * k, sub=2)                         # head
+    if kind == 'greek':
+        add_ball(bm, Vector((head[0] - d * 0.02 * k, -0.07, head[1] + 0.08 * k)), 0.11 * k, (1.1, 0.8, 0.6), 1)   # helmet
+        _limb(bm, [P(0.08, 1.68), P(-0.12, 1.78), P(-0.3, 1.62)], 0.03 * k, 0.02 * k)                         # crest
+    _limb(bm, [hip, P(0.38 * lunge, 0.55), P(0.55 * lunge, 0.04)], 0.075 * k, 0.05 * k)     # front leg
+    _limb(bm, [hip, P(-0.3 * lunge, 0.5), P(-0.62 * lunge, 0.04)], 0.075 * k, 0.05 * k)    # back leg
+    # skirt (chiton) flaring from the hips
+    _limb(bm, [P(0.0, 1.0), P(0.03, 0.78)], 0.13 * k, 0.17 * k)
+    sh = P(0.08, 1.4)
+    weapon_hand = P(-0.25, 1.95) if rnd.random() < 0.6 else P(0.45, 1.5)
+    _limb(bm, [sh, P(-0.12, 1.62), weapon_hand], 0.045 * k, 0.04 * k)                       # weapon arm
+    _limb(bm, [weapon_hand, P(0.75, 1.05)], 0.018 * k) if weapon_hand[1] > 1.8 * k else _limb(bm, [weapon_hand, P(0.9, 1.6)], 0.018 * k)
+    sh_hand = P(0.38, 1.25)
+    _limb(bm, [sh, P(0.25, 1.2), sh_hand], 0.045 * k, 0.04 * k)                             # shield arm
+    if kind == 'amazon':   # crescent pelta: a flattened oval
+        add_ball(bm, Vector((sh_hand[0] + d * 0.06 * k, -0.11, sh_hand[1])), 0.2 * k, (0.75, 0.25, 1.0), 1)
+    else:                  # round hoplon
+        add_cyl(bm, (sh_hand[0] + d * 0.06 * k, -0.1, sh_hand[1]), 0.27 * k, 0.05, axis='Y', segs=18)
     # flying cloak
-    add_box(bm, torso_c + Vector((-d * 0.16 * H, 0.02, 0.05 * H)), (0.22 * H, 0.03, 0.12 * H), (0, d * 0.9, 0))
+    _limb(bm, [P(0.05, 1.4), P(-0.35, 1.35), P(-0.55, 1.15)], 0.05 * k, 0.09 * k)
 
 
-def _relief_horse(bm, u, H, d, rnd, rear=0.0, with_rider=False):
-    s = H * 0.62
-    body = Vector((u, -0.07, 0.5 * s + rear * 0.1 * s))
-    add_box(bm, body, (0.9 * s, 0.12, 0.3 * s), (0, -rear * d * 0.35, 0))
-    nk = body + Vector((d * 0.45 * s, -0.01, 0.25 * s + rear * 0.2 * s))
-    add_box(bm, nk, (0.16 * s, 0.1, 0.42 * s), (0, d * 0.5, 0))
-    add_box(bm, nk + Vector((d * 0.17 * s, -0.01, 0.15 * s)), (0.32 * s, 0.09, 0.12 * s), (0, d * 0.5, 0))
-    for k, (dx, a) in enumerate(((0.36, -0.4 - rear), (0.3, 0.2 - rear * 0.5), (-0.36, 0.35), (-0.3, -0.25))):
-        add_box(bm, body + Vector((d * dx * s, -0.02 * (k % 2), -0.36 * s)), (0.07 * s, 0.08, 0.5 * s), (0, d * a, 0))
-    add_box(bm, body + Vector((-d * 0.5 * s, 0, -0.1 * s)), (0.06 * s, 0.06, 0.35 * s), (0, -d * 0.5, 0))
-    if with_rider:
-        add_box(bm, body + Vector((0, -0.08, 0.38 * s)), (0.14 * s, 0.08, 0.36 * s), (0, d * 0.2, 0))
-        add_ball(bm, body + Vector((d * 0.04 * s, -0.08, 0.65 * s)), 0.08 * s, (1, 0.8, 1.1))
+def _relief_fallen(bm, u, d, rnd, H=0.9):
+    k = H * 0.82 / 1.7
+    def P(x, z):
+        return (u + d * x * k, z * k)
+    _limb(bm, [P(-0.6, 0.12), P(0.0, 0.18), P(0.35, 0.3)], 0.1 * k, 0.11 * k)
+    add_ball(bm, Vector((P(0.5, 0.38)[0], -0.065, P(0.5, 0.38)[1])), 0.1 * k, sub=2)
+    _limb(bm, [P(-0.6, 0.12), P(-0.9, 0.35), P(-1.15, 0.06)], 0.07 * k, 0.05 * k)
+    _limb(bm, [P(0.3, 0.32), P(0.45, 0.7), P(0.35, 0.95)], 0.04 * k)                         # arm raised in defence
+    add_cyl(bm, (P(0.1, 0.5)[0], -0.1, P(0.1, 0.5)[1]), 0.25 * k, 0.05, axis='Y', segs=16)
+
+
+def _relief_horse(bm, u, d, rnd, rear=0.0, rider=None, H=0.9, centaur=False):
+    k = H * 0.82 / 1.6
+    def P(x, z):
+        return (u + d * x * k, z * k)
+    lift = rear * 0.35
+    _limb(bm, [P(-0.6, 0.95), P(-0.1, 0.95 + lift * 0.5), P(0.4, 1.0 + lift)], 0.24 * k, 0.24 * k)   # body
+    if not centaur:
+        _limb(bm, [P(0.45, 1.05 + lift), P(0.65, 1.4 + lift), P(0.75, 1.55 + lift)], 0.14 * k, 0.09 * k)   # neck
+        _limb(bm, [P(0.75, 1.55 + lift), P(1.0, 1.3 + lift)], 0.08 * k, 0.05 * k)                         # head
+        _limb(bm, [P(0.55, 1.35 + lift), P(0.7, 1.6 + lift)], 0.04 * k)                                   # mane
+    else:  # human torso rising from the withers
+        _limb(bm, [P(0.45, 1.1), P(0.55, 1.5), P(0.6, 1.75)], 0.12 * k, 0.11 * k)
+        add_ball(bm, Vector((P(0.62, 1.92)[0], -0.065, P(0.62, 1.92)[1])), 0.1 * k, sub=2)
+        _limb(bm, [P(0.6, 1.72), P(0.45, 2.0), P(0.25, 2.2)], 0.045 * k)                                  # arm hurling a rock
+        add_ball(bm, Vector((P(0.22, 2.25)[0], -0.08, P(0.22, 2.25)[1])), 0.12 * k, sub=1)
+        _limb(bm, [P(0.6, 1.72), P(0.95, 1.55)], 0.045 * k)
+    if rear > 0.3:
+        _limb(bm, [P(0.35, 0.9 + lift), P(0.75, 0.85 + lift), P(0.8, 0.55 + lift)], 0.06 * k, 0.045 * k)
+        _limb(bm, [P(0.3, 0.9 + lift), P(0.6, 0.65 + lift), P(0.55, 0.4 + lift)], 0.06 * k, 0.045 * k)
+    else:
+        _limb(bm, [P(0.35, 0.85), P(0.45, 0.45), P(0.4, 0.04)], 0.06 * k, 0.045 * k)
+        _limb(bm, [P(0.25, 0.85), P(0.55, 0.5), P(0.7, 0.3)], 0.06 * k, 0.045 * k)
+    _limb(bm, [P(-0.55, 0.9), P(-0.72, 0.45), P(-0.62, 0.04)], 0.07 * k, 0.045 * k)
+    _limb(bm, [P(-0.45, 0.9), P(-0.5, 0.45), P(-0.35, 0.04)], 0.07 * k, 0.045 * k)
+    _limb(bm, [P(-0.75, 0.98), P(-0.95, 0.8), P(-1.0, 0.5)], 0.05 * k, 0.03 * k)                          # tail
+    if rider:
+        _limb(bm, [P(-0.05, 1.2 + lift * 0.6), P(0.05, 1.6 + lift * 0.6)], 0.1 * k, 0.11 * k)
+        add_ball(bm, Vector((P(0.08, 1.78 + lift * 0.6)[0], -0.065, P(0.08, 1.78 + lift * 0.6)[1])), 0.1 * k, sub=2)
+        _limb(bm, [P(-0.05, 1.22 + lift * 0.6), P(0.25, 0.95), P(0.2, 0.7)], 0.06 * k, 0.045 * k)
+        _limb(bm, [P(0.04, 1.55 + lift * 0.6), P(-0.2, 1.8), P(-0.3, 2.05)], 0.04 * k)                   # raised axe arm
+
+
+def _relief_chariot(bm, u, rnd, H=0.9):
+    k = H * 0.82 / 1.6
+    for off in (0.0, 0.32):
+        _relief_horse(bm, u + off, 1, rnd, rear=0.0, H=H)
+    wc = (u - 0.62, 0.3 * k)
+    add_cyl(bm, (wc[0], -0.08, wc[1] + 0.02), 0.3 * k * 1.0 + 0.02, 0.04, axis='Y', segs=20)
+    _limb(bm, [(u - 0.85, 0.62 * k), (u - 0.45, 0.62 * k), (u - 0.3, 0.9 * k)], 0.04 * k)
+    _limb(bm, [(u - 0.62, 0.7 * k), (u - 0.55, 1.35 * k)], 0.11 * k, 0.1 * k)                       # driver
+    add_ball(bm, Vector((u - 0.53, -0.065, 1.5 * k)), 0.09 * k, sub=2)
+    _limb(bm, [(u - 0.55, 1.25 * k), (u - 0.25, 1.15 * k)], 0.035 * k)
 
 
 def relief_band(name, L, H, kind, seed, mat):
+    """High-relief frieze (figures as rounded solids 2-12 cm proud of the ground), even rhythm."""
     rnd = random.Random(seed)
     bm = bmesh.new()
     if kind == 'chariot':
-        u = -L / 2 + 1.6
-        while u < L / 2 - 1.6:
-            d = 1
-            _relief_horse(bm, u + 0.55, H, d, rnd, rear=0.0)
-            _relief_horse(bm, u + 0.35, H, d, rnd, rear=0.0)
-            # chariot: wheel + box + driver
-            add_cyl(bm, (u - 0.25, -0.06, 0.26 * H), 0.26 * H, 0.05, axis='Y', segs=16)
-            add_box(bm, (u - 0.2, -0.08, 0.45 * H), (0.3 * H, 0.08, 0.22 * H))
-            add_box(bm, (u - 0.18, -0.1, 0.72 * H), (0.11 * H, 0.08, 0.36 * H), (0, 0.3, 0))
-            add_ball(bm, (u - 0.1, -0.1, 0.93 * H), 0.06 * H)
-            u += rnd.uniform(2.6, 3.2)
+        n = max(1, int(L / 3.0))
+        for i in range(n):
+            _relief_chariot(bm, -L / 2 + (i + 0.6) * L / n, rnd, H)
     else:
-        u = -L / 2 + 0.45
-        i = 0
-        while u < L / 2 - 0.45:
-            d = 1 if (i % 2 == 0) else -1
-            r = rnd.random()
-            if kind == 'centaur' and i % 2 == 0:
-                _relief_horse(bm, u, H, d, rnd, rear=rnd.uniform(0, 0.6))
-                # human torso rising from the horse withers
-                s = H * 0.62
-                add_box(bm, (u + d * 0.4 * s, -0.08, 0.95 * s), (0.15 * s, 0.09, 0.36 * s), (0, d * 0.2, 0))
-                add_ball(bm, (u + d * 0.45 * s, -0.09, 1.2 * s), 0.08 * s, (1, 0.8, 1.1))
-                add_box(bm, (u + d * 0.5 * s, -0.1, 1.2 * s), (0.05 * s, 0.06, 0.4 * s), (0, -d * 2.3, 0))
-                u += 0.95
-            elif kind == 'amazon' and r < 0.18:
-                _relief_horse(bm, u, H, d, rnd, rear=rnd.uniform(0.2, 0.7), with_rider=True)
-                u += 1.05
-            elif r < 0.27:
-                _relief_human(bm, u, H, d, rnd, fallen=True)
-                u += 0.55
-            else:
-                _relief_human(bm, u, H, d, rnd, lunge=rnd.uniform(0.7, 1.2), shield=rnd.random() < 0.75)
-                u += rnd.uniform(0.55, 0.8)
-            i += 1
-    bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0.035, 0))
-    ob = W.bm_to_obj(name, bm, mat)
+        unit = 2.4                     # one group every 2.4 m
+        n = max(1, int(L / unit))
+        for i in range(n):
+            c = -L / 2 + (i + 0.5) * L / n
+            g = i % 4
+            if kind == 'centaur':
+                if g in (0, 2):
+                    _relief_horse(bm, c - 0.35, 1, rnd, rear=rnd.uniform(0.3, 0.9), H=H, centaur=True)
+                    _relief_fighter(bm, c + 0.55, -1, rnd, 'greek', H)
+                elif g == 1:
+                    _relief_fighter(bm, c - 0.45, 1, rnd, 'greek', H)
+                    _relief_horse(bm, c + 0.45, -1, rnd, rear=0.2, H=H, centaur=True)
+                else:
+                    _relief_fallen(bm, c - 0.3, 1, rnd, H)
+                    _relief_horse(bm, c + 0.5, -1, rnd, rear=0.8, H=H, centaur=True)
+            else:   # Amazonomachy: duels, mounted Amazons, fallen warriors
+                if g == 0:
+                    _relief_fighter(bm, c - 0.42, 1, rnd, 'greek', H)
+                    _relief_fighter(bm, c + 0.42, -1, rnd, 'amazon', H)
+                elif g == 1:
+                    _relief_horse(bm, c - 0.2, -1, rnd, rear=0.9, rider=True, H=H)
+                    _relief_fighter(bm, c + 0.75, -1, rnd, 'greek', H)
+                elif g == 2:
+                    _relief_fighter(bm, c - 0.5, 1, rnd, 'amazon', H)
+                    _relief_fallen(bm, c + 0.4, -1, rnd, H)
+                else:
+                    _relief_fighter(bm, c - 0.42, -1, rnd, 'amazon', H)
+                    _relief_fighter(bm, c + 0.42, 1, rnd, 'greek', H)
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0.02, 0))
+    # keep figures inside the band
+    for v in bm.verts:
+        v.co.z = min(max(v.co.z, 0.02), H - 0.03)
+    ob = W.bm_to_obj(name, bm, mat, smooth=True)
     return ob
 
 
@@ -324,18 +375,23 @@ def boar_statue(name, mat):
 
 
 def lion_statue(name, mat, mane_mat):
-    """Seated lion (~1.5 m high), front -Y (faces outward like a person)."""
-    J = [(0, 0.35, 0.3), (0, 0.15, 0.72), (0, -0.05, 1.05), (0, -0.18, 1.3), (0, -0.34, 1.25)]
-    R = [0.3, 0.27, 0.24, 0.17, 0.09]
-    B = [(0, 1), (1, 2), (2, 3), (3, 4)]
-    for x in (-0.14, 0.14):
-        J.append((x, -0.12, 0.6)); R.append(0.08); B.append((2, len(J) - 1))
-        J.append((x, -0.15, 0.04)); R.append(0.07); B.append((len(J) - 2, len(J) - 1))
-        J.append((x * 1.6, 0.0, 0.18)); R.append(0.13); B.append((0, len(J) - 1))
-        J.append((x * 1.3, -0.25, 0.06)); R.append(0.06); B.append((len(J) - 2, len(J) - 1))
+    """Crouching lion (~1.7 m long, ~0.95 m high), front +X, head turned slightly to -Y (outward)."""
+    J = [(-0.62, 0, 0.42), (-0.1, 0, 0.46), (0.3, 0, 0.5), (0.52, -0.06, 0.7), (0.7, -0.12, 0.76), (0.86, -0.16, 0.7)]
+    R = [0.25, 0.27, 0.29, 0.2, 0.16, 0.09]
+    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+    def chain(pts, rr, parent):
+        idx = parent
+        for p_, r in zip(pts, rr):
+            J.append(p_); R.append(r); B.append((idx, len(J) - 1)); idx = len(J) - 1
+    for side in (-1, 1):
+        chain([(0.38, side * 0.15, 0.28), (0.62, side * 0.15, 0.1), (0.82, side * 0.15, 0.06)], [0.11, 0.08, 0.08], 2)   # forelegs
+        chain([(-0.52, side * 0.2, 0.3), (-0.3, side * 0.22, 0.12), (-0.08, side * 0.2, 0.06)], [0.2, 0.1, 0.08], 0)     # haunches
+    chain([(-0.85, 0, 0.3), (-1.0, 0.1, 0.1), (-0.8, 0.25, 0.05)], [0.06, 0.05, 0.05], 0)                                 # tail
+    for side in (-1, 1):
+        chain([(0.7, -0.12 + side * 0.1, 0.9)], [0.04], 4)                                                               # ears
     body = W.skeleton_statue(name + '_b', J, B, R, mat, subdiv=2)
     bm = bmesh.new()
-    add_ball(bm, (0, -0.12, 1.18), 0.22, (1.1, 0.75, 1.1), 2)
+    add_ball(bm, (0.58, -0.08, 0.72), 0.24, (0.9, 1.1, 1.05), 2)
     mane = W.bm_to_obj(name + '_mane', bm, mane_mat, smooth=True)
     return W.join([body, mane], name)
 
@@ -597,34 +653,42 @@ def build_mausoleum(M):
 
     # ---- 24-step pyramid with a lion terrace ----
     pbx, pby = AX_X - 1.1, AX_Y - 1.1
-    W.rect_pyramid('PyramidRoof', pbx, pby, PYR_STEPS * PYR_RISE, PYR_STEPS, (0, 0, Z_ROOF), mblock, top=(8.6, 7.2))
+    W.rect_pyramid('PyramidRoof', pbx, pby, PYR_STEPS * PYR_RISE, PYR_STEPS, (0, 0, Z_ROOF), mblock, top=(9.0, 8.2))
     lion = lion_statue('LionT', mstat, M['lion_mane']); W.hide_template(lion)
-    for (x, y, ro, ra, side) in perimeter_slots(AX_X / 2 + 0.1, AX_Y / 2 + 0.1, 3.0, margin=1.0):
-        W.instance(lion, (x, y, Z_ROOF), (0, 0, ro), 0.95, mon)
+    for k, (x, y, ro, ra, side) in enumerate(perimeter_slots(AX_X / 2 + 0.2, AX_Y / 2 + 0.2, 3.0, margin=1.0)):
+        flip = (k % 2) * math.pi
+        # flip the head side when the lion faces the other way so it still looks outward
+        sc_ = (1.0, 1.0 if not flip else -1.0, 1.0)
+        W.instance(lion, (x, y, Z_ROOF), (0, 0, ro + flip), tuple(v * 0.95 for v in sc_), mon)
 
     # ---- quadriga on its plinth ----
     zt = Z_PYR_TOP
-    W.box('QuadrigaPlinth', (6.2, 7.0, 1.5), (0, 0, zt + 0.75), marble)
-    moulding('QPl_crown', 6.2, 7.0, zt + 1.18, 0.14, red, 0.08)
-    moulding('QPl_cap', 6.2, 7.0, zt + 1.32, 0.18, marble, 0.14)
-    moulding('QPl_foot', 6.2, 7.0, zt, 0.2, marble, 0.08)
+    W.box('QuadrigaPlinth', (7.6, 7.3, 1.5), (0, 0, zt + 0.75), marble)
+    moulding('QPl_crown', 7.6, 7.3, zt + 1.18, 0.14, red, 0.08)
+    moulding('QPl_cap', 7.6, 7.3, zt + 1.32, 0.18, marble, 0.14)
+    moulding('QPl_foot', 7.6, 7.3, zt, 0.2, marble, 0.08)
     zq = zt + 1.5
     before = set(bpy.data.objects)
-    for k, y in enumerate((-1.65, -0.55, 0.55, 1.65)):
-        h = horse_statue('QHorse%d' % k, mstat, pose=(1 if k in (1, 2) else 0), scale=1.5, subdiv=2)
-        h.location = (0.6, y, zq)
-        h.rotation_euler = (0, 0, 0.04 * (k - 1.5))
-        # gilded harness / bronze bridle
+    QY = (-2.0, -0.68, 0.68, 2.0)
+    for k, y in enumerate(QY):
+        # outer trace horses rear, inner yoke horses step forward with one foreleg raised
+        rear = k in (0, 3)
+        h = horse_statue('QHorse%d' % k, mstat, pose=(2 if rear else 1), scale=1.5, subdiv=2)
+        pitch = -0.28 if rear else 0.0
+        h.location = (0.6 + (0.25 if rear else 0.0), y, zq + (1.11 * math.sin(-pitch) if rear else 0.0))
+        h.rotation_euler = (0, pitch, 0.05 * (k - 1.5))
+        # gilded harness collar and bronze-gilt bridle (in the horse's own frame)
         bm = bmesh.new()
         bmesh.ops.create_cone(bm, segments=16, radius1=0.4, radius2=0.36, depth=0.1, cap_ends=False,
-                              matrix=Matrix.Translation((0.6 + 1.08, y, zq + 2.46)) @ Matrix.Rotation(0.7, 4, 'Y'))
+                              matrix=Matrix.Translation((1.08, 0, 2.46)) @ Matrix.Rotation(0.7, 4, 'Y'))
         bmesh.ops.create_cone(bm, segments=12, radius1=0.22, radius2=0.22, depth=0.06, cap_ends=False,
-                              matrix=Matrix.Translation((0.6 + 1.62, y, zq + 2.62)) @ Matrix.Rotation(-0.9, 4, 'Y'))
-        W.bm_to_obj('QHarness%d' % k, bm, gold)
+                              matrix=Matrix.Translation((1.62, 0, 2.62)) @ Matrix.Rotation(-0.9, 4, 'Y'))
+        hn = W.bm_to_obj('QHarness%d' % k, bm, gold)
+        hn.parent = h
     # yoke and pole
     bm = bmesh.new()
     W._tube(bm, [(-1.45, 0, zq + 1.25), (1.5, 0, zq + 2.3)], [0.06, 0.05], 6)
-    W._tube(bm, [(1.5, -2.2, zq + 2.38), (1.5, 2.2, zq + 2.38)], [0.06, 0.06], 6)
+    W._tube(bm, [(1.5, -1.0, zq + 2.38), (1.5, 1.0, zq + 2.38)], [0.06, 0.06], 6)
     W.bm_to_obj('QPole', bm, gold)
     # chariot: box with gilded rim, two wheels
     bm = bmesh.new()
@@ -645,17 +709,20 @@ def build_mausoleum(M):
     add_rim = bmesh.new()
     add_box(add_rim, (-1.6, 0, zq + 2.17), (0.16, 1.68, 0.08))
     W.bm_to_obj('QRim', add_rim, gold)
-    drv = statue_person('Charioteer', 'charioteer', 77, M, height=1.8, pose='dynast_f')
-    d = W.instance(drv, (-2.1, 0, zq + 1.3), (0, 0, -math.pi / 2), 1.5, mon)   # faces +X
+    # two figures in the chariot (by tradition 'Mausolus and Artemisia'; the identification is disputed)
+    drv = statue_person('Charioteer', 'charioteer', 77, M, height=1.8, pose='charioteer', drape='#EAE3D6', mantle='#A2513F')
+    W.instance(drv, (-2.0, -0.38, zq + 1.3), (0, 0, -math.pi / 2), 1.5, mon)   # faces +X
+    art = statue_person('ChariotQueen', 'charioteer', 78, M, height=1.72, pose='artemisia', drape='#55719A', mantle='#EAE3D6')
+    W.instance(art, (-2.25, 0.42, zq + 1.3), (0, 0, -math.pi / 2 + 0.25), 1.5, mon)
     # charioteer reins (gilded)
     bm = bmesh.new()
-    for y in (-1.65, -0.55, 0.55, 1.65):
-        W._tube(bm, [(-1.75, y * 0.2, zq + 2.6), (0.6 + 1.55, y, zq + 2.62)], [0.02, 0.02], 4)
+    for y in QY:
+        W._tube(bm, [(-1.6, -0.38 + y * 0.1, zq + 2.6), (0.6 + 1.5, y, zq + 2.62)], [0.02, 0.02], 4)
     W.bm_to_obj('QReins', bm, gold)
     # the group faces south, toward the harbour and the city's 'theatre'
     qroot = bpy.data.objects.new('QuadrigaRoot', None); W.link(qroot)
-    qroot.rotation_euler = (0, 0, -math.pi / 2)
-    qroot.location = (0, -0.35, 0)
+    qroot.rotation_euler = (0, 0, -0.62)          # faces ESE: toward the propylon and the harbour
+    qroot.location = (0.25, 0.15, 0)
     for o in set(bpy.data.objects) - before:
         if o.parent is None and o is not qroot:
             o.parent = qroot
@@ -1170,7 +1237,7 @@ def build(quality):
                               sss_radius=(0.1, 0.08, 0.06))
     M['statue'] = W.mat('MarbleStatue', '#F0E9DD', rough=0.25, spec=0.5, var=0.03, var_scale=3, sss=0.2,
                         sss_radius=(0.1, 0.08, 0.06))
-    M['blue'] = W.mat('EgyptianBlue', '#2E5A9A', rough=0.6, var=0.08, var_scale=6)
+    M['blue'] = W.mat('EgyptianBlue', '#1F4682', rough=0.65, var=0.12, var_scale=9, var_color='#2E5A9A')
     M['red'] = W.mat('RedOchre', '#A8322A', rough=0.6, var=0.06, var_scale=6)
     M['gold'] = W.mat('Gilding', '#D4AF37', rough=0.25, metal=1.0)
     M['bronze'] = W.mat('Bronze', '#8C6A3C', rough=0.35, metal=1.0)
@@ -1191,7 +1258,7 @@ def build(quality):
                       courses=dict(h=0.32, w=0.03, depth=0.3))
     M['dark'] = W.mat('Opening', '#2A2119', 0.9)
     M['roofclay'] = W.mat('RoofClay', '#B59A78', rough=0.95, var=0.1, var_scale=0.5)
-    M['water'] = W.mat_water('Sea', color='#1E5F8A', rough=0.06, wave_scale=0.9, wave_strength=0.55, anim_speed=0.015)
+    M['water'] = W.mat_water('Sea', color='#145868', rough=0.08, wave_scale=1.6, wave_strength=0.85, anim_speed=0.02)
     M['wood'] = W.mat('Wood', '#6B4A2E', 0.7, var=0.2, var_scale=6)
     M['wood_dark'] = W.mat('PitchedWood', '#2E2620', 0.55, var=0.15, var_scale=6)
     M['sail'] = W.mat('Sail', '#E4D9C0', 0.85, translucent=0.25, var=0.08, var_scale=3)
@@ -1231,17 +1298,17 @@ def build(quality):
                                  (9, (-230, -760, 85), (0, 0, 55), 35)], setup=light('day', 0.0)),
         W.Shot('crane', 9, 9, [(0, (70, -235, hz(70, -235) + 4), (0, 0, 12), 50),
                                (9, (95, -250, 22), (0, 0, 24), 50)], setup=light('day', 0.0)),
-        W.Shot('propylon', 18, 9, [(0, (PRE_X1 + 8.5, PROP_Y, 0.9), (60, -20, 8), 24),
-                                   (4.5, (PRE_X1 - 6, PROP_Y, 1.7), (20, -18, 14), 24),
-                                   (9, (40, -42, 1.7), (0, -8, 28), 24)], setup=light('day', -0.6), shake=0.01),
+        W.Shot('propylon', 18, 9, [(0, (PRE_X1 + 6.5, PROP_Y, 2.0), (60, 20, 9), 24),
+                                   (4.5, (PRE_X1 - 6, PROP_Y, 1.7), (20, 30, 13), 24),
+                                   (9, (38, -44, 1.7), (-5, 0, 28), 24)], setup=light('day', -1.0), shake=0.01),
         W.Shot('frieze', 27, 10, [(0, (-30, -58, 15.0), (-8, -13.1, 18.0), 85),
                                   (6, (-8, -60, 16.0), (8, -13.1, 18.6), 85),
                                   (10, (0, -60, 17.0), (10.5, -12.0, 21.8), 85)], fstop=4.0, setup=light('day', 0.0)),
         W.Shot('orbit', 37, 9, [(0, (17, -47, 26), (0, 0, 25), 35),
                                 (4.5, (45, -24, 27), (0, 0, 25.5), 35),
                                 (9, (47, 17, 28), (0, 0, 26), 35)], setup=light('day', 0.0)),
-        W.Shot('quadriga', 46, 9, [(0, (41, 7.2, 26.5), (0, 0, 42.0), 50),
-                                   (9, (27.0, 4.8, 34.2), (0, 0, 44.0), 70)], setup=light('day', -0.9)),
+        W.Shot('quadriga', 46, 9, [(0, (41, 7.2, 26.5), (0, 0, 43.2), 50),
+                                   (9, (27.0, 4.8, 34.2), (0, 0, 45.0), 70)], setup=light('day', -0.9)),
         W.Shot('pullback', 55, 5, [(0, (80, 90, 50), _aim((80, 90, 50), 234, -6.0), 28),
                                    (5, (165, 200, 95), _aim((165, 200, 95), 234, -8.5), 28)], setup=light('dusk', 0.0)),
     ]
