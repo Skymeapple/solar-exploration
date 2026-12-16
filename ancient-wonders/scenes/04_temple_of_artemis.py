@@ -1910,7 +1910,7 @@ def build(quality):
 
     def forest_setup():
         day()
-        shift_keys('Cam_forest', [(1, 0.12), (77, 0.2), (264, 0.55)])
+        shift_keys('Cam_forest', [(1, 0.12), (77, 0.2), (264, 0.58)])   # r3: ends ~3.4 deg higher (level camera)
 
     def dusk():
         cost()
@@ -1965,7 +1965,7 @@ def build(quality):
                                 (6, (-62.6, -9, 2.5), (-55.5, 0, 2.5), 40)], fstop=5.6, shake=0.005, setup=drums_setup),
         # 5: walking into the forest of columns (between the double front rows), looking up to a volute
         W.Shot('forest', 31, 11, [(0, (-58.6, -8.7, Z0 + 1.65), (-20, -8.4, Z0 + 1.65), 20),
-                                  (11, (-53.4, -8.3, Z0 + 1.7), (-20, -9.4, Z0 + 3.2), 18)], shake=0.006, setup=forest_setup),
+                                  (11, (-53.4, -8.3, Z0 + 1.7), (-20, -9.4, Z0 + 1.7), 18)], shake=0.006, setup=forest_setup),
         # 6: through the great door into the daylit open sekos, the cult statue in its naiskos
         W.Shot('sekos', 42, 9, [(0, (-33.5, -0.6, Z0 + 1.7), (sx0, 0, Z0 + 5.5), 40),
                                 (9, (-5.0, -0.4, Z0 + 2.0), (sx0, 0, Z0 + 6.0), 40)], shake=0.004, setup=sekos),

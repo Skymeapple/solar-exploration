@@ -80,7 +80,7 @@
 | 2 | 8–15 s | reeds | Opens sharp on a green reed clump (purple-brown plumes) 23° left of the temple, then pans right onto the sunlit west facade while racking focus (85 mm, f/2.8). Egrets wade in the hero pool and tame sacred fallow deer graze ~55–60 m out. No reed clump reaches into the facade's view cone. |
 | 3 | 15–25 s | altar | Behind the crowd at the altar: the white bull with gilded horns, garland and halter is led in on two lead ropes by two attendants, with two aulos players (pipes at the lips) ahead of it, toward the Megabyzos and Melissai at the fire. Cranes up (12 m by t=3 s); the target settles on the facade by t=6.5 s. 28 mm. |
 | 4 | 25–31 s | drums | Slow lateral dolly along the sculpted pedestals and drums of the west front. 40 mm, f/5.6, lens shift 0.24, raking golden light. |
-| 5 | 31–42 s | forest | Walking into the forest of columns between the double front rows. A level 20→18 mm camera with lens shift rising from 0.12 to 0.55, and the end target raised 2 m, reveals the volute capitals and the cedar ceiling. |
+| 5 | 31–42 s | forest | Walking into the forest of columns between the double front rows. A level 20→18 mm camera with lens shift rising from 0.12 to 0.58 (level end target) reveals the volute capitals and the cedar ceiling. |
 | 6 | 42–51 s | sekos | Dolly from the pronaos through the great bronze door (opened ~85°) into the daylit hypaethral court, ending at x=-5 (target Z0+6.0) on Artemis Ephesia in her naiskos. 40 mm constant. |
 | 7 | 51–60 s | dusk | Closing crane DOWN (not a pull-back) over the altar court at dusk: from 44 m high to 16 m (target z 13.5), the altar fire entering the foreground before the glowing facade. 35 mm constant. |
 
@@ -205,7 +205,7 @@ Every item below was checked in preview stills (paths in the r3 report).
 - **Cinema and light.**
   - Shot 1 ends at 70 mm.
   - Shot 3 reaches z 12 by its t=3 key, and its opening target moved toward the bull.
-  - Shot 5's end target is raised 2 m (Z0+3.2).
+  - Shot 5 ends about 3.4° higher, the same as raising the end target 2 m, but done with lens shift (0.55 → 0.58) and a level end target (Z0+1.7), so the columns stay vertical.
   - Shot 7 ends at z 16 with the target at z 13.5. Dusk exposure is +0.3 EV (0.45).
 - **Shot-local animation check.** Every shot renders local frames 1..dur×24, and every animation starts at frame 1:
   - The bull, leaders and pipers arrive at about frame 226, inside shot 3's 240 frames.
