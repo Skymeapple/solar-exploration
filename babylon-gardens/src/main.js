@@ -157,21 +157,41 @@ anim.push((t) => shadufs.forEach((s) => s.run(t)));
 const yTop = L.TIERS[4].y1 + L.WALK;
 const ROYAL = { start: 36.5, ease: 1.2 };
 const party = [];
-const royal = (o, x, z, off) => { const p = P(o, x, yTop, z, -Math.PI / 2); party.push(Life.walker(p, [[x, yTop, z], [x - 19, yTop, z]], 0.72, 0, false, { ...ROYAL, phaseOff: off })); return p; };
+const royal = (o, x, z, off, len = 19, extra = {}) => { const p = P(o, x, yTop, z, -Math.PI / 2); const f = Life.walker(p, [[x, yTop, z], [x - len, yTop, z]], 0.72, 0, false, { ...ROYAL, phaseOff: off, ...extra }); party.push(f); return p; };
+// staged in depth over ~5 m: king and parasol, queen and her attendant, then two courtiers
 const king = royal({ type: 'king', robe: 0x8e2620, trim: 0x2d4a8a, rosette: 0xc9a040, shawl: 0x2d4a8a, shawlEdge: 0xc79a35, seed: 1, prop: 'sceptre' }, 34.0, -0.75, 0);
-const queen = royal({ type: 'queen', robe: 0x2f4f8e, trim: 0x8e2a20, rosette: 0xc9a040, veil: 0xc9a050, veilTrim: 0x8e2a20, seed: 2 }, 34.6, 0.75, 0.37);
-// beardless long-robed attendant (sa resi) carrying the parasol over the king from just behind him
-const bearer = royal({ type: 'eunuch', robe: 0xc4b08a, trim: 0x8e2a20, shawl: 0x8e2a20, seed: 7, prop: 'parasol', parasolOffset: 0.45, parasolAhead: 0.75 }, 34.75, -1.2, 0.21);
-const attendant = royal({ type: 'woman', robe: 0xc6b08a, trim: 0x2f4f8a, veil: 0xb89a5c, veilTrim: 0x2f4f8a, seed: 8 }, 35.9, 1.0, 0.15);
-const cour1 = royal({ type: 'courtier', robe: 0xa8782f, trim: 0x7a2a1c, shawl: 0x7a2a1c, seed: 3 }, 36.4, -1.75, 0.62);
-const cour2 = royal({ type: 'courtier', robe: 0xc9b58e, trim: 0x2d4a8a, shawl: 0x2d4a8a, fillet: 0x2d4a8a, seed: 4 }, 37.1, 1.75, 0.84);
+const queen = royal({ type: 'queen', robe: 0x2f4f8e, trim: 0x8e2a20, rosette: 0xc9a040, veil: 0xc9a050, veilTrim: 0x8e2a20, seed: 2 }, 35.8, 0.75, 0.37);
+// beardless long-robed attendant (sa resi) 1 m behind the king, a little to his right: the pole rises behind
+// the king's right shoulder to the canopy over his head
+const bearer = royal({ type: 'eunuch', robe: 0xc4b08a, trim: 0x8e2a20, shawl: 0x8e2a20, seed: 7, prop: 'parasol', parasolOffset: 0.2, parasolAhead: 1.0 }, 35.0, -0.95, 0.21);
+const attendant = royal({ type: 'woman', robe: 0xc6b08a, trim: 0x2f4f8a, veil: 0xb89a5c, veilTrim: 0x2f4f8a, seed: 8 }, 36.6, 1.0, 0.15);
+const cour1 = royal({ type: 'eunuch', robe: 0xa8782f, trim: 0x7a2a1c, shawl: 0x7a2a1c, seed: 3, prop: 'whisk' }, 38.0, -1.75, 0.62);
+// the second courtier stops at the pavilion edge, turns and points out the garden on the south side
+const C2 = { x: 39.2, len: 5.6, stopEase: 1.6 };
+const cour2 = P({ type: 'courtier', robe: 0xc9b58e, trim: 0x2d4a8a, shawl: 0x2d4a8a, fillet: 0x2d4a8a, seed: 4 }, C2.x, yTop, 1.75, -Math.PI / 2);
+{
+  const wk = Life.walker(cour2, [[C2.x, yTop, 1.75], [C2.x - C2.len, yTop, 1.75]], 0.72, 0, false, { ...ROYAL, phaseOff: 0.84, stopEase: C2.stopEase });
+  const tStop = ROYAL.start + ROYAL.ease / 2 + (C2.len + 0.72 * C2.stopEase / 2) / 0.72;
+  const sm = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  party.push((t) => {
+    wk(t); const k = sm(tStop - 0.7, tStop + 0.9, t);
+    if (t > tStop) cour2.gesture(t, sm(tStop, tStop + 1.1, t), -0.25);
+    cour2.g.rotation.y = -Math.PI / 2 + 1.05 * k;
+  });
+}
 anim.push((t) => party.forEach((f) => f(t)));
+// musicians by the pavilion entrance, turned toward the party and the arbour: vertical angular harp and lyre
+// (Ashurbanipal's garden-party relief; the harp is heard in the score)
+const harpist = P({ type: 'courtier', robe: 0xd8c9a4, trim: 0x8e2a20, shawl: 0x8e2a20, fillet: 0x8e2a20, seed: 11, prop: 'harp' }, 31.6, yTop, 2.55, -2.3); // harp seen three-quarter from the arbour
+const lyrist = P({ type: 'eunuch', robe: 0x8e3424, trim: 0xd8c9a4, shawl: 0xd8c9a4, seed: 12, prop: 'lyre' }, 31.4, yTop, -2.55, Math.atan2(-1, 0.45));
+anim.push((t) => { harpist.play(t); lyrist.play(t + 0.37); });
 // guards at the pavilion entrance, facing across the axis; a shaven, beardless priest with an offering bowl
 for (const z of [-3.6, 3.6]) { const g = P({ type: 'guard', robe: 0x7d2e20, trim: 0x2a3550, seed: 6 + z }, 32.0, yTop, z, z < 0 ? 0 : Math.PI); anim.push((t) => g.stand(t)); }
 const priest = P({ type: 'priest', robe: 0xd6c9a8, trim: 0xa8946a, seed: 5, prop: 'bowl' }, 29.3, yTop, 3.75, Math.atan2(3.7, -3.7));
 anim.push((t) => priest.stand(t, { look: 0.3 }));
 // gardeners on the paved walks, working the raised beds in front of them
-const gardenerSpots = [[0, -36, 'hoe'], [1, 40, 'weed'], [2, -14, 'prune'], [2, 33, 'hoe'], [3, 16, 'weed'], [0, 12, 'prune'], [1, -9, 'hoe'], [3, -30, 'weed']];
+// (the pruners stand at a shrub on the bed: tier 2 z -16.2, tier 0 z 17.7)
+const gardenerSpots = [[0, -36, 'hoe'], [1, 40, 'weed'], [2, -16.0, 'prune'], [2, 33, 'hoe'], [3, 16, 'weed'], [0, 17.5, 'prune'], [1, -9, 'hoe'], [3, -30, 'weed']];
 gardenerSpots.forEach(([ti, z, act], i) => {
   const tt = L.TIERS[ti], nx = L.TIERS[ti + 1];
   const g = P({ type: 'gardener', robe: [0xc8b28a, 0xb09872, 0xbfa57e][i % 3], trim: 0x7a5a3a, seed: 60 + i, prop: act === 'hoe' ? 'hoe' : null, activity: act }, nx.xw - 2.48, tt.y1 + L.WALK, z, -Math.PI / 2);
@@ -187,7 +207,7 @@ gardenerSpots.forEach(([ti, z, act], i) => {
 });
 // promenade: woman with a water jar on her head, a man driving a donkey, guards at the stair foot
 const woman = P({ type: 'woman', robe: 0x8e2f26, trim: 0x2f4f8a, veil: 0xb8a37a, seed: 90, prop: 'jar' }, -74.6, 0.1, -18);
-anim.push(Life.walker(woman, [[-74.6, 0.1, -18], [-74.6, 0.1, 18]], 0.65, 9, true, { pingpong: true, dwell: 2.0, stride: 0.95 }));
+anim.push(Life.walker(woman, [[-74.6, 0.1, -18], [-74.6, 0.1, 18]], 0.65, 9, true, { pingpong: true, dwell: 2.0, stride: 0.7 }));
 const donk = Fauna.makeDonkey(); scene.add(donk.g); donk.g.rotation.y = -Math.PI / 2;
 // they walk north from z -1 and halt at z 56, short of the riverside wall closing the promenade at z 62
 const driver = P({ type: 'labourer', robe: 0xa08a68, trim: 0x5a3a2a, seed: 91, headband: false }, -76.3, 0.1, -2.6);

@@ -68,15 +68,31 @@ function wickerTex() {
 // Beard: near-black with horizontal rows of small tight curls (the 'ribbed' Assyro-Babylonian beard).
 function beardTex(rows) {
   return canvasTex(`beard${rows}`, 64, 128, (ctx, W, H) => {
-    ctx.fillStyle = '#1a120c'; ctx.fillRect(0, 0, W, H); const r = mulberry32(17 + rows); const rh = H / rows;
+    ctx.fillStyle = '#21170f'; ctx.fillRect(0, 0, W, H); const r = mulberry32(17 + rows); const rh = H / rows;
     for (let k = 0; k < rows; k++) {
-      const yc = (k + 0.5) * rh; ctx.fillStyle = 'rgba(8,5,3,0.9)'; ctx.fillRect(0, Math.round((k + 1) * rh) - 2, W, 2);
-      for (let x = (k % 2) * 3 + 2; x < W; x += 6) {
-        ctx.strokeStyle = '#3a2a1e'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x + (r() - 0.5), yc + (r() - 0.5) * 2, Math.min(2.4, rh * 0.22), 0.3, 5.6); ctx.stroke();
-        ctx.fillStyle = '#4a3626'; ctx.fillRect(x - 0.5, yc - 0.5, 1, 1);
+      const yc = (k + 0.5) * rh; const gr = ctx.createLinearGradient(0, k * rh, 0, (k + 1) * rh); gr.addColorStop(0, 'rgba(70,52,36,0.55)'); gr.addColorStop(0.7, 'rgba(30,22,15,0)'); gr.addColorStop(1, 'rgba(6,4,2,0.9)');
+      ctx.fillStyle = gr; ctx.fillRect(0, k * rh, W, rh);
+      for (let x = (k % 2) * 3.5 + 2, i = 0; x < W; x += 7, i++) {
+        const cy = yc + (r() - 0.5) * 2; ctx.strokeStyle = '#5a4430'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x + (r() - 0.5), cy, Math.min(2.8, rh * 0.24), 0.4, 5.4); ctx.stroke();
+        ctx.fillStyle = '#0c0805'; ctx.fillRect(x - 0.8, cy - 0.8, 1.6, 1.6);
       }
     }
   });
+}
+
+// Mud-brick (sun-dried, mud-plastered joints) for the shaduf operators' steps; tile = 0.5 m.
+function mudTex() {
+  return canvasTex('mudbrick', 128, 128, (ctx, S) => {
+    ctx.fillStyle = '#8d6f4e'; ctx.fillRect(0, 0, S, S); weave(ctx, S, S, 23, 26);
+    ctx.fillStyle = 'rgba(70,52,34,0.75)'; const ch = S / 6;
+    for (let k = 0; k < 6; k++) { ctx.fillRect(0, k * ch, S, 2); for (let x = (k % 2) * S / 4; x < S; x += S / 2) ctx.fillRect(x, k * ch, 2, ch); }
+  });
+}
+// scale a BoxGeometry's per-face UVs to its world size (texture tile in metres)
+function boxUV(geo, w, h, d, tile) {
+  const uv = geo.attributes.uv; const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const j = f * 4 + i; uv.setXY(j, uv.getX(j) * dims[f][0] / tile, uv.getY(j) * dims[f][1] / tile); }
+  return geo;
 }
 
 /* ------------------------------------------------------------------ body profiles (bottom -> top) */
@@ -169,12 +185,12 @@ export function makePerson(opts = {}) {
 
   // garment: skirt (stays with the legs) + bodice (bends with the upper body)
   const hemY = long ? 0.05 : (type === 'guard' ? 0.52 : 0.48);
-  const prof = bodyProfile(female, hemY, long ? (female ? 0.07 : 0.09) : 0.05, wJit);
-  // skirt and bodice overlap 0.82-1.12 so no seam opens when the upper body bends at the hip
-  // (each tucks 6 mm under the other on its far side of the belt, which hides the step)
-  const tuck = (y0, y1) => ([rr, y]) => [y > y0 && y < y1 ? rr - 0.006 : rr, y];
-  const skirt = new THREE.Mesh(new THREE.LatheGeometry(V2(even(split(prof, hemY, 1.12), Math.round((1.12 - hemY) / 0.045)).map(tuck(1.03, 9))), 18), robeMat); body.add(skirt);
-  const bodiceP = even(split(prof, 0.82, 1.47), 26).map(tuck(-9, 0.97)); bodiceP.push([0.0, 1.475]);
+  const prof = bodyProfile(female, hemY, long ? (female ? 0.07 : 0.09) : 0.065, wJit);
+  // the bodice laps 5 mm over the skirt from 0.82 up to the belt, so when the upper body bends at the hip its
+  // lower edge flares out at the back like loose cloth instead of opening a seam
+  const skirt = new THREE.Mesh(new THREE.LatheGeometry(V2(even(split(prof, hemY, 1.01), Math.round((1.01 - hemY) / 0.045))), 18), robeMat);
+  const skirtP = new THREE.Group(); skirtP.position.y = 0.86; body.add(skirtP); skirt.position.y = -0.86; skirtP.add(skirt); // pivots at the hips
+  const bodiceP = even(split(prof, 0.82, 1.47), 26).map(([rr, y]) => [y < 1.02 ? rr + 0.005 : rr, y]); bodiceP.push([0.0, 1.475]);
   const bodice = new THREE.Mesh(new THREE.LatheGeometry(V2(bodiceP.map(([rr, y]) => [rr, y - 0.95])), 18), bodMat); upper.add(bodice);
   // belt (broad on tunics)
   const beltW = long ? 0.06 : 0.09;
@@ -216,10 +232,12 @@ export function makePerson(opts = {}) {
     const L = type === 'king' ? 0.25 : (type === 'courtier' ? 0.2 : type === 'guard' ? 0.15 : 0.12);
     const rows = Math.max(3, Math.round(L / 0.045)); const top = 0.078;
     const bMat = new THREE.MeshStandardMaterial({ map: beardTex(rows), roughness: 0.75 });
-    const bg = new THREE.BoxGeometry(0.15, L, 0.1, 1, 4, 1); const pa = bg.attributes.position;
-    for (let i = 0; i < pa.count; i++) { const k = (pa.getY(i) + L / 2) / L; pa.setX(i, pa.getX(i) * lerp(0.88, 1, k)); pa.setZ(i, pa.getZ(i) * lerp(0.85, 1, k) - (1 - k) * 0.006); }
+    // rounded in plan (front face bowed), tapering to a squared lower edge; the front slopes slightly forward
+    const bg = new THREE.BoxGeometry(0.15, L, 0.095, 8, 5, 2); const pa = bg.attributes.position;
+    for (let i = 0; i < pa.count; i++) { const k = (pa.getY(i) + L / 2) / L, x = pa.getX(i), z = pa.getZ(i);
+      const front = (z + 0.0475) / 0.095; pa.setX(i, x * lerp(0.86, 1, k)); pa.setZ(i, z - front * 5.5 * x * x - (1 - k) * 0.004); }
     bg.computeVertexNormals();
-    const bd = new THREE.Mesh(bg, bMat); bd.position.set(0, top - L / 2, 0.062); head.add(bd);
+    const bd = new THREE.Mesh(bg, bMat); bd.position.set(0, top - L / 2, 0.058); head.add(bd);
     if (type === 'king') for (let k = 0; k < 8; k++) { const c = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), hair); c.position.set(-0.058 + k * 0.0166, top - L + 0.004, 0.1); head.add(c); }
     for (const s of [-1, 1]) { const sb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.13, 0.1), bMat); sb.position.set(s * 0.08, 0.105, 0.025); head.add(sb); }
     const mo = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.018, 0.03), hair); mo.position.set(0, 0.07, 0.1); head.add(mo);
@@ -230,7 +248,8 @@ export function makePerson(opts = {}) {
   const fillet = (col, y = 0.122, rr = 0.111) => { const f = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 6, 24), std(col, 0.7)); f.rotation.x = Math.PI / 2 - 0.3; f.position.set(0, y, -0.006); head.add(f); return f; };
   if (type === 'king') {
     // Neo-Babylonian royal cap: tall, slightly tapering, rounded top; diadem band with lappets down the back
-    const capMat = new THREE.MeshStandardMaterial({ map: garmentTex(opts.cap ?? 0x7a2a22, 0xc79a35, { hem: false, rosette: 0xc9a040 }), roughness: 0.8 });
+    const capTex = garmentTex(opts.cap ?? 0x7a2a22, 0xc79a35, { hem: false, rosette: 0xc9a040, q: 0.95 }).clone(); capTex.repeat.set(3, 1); capTex.needsUpdate = true;
+    const capMat = new THREE.MeshStandardMaterial({ map: capTex, roughness: 0.8 });
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.11, 0.22, 20, 1, true), capMat); cap.position.y = 0.25; head.add(cap);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(0.084, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), capMat); dome.scale.y = 0.62; dome.position.y = 0.36; head.add(dome);
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.113, 0.116, 0.045, 20), gold); band.position.y = 0.155; head.add(band);
@@ -287,7 +306,7 @@ export function makePerson(opts = {}) {
   const shod = elite || type === 'guard' || type === 'woman';
   const leg = (side) => {
     const hip = new THREE.Group(); hip.position.set(side * 0.085 * wJit, 0.86, 0); body.add(hip);
-    const th = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.048, LEG_A, 8).translate(0, -LEG_A / 2, 0), skin); hip.add(th);
+    const th = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.047, LEG_A, 8).translate(0, -LEG_A / 2, 0), skin); hip.add(th);
     const knee = new THREE.Group(); knee.position.y = -LEG_A; hip.add(knee);
     const kn = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), skin); knee.add(kn);
     const sn = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.033, LEG_B, 8).translate(0, -LEG_B / 2, 0), skin); knee.add(sn);
@@ -350,7 +369,9 @@ export function makePerson(opts = {}) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1, 6).translate(0, 0.5, 0), std(0x5a3a22)); parasol.add(pole);
     const top = new THREE.Group(); parasol.add(top);
     const cMat = new THREE.MeshStandardMaterial({ map: garmentTex(0xb88a4a, red, { rosette: 0xd8b050, q: 0.8 }), roughness: 0.85, side: THREE.DoubleSide });
-    const can = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.36, 20, 1, true), cMat); top.add(can);
+    // slightly convex (domed) cone, rim 0.46 m radius, 0.37 m tall
+    const cp = even([[0.46, -0.18], [0.43, -0.1], [0.37, -0.01], [0.28, 0.08], [0.16, 0.15], [0.0, 0.19]], 10);
+    const can = new THREE.Mesh(new THREE.LatheGeometry(V2(cp.map(([rr, y]) => [rr, y])), 22), cMat); top.add(can);
     const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.06, 10), gold); crown.position.y = 0.19; top.add(crown);
     const fin = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), gold); fin.position.y = 0.25; top.add(fin);
     const tMat = new THREE.MeshStandardMaterial({ map: bandTex(red, 0xd8b050), roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.5 });
@@ -387,9 +408,12 @@ export function makePerson(opts = {}) {
   }
   let whisk = null;
   if (opts.prop === 'whisk') { // fly-whisk held up over the shoulder (attendants behind the king on Assyrian reliefs)
-    whisk = new THREE.Group(); const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.32, 6).translate(0, -0.16, 0), gold); whisk.add(stick);
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.26, 8, 1, true).translate(0, -0.13, 0), std(0xe8e0cc, 0.95, { side: THREE.DoubleSide })); tuft.position.y = -0.32; whisk.add(tuft);
-    whisk.position.set(0, -ARM_B, 0.0); whisk.rotation.x = 0.5; aR.el.add(whisk);
+    // gold-capped handle rising from the fist; a tuft of white horsehair strands drooping from its top
+    whisk = new THREE.Group(); const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.013, 0.36, 6).translate(0, 0.12, 0), gold); whisk.add(stick);
+    const hairM = std(0xe8e0cc, 0.95); const wr = mulberry32(5);
+    for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; const st = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.3, 3).translate(0, -0.15, 0), hairM);
+      st.position.set(0, 0.3, 0); st.rotation.set(0.25 + 0.6 * Math.cos(a) + 0.1 * wr(), 0, 0.6 * Math.sin(a)); whisk.add(st); }
+    whisk.position.set(0, -ARM_B, 0); aR.el.add(whisk);
     hold.R = new V3(-0.2, 1.3, 0.24);
   }
   let bowl = null;
@@ -417,7 +441,7 @@ export function makePerson(opts = {}) {
   const setArmRest = (a, fwd = 0.06, el = -0.18) => { a.sh.rotation.set(fwd, 0, a.side * (long ? 0.09 : 0.07)); a.el.rotation.set(el, 0, 0); };
   const legsStand = (spread = 0, hyDrop = 0, hz = 0, fzL = 0.02, fzR = -0.02) => {
     body.position.set(0, hyDrop, hz); const hy = 0.86 + hyDrop;
-    solveLeg(lL, hy, hz, fzL, 0); solveLeg(lR, hy, hz, fzR, 0);
+    solveLeg(lL, hy, hz, fzL, 0); solveLeg(lR, hy, hz, fzR, 0); rig.skirtFollow();
   };
   const base = () => { upper.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0); setArmRest(aL); setArmRest(aR); };
   const toUpper = (pG) => { g.updateMatrixWorld(true); const w = pG.clone().applyMatrix4(g.matrixWorld); return upper.worldToLocal(w); };
@@ -429,9 +453,15 @@ export function makePerson(opts = {}) {
     if (hold.R) solveArm(aR, toUpper(hold.R), POLE_R);
     if (hold.L) solveArm(aL, toUpper(hold.L), POLE_L);
     if (parasol) { const u = parasol.userData; solveArm(aL, toUpper(u.hL), POLE_L); solveArm(aR, toUpper(u.hR), POLE_R); }
+    if (whisk) { // keep the handle upright, leaning back over the shoulder, whatever the forearm does
+      g.updateMatrixWorld(true); const qe = new THREE.Quaternion(); aR.el.getWorldQuaternion(qe); const qg = new THREE.Quaternion(); g.getWorldQuaternion(qg);
+      const dir = new V3(0.05, 0.9, -0.42).normalize().applyQuaternion(qg).applyQuaternion(qe.invert()); whisk.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir);
+    }
     if (instr) { const h = instr.userData.hands(rig.clock || 0); solveArm(aL, toUpper(h.L), POLE_L); solveArm(aR, toUpper(h.R), POLE_R); }
     if (bowl) { solveArm(aL, toUpper(new V3(0.1, 1.04, 0.3)), POLE_L); solveArm(aR, toUpper(new V3(-0.1, 1.04, 0.3)), POLE_R); }
   };
+  // short tunics swing forward with the thighs when crouching/stepping, so the thighs never poke through
+  rig.skirtFollow = () => { skirtP.rotation.x = long ? 0 : 0.55 * Math.min(0, (lL.hip.rotation.x + lR.hip.rotation.x) / 2 + 0.05); };
   rig.applyHolds = applyHolds; rig.toUpper = toUpper; rig.worldToUpper = worldToUpper; rig.solveArm = solveArm; rig.POLE_L = POLE_L; rig.POLE_R = POLE_R;
 
   // standing at rest; attention = no head turning (guards)
@@ -457,6 +487,7 @@ export function makePerson(opts = {}) {
     let hy = 0.855; for (const f of feet) if (f.stance) hy = Math.min(hy, ANKLE + Math.sqrt(0.784 * 0.784 - f.fz * f.fz));
     hy -= 0.008 * amt; body.position.set(0, hy - 0.86, 0);
     for (const f of feet) solveLeg(f.lg, hy, 0, f.fz, f.fy, f.pitch);
+    rig.skirtFollow();
     const s = Math.sin(c * Math.PI * 2) * amt; const swing = rig.elite || type === 'priest' ? 0.14 : (female ? 0.22 : 0.38);
     aL.sh.rotation.x = 0.05 - s * swing; aR.sh.rotation.x = 0.05 + s * swing; aL.el.rotation.x = aR.el.rotation.x = -0.22 - Math.abs(s) * 0.1;
     upper.rotation.y = s * 0.05; upper.rotation.x = 0.03 * amt; skirt.rotation.y = -s * 0.03;
@@ -482,9 +513,9 @@ export function makePerson(opts = {}) {
       solveArm(aR, Gu.clone().addScaledVector(du, 0.0), POLE_R); solveArm(aL, Gu.clone().addScaledVector(du, 0.3), POLE_L);
     } else if (act === 'prune') {
       const s = Math.sin(ph * 0.7); legsStand(0, -0.02, -0.02, 0.1, -0.06); upper.rotation.x = 0.12;
-      head.rotation.x = -0.25;
-      solveArm(aR, toUpper(new V3(-0.08 + 0.05 * s, 1.5 + 0.08 * Math.sin(ph * 1.3), 0.5)), POLE_R);
-      solveArm(aL, toUpper(new V3(0.12, 1.42 + 0.05 * s, 0.48)), POLE_L);
+      head.rotation.x = 0.28; // cutting back the outer shoots of the shrub on the bed in front (crown ~1.45 m)
+      solveArm(aR, toUpper(new V3(-0.06 + 0.05 * s, 1.32 + 0.06 * Math.sin(ph * 1.3), 0.6)), POLE_R);
+      solveArm(aL, toUpper(new V3(0.14, 1.28 + 0.04 * s, 0.56)), POLE_L);
     } else { // weeding / working the soil by hand at the bed edge
       const s = Math.sin(ph); legsStand(0, -0.12, -0.1, 0.18, -0.12); upper.rotation.x = 0.62 + 0.05 * s; head.rotation.x = 0.15;
       solveArm(aR, toUpper(new V3(-0.12, 0.66 + 0.06 * Math.max(0, s), 0.62 + 0.04 * s)), POLE_R);
@@ -493,6 +524,15 @@ export function makePerson(opts = {}) {
   };
   rig.gesture = (t, w = 1, look = 0) => { rig.stand(t, { look: 1 - w }); head.rotation.y = lerp(head.rotation.y, look, w);
     solveArm(aR, toUpper(new V3(-0.32 + 0.04 * Math.sin(t * 1.1), 1.35 + 0.1 * w + Math.sin(t * 0.7) * 0.05, 0.42 + 0.06 * w)), POLE_R, w); };
+  // both hands on an oar/pole mesh (cylinder along its local y, length = geometry height): each hand grips the
+  // shaft point nearest its shoulder, kept 0.3 m apart. Call after posing the oar each frame.
+  rig.holdOar = (oar, w = 1) => {
+    oar.updateMatrixWorld(true); g.updateMatrixWorld(true); const len = oar.geometry.parameters?.height ?? 2;
+    const a0 = new V3(0, -len / 2, 0).applyMatrix4(oar.matrixWorld), a1 = new V3(0, len / 2, 0).applyMatrix4(oar.matrixWorld); const ax = a1.clone().sub(a0); const L2 = ax.lengthSq();
+    const ks = [aR, aL].map((a) => { const sp = new V3(); a.sh.getWorldPosition(sp); return clamp(sp.sub(a0).dot(ax) / L2, 0.05, 0.95); });
+    const mid = (ks[0] + ks[1]) / 2, half = Math.max(Math.abs(ks[0] - ks[1]) / 2, 0.15 / Math.sqrt(L2)); const sgn = ks[0] >= ks[1] ? 1 : -1;
+    solveArm(aR, worldToUpper(a0.clone().addScaledVector(ax, mid + sgn * half)), POLE_R, w); solveArm(aL, worldToUpper(a0.clone().addScaledVector(ax, mid - sgn * half)), POLE_L, w);
+  };
   rig.play = (t) => { rig.clock = t; rig.stand(t, { look: 0.25 }); head.rotation.x = 0.12; };
   if (prop && opts.prop === 'hoe') prop.visible = true;
   return rig;
@@ -550,35 +590,36 @@ export function walker(rig, path, speed, t0 = 0, loop = true, o = {}) {
 export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
   const grp = new THREE.Group(); const wood = std(0x6b4a2e, 0.9); const r = mulberry32(seed);
   const river = !!opts.river; const westX = upper.x - 2.3; // west edge of the upper platform
-  // River: the operator stands on the quay coping near its edge; the bucket dips in open water 0.5 m off the
-  // quay face, the beam pivots on the coping and pours into basin 1. Stair: the operator stands on a mud-brick
-  // step against the riser (STEP_H above the lower platform) so the rope stays in his reach for most of the lift.
-  const qx = opts.quayX ?? (westX - 0.3); const lowPlat = lower.y - 0.45; const STEP_H = 1.45;
-  const stand = river ? new V3(qx - 2.72, platformY, lower.z - 1.55) : new V3(lower.x + 1.82, lowPlat + STEP_H, lower.z - 1.7);
-  const D = river ? new V3(qx - 3.5, lower.y - 0.05, stand.z) : new V3(lower.x + 1.6, lower.y - 0.05, lower.z - 0.8);
+  // River: the operator stands at the edge of the quay coping; the bucket dips in open water 0.3 m off the
+  // quay face, the frame stands on the coping and the beam pours into basin 1. Stair: the operator stands on a
+  // mud-brick step built against the tank rim (STEP_H above the lower platform), beside the rope, so it stays in
+  // his reach through the whole lift. D and U share z, so the pivot lies due north of their midpoint.
+  const qx = opts.quayX ?? (westX - 0.3); const lowPlat = lower.y - 0.45; const STEP_H = opts.geo?.h ?? 2.1;
+  // dip point D (bucket centre in the lower water) and pour point U (over the upper tank)
+  const G = { dx: 1.55, ux: -1.4, sx: 0.45, sz: -1.2, ...(opts.geo || {}) };
+  const D = river ? new V3(qx - 3.3, lower.y - 0.05, lower.z - 0.6) : new V3(lower.x + G.dx, lower.y - 0.05, lower.z - 0.72);
+  const U = river ? new V3(upper.x - 1.0, upper.y + 0.4, lower.z - 0.6) : new V3(upper.x + G.ux, upper.y + 0.4, lower.z - 0.72);
+  const stand = river ? new V3(qx - 2.65, platformY, D.z + 0.3) : new V3(D.x + G.sx, lowPlat + STEP_H, lower.z + G.sz);
   const La = river ? 4.2 : 4.0, Ls = 1.7;
-  const P = river ? new V3(qx - 1.0, 0, lower.z - 2.3) : new V3(westX + 0.5, 0, lower.z - 1.95);
-  // pitch from the horizontal distance (beam tip directly above the bucket)
-  const dhA = Math.hypot(D.x - P.x, D.z - P.z); const sA = Math.sqrt(La * La - dhA * dhA);
-  const tipA = river ? stand.y + 1.5 : lowPlat + 2.55; P.y = tipA + sA; const ropeL = tipA - 0.1 - D.y;
-  // pour point in the upper tank: same rope length, solved for the horizontal reach
-  const Uy = upper.y + 0.4; const tipB = Uy + 0.1 + ropeL; const sB = tipB - P.y; // >0: tip above the pivot
-  const dhB = Math.sqrt(Math.max(0, La * La - sB * sB));
-  let U;
-  if (river) { const Uz = upper.z + 0.6; const Ux = clamp(P.x + Math.sqrt(Math.max(0, dhB * dhB - (Uz - P.z) ** 2)), upper.x - 1.3, upper.x + 1.3); U = new V3(Ux, Uy, Uz); }
-  else { const Ux = upper.x + 1.45; let Uz = P.z + Math.sqrt(Math.max(0, dhB * dhB - (Ux - P.x) ** 2)); Uz = clamp(Uz, upper.z - 0.75, upper.z + 0.75); U = new V3(Ux, Uy, Uz); }
+  // tip height at the dip (rope length follows); the pivot sits midway between the dip and pour tip heights so
+  // the beam rocks about the horizontal (+-0.4 rad) and the rope barely drifts while lifting
+  const tipA = river ? stand.y + 1.5 : stand.y + 1.0; const ropeL = tipA - 0.1 - D.y;
+  const tipB = U.y + 0.1 + ropeL; const hv = (tipB - tipA) / 2; const dh = Math.sqrt(La * La - hv * hv);
+  const M = D.clone().add(U).multiplyScalar(0.5); const c = Math.hypot(U.x - D.x, U.z - D.z) / 2; const o = Math.sqrt(Math.max(0, dh * dh - c * c));
+  const P = new V3(M.x, tipA + hv, M.z - o); // on the perpendicular bisector of D-U, north of the tanks
   const cfg = (T) => { const dx = T.x - P.x, dz = T.z - P.z; const dh = Math.hypot(dx, dz); const above = T.y + 0.1 + ropeL > P.y;
     const pitch = (above ? 1 : -1) * Math.acos(clamp(dh / La, 0, 1)); const ty = P.y + La * Math.sin(pitch); return { yaw: Math.atan2(-dz, dx), pitch, rope: ty - T.y - 0.1 }; };
   const A = cfg(D), B = cfg(U);
   // frame: two posts across the mean beam direction, crossbar on top, swivel block
   const my = (A.yaw + B.yaw) / 2; const perp = new V3(Math.sin(my), 0, Math.cos(my));
-  for (const s of [-1, 1]) { const h = P.y - 0.12 - platformY; const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, h, 7), wood); post.position.set(P.x + perp.x * s * 0.36, platformY + h / 2, P.z + perp.z * s * 0.36); post.castShadow = true; grp.add(post);
+  for (const s of [-1, 1]) { const px = P.x + perp.x * s * 0.36; const gy0 = !river && px < westX ? lowPlat : platformY; const h = P.y - 0.12 - gy0; const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, h, 7), wood); post.position.set(px, gy0 + h / 2, P.z + perp.z * s * 0.36); post.castShadow = true; grp.add(post);
     const fork = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.2), wood); fork.position.set(post.position.x, P.y - 0.14, post.position.z); grp.add(fork); }
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 7), wood); bar.quaternion.setFromUnitVectors(new V3(0, 1, 0), perp); bar.position.set(P.x, P.y - 0.08, P.z); bar.castShadow = true; grp.add(bar);
-  if (!river) { // mud-brick step for the operator (three treads up from the lower platform)
-    const mud = std(0x9a7a56, 0.97);
-    for (const [x0, x1, hh] of [[0.62, 0.98, STEP_H / 3], [0.98, 1.34, STEP_H * 2 / 3], [1.34, 2.3, STEP_H]]) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, hh, 0.84), mud); st.position.set(lower.x + (x0 + x1) / 2, lowPlat + hh / 2, lower.z - 1.7); st.castShadow = st.receiveShadow = true; grp.add(st);
+  if (!river) { // mud-brick step for the operator built against the tank rim, two treads down to the platform
+    // (the top tread runs over the rim to the tank lining; the bucket dips just west of it)
+    const mud = new THREE.MeshStandardMaterial({ map: mudTex(), roughness: 0.97 }); const x0 = stand.x - 0.45, x1 = lower.x + 2.3;
+    for (const [z0, z1, hh] of [[-2.45, -2.1, STEP_H / 3], [-2.1, -1.75, STEP_H * 2 / 3], [-1.75, -0.92, STEP_H]]) {
+      const st = new THREE.Mesh(boxUV(new THREE.BoxGeometry(x1 - x0, hh, z1 - z0), x1 - x0, hh, z1 - z0, 0.5), mud); st.position.set((x0 + x1) / 2, lowPlat + hh / 2, lower.z + (z0 + z1) / 2); st.castShadow = st.receiveShadow = true; grp.add(st);
     }
   }
   const yawG = new THREE.Group(); yawG.position.copy(P); grp.add(yawG); const pitchG = new THREE.Group(); yawG.add(pitchG);
@@ -612,49 +653,53 @@ export function makeShaduf(lower, upper, platformY, seed, opts = {}) {
 }
 
 // Shaduf operator: faces the rope and keeps both hands on it whenever it hangs within reach: hauls it down
-// hand over hand on the return, holds it through the dip, guides it up as the counterweight lifts and lets go
-// only when the beam swings the bucket away over the upper tank. Reach comes from a forward step of the
-// leading foot, a hip shift, a crouch for low grips and a forward lean (solved so the arms just reach).
+// hand over hand on the return, holds it through the dip and guides it up as the counterweight lifts; while the
+// beam swings the bucket over the upper tank he steadies and tips the bucket by its rim if it is within reach.
+// Reach comes from turning, a forward step of the leading foot, a hip shift, a crouch for low grips and a
+// forward lean solved so the arms just reach. Pure function of t.
 export function operateShaduf(rig, sh) {
   const S = sh.stand; rig.g.position.copy(S);
   const yaw0 = Math.atan2(sh.tipDip.x - S.x, sh.tipDip.z - S.z);
-  const ARM = ARM_A + ARM_B - 0.02; const LAT = 0.17;
-  const reach = (hd, rel, hz, hy, lam) => Math.hypot(hd - hz - 0.41 * Math.sin(lam), rel - (hy + 0.09 + 0.41 * Math.cos(lam)), LAT);
-  let yawS = null, lastT = null;
+  const ARM = ARM_A + ARM_B - 0.02;
+  const reach = (along, lat, rel, hz, hy, lam) => Math.hypot(along - hz - 0.41 * Math.sin(lam), rel - (hy + 0.09 + 0.41 * Math.cos(lam)), 0.17 + lat);
+  // body solve toward a target point (world): returns the pose and the remaining reach deficit
+  const solve = (T) => {
+    const dx = T.x - S.x, dz = T.z - S.z; const hd = Math.hypot(dx, dz); const rel = T.y - S.y;
+    const yawT = Math.atan2(dx, dz); const dyaw = clamp(Math.atan2(Math.sin(yawT - yaw0), Math.cos(yawT - yaw0)), -1.0, 1.0);
+    const yaw = yaw0 + dyaw; const along = hd * Math.cos(yawT - yaw), lat = Math.abs(hd * Math.sin(yawT - yaw));
+    const crouch = clamp((1.12 - rel) * 0.4, 0, 0.17); const hy = 0.86 - crouch;
+    const hz = clamp((along - 0.35) * 0.45, -0.03, 0.13); const step = clamp(along - 0.25, 0.1, 0.22);
+    const dAt = (l) => reach(along, lat, rel, hz, hy, l);
+    let lam = 0;
+    if (dAt(0) > ARM) { const top = rel > 1.45 ? 0.2 : 0.7; let a = 0, b = top; if (dAt(b) > ARM) lam = b; else { for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (dAt(m) > ARM) a = m; else b = m; } lam = b; } }
+    return { yaw, hy, hz, step, lam, def: dAt(lam) - ARM };
+  };
   return (t) => {
     const s = sh.update(t); const tip = s.tip, u = s.u, bk = s.bucket;
-    // grip on the rope line, as near chest height as the rope allows
-    const lo = bk.y + 0.32, hi = tip.y - 0.12;
-    const gy = hi < lo ? hi : clamp(S.y + 1.22, lo, hi);
-    const dx = tip.x - S.x, dz = tip.z - S.z; const hd = Math.hypot(dx, dz); const rel = gy - S.y;
-    // body: face the rope (within limits), step, shift, crouch, then lean until the arms reach
-    let yawT = Math.atan2(dx, dz); let dyaw = Math.atan2(Math.sin(yawT - yaw0), Math.cos(yawT - yaw0)); dyaw = clamp(dyaw, -0.9, 0.9);
-    const yawWant = yaw0 + dyaw; if (yawS === null || lastT === null || Math.abs(t - lastT) > 0.5) yawS = yawWant; else yawS += (yawWant - yawS) * clamp((t - lastT) * 6, 0, 1); lastT = t;
-    const along = hd * Math.cos(yawWant - yawT); // rope distance ahead of the (turned) body
-    const crouch = clamp((1.12 - rel) * 0.4, 0, 0.17); const hy = 0.86 - crouch;
-    const hz = clamp((along - 0.35) * 0.45, -0.03, 0.13); const step = clamp(along - 0.25, 0.1, 0.32);
-    let lam = 0; const dAt = (l) => reach(along, rel, hz, hy, l);
-    if (dAt(0) > ARM) { let a = 0, b = 0.7; if (dAt(b) > ARM) lam = b; else { for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (dAt(m) > ARM) a = m; else b = m; } lam = b; } }
-    if (rel > hy + 0.5 + 0.41) lam = Math.min(lam, 0.15);
-    const dmin = dAt(lam); const w = 1 - smooth(0.0, 0.16, dmin - ARM);
-    const lean = lam * w + 0.04;
+    // candidate 1: the rope, as near chest height as it allows
+    const lo = bk.y + 0.32, hi = tip.y - 0.12; const gy = hi < lo ? hi : clamp(S.y + 1.22, lo, hi);
+    const rope = new V3(tip.x, gy, tip.z); const A = solve(rope);
+    // candidate 2: the near rim of the bucket
+    const toS = new V3(S.x - bk.x, 0, S.z - bk.z); const dS = toS.length(); toS.multiplyScalar(1 / Math.max(1e-6, dS));
+    const rim = bk.clone().addScaledVector(toS, 0.15).add(new V3(0, 0.1, 0)); const B = solve(rim);
+    const useRim = B.def < A.def - 0.05 && A.def > 0.02; const C = useRim ? B : A; const grip = useRim ? rim : rope;
+    const w = 1 - smooth(0.0, 0.16, C.def); const lean = C.lam * w + 0.04;
     rig.stand(t, { attention: true });
-    rig.g.position.copy(S); rig.g.rotation.y = yawS;
-    const hzW = hz * w - 0.03 * (1 - w), hyW = lerp(0.86, hy, w);
-    rig.body.position.set(0, hyW - 0.86, hzW); solveLegPair(rig, hyW, hzW, lerp(0.1, step, w), -0.14);
+    rig.g.position.copy(S); rig.g.rotation.y = lerp(yaw0, C.yaw, Math.max(w, 0.6));
+    const hzW = C.hz * w - 0.03 * (1 - w), hyW = lerp(0.86, C.hy, w);
+    rig.body.position.set(0, hyW - 0.86, hzW); solveLegPair(rig, hyW, hzW, lerp(0.1, C.step, w), -0.14);
     rig.upper.rotation.set(lean, 0, 0);
-    // look at the rope hands, or follow the bucket up and over when it is out of reach
+    // look at the hands, or follow the bucket up and over when it is out of reach
     const lookUp = Math.atan2(bk.y + 0.3 - (S.y + 1.55), Math.max(0.4, Math.hypot(bk.x - S.x, bk.z - S.z)));
     rig.head.rotation.set(lerp(-clamp(lookUp, -0.3, 0.6), 0.25, w) - lean * 0.6 * w, 0, 0);
-    // hands on the rope, hand over hand while hauling down on the return
-    const hh = (u > 0.74 || u < 0.08) ? Math.sin(((u + 0.26) % 1) * 55) * 0.07 : 0;
-    const grip = new V3(tip.x, gy, tip.z);
-    const gR = rig.worldToUpper(grip.clone().add(new V3(0, hh - 0.04, 0)));
-    const gL = rig.worldToUpper(grip.clone().add(new V3(0, 0.09 - hh, 0)));
+    // hands: hand over hand on the rope while hauling it down on the return; either side of the rim on the bucket
+    let gR, gL;
+    if (useRim) { const side = new V3(-toS.z, 0, toS.x).multiplyScalar(0.11); gR = grip.clone().add(side); gL = grip.clone().sub(side); }
+    else { const hh = (u > 0.74 || u < 0.08) ? Math.sin(((u + 0.26) % 1) * 55) * 0.07 : 0; gR = grip.clone().add(new V3(0, hh - 0.04, 0)); gL = grip.clone().add(new V3(0, 0.09 - hh, 0)); }
     rig.aL.sh.rotation.set(0.1, 0, 0.08); rig.aR.sh.rotation.set(0.1, 0, -0.08); rig.aL.el.rotation.set(-0.35, 0, 0); rig.aR.el.rotation.set(-0.35, 0, 0);
-    const wArm = Math.max(w, 0.35 * (1 - smooth(0.0, 0.5, dmin - ARM)));
-    solveArm(rig.aR, gR, new V3(-1, -0.4, -0.2), wArm); solveArm(rig.aL, gL, new V3(1, -0.4, -0.2), wArm);
-    return { s, w };
+    const wArm = Math.max(w, 0.35 * (1 - smooth(0.0, 0.5, C.def)));
+    solveArm(rig.aR, rig.worldToUpper(gR), new V3(-1, -0.4, -0.2), wArm); solveArm(rig.aL, rig.worldToUpper(gL), new V3(1, -0.4, -0.2), wArm);
+    return { s, w, rim: useRim };
   };
 }
-function solveLegPair(rig, hy, hz, fzL, fzR) { solveLeg(rig.lL, hy, hz, fzL, 0); solveLeg(rig.lR, hy, hz, fzR, 0); }
+function solveLegPair(rig, hy, hz, fzL, fzR) { solveLeg(rig.lL, hy, hz, fzL, 0); solveLeg(rig.lR, hy, hz, fzR, 0); rig.skirtFollow(); }

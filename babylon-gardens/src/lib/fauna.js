@@ -323,7 +323,7 @@ export function makeBoats() {
     o.b.position.set(o.x + Math.sin(t * 0.13 + i) * 3, L.RIVER.level + 0.15 + Math.sin(t * 1.3 + i) * 0.04, o.z + t * o.speed);
     o.b.rotation.y = t * 0.08 + i; o.b.rotation.z = Math.sin(t * 1.1 + i) * 0.03;
     if (typeof o.p.idle === 'function') o.p.idle(t);
-    o.oar.rotation.set(Math.sin(t * 1.5 + i) * 0.5, 0, 0.9); if (o.p.aR) o.p.aR.sh.rotation.x = -0.8 + Math.sin(t * 1.5 + i) * 0.5; if (o.p.aL) o.p.aL.sh.rotation.x = -0.8 + Math.sin(t * 1.5 + i) * 0.5;
+    o.oar.rotation.set(Math.sin(t * 1.5 + i) * 0.5, 0, 0.9); if (o.p.holdOar) { o.oar.updateMatrixWorld(true); o.p.holdOar(o.oar); } else { if (o.p.aR) o.p.aR.sh.rotation.x = -0.8 + Math.sin(t * 1.5 + i) * 0.5; if (o.p.aL) o.p.aL.sh.rotation.x = -0.8 + Math.sin(t * 1.5 + i) * 0.5; }
   });
   return { grp, update };
 }
