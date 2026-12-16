@@ -134,7 +134,7 @@ export function glazedTextures({ rows = ['bull', 'dragon'], ground = [28, 62, 14
     ctx.fillStyle = 'rgba(14,18,30,0.85)'; hx.fillStyle = '#3a3a3a';
     for (let row = 0; row < courses; row++) {
       const off = (row % 2) * bw * 0.5;
-      for (let x = off - bw; x < size + bw; x += bw) { ctx.fillRect(Math.round(x) - 1, row * ch, 2, ch); hx.fillRect(Math.round(x) - 1, row * ch, 2, ch); }
+      for (let x = off - bw; x < size + bw; x += bw) { ctx.fillRect(Math.round(x) - 2, row * ch, 3, ch); hx.fillRect(Math.round(x) - 2, row * ch, 3, ch); }
     }
   }
   const nRows = rows.length; const rowH = size / nRows;

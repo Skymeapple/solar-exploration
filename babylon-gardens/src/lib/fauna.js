@@ -150,15 +150,16 @@ export function makeBirds() {
   // three swooping over the walk in the s5a reverse shot (37.5-42 s, camera at x ~44 looking west into the sun): dark
   // silhouettes in the bright sky gap between the cypresses. They fly mostly along the view axis (out over the camera
   // and away down the arbour, then one back toward the lens), so they stay in that narrow gap for 1-2 s each instead of
-  // flicking across it behind the dark crowns. One-shot swoops, hidden outside their window (no wrap).
+  // flicking across it behind the dark crowns. Pitched nose-up (swooping), so the lens sees the wing planes from below
+  // rather than edge-on. One-shot swoops, hidden outside their window (no wrap).
   for (const [T0, dur, P0, Pc, P2] of [
     [38.35, 2.3, [41, 29.8, 2.5], [31, 29.2, 1.2], [18, 32.0, -3.5]],
     [38.7, 2.4, [41.5, 29.6, -1.5], [32, 29.0, -2.2], [17, 31.4, 2.5]],
-    [40.0, 2.2, [17, 32.4, 4.0], [29, 29.4, 1.5], [41, 29.9, -2.0]],
+    [40.0, 2.2, [17, 32.0, 4.0], [29, 29.0, 1.5], [41, 28.9, -2.0]],
   ]) {
     const A = new V3(...P0), Cc = new V3(...Pc), B = new V3(...P2);
     const ph = T0 * 2.7; // fixed phases: no extra draws from r(), so every later bird keeps its pass-4 timing
-    swallows.push({ col: 0x141720, ph: T0 * 1.3, rate: 1, fn: (t) => { const u = (t - T0) / dur; if (u < 0 || u > 1) return { hidden: true }; const p = bez(A, Cc, B, u); return { p, dir: bez(A, Cc, B, Math.min(1, u + 0.02)).sub(p), flap: Math.sin(t * 2.3 + ph) > 0.2 ? 0.1 : 1, bias: 0.1 }; } });
+    swallows.push({ col: 0x141720, ph: T0 * 1.3, rate: 1, fn: (t) => { const u = (t - T0) / dur; if (u < 0 || u > 1) return { hidden: true }; const p = bez(A, Cc, B, u); return { p, dir: bez(A, Cc, B, Math.min(1, u + 0.02)).sub(p), pitch: -0.75, flap: Math.sin(t * 2.3 + ph) > 0.2 ? 0.25 : 1, bias: 0.1 }; } });
   }
   parts.push(flock('swallow', swallows, 40));
 
@@ -254,9 +255,9 @@ export function makeMudbar() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
   // the near-horizontal bar is lit mostly by the blue sky (the sun is only ~6 deg up), so it read slate: warm albedo plus a
   // faint warm bounce term (light thrown back off the sunlit quay and water) keep it buff
-  // a damped sky-env response (envExplicit, wired in main.js) so the blue sky reflection no longer greens it to olive-khaki
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x1c1208, envMapIntensity: 0.4 });
-  mat.userData.envExplicit = 0.4;
+  // A damped (0.55) response to the blue-sky environment plus a stronger warm bounce keeps the bar buff silt (hue ~40)
+  // instead of olive-khaki. (A sky-only envExplicit map at 0.4 was tried: it turned the bar dark brown.)
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x34200c, envMapIntensity: 0.55 });
   const bar = new THREE.Mesh(g, mat); bar.receiveShadow = true; grp.add(bar);
   // silt shelves at the foot of both quays (irregular width, sloping under the water)
   const shelf = (x0, dir, z0, z1, seed) => {
