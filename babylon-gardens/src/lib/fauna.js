@@ -147,11 +147,16 @@ export function makeBirds() {
     const pos = (t) => { const a = t * w + ph; return new V3(cx + Math.cos(a) * R + Math.sin(a * 2.3) * 3, y + Math.sin(a * 1.7) * (low ? 0.8 : 3), cz + Math.sin(a * 1.3) * R); };
     swallows.push({ col: r() < 0.5 ? 0x1e2230 : 0x262a36, ph: r() * 9, rate: 0.9 + r() * 0.2, fn: (t) => { const p = pos(t); return { p, dir: pos(t + 0.04).sub(p), flap: Math.sin(t * 1.9 + ph) > 0.3 ? 0.1 : 1, bias: 0.1 }; } });
   }
-  // three crossing high over the walk in the s5a reverse shot (37.5-42 s, camera at x ~44 looking west into the
-  // sun): dark silhouettes against the glowing sky, a pair at ~38.8-39.6 s and a single bird at ~41 s. One-shot swoops,
-  // hidden outside their window (no wrap).
-  for (const [T0, x, y, dz, dur] of [[38.3, 34.5, 29.0, 1, 3.2], [38.65, 35.8, 28.8, 1, 3.1], [39.9, 33.5, 29.3, -1, 3.0]]) {
-    const A = new V3(x + 1.5, y + 0.5, -dz * 13), B = new V3(x - 2, y + 0.3, dz * 13), Cc = new V3(x - 0.5, y - 0.4, dz * 1.0);
+  // three swooping over the walk in the s5a reverse shot (37.5-42 s, camera at x ~44 looking west into the sun): dark
+  // silhouettes in the bright sky gap between the cypresses. They fly mostly along the view axis (out over the camera
+  // and away down the arbour, then one back toward the lens), so they stay in that narrow gap for 1-2 s each instead of
+  // flicking across it behind the dark crowns. One-shot swoops, hidden outside their window (no wrap).
+  for (const [T0, dur, P0, Pc, P2] of [
+    [38.35, 2.3, [41, 29.8, 2.5], [31, 29.2, 1.2], [18, 32.0, -3.5]],
+    [38.7, 2.4, [41.5, 29.6, -1.5], [32, 29.0, -2.2], [17, 31.4, 2.5]],
+    [40.0, 2.2, [17, 32.4, 4.0], [29, 29.4, 1.5], [41, 29.9, -2.0]],
+  ]) {
+    const A = new V3(...P0), Cc = new V3(...Pc), B = new V3(...P2);
     const ph = T0 * 2.7; // fixed phases: no extra draws from r(), so every later bird keeps its pass-4 timing
     swallows.push({ col: 0x141720, ph: T0 * 1.3, rate: 1, fn: (t) => { const u = (t - T0) / dur; if (u < 0 || u > 1) return { hidden: true }; const p = bez(A, Cc, B, u); return { p, dir: bez(A, Cc, B, Math.min(1, u + 0.02)).sub(p), flap: Math.sin(t * 2.3 + ph) > 0.2 ? 0.1 : 1, bias: 0.1 }; } });
   }
