@@ -78,12 +78,12 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 | # | Name | Start–end | Lens | Content |
 |---|---|---|---|---|
 | 1 | valley | 0–8 s | 24 mm | Drone descent from 118 m over the Alpheios toward the Altis: Kronos hill pines, olive groves in rows, the temple, the Heraion, treasuries and the Bouleuterion. A black kite crosses at about 50 m. |
-| 2 | east_front | 8–17 s | 35 mm | Dolly up the axis behind pilgrims on the ramp, tilting to the east pediment, the Nike acroterion and the gilt cauldrons. Swallows cross. |
-| 3 | threshold | 17–24 s | 28 mm | Push through the bronze doors as exposure adapts (−0.8 → −0.1, about 0.7 EV darker than r2). The god appears at the end of the nave, with the Nike's wings seen from behind. |
+| 2 | east_front | 8–17 s | 35 mm | Dolly up the axis behind pilgrims on the ramp, tilting to the east pediment, the Nike acroterion (now clear of the top edge) and the gilt cauldrons. White poplars frame the edges; the foreground is trampled dry grass. Swallows cross. |
+| 3 | threshold | 17–24 s | 28 mm | Push through the bronze doors as exposure adapts (−0.8 → −0.6 → +0.2). The god appears at the end of the nave, with the Nike's wings seen from behind. |
 | 4 | pool | 24–33 s | 35 mm | Low lateral move (Z+1.2) along the east kerb. The oil fills the lower third and mirrors the base relief, lions and lamps. |
-| 5 | reveal | 33–44 s | 32→24 mm | Opens low on the south footstool lion and the gold relief frieze (the feet only at the top edge), then pulls back over the pool to a centred heroic low angle with the face visible. |
-| 6 | detail | 44–51 s | 32 mm f/0.14 | Mid-distance (about 13 m) from the north side of the nave at gallery height, with a slow drift. The Nike is lower left and in focus. Zeus's head and shoulders are upper right at about 25% of frame height, side-lit from the south gallery lamps. Rack focus to his face; the Nike stays in frame throughout. |
-| 7 | closing | 51–60 s | 28→40 mm | Diagonal from the north-east pool corner behind pilgrims praying with raised hands. A slow crane over the oil eases in to the face in three-quarter view: about 25–30% of frame height, in the upper third, shadow side toward camera. Exposure eases to −0.2. |
+| 5 | reveal | 33–44 s | 32→28 mm | Opens low on the south footstool lion and the Amazonomachy frieze. At t = 5 s it holds on the chest. It ends pulled back over the pool (camera x 0.6) on a heroic low angle, with the target 1 m below the head so the head reads large. |
+| 6 | detail | 44–51 s | 40 mm f/0.5 | From about 17 m at gallery height on the north side of the nave, with 2.4 m of lateral travel. The Nike is lower left and in focus; Zeus's head and shoulders are upper right. Rack focus to his face. |
+| 7 | closing | 51–60 s | 24→20 mm | Low behind the pilgrims praying in the orans pose at the north-east pool corner. A slow pull-back and tilt-up ends wide, at eye level, with the god towering over his worshippers. This is a different picture from shot 6. |
 
 ## Known weaknesses
 - **Face:** it now follows the Elean-coin type, but it is still a displaced ellipsoid with a stylised mask-like finish.
@@ -104,7 +104,7 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
   - `W.mat(..., dirt=..., courses=...)` uses object-local Z, so a scene-local `mat_zband` using world position was written for the wall dado.
   - Boxes built with `W.box` are centred, so stucco "dirt" is only approximate on them.
 
-## r2 changes (round-2 review)
+## r2 changes (round-2 review) — historical; superseded values are listed under "Current values" below
 - **Face (people/history blocker):**
   - New `HeadFrame`: a single displaced head mesh after film 06's method, tuned to the Hadrianic Elean coin type.
   - The face is narrower. It has a straight brow–nose line, a forehead swelling, deep sockets with heavy upper lids, and a calm level mouth.
@@ -172,3 +172,65 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
   - A flat, deep ribcage-front mass fills the old cleavage under the pectorals, and the pectoral plates stand only about 3 cm (world) proud of it.
 - **Himation wrap (coin / reconstruction type):** a new `Zeus_himation_wrap` sheet runs from behind the left shoulder diagonally across the lower torso to the right hip. Its upper edge is a thick rolled fold (`Zeus_himation_wraproll`) of varying thickness. It reaches its full height about 45° round to the left, so the left pectoral is covered. The right pectoral and right arm stay bare; the belly and left side are under the gold.
 - **Not done:** breaking the hair and beard into distinct S-locks (time).
+
+
+## Current values (source of truth, round 3; checked against the code)
+- **Ivory** `#E2D2AE`: roughness 0.3, SSS 0.2 with a small warm radius, coat 0.06. The eye sclera is `#CDBD98`; nails are `#E8DAB8`.
+- **Gold:** `#E8B85A`, metallic, roughness 0.2.
+- **Lights:**
+  - `HeadKey`: a 110 W disk (3000 K mix) above and to the statue's right-front, at head + (2.2, −3.6, +3.2).
+  - `HairRim`: 70 W, cool, from the upper north-west, so the back locks read in silhouette.
+  - `NikeKey`: 55 W, from above.
+  - `PoolBounce` 180 W, `CellaFill` 55 W, `CeilingSkyBounce` 28 W, lamps 32–40 W.
+- **Exposure:** `INT_EXPOSURE` 0.9 (shots 4, 5, 7); `SIDE_EXPOSURE` 0.7 (shot 6); shot 3 is keyed −0.8 → −0.6 → +0.2.
+- **Shot timing:** every animated element is keyed in each shot's own frame range, which starts at frame 1 (checked in round 3).
+  - Walkers start at frame 1; their 9 s path sits inside shot 2, and the entrants' inside shot 3.
+  - The kite flocks are 192 frames, the length of shot 1; the swallows are 216, the length of shot 2. Both start at frame 1.
+  - The rack-focus keys (1/36/120/168) and the per-shot exposure keys are set in each shot's setup.
+  - The oil-noise drift (W 0→3 over frames 0–1500) and the lamp flicker (noise modifiers) run continuously, so they move in every shot.
+  - No element is keyed to whole-film frame numbers.
+
+## r5 changes (round-3 review)
+- **Ivory and light (light, history, people):**
+  - Ivory is lightened to `#E2D2AE` (SSS 0.2, roughness 0.3).
+  - `HeadKey` is moved above and to the side at 110 W, and a `HairRim` light is added.
+  - `INT_EXPOSURE` 0.6 → 0.9; `SIDE_EXPOSURE` −0.2 → 0.7.
+  - The notes now match the source (see "Current values").
+- **Base relief (people, structure):** the 13 bottle-like `figure()` instances are replaced by a height-field relief, with the `plane_relief` method copied from film 04 into this scene. It is extended with a horse field, a Helios chariot (horse, wheel, car, driver) and Selene riding.
+  - The composition runs Helios, Zeus, Hera, Hermes, Charis, Eros, a rising Aphrodite (centre, raised and larger), Peitho crowning her, Apollo, Artemis, Athena, Poseidon and Selene.
+  - The figures are gold on the dark Eleusinian stone.
+- **Footstool:**
+  - The front is now an Amazonomachy relief (Paus. 5.11.7): 11 duelling figures, including a mounted Amazon, in gold on ebony.
+  - The lions are rebuilt. The body and mane are remeshed with only 2 smoothing passes. The muzzle, nose, brow, chin, ears, 1.5× forepaws with toes, and hind paws are built crisp and joined after the remesh.
+- **Lap himation (structure):**
+  - The cloth sags between the knees like a hammock, is stretched over the knees, and its front edge follows the knee spheres.
+  - U-shaped catenary folds hang from knee to knee, and the front edge is lowered between the knees.
+- **Inlays (history, light):** the dots are now rosettes, about 15 cm across: a cream centre, a gold ring and six petals in muted blue, green or red glass, scattered across about 70% of the cells.
+- **Head (history, people):**
+  - The brow ridge is softened into the forehead.
+  - The beard is widened to the full jaw and given an extra lower tier that flows onto the chest.
+  - The moustache is lifted, and the beard core covers more of the chin while keeping the lips free.
+- **Torso (structure):** the remesh is 7 passes, down from 14. The upper-arm muscle masses taper, and the left sleeve is slimmer.
+- **People (people, cross-cutting):**
+  - The praying pilgrims use an `orans` pose (both arms raised forward, elbows bent) with cropped hair, not grape curls.
+  - The first phaidryntes carries the oil jug, via `W.hold(..., 'carry')`.
+  - The crowd palette is now mostly undyed.
+- **Cinema:**
+  - Shot 2 ends with the Nike acroterion clear of the frame top.
+  - Shot 5 starts on the lion with the base lampstands moved out of frame (to (−3.5, ±3.15)), holds on the chest at t = 5 s, and ends at x 0.6, 28 mm, with the target 1 m below the head.
+  - Shot 6 is 40 mm f/0.5 from about 17 m, with 2.4 m of travel.
+  - Shot 7 ends wide and low (20 mm, eye level) behind the praying pilgrims.
+  - Durations are unchanged (8/9/7/9/11/7/9 = 60 s).
+- **Nature:**
+  - The Kladeos bank is a clustered 60 m band (`mode='cluster'`, sigma 12).
+  - Valley planes are replaced by valonia oaks.
+  - Three white poplars frame shot 2.
+  - 320 dry clumps are scattered near the shot-2 camera.
+  - The ground has a straw tint and rectangular field blocks (stubble, ploughed earth, vines, threshing floors).
+- **Not done:**
+  - A camera-visible sun patch on the floor or oil was not added; the door shaft is unchanged.
+  - Audio: `audio/score.py` already has `cue='krotala'` and `reverb_in` for 03; the metre/sync bug is in the audio toolkit.
+  - Pediment figures were not rebuilt as reliefs.
+  - Plane-tree crowns: topiary at the toolkit level.
+  - Kite legibility.
+  - An open-palm hand for the `orans` pose (toolkit mitten).
