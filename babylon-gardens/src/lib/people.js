@@ -473,7 +473,7 @@ export function makePerson(opts = {}) {
     for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; const pet = new THREE.Mesh(pg, lot); pet.position.set(0, 0.2, 0); pet.rotation.set(0.62, a, 0, 'YXZ'); flower.add(pet); } // petals splayed outward
     const bud = new THREE.Mesh(petalGeo(0.013, 0.055), lot); bud.position.y = 0.2; flower.add(bud);
     flower.scale.setScalar(1.6); flower.position.set(0, -ARM_B, 0); aR.el.add(flower);
-    hold.R = new V3(-0.05, 1.1, 0.32); // blossom (0.3 m up the stem) sits at the upper chest
+    hold.R = new V3(-0.1, 0.98, 0.3); // blossom (0.3 m up the stem) sits at the upper chest (~1.27 m), not at the chin
   }
   let bowl = null;
   if (opts.prop === 'bowl') { bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std(0xb08a40, 0.35, { metalness: 0.7, side: THREE.DoubleSide })); bowl.position.set(0, 1.04, 0.3); g.add(bowl); }
@@ -519,7 +519,7 @@ export function makePerson(opts = {}) {
       for (const { st, a, k } of whisk.userData.strands) { const d = 0.4 + 0.12 * Math.sin(2 * Math.PI * 0.9 * tt + k) - 0.3 * fl * Math.sin(a); st.rotation.set(0.15 + d * Math.cos(a), 0, d * Math.sin(a)); }
     }
     if (flower) { g.updateMatrixWorld(true); const qe = new THREE.Quaternion(); aR.el.getWorldQuaternion(qe); const qg = new THREE.Quaternion(); g.getWorldQuaternion(qg);
-      flower.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(0.05, 1, 0.5).normalize().applyQuaternion(qg).applyQuaternion(qe.invert())); }
+      flower.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(0.22, 1, 0.45).normalize().applyQuaternion(qg).applyQuaternion(qe.invert())); }
     if ((type === 'queen' || type === 'woman') && !hold.Lu && !hold.L) { // left forearm folded at the waist
       const sw = 0.02 * Math.sin((rig.clock || 0) * 1.3); solveArm(aL, toUpper(new V3(0.02, 1.02 + sw, 0.16)), POLE_L); }
     if (instr) { const h = instr.userData.hands(rig.clock || 0); solveArm(aL, toUpper(h.L), POLE_L); solveArm(aR, toUpper(h.R), POLE_R); }
@@ -620,11 +620,11 @@ function rigParasol(par, B, C) {
 // Soft dark radial decal on the ground under a figure (child of rig.g, so it follows the walk), for figures lit
 // from behind the camera whose cast shadow falls out of view. Horizontal, 1 cm above the ground, no depth write.
 let contactMat = null;
-export function addContactShadow(rig, radius = 0.42, opacity = 0.35) {
+export function addContactShadow(rig, radius = 0.36, opacity = 0.6) {
   if (!contactMat) {
     // gradient dense out past the robe hem, soft outer edge
     const tex = canvasTex('contact', 64, 64, (ctx, S) => { const gr = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.65, 'rgba(0,0,0,0.95)'); gr.addColorStop(0.85, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.clearRect(0, 0, S, S); ctx.fillStyle = gr; ctx.fillRect(0, 0, S, S); });
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.9)'); gr.addColorStop(0.8, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.clearRect(0, 0, S, S); ctx.fillStyle = gr; ctx.fillRect(0, 0, S, S); });
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     contactMat = new THREE.MeshBasicMaterial({ map: tex, color: 0x000000, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }

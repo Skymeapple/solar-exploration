@@ -452,9 +452,9 @@ for t, ds in [(29, [4, 7]), (31, [5, 8]), (33, [3, 6]), (35, [4, 7])]:
 strum('lyre', [4, 8], 37.0, 0.5, ring=0.6)                    # suspended A-E
 # ---- s5 (37.5-48): tutti on D-A at the summit cut, then drum out, retuned (B-flat) phrase for the couple
 for t in (37.5, 39.5):
-    strum('harp', [-3, 0], t, 0.37, spread=0.045, ring=3.0)      # A2-D3 (was D2-A2-D3; the lyre carries A3); wide sweep
+    strum('harp', [0, 4], t, 0.37, spread=0.045, ring=3.0)       # D3-A3: D in the bass at the summit cut (A2 under it read as a 6/4); wide sweep
     strum('lyre', [0, 4, 7], t + 0.5, 0.32, spread=0.045, ring=1.8)   # lyre answers on the 'and': peaks don't stack
-strum('lyre', [4, 7], 41.0, 0.45, ring=1.0)
+strum('lyre', [4, 7], 41.0, 0.40, ring=1.0)
 phrase('pipe', 37.5, [(0, 0, 2, 'g'), (2, 4, 1, 'g'), (3, 3, .5), (3.5, 4, .5, 't')], 0)
 cym_hits.append((37.5, 0.7, 0.25, 0.03))                      # cymbal 30 ms after the strum: peaks don't stack
 # retuned phrase a (B-flat at 47.5 forms a pure fourth over F)
@@ -469,8 +469,8 @@ phrase('harp', 48.0, [(0, 4, 1), (1, 3, .5), (1.5, 2, .5), (2, 1, 1), (3, 0, 1)]
 pipe_notes.append((48.0, 4, 1.0, 't'))
 phrase('lyre', 51.0, [(0, 2, .5), (.5, 3, .5), (1, 4, .5), (1.5, 5, .5), (2, 4, .5), (2.5, 1, 1.5), (4, 2, .5)], 0.48)
 phrase('pipe', 52.0, [(0, 4, 1, 'g'), (1, 4, .5), (1.5, 1, 1.5), (3, 2, .5, 't'), (3.5, 0, 1.0)], 0)
-for d, i, hp_ in [(-3, 0, True), (0, 1, True), (0, 2, False), (4, 3, False)]:  # final D-A dyad (harp A2-D3 + lyre D3-A3), rolled 40 ms
-    (harp if hp_ else lyre)(55.5, d, amp=0.5, ring=4.5)
+for d, i, hp_ in [(0, 0, True), (4, 1, True), (4, 2, False), (7, 3, False)]:  # final D-A (harp D3-A3 + lyre A3-D4): D3 is the lowest note, rolled 40 ms
+    (harp if hp_ else lyre)(55.5, d, amp=0.42, ring=4.5)
     (harp_notes if hp_ else lyre_notes)[-1]['t'] = 55.5 + 0.04 * i
 cym_hits.append((55.5, 0.25, 0.0, 0.0))
 assert max(n['t'] for n in lyre_notes + harp_notes) <= 55.7 and max(p[0] for p in pipe_notes) <= 56.0
@@ -697,7 +697,7 @@ for i, (t, a, pn, dt) in enumerate(cym_hits):
 arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 0.85), (18.1, 1.15), (18.9, 1.0), (27.1, 1.0), (27.9, 0.775),
                (37.0, 0.87), (37.5, 1.38), (41.5, 1.3), (42.1, 1.3), (47.5, 1.2), (48, 1.05), (50.5, 0.95), (53.5, 0.86),
                (55.3, 0.86), (55.5, 1.0), (60, 1.0)])
-duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-2 / 20)), (27.4, 10 ** (-2 / 20)), (27.8, 1), (60, 1)])
+duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-1 / 20)), (27.4, 10 ** (-1 / 20)), (27.8, 1), (60, 1)])
 WET_GROUP = ('pipe', 'drone', 'drum', 'cym')                   # centred and wetter: read as score (pass-3 fix 2)
 
 
@@ -1056,7 +1056,7 @@ for ev in PLAN:
                events=EVENTS, tag=ev['tag'])
     EVENTS[-1]['gain_db'] = round(20 * np.log10(g), 1)
 _sw = env_lin([(0, 0), (win0, 0), (S3[1] + XF[18.5] / 2, 1), (S3[2] - XF[27.5] / 2, 1), (win1, 0), (60, 0)])[None]
-G_CREAK, G_WATER = 2.45, 1.9         # pass-4 NF-1 (was 3.6, 2.6): the s3 effects sit ~3.4 dB under the work song again;
+G_CREAK, G_WATER = 2.75, 2.13        # pass-4 NF-1 (was 3.6, 2.6): the s3 effects sit ~3.4 dB under the work song again;
                                      # creaks trimmed more than the water (the creaks fill the frames between the phrases)
 sfx_creak *= _sw * G_CREAK
 sfx = sfx * _sw * G_WATER + sfx_creak
@@ -1269,7 +1269,7 @@ for t, (f0a, f0b), d in [(20.5, (150, 180), 0.6), (23.0, (140, 165), 0.7)]:
 amb['voices'] = VOICES * G_VOICES
 # the shaduf effects dip under the two calls (-8 dB, 120 ms in / 150 ms out), as a mixer rides effects under a line:
 # the call reads over the creaks without being pushed louder than a 35 m shout should be (pass-4 NF-1 / NF-3)
-SFX_CALL_DIP_DB = 8.0
+SFX_CALL_DIP_DB = 5.0
 _dip = np.ones(N)
 for e in VOICE_EVENTS:
     _dip = np.minimum(_dip, 1 - (1 - 10 ** (-SFX_CALL_DIP_DB / 20)) * np.clip(np.minimum((t_all - (e['t0'] - 0.12)) / 0.08, (e['t1'] + 0.15 - t_all) / 0.15), 0, 1))
@@ -1303,7 +1303,7 @@ def donkey_bray(rng, cycles=4):
 
 
 # s4 flora/fauna note: a donkey brays far off (left of frame) at ~31 s; RMS ~-30 dBFS in the master while it sounds
-DONKEY_T, DONKEY_PAN, DONKEY_DB = 31.25, -0.3, -26.0           # DONKEY_DB pre-pan, pre-reverb, pre-master
+DONKEY_T, DONKEY_PAN, DONKEY_DB = 31.25, 0.75, -26.0           # DONKEY_DB pre-pan, pre-reverb, pre-master
 amb['donkey'] = np.zeros((2, N))
 _bray = donkey_bray(R('donkey')) * 10 ** (DONKEY_DB / 20)
 place(amb['donkey'], _bray, DONKEY_T, DONKEY_PAN)
