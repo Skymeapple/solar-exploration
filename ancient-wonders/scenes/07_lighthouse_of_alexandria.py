@@ -535,6 +535,26 @@ def build(quality):
         h = float(height_fn(np.array([x]), np.array([y]))[0])
         if h > 2.5:
             W.instance(rv.choice(palms), (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.1), veg)
+    # palace parks of the Royal Quarter on Lochias (the open ground between the palaces, seen in the aerial):
+    # irrigated beds under groves of date palms and sycomore figs
+    pal_boxes = [(cx - w / 2 - 6, cy - d / 2 - 6, cx + w / 2 + 6, cy + d / 2 + 9) for (cx, cy, w, d) in W.S['palaces']]
+    bed_c, bed_s = [], []
+    placed = 0; tries = 0
+    while placed < 520 and tries < 20000:
+        tries += 1
+        x = rv.uniform(840, 1260); y = rv.uniform(-1480, -880)
+        if any(a <= x <= c and b <= y <= d_ for (a, b, c, d_) in pal_boxes):
+            continue
+        h = float(height_fn(np.array([x]), np.array([y]))[0])
+        if h < 1.8:
+            continue
+        W.instance(rv.choice(palms + palms + [sycT]), (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.85, 1.25), veg)
+        if placed % 4 == 0:
+            bed_c.append((x, y, h + 0.02)); bed_s.append((rv.uniform(10, 18), rv.uniform(8, 14), 0.3))
+        placed += 1
+    if bed_c:
+        boxes_mesh('LochiasBeds', bed_c, bed_s, [math.radians(23)] * len(bed_c),
+                   W.mat('ParkBeds', '#56602E', 0.95, var=0.5, var_scale=0.1, var_color='#6E5A3A'), collection=veg, bottom=False)
 
     # ---------------- ships ----------------
     build_ships(wood, sail, rope, lamp_m)
@@ -1413,6 +1433,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
            (980, -1400, 60, 40), (1150, -1430, 40, 50), (1300, -1520, 70, 44), (1480, -1560, 60, 40),
            (1650, -1600, 66, 46), (850, -1530, 50, 40), (1050, -1600, 44, 36), (1250, -1680, 50, 40)]
     lamp_pts = []
+    W.S['palaces'] = pal
     for i, (cx, cy, w, d) in enumerate(pal):
         z = float(height_fn(np.array([cx]), np.array([cy]))[0])
         h = 12.0 if i % 3 else 15.0

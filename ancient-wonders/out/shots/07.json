@@ -1,36 +1,36 @@
 [
  {
-  "name": "open_sea",
+  "name": "shore",
   "start": 0,
-  "dur": 8
+  "dur": 9
  },
  {
   "name": "aerial",
-  "start": 8,
+  "start": 9,
   "dur": 10
  },
  {
   "name": "tiers",
-  "start": 18,
+  "start": 19,
   "dur": 9
  },
  {
   "name": "ramp",
-  "start": 27,
-  "dur": 11
+  "start": 28,
+  "dur": 9
  },
  {
   "name": "ignite",
-  "start": 38,
+  "start": 37,
   "dur": 7
  },
  {
   "name": "beacon",
-  "start": 45,
-  "dur": 6
+  "start": 44,
+  "dur": 7
  },
  {
-  "name": "night_rise",
+  "name": "night_arc",
   "start": 51,
   "dur": 9
  }
