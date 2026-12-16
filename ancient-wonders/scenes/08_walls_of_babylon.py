@@ -225,11 +225,11 @@ def mat_glaze(name, color, color2=None, rough=0.16, coat=0.35, tilt=0.5, scales=
         colout = rm.outputs['Result']
     if scale_col is not None:   # scale rims glazed ochre (attribute 'scl' from the moulded scale rows)
         sa = n.new('ShaderNodeAttribute'); sa.attribute_name = 'scl'
-        mr_ = n.new('ShaderNodeMapRange'); mr_.inputs['From Min'].default_value = 0.35; mr_.inputs['From Max'].default_value = 0.85
+        mr_ = n.new('ShaderNodeMapRange'); mr_.inputs['From Min'].default_value = 0.45; mr_.inputs['From Max'].default_value = 0.9
         mr_.interpolation_type = 'SMOOTHSTEP'
         L.new(sa.outputs['Fac'], mr_.inputs['Value'])
         smx = n.new('ShaderNodeMix'); smx.data_type = 'RGBA'
-        L.new(math_('MULTIPLY', mr_.outputs['Result'], 0.85), smx.inputs['Factor'])
+        L.new(math_('MULTIPLY', mr_.outputs['Result'], 0.7), smx.inputs['Factor'])
         L.new(colout, smx.inputs['A']); smx.inputs['B'].default_value = W.hexc(scale_col)
         colout = smx.outputs['Result']
     if detail_col is not None:  # second glaze colour from the interpolated 'det' attribute: smooth boundary
@@ -300,7 +300,7 @@ def build_mats(ref=None):
                              joint=MORTAR, jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#C9A456')
     M['r_ochre'] = mat_glaze('GlazeReliefOchre', '#D49A30', '#C98C2A', rough=0.17, coat=0.5, tilt=0.3, joint=MORTAR,
                              jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#9A6A1E')
-    M['r_bull'] = mat_glaze('GlazeReliefBull', '#D2A548', '#C4963C', detail_col=('#2C8A86', '#3A9C90'), rough=0.18, coat=0.5, tilt=0.3, joint=MORTAR,
+    M['r_bull'] = mat_glaze('GlazeReliefBull', '#C9A35A', '#BB954E', detail_col=('#2C8A86', '#3A9C90'), rough=0.18, coat=0.5, tilt=0.3, joint=MORTAR,
                             jitter=0.06, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E', runs='#8E5E22')
     M['r_bg'] = mat_glaze('GlazeReliefBlueGreen', '#2C8A86', '#3A9C90', rough=0.17, coat=0.5, tilt=0.3, joint=MORTAR,
                           jitter=0.05, ref=ref, jw=0.003, jdepth=0.06, line='#3A2C1E')
@@ -575,7 +575,8 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     Local frame: body along +X, base on z=0, relief rises toward +Y. sc is baked in, so the brick
     joints cut into the relief keep the real brick size: place the instance with x snapped to a
     vertical joint (+JW/2) and z on an even course and the joints continue the wall courses.
-    Materials: mats = (main glaze, detail glaze, dark contour glaze)."""
+    Materials: mats = (main glaze, detail glaze, spare); every face uses mats[0], whose shader takes the
+    detail colour from the interpolated 'det' attribute (smooth boundaries) and scale rims from 'scl'."""
     G = []
     for g in spec['groups']:
         G.append(dict(g, chains=[[(x * sc, z * sc, r * sc) for (x, z, r) in ch] for ch in g['chains']]))
@@ -591,7 +592,7 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
         for ch in g['chains']:
             for a, b in zip(ch[:-1], ch[1:]):
                 d, r = _seg(PX, PZ, a, b)
-                hg = _smax(hg, _pillow(d, r, H, w=ew), 0.02 * sc)
+                hg = _smax(hg, _pillow(d, r, H, w=np.minimum(ew, 0.9 * r)), 0.02 * sc)   # thin parts keep their width
                 rg = np.where(d < dg, r, rg)
                 dg = _smin(dg, d, 0.02 * sc)
         for (bx, bz, sg, amp) in g.get('bumps', []):           # per-group: paw pads, toes, mane locks
@@ -635,10 +636,8 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     # into a cream halo around horns, toes and tongue
     near_g = np.argmax(np.stack(ds), axis=0)
     label = np.array(mats_g)[np.where(h > 0, win, near_g)]
-    # dark contour glaze line, as an interpolated attribute so the line is smooth, not stair-stepped:
-    # 'line' < 0 inside the line. Thin parts (horn, toes) get a thinner line.
-    # (animal pass: no contour line any more -- the silhouette is the modelled rounded edge; the
-    # attribute only marks the eye's dark pupil)
+    # no dark contour line: the silhouette is the modelled rounded edge. The 'line' attribute
+    # (< 0 = dark) only marks each eye's pupil.
     line = np.ones(PX.shape)
     for (ex, ez, er) in spec.get('eyes', []):
         de = np.hypot(PX - ex * sc, PZ - ez * sc)

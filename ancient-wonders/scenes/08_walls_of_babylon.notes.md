@@ -121,6 +121,23 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
 - **Animation ranges.** Every animated element (walkers, palanquin, donkeys, flocks, exposure ramp) is keyed from frame 1 in shot-local time and lasts at least as long as the longest shot (10 s).
 - **Not done here (outside the scene file):** the audio notes (cut sync, climax curve, crowd level in `closing_crane`, cue kettle) concern `audio/score.py`, which this builder must not edit.
 
+## r5 animal pass (gate animals after the Pergamon reliefs)
+This pass supersedes the earlier notes on the relief contour line, the 6.5 mm joint grooves and the r4 `DRAGON_SPEC` / `BULL_SPEC` anatomy.
+- **No black outline.** The dark glazed contour line is gone from every relief (dragons, aurochs, lions). The silhouette is now the modelled edge itself: `_pillow` uses a parabolic shoulder with a finite slope and a 1–1.2 cm bevel (`ew`), so the edge is a rounded swell that casts a soft shadow onto the wall. The `line` attribute now only marks the dark pupil of each eye.
+- **Thin mid-tone joints.** The relief glazes draw 3 mm joints (`jw=0.003`, shallow shader groove `jdepth=0.06`) in the same mortar colour as the wall (`MORTAR = #6E6A62`; the blue glazed walls now use it too, still at 11 mm). The geometric joint groove in the height field is removed.
+- **One glaze per relief, smooth colour boundaries.** Each relief mesh uses a single material. The detail colour (ochre on the mušḫuššu, blue-green on the aurochs, mane colour on the lions) comes from an interpolated `det` attribute through a smoothstep, so horn, curls, tongue, talons, hooves and hair have smooth edges instead of grid-cell stair-steps. Outside the footprint each vertex takes the label of the nearest group, so there are no cream halos around thin ochre parts.
+- **Scales.** `_tex_scales` now builds overlapping rows like roof tiles: each row's rounded lower edge laps over the row below. The mušḫuššu body, neck, head and tail carry 4 × 3.2 cm scales, 8 mm high; the raptor legs carry 2 × 1.6 cm scales. A `scl` attribute (1 at the scale rims) drives an ochre rim glaze (`scale_col=#C8922E`), so the scale rows read as a cream/ochre pattern at preview size.
+- **Mušḫuššu anatomy (`DRAGON_SPEC`, sc 0.9, cap 11 cm, 4.5 × 4.2 mm grid):**
+  - Lean, muscular body: haunch r 0.15, tucked loins r 0.115, deep chest r 0.165, shoulder r 0.16 (depth about 0.37 of body length), with shoulder, haunch and chest swells.
+  - The neck tapers from 0.12 to 0.062 in a smooth S to a flat serpent head held level, closed mouth with a mouth crease, and a forked ochre tongue.
+  - One straight ochre horn rises from the crown and curls forward at the tip; two ochre spiral curls sit behind the head.
+  - Feline forelegs: upper arm, forearm muscle and elbow swells, slim wrist crease, paw with three toe pads and creases.
+  - Raptor hind legs: muscled thigh, knee, hock, scaled shank, spread ochre talons (three forward with hooked claws, one hind toe).
+  - The tail is thick at the rump and tapers in an S to an upturned ochre sting.
+  - Legs grow out of the body: a leg's own swell fades to 22 % toward its top, so there are no balls at shoulder or haunch.
+- **Aurochs (`BULL_SPEC`, sc 0.95, cap 11 cm):** a striding body in yellow-brown glaze (`#C9A35A`), with shoulder hump, brisket, dewlap, haunch and neck swells, and a lowered head with jaw crease, ear and eye. A blue-green horn curves forward. Blue-green wavy hair locks hang from the dewlap and belly, curled locks run along the nape and hump, and there is a blue-green tail tuft and hooves.
+- **Shot 5** subject points follow the new head height (head at z0 + 1.10, body mid at z0 + 0.70).
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
@@ -137,10 +154,10 @@ r2 thumb stills: `/tmp/claude-0/s/435046331946/scratchpad/r08r2/t4/sheet.png` (s
 - **Street geometry at the gate:** the gate-frame paving meets the grid-aligned city street at a small angle just south of the main gate. The Southern Palace's NE corner tucks into the main gate's west tower.
 - **Glaze reads lighter at grazing angles:** the glazed walls still read lighter and more cyan there because of the sky reflection. The street walls use a satin glaze (roughness 0.32), which is rougher than the brief's 0.12–0.2, to avoid smeared reflections.
 - **Passage fill is cheated:** the fill inside the gate passages comes from hidden area lights standing in for bounce light.
-- **Relief animals:** all gate animals and the 120 lions are moulded height-field reliefs. The lion manes use a regular lock pattern rather than individually sculpted curls.
+- **Relief animals:** all gate animals and the 120 lions are moulded height-field reliefs. The lion manes use a regular lock pattern rather than individually sculpted curls, and the lions did not get the anatomy rework of this pass (only the outline and joint changes). Very thin parts (tongue, claw tips) are still only a few grid cells wide, so their edges are slightly faceted in close-ups.
 - **Gate plan is simplified:** the passages are straight barrel-vaulted cuts, without the real gate chambers, and the forward gate's flanking towers are plain blocks. The forecourt layout and the street walls' outer towers are conjectural.
 - **Figures:** onlookers are static baked instances; the variety comes from 16 templates. Instruments and standards are rough props.
 - **Some animation is static:** the chariot horses do not move (they are parked). The chariot is a hand-built prop; the toolkit has no horse or chariot rig.
 - **City detail is coarse:** houses are grid-placed boxes, and the Southern Palace is schematic. The Hanging Gardens are deliberately omitted. The outer wall is only a silhouette.
-- **Build time:** ~3.5 min on the shared machine, with peak RAM ~3.5 GB at thumb resolution. The main costs are ~15k palm instances, ~1.4k understorey trees and ~100 rigged figures.
+- **Build time:** ~6.5 min on the shared machine (r5 preview check), with peak RAM ~3 GB. The main costs are ~15k palm instances, ~1.4k understorey trees and ~100 rigged figures.
 - **Toolkit:** I hit no toolkit bugs. Instances use negative X scale to mirror relief walking direction, which Cycles renders correctly.
