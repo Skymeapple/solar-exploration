@@ -96,8 +96,13 @@ def overlay(img, t):
     # end title, in the band of sky of the final pull-back
     a = smooth((t - 53.2) / 1.4) * smooth((59.7 - t) / 1.3)
     if a > 0:
-        gy = np.linspace(1, 0, int(OH * 0.5))[:, None] ** 1.6
+        gy = np.linspace(1, 0, int(OH * 0.56))[:, None] ** 1.0  # deep enough to darken the haze under the sub-line
         grad = np.zeros((OH, OW), np.uint8); grad[:len(gy)] = (gy * 255 * 0.42 * a).astype(np.uint8)
+        # plus a soft band behind the two small lines, which sit on the bright horizon haze
+        yy = np.arange(OH)[:, None]; yc = OH * 0.185 + 222 * S
+        xx = np.arange(OW)[None, :]; xw = np.exp(-((xx - OW / 2) / (OW * 0.40)) ** 2)
+        band = np.exp(-((yy - yc) / (70 * S)) ** 2) * xw * 255 * 0.42 * a
+        grad = np.maximum(grad, band.astype(np.uint8))
         dark = Image.new('RGBA', (OW, OH), (10, 8, 6, 0)); dark.putalpha(Image.fromarray(grad)); canvas = Image.alpha_composite(canvas, dark)
         def f(d):
             y0 = OH * 0.185  # keeps the sub-line in the darkened sky, above the hazy horizon
@@ -105,7 +110,7 @@ def overlay(img, t):
             centered(d, y0 + 96 * S, 'OF BABYLON', cinzel(52, 500), (246, 232, 200, 255), tracking=18)
             centered(d, y0 + 172 * S, 'A reconstruction after the classical sources.', cormi(34, 500), (236, 224, 198, 255))
             centered(d, y0 + 214 * S, 'No trace of the garden has yet been found at Babylon, and its site is still debated.', cormi(30, 500), (226, 214, 188, 255))
-        lay = text_layer(f, a); shadow = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); shadow.putalpha(lay.filter(ImageFilter.GaussianBlur(8 * S)).split()[3].point(lambda v: int(v * 0.65)))
+        lay = text_layer(f, a); shadow = Image.new('RGBA', (OW, OH), (0, 0, 0, 0)); shadow.putalpha(lay.filter(ImageFilter.GaussianBlur(8 * S)).split()[3].point(lambda v: int(v * 0.85)))
         canvas = Image.alpha_composite(canvas, shadow); canvas = Image.alpha_composite(canvas, lay)
     return canvas.convert('RGB')
 if __name__ == '__main__':
