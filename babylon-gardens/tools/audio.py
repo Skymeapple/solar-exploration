@@ -452,7 +452,7 @@ for t, ds in [(29, [4, 7]), (31, [5, 8]), (33, [3, 6]), (35, [4, 7])]:
 strum('lyre', [4, 8], 37.0, 0.5, ring=0.6)                    # suspended A-E
 # ---- s5 (37.5-48): tutti on D-A at the summit cut, then drum out, retuned (B-flat) phrase for the couple
 for t in (37.5, 39.5):
-    strum('harp', [-3, 0], t, 0.37, spread=0.045, ring=3.0)      # A2-D3 (was D2-A2-D3; the lyre carries A3)    # wider sweep: attacks don't stack on one sample
+    strum('harp', [-3, 0], t, 0.37, spread=0.045, ring=3.0)      # A2-D3 (was D2-A2-D3; the lyre carries A3); wide sweep
     strum('lyre', [0, 4, 7], t + 0.5, 0.32, spread=0.045, ring=1.8)   # lyre answers on the 'and': peaks don't stack
 strum('lyre', [4, 7], 41.0, 0.45, ring=1.0)
 phrase('pipe', 37.5, [(0, 0, 2, 'g'), (2, 4, 1, 'g'), (3, 3, .5), (3.5, 4, .5, 't')], 0)
@@ -657,6 +657,9 @@ for i, n in enumerate(harp_notes):
     place(mus['harp'], s, n['t'], n['pan'] - 0.05 * n['deg'] / 7)
 mus['lyre'] = 2.8 * np.stack([lyre_body(mus['lyre'][0]), lyre_body(mus['lyre'][1])])
 mus['harp'] = np.stack([harp_box(mus['harp'][0]), harp_box(mus['harp'][1])])
+# A2-A3 range (pass-4 NF-4): the higher strings carry fewer partials near 1 kHz than the old D2-G2 ones did, so the
+# 500 Hz octave rose re 1 kHz; a gentle lift at 1.1 kHz (and a small dip at 440) keeps it <= +2.5 dB in every shot
+mus['harp'] = lfilter(*rbj('peak', 1100, 3.0, 0.9), lfilter(*rbj('peak', 440, -1.5, 0.9), mus['harp'], axis=-1), axis=-1)
 # sympathetic ringing of the undamped open strings D3, G3, A3, D4 (fed 3 % of every pluck)
 symp = np.zeros(N)
 for d in (0, 3, 4, 7):
@@ -691,8 +694,8 @@ for i, (t, a, pn, dt) in enumerate(cym_hits):
     place(mus['cym'], cymbal(a, 4000 + i), q(t) + dt, pn)
 
 # arc: per-shot music level (the peak lands on the summit cut) and the shaduf duck (-4.5 dB in s3)
-arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 0.85), (18.1, 1.15), (18.9, 1.0), (27.1, 1.0), (27.9, 0.8),
-               (37.0, 0.9), (37.5, 1.38), (41.5, 1.3), (42.1, 1.3), (47.5, 1.2), (48, 1.05), (50.5, 0.95), (53.5, 0.86),
+arc = env_lin([(0, 0.75), (8.6, 0.8), (9.4, 0.85), (18.1, 1.15), (18.9, 1.0), (27.1, 1.0), (27.9, 0.775),
+               (37.0, 0.87), (37.5, 1.38), (41.5, 1.3), (42.1, 1.3), (47.5, 1.2), (48, 1.05), (50.5, 0.95), (53.5, 0.86),
                (55.3, 0.86), (55.5, 1.0), (60, 1.0)])
 duck = env_lin([(0, 1), (18.2, 1), (18.6, 10 ** (-2 / 20)), (27.4, 10 ** (-2 / 20)), (27.8, 1), (60, 1)])
 WET_GROUP = ('pipe', 'drone', 'drum', 'cym')                   # centred and wetter: read as score (pass-3 fix 2)
