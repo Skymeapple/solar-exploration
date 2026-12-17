@@ -1942,7 +1942,7 @@ def build(quality):
     return make_shots()
 
 
-SUBJECTS = {'sunrise': ['Colossus'], 'harbour': ['ColossusHead'], 'scale': ['Colossus'],
+SUBJECTS = {'sunrise': ['Colossus'], 'harbour': ['Colossus'], 'scale': ['Colossus'],
             'coda': ['RuinTorso', 'RuinThighs']}
 
 
@@ -1989,8 +1989,8 @@ def make_shots():
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: scale: low and back on the terrace, 15 mm; a 20 deg arc and a small lift: the pilgrim
         #    groups slide past in the foreground, the 15 m pedestal and the crown stay in frame
-        W.Shot('scale', 23, 11, [(0, c4a, tuple(aim4(c4a, ZS + 17.5)), 15),
-                                 (11, c4b, tuple(aim4(c4b, ZS + 19.5)), 15)],
+        W.Shot('scale', 23, 11, [(0, c4a, tuple(aim4(c4a, ZS + 19.0)), 15),
+                                 (11, c4b, tuple(aim4(c4b, ZS + 20.0)), 15)],
                setup=light(4.5, strength=5.5, kelvin=3400, sky=0.2, exposure=0.0, fog=FOG_DAY)),
         # 5: 85 mm three-quarter orbit (statue's right side, slightly below), 28 deg with a small rise:
         #    face profile, the anastole and the rays, hand clear above the eyes
@@ -2003,8 +2003,8 @@ def make_shots():
                setup=light(6.0, strength=5.5, kelvin=3600, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 7: coda -- after the earthquake of c. 226 BCE: broken at the knees, lying where it fell. Dusk;
         #    35 mm crane down to ZS+8 onto the fallen body (rim-lit), the pedestal and stumps at the right edge
-        W.Shot('coda', 52, 8, [(0, local_dir(-56, 60, ZS + 18), tuple(ruin_c + Vector((0, 0, 1.0))), 35),
-                               (8, local_dir(-50, 50, ZS + 8), tuple(ruin_c), 35)],
+        W.Shot('coda', 52, 8, [(0, local_dir(-56, 60, ZS + 18), tuple(ruin_c + Vector((0, 0, 1.0))), 32),
+                               (8, local_dir(-50, 52, ZS + 8), tuple(ruin_c), 30)],
                setup=light(2.5, az=295, strength=4.0, kelvin=2600, sky=0.12, exposure=0.6, show_ruin=True,
                            fog=dict(dist=5000, color='#8C7A78', strength=1.0, maxf=0.6, start=300))),
     ]

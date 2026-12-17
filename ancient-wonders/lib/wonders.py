@@ -1490,12 +1490,12 @@ LOBED_KINDS = ('broadleaf', 'acacia', 'olive', 'sycomore_fig', 'white_poplar', '
 # crown='lobed' profiles: (default lobe count range, lobe radius / R, lobe-centre height range as a
 # fraction of the crown depth above base_h, vertical flattening, limb radius / trunk radius, top lobe)
 _LOBE_PROFILE = {
-    'broadleaf': ((5, 7), 0.3, (0.22, 0.62), 0.75, 0.55, True),
-    'acacia': ((5, 7), 0.32, (0.6, 0.85), 0.45, 0.5, True),
-    'olive': ((5, 7), 0.3, (0.4, 0.75), 0.6, 0.5, True),
-    'sycomore_fig': ((6, 8), 0.31, (0.3, 0.6), 0.62, 0.5, True),
-    'white_poplar': ((6, 8), 0.29, (0.25, 0.78), 0.95, 0.55, True),
-    'multistem': ((7, 9), 0.27, (0.42, 0.85), 0.9, 1.0, False),
+    'broadleaf': ((5, 7), 0.42, (0.22, 0.6), 0.72, 0.55, True),
+    'acacia': ((5, 7), 0.4, (0.6, 0.85), 0.45, 0.5, True),
+    'olive': ((5, 7), 0.38, (0.4, 0.72), 0.6, 0.5, True),
+    'sycomore_fig': ((6, 8), 0.4, (0.3, 0.58), 0.6, 0.5, True),
+    'white_poplar': ((6, 8), 0.38, (0.25, 0.75), 0.9, 0.55, True),
+    'multistem': ((7, 9), 0.33, (0.42, 0.82), 0.85, 1.0, False),
 }
 
 
@@ -1566,7 +1566,7 @@ def _lobed_scaffold(bm, rnd, kind, top, H, R, base_h, trunk_r, crown_flat, n=Non
         # twigs into the lobe: visible through the gaps, carry the foliage
         dd = (pts[-1] - pts[-2]).normalized()
         tips = []
-        _grow(bm, pts[-1], (dd + Vector((0, 0, 0.6))).normalized(), lr * 0.75, rs[-1] * 0.8, 1, rnd, tips,
+        _grow(bm, pts[-1], (dd + Vector((0, 0, 0.25))).normalized(), lr * 0.5, rs[-1] * 0.8, 1, rnd, tips,
               kids=(2, 3), spread=0.75, decay=0.6, wob=0.25, segs=4, nseg=3)
         # the lobe itself: a flattened main mass with 3-5 offset sub-clouds (ragged, drooping
         # outline rather than a ball); the outward sub-clouds hang a little lower
@@ -2052,7 +2052,7 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     shrink = ({'multistem': 0.8, 'olive': 0.8, 'tamarisk': 0.8, 'pine': 0.55,
                'stone_pine': 0.78}.get(kind, 0.88)) if cards else 1.0
     if cards and lobed:
-        shrink = 0.8
+        shrink = 0.86
     if cards and kind == 'pine' and tuft_scale > 1.0:
         shrink = 0.55 + 0.1 * min(1.0, (tuft_scale - 1.0) / 0.7)       # fuller tuft cores, kept under the needles
     if leaf_shape:
