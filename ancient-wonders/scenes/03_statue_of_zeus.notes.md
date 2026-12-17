@@ -1,6 +1,6 @@
 # 03 — Statue of Zeus at Olympia: scene notes
 
-Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`. Thumb stills at 0.15 and 0.85 of each shot. Build takes about 11 s. A full stills pass takes about 3.5 min on a quiet machine.
+Round-4 check sheets: `/tmp/claude-0/s/435046331946/scratchpad/r03p6/sheet.png` (shots 6–7), `/tmp/claude-0/s/435046331946/scratchpad/r03p7/sheet.png` (1, 2, 4), stills in `r03p5` (3–5), `r03p8`, `r03p9`. Earlier: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`. Thumb stills at 0.15 and 0.85 of each shot. Build takes about 11 s. A full stills pass takes about 3.5 min on a quiet machine.
 
 ## Decisions
 - **Origin and levels:** the origin is the temple centre. Altis ground is z=0 and the stylobate top is z=1.5 (3-step krepis). There is an east ramp.
@@ -251,22 +251,24 @@ Durations: 8 / 9 / 6 / 9 / 11 / 7 / 10 = 60 s (shot 3 trimmed to 6 s, shot 7 ext
   - `CeilingSkyBounce` 28 → 200 W, 26 × 8 m, facing up, invisible to camera and glossy.
   - Ceiling wood `#4A3020` → `#8A6A4A`; coffer blue `#1F3F7A` → `#4A6EA6`.
   - New `SunPatch`: a 5 × 2.5 m area light, 5500 K, 70 W, spread 25°, 0.35 m above the floor at x 7.2 between the door and the pool (stands in for the sun through the door; camera- and glossy-invisible).
-  - Measured crush (% of pixels < 8, preview): shot 3 3.3 / 1.4 / 1.2; shot 4 4.1 / 4.8; shots 5–7 see the report. All below 5 %.
+  - Measured crush (% of pixels < 8 / % > 250, preview stills): shot 3 3.3 / 1.4 / 1.2 (0 clipped); shot 4 4.1 / 4.8 / ~4 (0.3 clipped); shot 5 1.9 / 2.6 / 2.6; shot 6 1.8 / 1.8 / 1.8; shot 7 1.7 / 1.1 / 0.9 (0.1 clipped). All below 5 %.
 - **Reliefs (priority 4):**
   - Base: figures reduced to 0.5 m and set in overlapping pairs and threes (spacing ~0.75 of a figure width), every other one narrowed to 0.74 (three-quarter turn, the new `|n` kind suffix), heads turned toward the centre. The Eros–Aphrodite–Peitho group is 1.25×. Helios' chariot fills two slots at the left; Selene rides at the right.
   - Footstool: new `fighter_field` kinds `greek` (nude hoplite, crested helmet, round aspis with rim, overhand spear), `amazon` (short chiton, Phrygian cap, crescent pelta) and `fallen` (wounded Amazon sunk on one arm, other arm raised, shield on the ground). Four duels with fighters lunging (front leg bent forward, rear leg straight back) and overlapping 20–30 %, spears crossing above the shields; at the centre Theseus strides over the fallen Amazon.
 - **Structure:**
-  - Feet: the shin tapers to a 0.034 U ankle with malleoli; the foot is an ellipsoid loft from the ankle to the toe line (half-height 0.045 → 0.012 U, half-width 0.034 → 0.043 U) with a heel; the toes are tubes rooted 0.02 U inside the wedge, with gaps. `Zeus_feet` is remeshed alone at 1.2 cm voxels with 2 smoothing passes (a voxel of 0.006 U = 4.4 cm would melt the toes; 0.006 m would be needlessly heavy).
+  - Feet (25 overlapping ellipsoid sections, so the dorsum does not terrace): the shin tapers to a 0.034 U ankle with malleoli; the foot is an ellipsoid loft from the ankle to the toe line (half-height 0.045 → 0.012 U, half-width 0.034 → 0.043 U) with a heel; the toes are tubes rooted 0.02 U inside the wedge, with gaps. `Zeus_feet` is remeshed alone at 1.2 cm voxels with 2 smoothing passes (a voxel of 0.006 U = 4.4 cm would melt the toes; 0.006 m would be needlessly heavy).
   - Lap himation: the frilled brim is gone. The front edge turns down over the knees in four extra rings, never more than knee + 0.01 U proud, with 6 vertical folds whose depth increases only in the bottom 15 %, and ends in a rolled hem tube (0.025 U thick, `Zeus_himation_hem`).
   - Lions: the mane is three rows of swept tube locks (length ≈ 3× width); the chest ruff is raised so the forelegs show as crisp tubes to the paws. The remesh voxel stays 0.02 (0.03 would erase 0.025-radius locks).
 - **People:** entrants (shot 3) use `cropped` hair. The praying pilgrims use the toolkit's `set_pose(root, 'orans')` (forearms in a V, open palms).
 - **Nature (priority 5):**
   - Framing planes use the toolkit's `crown='lobed', leaf_shape='lobed'`; plane bark is mottled with pale `#BDB49A` plates.
-  - Fields: each block kind now has its own texture: stubble in 0.6 m stripes (`#B9A46A` / `#9C8752`), ploughed `#7A5E44` with darker furrows, vineyards as dark dots on a 2 m grid, fallow. A patchy maquis mask (`#5A5A36`, 40 %) covers slopes over about 10°.
-  - 3000 far `multistem` scrub oaks (`far_lod`, `lod_scale` from `lod_crown_scale(4, 1100 m, 24 mm)`) on the north, west, east and southern hills; the south-hill pines and olives use `far_lod` templates.
+  - Fields: each block kind now has its own texture: stubble in 0.6 m stripes (`#B9A46A` / `#9C8752`), ploughed `#7A5E44` with darker furrows, vineyards as dark dots on a 2 m grid, fallow; the block mix is raised 0.38 → 0.6. A patchy maquis mask (`#5A5A36`, at most 40 %) fades in from about 4° of slope (full by about 10°) and on all ground above 12 m. The reviewer's 10° threshold was lowered because almost no Elis slope reaches 10°.
+  - 4000 far `multistem` scrub oaks (`far_lod`, `lod_scale` from `lod_crown_scale(4, 1100 m, 24 mm)`) on the north, west, east and southern hills; the south-hill pines and olives use `far_lod` templates.
   - White poplar leaves are two-tone (`#6E7A52`, underside `#D8DCD0`).
 - **Not done:**
   - Lily and animal inlays (minor): the rosettes stay; not clustered.
   - East pediment as `plane_relief` (minor): not rebuilt.
-  - The new feet, lap hem and lions were not seen in a still after the last tweaks (toe gaps, new mane), see the report.
+  - Elis hills: fields now read as striped and dotted patchwork in shot 1, but the far hills still read pale and smooth; the scrub mask and the far scrub oaks are too faint at 1–2 km.
+  - Feet: smooth and anatomically shaped now, but from the low frontal shot-4 camera the separate toes do not read.
+  - The lap hem and the new lion mane were not inspected at full size in a still.
   - Audio and toolkit cross-cutting items: out of scope.
