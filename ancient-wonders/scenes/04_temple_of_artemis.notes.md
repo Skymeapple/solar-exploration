@@ -64,7 +64,7 @@
   - The Lysimachan city occupies the saddle, with houses, a stoa and a city wall.
   - Distant ranges close the view to the north and east.
 - **Flora.** Oriental plane, white poplar, cypress, olive, tamarisk, pine, stone pine and maquis, plus common reed with plumes (r2). None of the brief's anachronisms appear.
-- **Fauna.** Tame sacred fallow deer (a buck and does) grazing about 100 m from the altar, egrets, a late pair of storks circling high, a garlanded sacrificial bull, and a few honeybees (too small to read at thumb size).
+- **Fauna.** Tame sacred fallow deer (a buck and does) grazing about 100 m from the altar, egrets, a late pair of storks circling high, a garlanded sacrificial bull, a grazing flock of sheep and goats with a herder (r4), and a few honeybees (too small to read at thumb size).
 - **People.**
   - About 34 animated walkers in chitons and himatia, about 65 % undyed wool and linen, the rest in muted madder, woad, weld and walnut dyes; most women wear head shawls.
   - The procession follows the sacred way, passes the altar court, climbs the steps and enters the pronaos. The toolkit `walk(turn=True)` turns them at the corners.
@@ -76,13 +76,13 @@
 ## Shot list (60 s total: 8 / 7 / 10 / 6 / 11 / 9 / 9)
 | # | Time | Name | Description |
 |---|---|---|---|
-| 1 | 0–8 s | lagoon | Starts 4 m over the open Kaystros lagoon, past a raft of mallards and a reed bed, with a skein of egrets crossing. Rises to 58 m toward the distant temple, Ayasoluk behind. 40 → 70 mm. |
-| 2 | 8–15 s | reeds | Opens sharp on a green reed clump (purple-brown plumes) 23° left of the temple, then pans right onto the sunlit west facade while racking focus (85 mm, f/2.8). Egrets wade in the hero pool and tame sacred fallow deer graze ~55–60 m out. No reed clump reaches into the facade's view cone. |
-| 3 | 15–25 s | altar | Behind the crowd at the altar: the white bull with gilded horns, garland and halter is led in on two lead ropes by two attendants, with two aulos players (pipes at the lips) ahead of it, toward the Megabyzos and Melissai at the fire. Cranes up (12 m by t=3 s); the target settles on the facade by t=6.5 s. 28 mm. |
-| 4 | 25–31 s | drums | Slow lateral dolly along the sculpted pedestals and drums of the west front. 40 mm, f/5.6, lens shift 0.24, raking golden light. |
-| 5 | 31–42 s | forest | Walking into the forest of columns between the double front rows. A level 20→18 mm camera with lens shift rising from 0.12 to 0.58 (level end target) reveals the volute capitals and the cedar ceiling. |
-| 6 | 42–51 s | sekos | Dolly from the pronaos through the great bronze door (opened ~85°) into the daylit hypaethral court, ending at x=-5 (target Z0+6.0) on Artemis Ephesia in her naiskos. 40 mm constant. |
-| 7 | 51–60 s | dusk | Closing crane DOWN (not a pull-back) over the altar court at dusk: from 44 m high to 16 m (target z 13.5), the altar fire entering the foreground before the glowing facade. 35 mm constant. |
+| 1 | 0–8 s | lagoon | Starts 4 m over the open Kaystros lagoon, past a raft of mallards and a reed bed, with a skein of egrets crossing. Rises to 52 m and pushes ~200 m nearer (r4), ending on the temple (target z 10), Ayasoluk behind. 40 → 70 mm. |
+| 2 | 8–15 s | reeds | Opens sharp on a green reed clump (purple-brown plumes) 23° left of the temple, then pans right onto the sunlit west facade while racking focus (85 mm, f/2.8). Egrets wade in the hero pool, tame fallow deer (three grazing, two heads-up) stand ~55–60 m out, and a sheep-and-goat flock with its herder grazes at the right edge (~120 m). No reed clump reaches into the facade's view cone. The opening is +0.4 EV, easing to 0 by frame 80. |
+| 3 | 15–25 s | altar | Behind the crowd at the altar: the white bull with gilded horns, garland and halter is led in on two lead ropes by two attendants, with two aulos players (pipes at the lips) ahead of it, toward the Megabyzos and Melissai at the fire. Cranes up (16 m by t=3 s, 19.5 m by t=6.5 s, clearing the north stoa); the target settles on the facade by t=6.5 s. 28 mm. |
+| 4 | 25–31 s | drums | Lateral dolly along the sculpted pedestals and drums of the west front, with a slight push-in, rise and a ~21° pan (r4: the pure parallel dolly measured STATIC). 40 mm, f/5.6, lens shift 0.24, raking golden light. |
+| 5 | 31–42 s | forest | r4: walking into the forest of columns between the double front rows, looking UP from the first frame (16 mm, ~18° up), tilting to ~46° so it ends among the capitals and the cedar ceiling, with a pronaos capital right of centre. Deliberately converging verticals; no lens shift. +0.25 EV over the last 80 frames. |
+| 6 | 42–51 s | sekos | Dolly from the pronaos through the great bronze door (opened ~85°) into the daylit hypaethral court, ending at x=-9 (target Z0+5.6) on Artemis Ephesia in her naiskos, pediment and podium in frame. 40 mm constant. |
+| 7 | 51–60 s | dusk | Closing crane DOWN (not a pull-back) over the altar court at dusk: from 44 m high to 16 m (target z 13.5), the altar fire entering the foreground before the glowing facade. 35 mm constant. Exposure 0.6 and sky light 0.108 (r4: the plain band now measures a mean of 65–75, up from 56–66). |
 
 ## Known weaknesses
 - Columns converge slightly in perspective in shots 2, 3 and 7. These are tilted conventional shots, so the convergence is natural; only shots 4 and 5 use lens shift.
@@ -220,3 +220,43 @@ Every item below was checked in preview stills (paths in the r3 report).
   - The subtitle date lives in `post/make_text.py` / `post/text.json` (outside this scene).
   - Hair balls are a toolkit issue.
   - A `mouth` entry in `_HOLD_ARMS` would let other films reuse the aulos pose.
+
+## r4 changes (round-3 reviews)
+Verified in preview stills (paths in the r4 report); exposure was measured numerically (mean and % of pixels below 8).
+- **Nature.**
+  - Planes and white poplars use the toolkit's open lobed crown (`crown='lobed'`; planes also `leaf_shape='lobed'`) instead of one round mass. They are scattered at 0.65–1.35× scale (±35 % height).
+  - Tamarisk is now the film-07 shrub: `kind='tamarisk'`, 3.6 m tall, about 4–4.6 m spread, crown_flat 0.95, leaf #8A9886, in three variants.
+  - Tamarisk and planes/poplars now scatter over the whole low delta floor (`delta`: WL+0.35 < z < 2.5); the old `damp` band was too narrow to show. Tamarisk: 3000 at cluster sigma 12. Planes/poplars: 1600 at sigma 32. Tamarisk is 65 % of the delta trees.
+  - Far hill cover uses `far_lod=True` (solid irregular crown masses) instead of `cards=False`.
+  - Pion now has its own 5000-instance maquis/stone-pine scatter (`pion`), since the area-weighted hill scatter left it nearly bare.
+  - Fallow deer coat #A8754F (#A8683A desaturated 20 %; the toolkit draws the white spots). Deer 1, 2 and 4 graze; the buck and doe 3 stand heads-up.
+  - Reed plumes are lighter, #8A6A5A with translucency 0.3. The feathery multi-frond plume geometry would be a `make_reeds` change and is not done.
+  - A flock (`make_flock`: 14 fat-tailed sheep and 5 goats) with a herder in an exomis and petasos grazes on the meadow about 120 m from the shot-2 camera. It is visible but small at the right edge of the shot-2 end frame.
+- **People.**
+  - The static crowd templates no longer use the one-armed `raised` pose. Two of the twelve use `orans`, and the second kosmeteira uses `orans` too.
+  - Procession walkers use `arm_deg=17`.
+  - Piper 1 now walks on the camera side, about 11 m from the shot-3 camera; the pipes at the lips show in 3/0020.
+- **Light.**
+  - `flame_mat(hot_base=8)` on the outer altar tongues mixes a #FFE2A0 emission (strength 8; 5 at dusk) into the lowest ~25 % of each tongue. This replaces a separate inner hot-tongue set, which was hidden inside the opaque outer tongues.
+  - In 3/0020 the fire now has a few hundred pixels at 250+ in its brightest channel.
+  - Exposure is now keyed per shot (`exposure_anim`; every setup clears earlier keys):
+    - Shot 2: +0.4 EV over frames 1–40, easing to 0 by frame 80. 2/0014 measured 1.7 % below 8 (r3: 13.6 %).
+    - Shot 5: +0.25 EV over frames 184–264.
+  - Dusk (shot 7): sky light raised 20 % (0.09 → 0.108) and exposure 0.45 → 0.6.
+- **Cinema** (`lib/motion_check.py` run on all shots; numbers in the r4 report).
+  - Shot 1 ends 200 m nearer with the target on the temple at z 10.
+  - Shot 3: the camera is at z 16 by t=3 and at (ALTAR_X-13, 23, 19.5) by t=6.5, so the north stoa roof drops to the bottom edge. The end target is raised to z 14.5 so the pediment is not cut.
+  - Shot 4 adds a push-in, rise and ~21° pan (the parallel dolly measured STATIC: 1.6 % move).
+  - Shot 5 looks up from the start at 16 mm (see the shot list).
+  - Shot 6 ends at x=-9, target Z0+5.6.
+  - `SUBJECTS` declares the statue and its base for the sekos shot (0 % cropped).
+  - motion_check (move % / pan °): 1 lagoon 4.2 / 2.3 with 1.75× zoom; 2 reeds 97.7 / 23.2; 3 altar 6.7 / 5.8; 4 drums 45.1 / 21.3; 5 forest 27.1 / 30.1; 6 sekos 5.2 / 2.6; 7 dusk 14.8 / 12.6. No STATIC or CROP flags.
+  - The shot-3 end frame (0221) still has the pediment apex touching the top edge.
+- **Structure.** Every altar-court post has a 0.86 m square, 0.12 m abacus under the architrave and a 0.1 m plinth (`AltarPostSlabs`).
+- **Cost.** The build is about 2× slower than r3 under the current load (~400–500 s at load 5–10). Peak RSS in a preview render is 4.1 GB (r3: 3.4 GB).
+- **Not done:**
+  - Drum Hermes with a petasos and kerykeion, and a seated figure (optional history polish).
+  - Himation roll and drape (toolkit `cloth2`).
+  - Hair curls (toolkit).
+  - Feathery reed plumes (toolkit `make_reeds`).
+  - The subtitle date (post).
