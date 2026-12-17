@@ -630,7 +630,7 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
     # spine: tail root, rump, barrel, chest, neck base, neck mid, poll, cheek, muzzle
     J = [(-0.86, 0, 1.36), (-0.62, 0, 1.33), (-0.15, 0, 1.24), (0.36, 0, 1.27), (0.6, 0, 1.52),
          (0.78, 0, 1.8), (0.9, 0, 2.0), (1.0, 0, 1.9), (1.14, 0, 1.72), (1.3, 0, 1.5)]
-    R = [0.12, 0.33, 0.37, 0.34, 0.26, 0.17, 0.11, 0.13, 0.09, 0.085]
+    R = [0.12, 0.33, 0.37, 0.34, 0.26, 0.15, 0.1, 0.12, 0.09, 0.085]
     for i, f in ((5, 0.5), (6, 1.0), (7, 1.0), (8, 1.0), (9, 1.0)):
         J[i] = (J[i][0] - 0.25 * head_up * f, 0, J[i][2] + head_up * f)
     B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9)]
@@ -673,6 +673,14 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
         m = Matrix.Translation(tuple(v * scale for v in c)) @ Matrix.Rotation(tilt * 0.5, 4, 'Y')
         bmesh.ops.create_cone(bm, segments=12, radius1=0.08 * scale, radius2=0.058 * scale, depth=0.09 * scale,
                               cap_ends=True, matrix=m)
+    # head and back masses the skin chain can't give: a round jowl (cheek/jaw) under the poll, which makes the
+    # throat latch read as a pinch between jaw and neck, and the withers bump where the neck meets the back
+    hu = head_up
+    for (c, r) in (((0.97 - 0.25 * hu, 0.0, 1.84 + hu), (0.17, 0.09, 0.13)),
+                   ((0.28, 0.0, 1.55), (0.3, 0.15, 0.2))):
+        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0,
+                                   matrix=Matrix.Translation(tuple(v * scale for v in c)) @
+                                   Matrix.Diagonal((r[0] * scale, r[1] * scale, r[2] * scale, 1)))
     hv = W.bm_to_obj(name + '_hooves', bm, mat, smooth=True)
     return W.join([body, hv], name)
 
@@ -759,8 +767,13 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
     elif kind == 'dynast_f':   # 'Artemisia' type: veiled matron, or with fillet
         veil = '#EAE3D6' if pose == 'veiled' else None
         p = W.make_person(name, height, garment='chiton', female=True, cloth=drape, cloth2=mantle, head_shawl=veil,
-                          headgear=None if veil else rnd.choice(['fillet', None]), headgear_color='#D4AF37',
-                          sandals=True, **kw)
+                          headgear=None, sandals=True, **kw)
+        if not veil:   # 'Artemisia' head type: the hair gathered into a sakkos (cloth bag) at the back of the head
+            bm = bmesh.new()
+            bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0, matrix=Matrix.Translation((0, 0.045 * height / 1.7,
+                                       1.665 * height / 1.7)) @ Matrix.Rotation(-0.35, 4, 'X') @
+                                       Matrix.Diagonal((0.098 * height / 1.7, 0.1 * height / 1.7, 0.085 * height / 1.7, 1)))
+            sk = W.bm_to_obj(name + '_sakkos', bm, faded_marble(mats, '#8A7A62', 0.22), smooth=True); sk.parent = p
     elif kind == 'greek':
         p = W.make_person(name, height, garment='tunic', cloth=drape, headgear='helmet', headgear_color='#E6DFD2',
                           beard=rnd.random() < 0.5, hair_style='greek_short', **kw)
@@ -848,6 +861,28 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
             pts = [(math.sin(t_) * 0.225 * s, -math.cos(t_) * 0.18 * s, 0.1 * s) for t_ in np.linspace(0, 2 * math.pi, 33)]
             W._tube(bm, pts, [0.011 * s] * len(pts), 5)
             hb = W.bm_to_obj(name + '_hem', bm, faded_marble(mats, drape, 0.75), smooth=True); hb.parent = p
+    if kind in ('dynast_m', 'dynast_f'):
+        # marble forearms: the toolkit's life-size forearm (r 0.024-0.036) reads as a stick on a colossus
+        for sd in ('L', 'R'):
+            fa = bpy.data.objects.get(name + '_farm' + sd)
+            if fa is not None:
+                fa.scale = (1.6, 1.6, 1.0)
+        if mantle and pose != 'veiled':
+            # himation: a rolled sling from the left (+X) shoulder across the front to the right hip, over the
+            # forearm at the breast (BM 1000), and 5 deep folds falling from it down the front
+            mm = faded_marble(mats, mantle)
+            bm = bmesh.new()
+            W._tube(bm, [(0.19 * s, -0.06 * s, 1.43 * s), (0.1 * s, -0.15 * s, 1.27 * s), (-0.03 * s, -0.19 * s, 1.13 * s),
+                         (-0.15 * s, -0.17 * s, 0.98 * s), (-0.2 * s, -0.1 * s, 0.9 * s)],
+                    [0.03 * s, 0.038 * s, 0.042 * s, 0.038 * s, 0.03 * s], 8)
+            for k in range(5):   # soft, half-buried catenary folds of uneven length, fanning from the roll
+                t_ = 0.12 + 0.19 * k
+                x0 = 0.15 * s - t_ * 0.32 * s; z0 = 1.3 * s - t_ * 0.38 * s - 0.03 * s
+                x1 = x0 + (0.035 - 0.02 * k) * s
+                ze = (0.62, 0.78, 0.58, 0.72, 0.66)[k] * s
+                W._tube(bm, [(x0, -0.15 * s, z0), (x1, -0.165 * s, (z0 + ze) / 2), (x1 + 0.008 * s, -0.155 * s, ze)],
+                        [0.016 * s, 0.024 * s, 0.012 * s], 8)
+            sl = W.bm_to_obj(name + '_sling', bm, mm, smooth=True); sl.parent = p
     ob = W.bake_person(p, name + '_baked')
     if pose in ('veiled', 'chest', 'down', 'scepter'):
         contrapposto(ob, height)
@@ -1512,7 +1547,8 @@ def flora_templates(M):
                          trunk_r=0.35) for i in range(2)]
     tpine = [W.make_tree('BrutiaPine%d' % i, height=random.uniform(11, 14), crown_r=3.6, kind='pine', seed=85 + i, mats=(bark, pine_l),
                          card_density=0.5) for i in range(2)]
-    fig = [W.make_tree('Fig%d' % i, height=4.5, crown_r=3.0, kind='broadleaf', seed=90 + i, mats=(bark, fig_l), clumps=10) for i in range(2)]
+    fig = [W.make_tree('Fig%d' % i, height=4.5, crown_r=3.0, kind='broadleaf', seed=90 + i, mats=(bark, fig_l), clumps=10,
+                       crown='lobed', leaf_shape='lobed') for i in range(2)]
     olea = [W.make_tree('Oleander%d' % i, height=2.6, crown_r=1.6, kind='multistem', seed=95 + i, mats=(bark, olea_l, M['olea_bloom']),
                         bloom='#E08AA8', trunk_r=0.06) for i in range(2)]
     # maquis: patch templates, each a thicket of 7-10 low shrubs (kermes oak, lentisk), no leaf cards (far only)
@@ -1527,26 +1563,35 @@ def flora_templates(M):
             o = W.instance(shrubs[i % 3], (math.cos(a) * r, math.sin(a) * r, -0.1), (0, 0, rp.uniform(0, 6.3)), rp.uniform(0.7, 1.5))
             parts.append(o)
         maq.append(W.join(parts, 'MaquisPatch%d' % k))
-    # far templates (city / hill samples): no leaf cards and a full crown core, so evergreens stay green
-    # at distance instead of reading as bare twig skeletons
+    # far templates (city / hill samples, mostly 300 m - 2 km away): toolkit far_lod crowns (one solid irregular
+    # leaf mass on a short bole), scaled so a crown stays >= 3 px wide at 1 km with a 35 mm lens. Far cypresses
+    # are dark flames >= 0.8 m in radius with no visible trunk.
+    ls = lambda R: W.lod_crown_scale(R, 1000.0, 35.0)
     olive_far = [W.make_tree('OliveFar%d' % i, height=random.uniform(4.5, 6), crown_r=3.0, kind='olive', seed=160 + i,
-                             mats=(bark, olive_l), cards=False) for i in range(2)]
+                             mats=(bark, olive_l), far_lod=True, lod_scale=ls(3.0)) for i in range(2)]
     tpine_far = [W.make_tree('BrutiaPineFar%d' % i, height=random.uniform(11, 14), crown_r=3.6, kind='pine', seed=185 + i,
-                             mats=(bark, pine_l), cards=False) for i in range(2)]
+                             mats=(bark, pine_l), far_lod=True, lod_scale=ls(3.6)) for i in range(2)]
     spine_far = [W.make_tree('StonePineFar', height=13, crown_r=6.0, kind='stone_pine', seed=180, mats=(bark, pine_l),
-                             trunk_r=0.35, cards=False)]
+                             trunk_r=0.35, far_lod=True, lod_scale=ls(6.0))]
+    cyp_far = [W.make_tree('CypressFar%d' % i, height=random.uniform(13, 17), crown_r=1.6, kind='cypress', seed=170 + i,
+                           mats=(bark, M['cyp_far']), far_lod=True, lod_scale=max(1.3, ls(1.6))) for i in range(2)]
+    # hero stone pines just outside the precinct (shots 2, 3): fuller needle pads
+    spine_hero = [W.make_tree('StonePineHero', height=13.5, crown_r=6.0, kind='stone_pine', seed=81, mats=(bark, pine_l),
+                              trunk_r=0.35, tuft_scale=1.7, max_cards=12000)]
     # garden trees: pomegranate (red fruit in September) and tamarisk for the shore
     pomeg = [W.make_tree('Pomegranate%d' % i, height=3.2, crown_r=1.8, kind='multistem', seed=190 + i,
-                         mats=(bark, fig_l, M['pomeg_fruit']), bloom='#B8321E', trunk_r=0.07, card_density=1.0) for i in range(2)]
+                         mats=(bark, fig_l, M['pomeg_fruit']), bloom='#B8321E', trunk_r=0.07, card_density=1.0,
+                         crown='lobed') for i in range(2)]
     tamar = [W.make_tree('Tamarisk%d' % i, height=random.uniform(4, 5.5), crown_r=2.4, kind='tamarisk', seed=195 + i,
-                         mats=(bark, M['tamarisk_leaf']), cards=False) for i in range(2)]
-    for o in olive + cypress + spine + tpine + fig + olea + maq + shrubs + olive_far + tpine_far + spine_far + pomeg + tamar:
+                         mats=(bark, M['tamarisk_leaf']), far_lod=True, lod_scale=1.3) for i in range(2)]
+    for o in (olive + cypress + spine + tpine + fig + olea + maq + shrubs + olive_far + tpine_far + spine_far + pomeg + tamar
+              + cyp_far + spine_hero):
         W.hide_template(o)
-    return olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar
+    return olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar, cyp_far, spine_hero
 
 
 def build_flora(M, T):
-    olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar = T
+    olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar, cyp_far, spine_hero = T
     veg = W.coll('Vegetation')
 
     rs = np.random.default_rng(12)
@@ -1572,7 +1617,7 @@ def build_flora(M, T):
             W.instance(rnd.choice(templates), (x, y, z - 0.15), (0, 0, rnd.uniform(0, 6.283)), rnd.uniform(*scale), veg)
     city_ok = lambda X, Y, D: (D > 10) & (D < 900)
     hill_ok = lambda X, Y, D: (D > 40) & (np.hypot(X - HCX, (Y - HCY) * 1.1) > 850)
-    place(olive_far * 3 + fig + cypress + pomeg, sample(2200, -1300, 1000, -1100, 900, city_ok), (0.8, 1.2), 3)
+    place(olive_far * 3 + fig + cyp_far + pomeg, sample(2200, -1300, 1000, -1100, 900, city_ok), (0.8, 1.2), 3)
     # olive groves on the slopes outside the town, planted in rows along the contours
     groves = sample(60, -1800, 1600, -1300, 1500, hill_ok)
     rnd = random.Random(41)
@@ -1597,7 +1642,7 @@ def build_flora(M, T):
         A = A[keep]
         Z = height_fn(A[:, 0], A[:, 1])
         place(olive_far, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z) if not in_reserved(a, b)], (0.9, 1.2), 4)
-    place(spine_far + tpine_far * 3 + cypress, sample(3200, -2600, 2400, -1500, 2600, hill_ok), (0.9, 1.3), 5)
+    place(spine_far + tpine_far * 3 + cyp_far, sample(3200, -2600, 2400, -1500, 2600, hill_ok), (0.9, 1.3), 5)
     # maquis thickets (each instance is a patch of 7-10 shrubs): clustered on the hillsides
     C = sample(900, -2600, 2400, -1500, 2600, lambda X, Y, D: D > 25)
     mp = []
@@ -1612,11 +1657,13 @@ def build_flora(M, T):
     # precinct: cypress rows inside the north and west walls, a few stone pines outside
     for k in range(12):
         x = PRE_X0 + 12 + k * 19
+        if abs(x - 80) < 8:         # leave a gap where the shot-5 orbit ends (camera at (80, 52, 17))
+            continue
         W.instance(cypress[k % 2], (x, PRE_Y1 - 4, 0), (0, 0, k), 1.0, veg)
     for k in range(4):
         W.instance(cypress[k % 2], (PRE_X0 + 4, PRE_Y0 + 15 + k * 22, 0), (0, 0, k), 1.0, veg)
     for (x, y) in [(PRE_X1 + 30, PROP_Y + 30), (PRE_X1 + 62, PROP_Y + 26), (PRE_X1 + 60, PROP_Y + 4), (-60, -78), (190, 70)]:
-        W.instance(spine_far[0], (x, y, hz(x, y) - 0.2), (0, 0, x), 1.0, veg)
+        W.instance(spine_hero[0], (x, y, hz(x, y) - 0.2), (0, 0, x), 1.0, veg)
     # Salmakis: oleanders and figs by the spring
     sx, sy = SALMAKIS
     for k in range(14):
@@ -1663,16 +1710,47 @@ def build_flora(M, T):
     # tamarisk/oleander along the avenue
     for k in range(30):
         x = -380 + k * 26 + random.uniform(-3, 3)
-        if PRE_X0 - 5 < x < PRE_X1 + 40:
+        if PRE_X0 - 5 < x < PRE_X1 + 40 or 165 < x < 215:    # (165-215: clear of the shot-2 camera path)
             continue
         W.instance(olive[k % 3], (x, AVE_Y - 7, hz(x, AVE_Y - 7)), (0, 0, k), 0.9, veg)
+
+
+def kyrbasia(p, s, col, mc):
+    """Soft felt Persian cap (kyrbasia/bashlyk): a low rounded crown about 0.14 s above the head band whose
+    top flops forward ~30 deg, with cheek flaps down to the jaw and a neck flap. Parented to the figure root."""
+    hz = 1.6 * s
+    bm = bmesh.new()
+    rings = []
+    prof = [(0.03, 0.108), (0.08, 0.11), (0.12, 0.1), (0.155, 0.08), (0.18, 0.052), (0.195, 0.022)]
+    for zz, rr in prof:
+        f = max(0.0, (zz - 0.08) / 0.115)                 # bend the upper crown forward (-Y) by up to 30 deg
+        dy = -math.sin(math.radians(30)) * f * 0.09; dz = -(1 - math.cos(math.radians(30))) * f * 0.09
+        rings.append([bm.verts.new((rr * math.cos(2 * math.pi * k / 16) * s,
+                                    (0.012 + dy + rr * 1.05 * math.sin(2 * math.pi * k / 16)) * s, hz + (zz + dz) * s))
+                      for k in range(16)])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(16):
+            bm.faces.new((a[k], a[(k + 1) % 16], b[(k + 1) % 16], b[k]))
+    bm.faces.new(list(reversed(rings[-1])))
+    for side in (-1, 1):       # cheek flaps to the jaw
+        bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((side * 0.1 * s, -0.01 * s, hz - 0.05 * s)) @
+                              Matrix.Rotation(side * 0.08, 4, 'Y') @ Matrix.Diagonal((0.016 * s, 0.07 * s, 0.16 * s, 1)))
+    bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((0, 0.1 * s, hz - 0.04 * s)) @
+                          Matrix.Rotation(-0.15, 4, 'X') @ Matrix.Diagonal((0.17 * s, 0.016 * s, 0.17 * s, 1)))
+    key = ('kyrbasia', col)
+    if key not in mc:
+        mc[key] = W.mat('Kyrbasia_' + col, col, 0.9, var=0.08, var_scale=20)
+    ob = W.bm_to_obj(p.name + '_kyrbasia', bm, mc[key], smooth=True)
+    ob.parent = p
+    return ob
 
 
 def build_people(M):
     people = W.coll('People')
     mc = {}
     skins = ['#B07D5A', '#C08A64', '#9A6A48', '#A87650', '#B8855F']
-    dyes = ['#9E3B2F', '#D9A441', '#3B5B8C', '#D9CFBF', '#D9CFBF', '#E6DECC', '#8A7A62']
+    # about 2/3 undyed or earth-toned wool and linen, 1/3 muted dyes (madder, weld, woad)
+    dyes = ['#8E3E32', '#BE9A56', '#3E5878', '#D9CFBF', '#D9CFBF', '#E6DECC', '#CFC4AE', '#8A7A62', '#B5A88E']
     rnd = random.Random(55)
     def person(name, seed, kind=None):
         r = random.Random(seed)
@@ -1682,9 +1760,11 @@ def build_people(M):
             return W.make_person(name, r.uniform(1.52, 1.62), garment='chiton', cloth=r.choice(dyes), female=True,
                                  head_shawl=r.choice(dyes) if r.random() < 0.5 else None, hair='#2A1E16', **common)
         if kind == 'persian':
-            return W.make_person(name, r.uniform(1.66, 1.76), garment='robe', cloth=r.choice(['#5B2A4E', '#3B5B8C', '#9E3B2F']),
-                                 headgear='tiara_persian', headgear_color='#D9CFBF', beard=True, belt_color='#D9A441',
-                                 hair='#1E1610', **common)
+            h = r.uniform(1.66, 1.76)
+            pp = W.make_person(name, h, garment='robe', cloth=r.choice(['#5B2A4E', '#3B5B8C', '#7E3A30']),
+                               headgear=None, beard=True, belt_color='#B08A48', hair='#1E1610', **common)
+            kyrbasia(pp, h / 1.7, r.choice(['#8A7458', '#6A5446']), mc)
+            return pp
         if kind == 'mourner':   # dark himation drawn round the body; only some draw a shawl over the head
             fem = r.random() < 0.6
             return W.make_person(name, r.uniform(1.55, 1.7), garment='chiton', cloth=r.choice(['#6A5E50', '#5A5046', '#7A6C5A']),
@@ -1701,22 +1781,27 @@ def build_people(M):
         x0 = PRE_X1 - 6 - rnd.uniform(0, 30); y0 = PROP_Y + rnd.uniform(-6, 8)
         x1 = 22 + rnd.uniform(0, 8); y1 = rnd.uniform(-22, -14)
         p = person('Visitor%d' % i, 900 + i)
-        W.walk(p, [(x0, y0, 0.0), (x1, y1, 0.0)], speed=rnd.uniform(0.9, 1.25), knee=True)
+        W.walk(p, [(x0, y0, 0.0), (x1, y1, 0.0)], speed=rnd.uniform(0.9, 1.25), knee=True, arm_deg=17)
     # walkers along the avenue (shot 2)
     for i in range(16):
         d = 1 if i % 2 else -1
         x0 = rnd.uniform(-120, 300); y0 = AVE_Y + rnd.uniform(-4, 4)
         p = person('AveWalker%d' % i, 950 + i)
         z0 = hz(x0, y0); z1 = hz(x0 + d * 30, y0)
-        W.walk(p, [(x0, y0, z0), (x0 + d * 30, y0, z1)], speed=rnd.uniform(1.0, 1.3), knee=True)
+        W.walk(p, [(x0, y0, z0), (x0 + d * 30, y0, z1)], speed=rnd.uniform(1.0, 1.3), knee=True, arm_deg=17)
     # shot 2 (avenue, shot-local frames 1-216): foreground walkers ahead of the camera, most heading west
     # toward the propylon with it, a few coming the other way; shot-local timing (walk starts at frame 1)
     for i in range(10):
         west = i % 4 != 3
-        x0 = rnd.uniform(140, 182); y0 = AVE_Y + rnd.uniform(-3.5, 3.5)
+        x0 = rnd.uniform(174, 182) if i < 6 else rnd.uniform(140, 170)   # six within 8-16 m of the camera
+        y0 = AVE_Y + rnd.uniform(-4.0, 3.0)
         x1 = x0 + (-22 if west else 22)
         p = person('AveFront%d' % i, 1300 + i)
-        W.walk(p, [(x0, y0, float(hz(x0, y0))), (x1, y0, float(hz(x1, y0)))], speed=rnd.uniform(1.0, 1.3), knee=True)
+        W.walk(p, [(x0, y0, float(hz(x0, y0))), (x1, y0, float(hz(x1, y0)))], speed=rnd.uniform(1.0, 1.3), knee=True,
+               arm_deg=17)
+    # a herd of black goats with a few fat-tailed sheep and a herder on the verge below the avenue (shot 2)
+    W.make_flock('AveFlock', (150.0, -71.0), n_sheep=4, n_goats=12, radius=5.0, height_fn=height_fn, collection=people,
+                 seed=21, frames=(1, 9 * 24), goat_coats=('black', 'black', 'black', 'brown', 'pied'), heading=3.0)
     # static crowds: precinct court, propylon stair, agora, quays
     stat = []
     for i in range(14):
@@ -1752,7 +1837,7 @@ def build_people(M):
 _RBASE = {}
 
 
-def light(kind='day', exposure=0.0, fog=None, sky_bg=None, sun_intensity=0.25, frieze=False):
+def light(kind='day', exposure=0.0, fog=None, sky_bg=None, sun_intensity=0.25, frieze=False, shift=None, fill=0.0):
     """Per-shot light: kind day|dusk, view exposure, fog=(dist, maxf) override, sky background strength,
     and the sky node's sun-disc intensity (raised only for the quadriga silhouette)."""
     def f():
@@ -1763,15 +1848,23 @@ def light(kind='day', exposure=0.0, fog=None, sky_bg=None, sun_intensity=0.25, f
         if hasattr(sn, 'sun_intensity'):
             sn.sun_intensity = sun_intensity
         bpy.context.scene.view_settings.exposure = exposure
+        if shift:                      # (shot name, shift_y): rising-front lens instead of tilting up
+            cam = bpy.data.objects.get('Cam_' + shift[0])
+            if cam is not None:
+                cam.data.shift_y = shift[1]
+        fl = bpy.data.objects.get('QuadFill')
+        if fl is not None:             # soft fill from the camera side for the backlit quadriga (shot 6 only)
+            fl.data.energy = fill
         cy = bpy.context.scene.cycles
         if 'base' not in _RBASE:     # quality defaults, captured once (before any shot changes them)
-            _RBASE['base'] = (cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold)
+            _RBASE['base'] = (cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold, cy.samples)
         base = _RBASE['base']
-        # shot 4 looks up into the dark pteron: one diffuse bounce and a looser noise threshold
+        # shot 4 looks up into the dark pteron: one diffuse bounce, a looser noise threshold and 80 % of the samples
         if frieze:
             cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold = 1, 1, base[2] * 1.35
+            cy.samples = max(8, int(round(base[3] * 0.8)))
         else:
-            cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold = base
+            cy.diffuse_bounces, cy.glossy_bounces, cy.adaptive_threshold, cy.samples = base
     return f
 
 
@@ -1787,6 +1880,18 @@ def dusk_light(fog=None):
     W.S['sky_bg'].inputs['Strength'].default_value = 0.11
     d, mx = fog or (5000, 0.6)
     W.set_fog(dist=d, color='#D9B48E', strength=0.8, maxf=mx, start=300)
+
+
+_TOMB = ['Euthynteria', 'PyramidRoof', 'QuadrigaPlinth', 'QHorse0', 'QHorse1', 'QHorse2', 'QHorse3']
+SUBJECTS = {'avenue': _TOMB, 'propylon': _TOMB, 'orbit': _TOMB, 'sunset': _TOMB,
+            'quadriga': ['QHorse0', 'QHorse1', 'QHorse2', 'QHorse3', 'QChariot']}
+OR_R, OR_Z, OR_T = 95.0, 15.0, 20.0     # shot-5 orbit radius, camera height, target height (24 mm)
+QFILL = 2500.0                          # shot-6 fill light power (W)
+
+
+def _orb(ang, r, z):
+    a = math.radians(ang)
+    return (r * math.cos(a), r * math.sin(a), z)
 
 
 def _aim(cam, az, pitch, dist=3000.0):
@@ -1852,8 +1957,30 @@ def maquis_ground_mask(m, color='#4A4F32', z0=15.0, z1=35.0):
     mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'
     L.new(mul.outputs[0], mx.inputs['Factor']); L.new(cr.outputs['Color'], mx.inputs['A'])
     mx.inputs['B'].default_value = W.hexc(color)
+    col = mx.outputs['Result']
+    # inside the town (below z0, above the shore): trampled earth #A08A68 instead of clean sand, with a
+    # sparse (~25 %) mask of dry herbs in small patches
+    ml = n.new('ShaderNodeMapRange'); ml.inputs['From Min'].default_value = WATER_Z + 1.5
+    ml.inputs['From Max'].default_value = WATER_Z + 3.5
+    L.new(sz.outputs['Z'], ml.inputs['Value'])
+    town = n.new('ShaderNodeMath'); town.operation = 'SUBTRACT'; town.use_clamp = True
+    L.new(ml.outputs['Result'], town.inputs[0]); L.new(mz.outputs['Result'], town.inputs[1])
+    tmul = n.new('ShaderNodeMath'); tmul.operation = 'MULTIPLY'; tmul.inputs[1].default_value = 0.85
+    L.new(town.outputs[0], tmul.inputs[0])
+    mt = n.new('ShaderNodeMix'); mt.data_type = 'RGBA'
+    L.new(tmul.outputs[0], mt.inputs['Factor']); L.new(col, mt.inputs['A'])
+    mt.inputs['B'].default_value = W.hexc('#A08A68')
+    nh = n.new('ShaderNodeTexNoise'); nh.inputs['Scale'].default_value = 0.15; nh.inputs['Detail'].default_value = 4
+    L.new(tc.outputs['Object'], nh.inputs['Vector'])
+    mh = n.new('ShaderNodeMapRange'); mh.inputs['From Min'].default_value = 0.56; mh.inputs['From Max'].default_value = 0.6
+    L.new(nh.outputs['Fac'], mh.inputs['Value'])
+    hm = n.new('ShaderNodeMath'); hm.operation = 'MULTIPLY'
+    L.new(mh.outputs['Result'], hm.inputs[0]); L.new(town.outputs[0], hm.inputs[1])
+    mh2 = n.new('ShaderNodeMix'); mh2.data_type = 'RGBA'
+    L.new(hm.outputs[0], mh2.inputs['Factor']); L.new(mt.outputs['Result'], mh2.inputs['A'])
+    mh2.inputs['B'].default_value = W.hexc('#7A7350')
     for (tn, ts) in outs:
-        L.new(mx.outputs['Result'], ts)
+        L.new(mh2.outputs['Result'], ts)
 
 
 def build(quality):
@@ -1910,6 +2037,7 @@ def build(quality):
     M['olea_bloom'] = W.mat_leaf('OleanderBloom', '#E08AA8', 0.3, var_color='#D06A90')
     M['maquis_leaf'] = W.mat_leaf('MaquisLeaf', '#46502E', 0.25, var_color='#5E6436')
     M['pomeg_fruit'] = W.mat_leaf('PomegranateFruit', '#B8321E', 0.4, var_color='#9A2A1A')
+    M['cyp_far'] = W.mat_leaf('CypressFar', '#2F3A24', 0.25, var_color='#3A4630')
     M['tamarisk_leaf'] = W.mat_leaf('TamariskLeaf', '#6A7A5A', 0.3, var_color='#7E8A68')
     ground = W.mat_ground('Ground', ['#8E7E55', '#4A5030', '#A08A60'], scale=0.011, detail_scale=0.05,
                           slope_rock='#9C9484', bump=0.25, bump_scale=0.6, low=(WATER_Z - 3, WATER_Z + 1.5, '#8C8068', '#7A6E58'))
@@ -1934,31 +2062,43 @@ def build(quality):
     build_city(M, tpl)
     build_flora(M, FT)
     print('T all', round(time.time() - t0, 1), flush=True)
+    # shot-6 fill: a large soft area light on the camera side of the backlit quadriga (energy set per shot; 0 elsewhere)
+    ld = bpy.data.lights.new('QuadFill', 'AREA'); ld.size = 6.0; ld.energy = 0.0; ld.color = (1.0, 0.93, 0.85)
+    lo = bpy.data.objects.new('QuadFill', ld); W.link(lo)
+    lo.location = (24.0, -2.0, 40.0)
+    lo.rotation_euler = (Vector((0.0, 0.0, 46.0)) - lo.location).to_track_quat('-Z', 'Y').to_euler()
+    lo.visible_camera = False; lo.visible_glossy = False
 
     # ---------------- shots (60 s) ----------------
     # durations 8/9/8/11/7/9/8 = 60 s
-    c2a = (190, -64, float(hz(190, -64)) + 1.7); c2b = (160, -67, float(hz(160, -67)) + 4.5)
+    c2a = (190, -62, float(hz(190, -62)) + 1.7); c2b = (189, -70, float(hz(189, -70)) + 2.6)
     c7a, c7b = (-170, -148, 62), (-86, -76, 10)
     shots = [
         W.Shot('harbour', 0, 8, [(0, (-420, -1450, 150), (-40, -120, 40), 50),
-                                 (8, (-175, -580, 72), (0, 0, 45), 50)], setup=light('day', 0.0, fog=(5000, 0.65))),
-        # street level on the processional avenue east of the precinct, walkers ahead on the left third,
-        # the tomb rising over the precinct wall on the right third: a new angle and scale after the aerial
-        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 279, 4.0, 400), 35),
-                                (9, c2b, _aim(c2b, 283, 6.5, 400), 35)], setup=light('day', 0.0, fog=(6000, 0.7))),
-        W.Shot('propylon', 17, 8, [(0, (PRE_X1 + 6.5, PROP_Y, 2.0), (60, 20, 9), 24),
-                                   (4, (PRE_X1 - 6, PROP_Y, 1.7), (20, 30, 13), 26),
-                                   (8, (50, -46, 1.7), (-5, 0, 21), 24)], setup=light('day', -1.0, fog=(7000, 0.6)), shake=0.01),
+                                 (8, (-175, -580, 72), (0, 0, 80), 50)], setup=light('day', 0.0, fog=(5000, 0.65))),
+        # street level on the processional avenue east of the precinct: the camera trucks 8 m sideways (south)
+        # past walkers 8-16 m ahead, the tomb rising over the precinct wall on the right third
+        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 279, 2.0, 400), 30),
+                                (9, c2b, _aim(c2b, 284, 3.0, 400), 30)], setup=light('day', -0.35, fog=(9000, 0.5))),
+        # propylon -> court; rising-front lens (shift_y 0.15) with the camera kept nearly level, so the end frame
+        # holds the whole tomb, crepis to quadriga, without keystoning
+        W.Shot('propylon', 17, 8, [(0, (PRE_X1 + 9, PROP_Y, 2.0), (60, -11, -12), 24),
+                                   (4, (PRE_X1 - 6, PROP_Y, 1.7), (20, 30, -12), 24),
+                                   (8, (60, -46, 1.7), (0, 0, 1.0), 20)],
+               setup=light('day', -1.0, fog=(7000, 0.6), shift=('propylon', 0.16)), shake=0.01),
         W.Shot('frieze', 25, 11, [(0, (-20, -40, 17.6), (-9, -13.1, 19.8), 85),
                                   (5.0, (-8, -41, 18.4), (1, -13.1, 20.4), 85),
                                   (11, (2, -43, 20.0), (9, -12.0, 21.4), 60)], fstop=5.6,
                setup=light('day', 0.0, fog=(8000, 0.5), frieze=True)),
-        W.Shot('orbit', 36, 7, [(0, (20, -56, 27), (0, 0, 30), 28),
-                                (3.5, (52, -28, 28), (0, 0, 30), 28),
-                                (7, (56, 18, 29), (0, 0, 30.5), 28)], setup=light('day', -0.3, fog=(6000, 0.7))),
-        W.Shot('quadriga', 43, 9, [(0, (41, 7.2, 30.0), (0, 0, 43.2), 50),
-                                   (9, (27.1, -3.8, 35.5), (0, 0, 44.0), 70)],
-               setup=light('day', -2.3, fog=(7000, 0.6), sky_bg=0.06, sun_intensity=1.0)),
+        # orbit S -> E at 95 m radius, 24 mm (whole tomb in frame); ends 15 deg further round than before so the east face turns into shade
+        W.Shot('orbit', 36, 7, [(0, _orb(-70.3, OR_R, OR_Z), (0, 0, OR_T), 24),
+                                (3.5, _orb(-24.0, OR_R, OR_Z + 1), (0, 0, OR_T), 24),
+                                (7, _orb(32.8, OR_R, OR_Z + 2), (0, 0, OR_T), 24)],
+               setup=light('day', -0.3, fog=(6000, 0.7))),
+        # camera 2 m higher than r3 so the plinth edge no longer hides the hooves; soft fill from the camera side
+        W.Shot('quadriga', 43, 9, [(0, (41, 7.2, 32.0), (0, 0, 43.2), 50),
+                                   (9, (27.1, -3.8, 37.5), (0, 0, 43.0), 70)],
+               setup=light('day', -2.3, fog=(7000, 0.6), sky_bg=0.06, sun_intensity=1.0, fill=QFILL)),
         # crane down and in from the WSW hillside: ends low (z 10, 113 m out) so the quadriga stands
         # above the ridge line against the dusk sky, whole tomb on the left third
         W.Shot('sunset', 52, 8, [(0, c7a, _aim(c7a, 58, -6.0, 230), 28),

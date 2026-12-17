@@ -37,16 +37,18 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - Shot 7 is a deliberate **time-compressed epilogue at sunset**: sun at 2.5° elevation, azimuth 266°, 2900 K, warm haze. The real September sunset azimuth is about 276°. The value was nudged so the sun, the sea horizon and the tomb share the frame.
 - **Build performance.** Build is about 25–30 s. Statues, people and joined templates are created before the thousands of instances, because every `bake_person`/`join` evaluates the depsgraph. City and flora sampling is vectorised with numpy. Peak memory is about 2.6 GB.
 
-## Shot list (60 s, r3)
+## Shot list (60 s, r4)
+Names and times are unchanged since r3. Motion and crop figures come from `lib/motion_check.py`. `SUBJECTS` lists the whole tomb (euthynteria to the quadriga) for shots 2, 3, 5 and 7, and the four horses plus the chariot for shot 6. No shot is flagged STATIC or CROP.
+
 | # | Name | Time | Lens | Description |
 |---|---|---|---|---|
-| 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city (camera (−420,−1450,150) → (−175,−580,72), target rising to the tomb at z 45). A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. |
-| 2 | avenue | 8–17 s | 35 mm | Street level on the praecinctio avenue east of the precinct, looking west (az 279° → 283°), camera (190,−64) → (160,−67), eye height 1.7 → 4.5 m above the ground: walkers ahead on the avenue, the tomb rising over the precinct wall on the right third. Ground level, a wide lens and a new axis after the aerial 50 mm shot 1, so the cut motivates itself. |
-| 3 | propylon | 17–25 s | 24→26→24 mm | From the propylon floor into the court past visitors and mourners, ending in the court at (50,−46,1.7) looking up to the podium (target z 21). Exposure −1.0. |
-| 4 | frieze | 25–36 s | 85→60 mm, f/5.6 | Starts with the carved Amazonomachy in the lower half of the frame, dollies east along it, then cranes up (camera z 17.6 → 20.0) to reveal whole portrait statues between the columns. One diffuse/glossy bounce and a 1.35× adaptive threshold in this shot only. |
-| 5 | orbit | 36–43 s | 28 mm | Orbit S→E at pteron height, targets at z 30 so the pyramid and quadriga stay in frame. Swallows circle the tomb. Exposure −0.3. |
-| 6 | quadriga | 43–52 s | 50→70 mm | Rise on the line of the sun. The quadriga is silhouetted (exposure −2.3). End target z 44. |
-| 7 | sunset | 52–60 s | 28 mm | Epilogue at sunset (sun 5°, az 263°, 3000 K): crane down and in from the WSW hillside, (−170,−148,62) → (−86,−76,10). The move ends low, about 113 m from the tomb, so the whole tomb sits left of centre and the quadriga stands above the ridge line against the dusk sky. |
+| 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city: camera (−420,−1450,150) → (−175,−580,72), target rising to (0,0,80), so the end frame has a thin sky band over the ridge. A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. Motion 22 %. |
+| 2 | avenue | 8–17 s | 30 mm | Street level on the praecinctio avenue east of the precinct, looking west (az 279° → 284°). The camera trucks 8 m sideways, (190,−62) → (189,−70), rising from 1.7 to 2.6 m above the ground. Walkers are 8–16 m ahead, a goat herd with a herder is on the verge at left, and the tomb rises over the precinct wall on the right third. Exposure −0.35 and fog 9000 m / maxf 0.5. Motion 7 %, pan 5°. |
+| 3 | propylon | 17–25 s | 24 → 20 mm, shift_y 0.16 | Starts outside the propylon at (PRE_X1+9, PROP_Y) with the tomb framed in the doorway, moves through into the court and ends at (60,−46,1.7). A rising-front lens (shift_y 0.16) replaces the tilt-up, with the camera nearly level, so the end frame holds the whole tomb, crepis to quadriga. Exposure −1.0. Motion 30 %, pan 28°. |
+| 4 | frieze | 25–36 s | 85→60 mm, f/5.6 | Camera unchanged (render cost: 80 % samples, one diffuse/glossy bounce): the Amazonomachy in the lower half, a dolly east, then a crane up (camera z 17.6 → 20.0) to the portrait statues between the columns. |
+| 5 | orbit | 36–43 s | 24 mm | Orbit S→E at 95 m radius, camera z 15–17, target z 20. The whole tomb stays in frame throughout. The move ends 15° further round than in r3 (at 32.8°), so the east face turns toward shade. Swallows circle the tomb. Exposure −0.3. |
+| 6 | quadriga | 43–52 s | 50→70 mm | Rise on the line of the sun, camera 2 m higher than r3 (z 32 → 37.5), so the hooves clear the plinth edge. End target z 43. A soft area fill (QuadFill, 2.5 kW, shot 6 only, invisible to camera) lifts the backlit horses. Exposure −2.3. |
+| 7 | sunset | 52–60 s | 28 mm | Unchanged: an epilogue at sunset, a crane down and in from the WSW hillside, (−170,−148,62) → (−86,−76,10). The whole tomb sits left of centre and the quadriga stands against the dusk sky. |
 
 ## r2 changes
 - **Quadriga** (director's decision):
@@ -147,6 +149,41 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - Ground cover: 1,400 dry-grass/halfa/herb tufts on the avenue verges and 900 on the open hillside below the shot-7 camera (`scatter_herbs`).
   - Livestock is still missing: the toolkit has no sheep or goat.
 - **Cost (r3):** build about 60 s, which includes the extra tree templates and the herbs. Peak RSS is 3.1 GB for a full preview still pass and 2.8 GB for a final-quality shot-4 frame. One final-quality frame of shot 4 (end) took 56 s at load average 5–6 on 4 cores.
+
+## r4 changes
+- **Framing:**
+  - Shot 3: the end key is at (60,−46,1.7) rather than the reviewer's (60,−70,1.7). (60,−70) lies outside the precinct's south retaining wall, so the camera path would pass through the wall. Instead the end lens widens to 20 mm and a shift_y of 0.16 is used. The start camera moves to PRE_X1+9 and aims at the tomb through the doorway.
+  - Shot 5: the reviewer's 75 m radius with target z 26 still cropped the tomb by about 30 % (motion_check bbox). The orbit is now 95 m at 24 mm with target z 20.
+  - Shot 6: the end target is z 43 instead of 44 to keep the horses whole after the 2 m camera rise.
+  - Shot 1: the end target is z 80, not the reviewer's 120, because 120 pushed the tomb against the bottom edge.
+  - Every shot is checked with `motion_check` and `SUBJECTS`.
+- **Quadriga horses:**
+  - A jowl ellipsoid (0.17 × 0.09 × 0.13) sits at the cheek and a withers bump (0.3 × 0.15 × 0.2) at (0.28,0,1.55), joined to each horse.
+  - Neck-mid and poll radii are reduced to 0.15 and 0.10, so the throat reads narrower than the jaw. The skin chain cannot pinch at a point off the chain, so there is no separate throat pinch at (0.86,0,1.74).
+- **Statues:**
+  - Dynast forearms are scaled ×1.6 in thickness.
+  - Non-veiled dynasts have a himation roll from the left shoulder across the front to the right hip, over the hand at the breast, with 5 soft folds of uneven length below it, all in the faded mantle marble.
+  - Non-veiled female dynasts wear a sakkos (hair bag) at the back of the head in place of the fillet.
+  - The curved mantle hem and solidify the structure reviewer asked for are not done.
+- **People:**
+  - Persian visitors wear a local soft kyrbasia (#8A7458 / #6A5446) instead of the toolkit's tall tiara. It has a low crown 0.14·s above the head band, the top flopping 30° forward, cheek flaps to the jaw and a neck flap.
+  - About 2/3 of the crowd dye list is now undyed or earth-toned (6 of 9 entries). Saffron is muted to #BE9A56.
+  - Walkers use arm_deg 17.
+- **Fauna:** `W.make_flock` puts 12 goats (mostly black) and 4 fat-tailed sheep with a herder on the avenue verge in shot 2.
+- **Nature:**
+  - City and hill scatters use the toolkit's `far_lod` templates (olive, brutia pine, stone pine, tamarisk), scaled with `lod_crown_scale(R, 1000 m, 35 mm)`.
+  - Far cypresses are dark (#2F3A24) far_lod flames at least 0.8 m in radius.
+  - Fig and pomegranate use `crown='lobed'`, and the fig also has lobed leaf cards.
+  - The stone pines just outside the precinct use `tuft_scale=1.7`.
+  - Inside the town (shore to z 15–35) the ground is trampled earth (#A08A68), with about 20–25 % small dry-herb patches (#7A7350).
+  - The avenue olives within the shot-2 camera path, and one precinct cypress at the shot-5 orbit end, were removed.
+- **Light:** shot 2 is at −0.35 EV with lighter fog (mean 180–185 → 162). The shot-6 fill is described above.
+- **Cost (r4, 4 cores shared with other builders, load 5–10):**
+  - Build: 140–155 s (r3: about 60 s at lower load).
+  - Peak RSS: 3.5 GB for a full preview pass, 3.3–3.4 GB for final-quality frames.
+  - Shot 4 final, after cutting shot-4 samples to 80 % (in `light(frieze=True)`): 148 s for the first frame (including the scene sync) and 136 s for the next, at load 5.6–6.7.
+  - The r3 measurement was 56 s at load 5–6, so shot 4 is now roughly 2× more expensive. An A/B with the Vegetation collection hidden moved the time by only about 10–15 %, so the cause was not isolated.
+  - Shot 2 final: 132 s, including the sync, at load about 8.
 
 ## Known weaknesses
 - The statues are articulated toolkit figures, not sculpted. Faces are minimal (a nose wedge), hair is a painted cap, and a mantle reads as a slab from some angles. They hold up at mid distance and read as stiff in the 85 mm close-up.
