@@ -1586,15 +1586,13 @@ def build(quality):
     def fg_person(nm, seed, h, pose=None, side='L', **kw):
         kw.setdefault('skin', rnd.choice(skins)); kw.setdefault('hair', rnd.choice(hairs))
         p = W.make_person(nm, h, mats_cache=mc, collection=people, seed=seed, sandals=True, **kw)
-        if pose == 'point':            # local pose: straight arm raised forward-up toward the statue
-            W._arm_pose(p, side, (-2.25, -0.10, 0.0), (-0.12, 0.0, 0.0))
-        elif pose == 'staff':          # old man leaning on a staff
+        if pose == 'staff':          # old man leaning on a staff
             bm_ = bmesh.new()
             bmesh.ops.create_cone(bm_, cap_ends=True, segments=8, radius1=0.016, radius2=0.012, depth=1.62)
             st = W.bm_to_obj('Staff' + nm, bm_, W.mat('StaffWood', '#5A4630', 0.8), people)
             W.hold(st, p, 'L', pose='carry', offset=(0, -0.02, -0.02))
         elif pose:
-            W.set_pose(p, pose, side)
+            W.set_pose(p, pose, side)      # toolkit pass 2: 'point', open-hand 'greet' / 'raised'
         return p
     fg = [  # (template, scale)
         (fg_person('Pil0', 140, 1.76, 'greet', garment='chiton', cloth='#E6DCC4', cloth2='#8C7A5E',
@@ -1611,7 +1609,7 @@ def build(quality):
                    headgear_color='#8C7350', hair_style='greek_short'), 1.0),
         (fg_person('Pil6', 146, 1.58, 'point', side='L', garment='chiton', cloth='#E6DCC4', cloth2='#B9A98A',
                    female=True, head_shawl='#E6DCC4'), 1.0),
-        (fg_person('Pil7', 147, 1.79, 'greet', garment='chiton', cloth='#D9CDB3', cloth2='#8C7A5E',
+        (fg_person('Pil7', 147, 1.79, 'raised', garment='chiton', cloth='#D9CDB3', cloth2='#8C7A5E',
                    headgear='kausia', headgear_color='#6E5A40', hair_style='greek_short'), 1.0),
     ]
     fgb = [(W.bake_person(t, t.name + 'B'), sc) for t, sc in fg]
@@ -1955,7 +1953,7 @@ def build(quality):
 
 
 SUBJECTS = {'sunrise': ['Colossus'], 'harbour': ['Colossus'], 'scale': ['Colossus'],
-            'coda': ['RuinTorso', 'RuinThighs']}
+            'coda': ['RuinTorso']}
 
 
 def make_shots():
@@ -1968,7 +1966,7 @@ def make_shots():
     # sunrise: statue on the right third of the long-lens frame: aim left of it (camera-left of the axis)
     c2 = Vector((345, 372, 42.0)); f2 = (Vector((0, 0, 0)) - c2); f2.z = 0; f2.normalize()
     left2 = Vector((-f2.y, f2.x, 0))
-    # deck-level 210 mm from a boat drifting in Mandraki: the statue above a band of rooftops on the left
+    # deck-level 200-228 mm from a boat drifting in Mandraki: the statue above a band of rooftops on the left
     # third; the 14 m drift (c3b -> c3) uncovers it from behind a moored galley's mast and rigging
     c3 = Vector((470, 560, 2.4)); f3 = (Vector((0, 0, 0)) - c3); f3.z = 0; f3.normalize()
     right3 = Vector((f3.y, -f3.x, 0))
@@ -1996,10 +1994,10 @@ def make_shots():
                setup=light(1.0, strength=7.0, kelvin=3000, sky=0.17, exposure=0.6, occluder=True,
                            elev_end=1.29, frames=7 * 24,
                            fog=dict(dist=6000, color='#6E6E88', strength=0.35, maxf=0.6, start=300, sky_mix=0.3))),
-        # 3: deck level in Mandraki, 210 mm: a 14 m boat drift; the statue emerges from behind a moored
+        # 3: deck level in Mandraki, 200 -> 228 mm: a 14 m boat drift and a slow zoom drift; the statue emerges from behind a moored
         #    galley's mast, yard and rigging, which slide away to the right
-        W.Shot('harbour', 15, 8, [(0, tuple(c3b), tuple(t3b), 210),
-                                  (8, tuple(c3), tuple(t3), 210)],
+        W.Shot('harbour', 15, 8, [(0, tuple(c3b), tuple(t3b), 200),
+                                  (8, tuple(c3), tuple(t3), 228)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: scale: low and back on the terrace, 15 mm; a 20 deg arc and a small lift: the pilgrim
         #    groups slide past in the foreground, the 15 m pedestal and the crown stay in frame

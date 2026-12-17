@@ -12,17 +12,17 @@
  {
   "name": "harbour",
   "start": 15,
-  "dur": 7
+  "dur": 8
  },
  {
   "name": "scale",
-  "start": 22,
-  "dur": 14
+  "start": 23,
+  "dur": 11
  },
  {
   "name": "crown",
-  "start": 36,
-  "dur": 6
+  "start": 34,
+  "dur": 8
  },
  {
   "name": "reveal",

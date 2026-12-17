@@ -131,10 +131,10 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
 - **Verification.** Preview stills: `/tmp/claude-0/s/435046331946/scratchpad/r06_r3p/s{1..7}/` and `/tmp/claude-0/s/435046331946/scratchpad/r06_r3p7/` (the final coda light). Peak RSS is about 3.4 GB.
 
 ## r4 changes (round-3 reviews)
-- **Motion (cinema major).** Every shot now has a move. The `lib/motion_check.py` figures are below.
+- **Motion (cinema major).** Every shot now has a move. `lib/motion_check.py` reports move/pan/zoom of 21.4 %/1.8°/1.00 for shot 1, 7.5 %/0.9°/1.33 for shot 2, 2.8 %/1.1°/1.14 for shot 3, 26.4 %/20.2° for shot 4, 0 %/28.7° for shot 5, 28.8 %/16.4° for shot 6 and 5.4 %/8.0° for shot 7. None is flagged STATIC. In shot 3 the median is low because almost every point is 700 m away; the rigging moves about a third of the frame width in the stills.
   - **Shot 1:** a 22 m truck to the right. The mole towers slide left against the trihemiolia, and a moored galley (Galley3) slides into the right foreground. This deviates from the review's leftward truck, which put the ship behind the right tower.
   - **Shot 2:** a 10 m crane up with a zoom drift from 135 to 180 mm.
-  - **Shot 3:** a 14 m boat drift at 210 mm. The statue emerges from behind a moored galley's mast, yard and rigging.
+  - **Shot 3:** a 14 m boat drift with a zoom drift from 200 to 228 mm. The statue emerges from behind a moored galley's mast, yard and rigging.
   - **Shot 4:** trimmed to 11 s, with a 20° arc (local_dir −38 → −18) and the start target at ZS+19 (the review suggested ZS+17.5; at ZS+19 the hand clears the top edge).
   - **Shot 5:** 8 s, a 30° orbit with a push-in from 60 to 45 m.
 - **Shot 3 sightline.** Houses whose roofs would rise into shot 3's sightline to the statue's knees are left out (`blocks_shot3` in the town loop). This deviates from the structure review's "move the galley 15 m nearer / tilt 2° down": at 210 mm and deck level the hull cannot be in frame with the statue. A 150 mm test put the frame into a wall of houses.
@@ -148,7 +148,7 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
 - **Rays.** Flat prisms 0.004 thick, 0.05 wide at the base, with 0.0675 (0.3 head-heights) visible beyond the mane. Each is rooted 0.018 inside the mane. The blade plane is tangent to the head's silhouette, so the faces look outward. In shot 5 the rays on the far side read as flat triangles; on the near side they are seen edge-on.
 - **Pilgrims in shot 4 (people major).**
   - 8 dedicated templates: chiton and mantle, exomis with pilos, two women with head-shawls, a child at 0.65 scale, an old man with a staff, a man in a petasos, and a man in a kausia.
-  - Poses: `greet`, a local straight-arm `point` (set with W._arm_pose), `arms_down`, `arm_forward` and `hand_on_hip`.
+  - Poses: the toolkit's pass-2 `point`, open-hand `greet` and `raised` (adoratio), plus `arms_down`, `arm_forward` and `hand_on_hip`.
   - They stand in 3 groups of 3–5 with ±0.6 rad yaw jitter, and two pairs face each other.
   - 2 walkers cross the foreground.
 - **Coda.**
@@ -165,6 +165,7 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
   - The far pines use `far_lod=True, lod_scale=1.3` instead of `cards=False`.
   - The olive leaf is a little darker, with translucency 0.15 → 0.10, so the coda olives no longer glow yellow against the low sun.
 - **Tried and removed.** A cool #8FA2C8 overhead fill for the coda shade (light minor) gave no measurable blue shift (the paving measured 71/66/64), so I removed it.
+- **Verification stills** (preview, positions 0.08/0.5/0.92): `/tmp/claude-0/s/435046331946/scratchpad/` `r06_r4r/s1`, `r06_r4p/s2`, `r06_r4t/s3`, `r06_r4t/s4`, `r06_r4q/s5`, `r06_r4u/s6`, `r06_r4s/s7`. Peak RSS is under 3.5 GB.
 - **Not done.**
   - Gull spacing and underwing: toolkit flock and gull model.
   - Hairline voxel-remesh blend (structure minor).
@@ -174,7 +175,7 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
 |---|------|------|------|---------|
 | 1 | predawn | 0–8 s | 30 mm | Mandraki at dawn: a truck right; the towers slide against the trihemiolia, a moored galley enters the right foreground, gulls cross mid-shot. |
 | 2 | sunrise | 8–15 s | 135→180 mm | Across Mandraki: a crane up and a zoom drift onto the statue (right third) as first light catches it. |
-| 3 | harbour | 15–23 s | 210 mm | Deck level: the boat drifts and the statue emerges from behind a galley's rigging, above a band of rooftops. |
+| 3 | harbour | 15–23 s | 200→228 mm | Deck level: the boat drifts and the statue emerges from behind a galley's rigging, above a band of rooftops. |
 | 4 | scale | 23–34 s | 15 mm | Low on the terrace, a 20° arc: varied pilgrim groups in the foreground, the 15 m pedestal and the full statue. |
 | 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face, the anastole forelocks and the rays. |
 | 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
@@ -188,4 +189,6 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
 - Ships have simplified hulls and no crew, and the oars are static.
 - The fallen body is placed by hand, and a few iron bars may pass through the shell near the rims.
 - The pedestal height (15 m) departs from the brief's 12 m, on coordinator review.
-- Toolkit requests: open-hand gesture poses (the local `point` is a straight arm with a mitten hand) and a contrapposto stance for `make_person`.
+- Toolkit request: a contrapposto stance for `make_person`.
+- `motion_check` flags shot 7 CROP (about 12 %) on `RuinTorso`. Its bounding box includes the raised right arm, which in the face-down pose points into the ground below the paving. The visible body is fully in frame in the stills.
+- In shot 4 the far end of the arc leaves the second pilgrim group small (about 26 m away at 15 mm); the strong foreground group is in the first half.
