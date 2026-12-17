@@ -79,11 +79,11 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 |---|---|---|---|---|
 | 1 | valley | 0–8 s | 24 mm | Drone descent from 118 m over the Alpheios toward the Altis: Kronos hill pines, olive groves in rows, the temple, the Heraion, treasuries and the Bouleuterion. A black kite crosses at about 50 m. |
 | 2 | east_front | 8–17 s | 35 mm | Dolly up the axis behind pilgrims on the ramp, tilting to the east pediment, the Nike acroterion (now clear of the top edge) and the gilt cauldrons. White poplars frame the edges; the foreground is trampled dry grass. Swallows cross. |
-| 3 | threshold | 17–24 s | 28 mm | Push through the bronze doors as exposure adapts (−0.8 → −0.6 → +0.2). The god appears at the end of the nave, with the Nike's wings seen from behind. |
-| 4 | pool | 24–33 s | 35 mm | Low lateral move (Z+1.2) along the east kerb. The oil fills the lower third and mirrors the base relief, lions and lamps. |
-| 5 | reveal | 33–44 s | 32→28 mm | Opens low on the south footstool lion and the Amazonomachy frieze. At t = 5 s it holds on the chest. It ends pulled back over the pool (camera x 0.6) on a heroic low angle, with the target 1 m below the head so the head reads large. |
-| 6 | detail | 44–51 s | 40 mm f/0.5 | From about 17 m at gallery height on the north side of the nave, with 2.4 m of lateral travel. The Nike is lower left and in focus; Zeus's head and shoulders are upper right. Rack focus to his face. |
-| 7 | closing | 51–60 s | 24→20 mm | Low behind the pilgrims praying in the orans pose at the north-east pool corner. A slow pull-back and tilt-up ends wide, at eye level, with the god towering over his worshippers. This is a different picture from shot 6. |
+| 3 | threshold | 17–23 s | 28 mm | Push through the bronze doors as exposure adapts (keys −0.8 / −0.5 / +0.5 / +0.9 at frames 1/34/82/144). The god appears at the end of the nave, with the Nike's wings seen from behind. Entrants have cropped hair. |
+| 4 | pool | 23–32 s | 35 mm | Low lateral move (Z+1.2) along the east kerb. The oil fills the lower third and mirrors the base relief, lions and lamps. |
+| 5 | reveal | 32–43 s | 32→28→35 mm | Opens low on the south footstool lion and the Amazonomachy frieze. At t = 5 s it holds on the chest. It ends pulled back over the pool (camera x 0.6) at 35 mm, target 0.6 m below the head. |
+| 6 | detail | 43–50 s | 40 mm f/0.12 | From about 17 m at gallery height: a 6 m lateral crab across the nave (y −2.8 → 3.2) with a 1.5 m rise. The Nike is held in focus to frame 60, then a 30-frame rack to Zeus's eye. The near upper column at frame left goes visibly soft. |
+| 7 | closing | 50–60 s | 24→20 mm | Low (Z+1.2 at the end) and off-axis behind three praying pilgrims (orans) at the south-east pool corner, in front of the south colonnade. The camera sinks and pulls back until the god stands full height on the right part of the frame with headroom, pilgrims in the lower left. |
 
 ## Known weaknesses
 - **Face:** it now follows the Elean-coin type, but it is still a displaced ellipsoid with a stylised mask-like finish.
@@ -174,19 +174,20 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
 - **Not done:** breaking the hair and beard into distinct S-locks (time).
 
 
-## Current values (source of truth, round 3; checked against the code)
+## Current values (source of truth, round 4; checked against the code)
 - **Ivory** `#E2D2AE`: roughness 0.3, SSS 0.2 with a small warm radius, coat 0.06. The eye sclera is `#CDBD98`; nails are `#E8DAB8`.
 - **Gold:** `#E8B85A`, metallic, roughness 0.2.
 - **Lights:**
   - `HeadKey`: a 110 W disk (3000 K mix) above and to the statue's right-front, at head + (2.2, −3.6, +3.2).
   - `HairRim`: 70 W, cool, from the upper north-west, so the back locks read in silhouette.
   - `NikeKey`: 55 W, from above.
-  - `PoolBounce` 180 W, `CellaFill` 55 W, `CeilingSkyBounce` 28 W, lamps 32–40 W.
-- **Exposure:** `INT_EXPOSURE` 0.9 (shots 4, 5, 7); `SIDE_EXPOSURE` 0.7 (shot 6); shot 3 is keyed −0.8 → −0.6 → +0.2.
+  - `PoolBounce` 180 W, `CellaFill` 55 W, `CeilingSkyBounce` 200 W (26 × 8 m, up-facing), `SunPatch` 70 W, lamps 32–40 W.
+  - Ceiling wood `#8A6A4A`, coffers `#4A6EA6`.
+- **Exposure:** `INT_EXPOSURE` 0.9 (shots 4, 5, 7); `SIDE_EXPOSURE` 0.7 (shot 6); shot 3 is keyed −0.8 / −0.5 / +0.5 / +0.9 at frames 1 / 34 / 82 / 144.
 - **Shot timing:** every animated element is keyed in each shot's own frame range, which starts at frame 1 (checked in round 3).
   - Walkers start at frame 1; their 9 s path sits inside shot 2, and the entrants' inside shot 3.
   - The kite flocks are 192 frames, the length of shot 1; the swallows are 216, the length of shot 2. Both start at frame 1.
-  - The rack-focus keys (1/36/120/168) and the per-shot exposure keys are set in each shot's setup.
+  - The rack-focus keys (1/60/90/168) and the per-shot exposure keys are set in each shot's setup.
   - The oil-noise drift (W 0→3 over frames 0–1500) and the lamp flicker (noise modifiers) run continuously, so they move in every shot.
   - No element is keyed to whole-film frame numbers.
 
@@ -234,3 +235,38 @@ Final check sheet: `/tmp/claude-0/s/435046331946/scratchpad/r03final3/sheet.png`
   - Plane-tree crowns: topiary at the toolkit level.
   - Kite legibility.
   - An open-palm hand for the `orans` pose (toolkit mitten).
+
+## r4 changes (round-4 review; the earlier "r4 changes (torso pass)" section is historical)
+Durations: 8 / 9 / 6 / 9 / 11 / 7 / 10 = 60 s (shot 3 trimmed to 6 s, shot 7 extended to 10 s; `out/shots/03.json` re-dumped).
+- **Face and head (priority 1):**
+  - New beard (`HeadFrame.beard`/`beard_pt`/`beard_top`): the upper edge runs on the ear-lobe → nostril-base line and tapers toward the cheekbone, so cheeks, nose and an ivory lower lip read; the lower beard widens to ~1.3× the jaw with a convex U-shaped lower edge reaching onto the chest; a cheek band plus three tiers of S-locks, each tier proud of the next. The core skips the cheeks and a mouth window (|u| < 0.5, v < 0.36); the central first-tier locks start lower so the lower lip shows.
+  - Moustache thinner and raised, drooping past the mouth corners.
+  - Hair: three rows of 26 S-lock tubes around the wreath line plus four temple masses per side; the wreath is lifted to 1.16 so it sits in the hair. Brow and forehead swellings softened.
+  - Debug checks: `/tmp/claude-0/s/435046331946/scratchpad/r03w12/sheet.png`, `/tmp/claude-0/s/435046331946/scratchpad/r03w13/sheet.png`.
+- **Ending (priority 2):** shot 7 is a new low off-axis camera behind three orans pilgrims at the south-east pool corner (end (9.0, −2.7, Z+1.2), 20 mm, target (head.x, −4.4, Z+6.3)). The reviewer's (7.0, −3.2, Z+1.2) / 24 mm / target y 0.4 was changed: at 24 mm and 16 m the statue cannot fit full height with headroom, and aiming at y 0.4 centres it. Moving back 2 m, going to 20 mm and aiming left of the statue puts it on the right with headroom. The pilgrims were moved from the north aisle to the south side. motion_check flags CROP on the start and middle frames because the shot opens close on the pilgrims and reveals the statue; the end frame crop is 6 %.
+- **Shot 6:** 6 m lateral travel plus a 1.5 m rise (motion 35 %, was static-ish). Focus keys (1, 60) Nike → (90, 168) Zeus's eye. f/0.12, a deviation: with the Nike only ~1.6 m in front of the face at 17 m, the blur at f/0.5 is under one pixel, so no rack could be seen.
+- **Shot 5:** ends at 35 mm with the target 0.6 m below the head.
+- **Shot 3:** 6 s, exposure keys `[(1, −0.8), (34, −0.5), (82, 0.5), (144, 0.9)]` (the light reviewer's 7 s keys rescaled).
+- **Cella light (priority 3):**
+  - `CeilingSkyBounce` 28 → 200 W, 26 × 8 m, facing up, invisible to camera and glossy.
+  - Ceiling wood `#4A3020` → `#8A6A4A`; coffer blue `#1F3F7A` → `#4A6EA6`.
+  - New `SunPatch`: a 5 × 2.5 m area light, 5500 K, 70 W, spread 25°, 0.35 m above the floor at x 7.2 between the door and the pool (stands in for the sun through the door; camera- and glossy-invisible).
+  - Measured crush (% of pixels < 8, preview): shot 3 3.3 / 1.4 / 1.2; shot 4 4.1 / 4.8; shots 5–7 see the report. All below 5 %.
+- **Reliefs (priority 4):**
+  - Base: figures reduced to 0.5 m and set in overlapping pairs and threes (spacing ~0.75 of a figure width), every other one narrowed to 0.74 (three-quarter turn, the new `|n` kind suffix), heads turned toward the centre. The Eros–Aphrodite–Peitho group is 1.25×. Helios' chariot fills two slots at the left; Selene rides at the right.
+  - Footstool: new `fighter_field` kinds `greek` (nude hoplite, crested helmet, round aspis with rim, overhand spear), `amazon` (short chiton, Phrygian cap, crescent pelta) and `fallen` (wounded Amazon sunk on one arm, other arm raised, shield on the ground). Four duels with fighters lunging (front leg bent forward, rear leg straight back) and overlapping 20–30 %, spears crossing above the shields; at the centre Theseus strides over the fallen Amazon.
+- **Structure:**
+  - Feet: the shin tapers to a 0.034 U ankle with malleoli; the foot is an ellipsoid loft from the ankle to the toe line (half-height 0.045 → 0.012 U, half-width 0.034 → 0.043 U) with a heel; the toes are tubes rooted 0.02 U inside the wedge, with gaps. `Zeus_feet` is remeshed alone at 1.2 cm voxels with 2 smoothing passes (a voxel of 0.006 U = 4.4 cm would melt the toes; 0.006 m would be needlessly heavy).
+  - Lap himation: the frilled brim is gone. The front edge turns down over the knees in four extra rings, never more than knee + 0.01 U proud, with 6 vertical folds whose depth increases only in the bottom 15 %, and ends in a rolled hem tube (0.025 U thick, `Zeus_himation_hem`).
+  - Lions: the mane is three rows of swept tube locks (length ≈ 3× width); the chest ruff is raised so the forelegs show as crisp tubes to the paws. The remesh voxel stays 0.02 (0.03 would erase 0.025-radius locks).
+- **People:** entrants (shot 3) use `cropped` hair. The praying pilgrims use the toolkit's `set_pose(root, 'orans')` (forearms in a V, open palms).
+- **Nature (priority 5):**
+  - Framing planes use the toolkit's `crown='lobed', leaf_shape='lobed'`; plane bark is mottled with pale `#BDB49A` plates.
+  - Fields: each block kind now has its own texture: stubble in 0.6 m stripes (`#B9A46A` / `#9C8752`), ploughed `#7A5E44` with darker furrows, vineyards as dark dots on a 2 m grid, fallow. A patchy maquis mask (`#5A5A36`, 40 %) covers slopes over about 10°.
+  - 3000 far `multistem` scrub oaks (`far_lod`, `lod_scale` from `lod_crown_scale(4, 1100 m, 24 mm)`) on the north, west, east and southern hills; the south-hill pines and olives use `far_lod` templates.
+  - White poplar leaves are two-tone (`#6E7A52`, underside `#D8DCD0`).
+- **Not done:**
+  - Lily and animal inlays (minor): the rosettes stay; not clustered.
+  - East pediment as `plane_relief` (minor): not rebuilt.
+  - The new feet, lap hem and lions were not seen in a still after the last tweaks (toe gaps, new mane), see the report.
+  - Audio and toolkit cross-cutting items: out of scope.

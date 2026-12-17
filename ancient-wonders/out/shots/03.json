@@ -12,26 +12,26 @@
  {
   "name": "threshold",
   "start": 17,
-  "dur": 7
+  "dur": 6
  },
  {
   "name": "pool",
-  "start": 24,
+  "start": 23,
   "dur": 9
  },
  {
   "name": "reveal",
-  "start": 33,
+  "start": 32,
   "dur": 11
  },
  {
   "name": "detail",
-  "start": 44,
+  "start": 43,
   "dur": 7
  },
  {
   "name": "closing",
-  "start": 51,
-  "dur": 9
+  "start": 50,
+  "dur": 10
  }
 ]

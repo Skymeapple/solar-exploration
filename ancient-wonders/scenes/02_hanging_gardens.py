@@ -27,6 +27,8 @@ from wonders import Vector, Matrix
 
 SUN_ELEV, SUN_AZ = 12.0, 280.0
 RENDER = dict(exposure=0.0)
+# subjects for lib/motion_check.py (flags crops > 10 %)
+SUBJECTS = {'terrace': ['Courtier_wrap', 'Lady_wrap', 'Courtier_hair', 'Lady_headshawl']}   # upper bodies
 
 # ---------------- garden geometry ----------------
 NT = 5                      # tiers
@@ -51,6 +53,9 @@ GATE = (300.0, 222.0)       # Ishtar Gate (on the inner wall line)
 INNER_WALL_Y = 222.0
 STAIR_X = (18.5, 21.5)
 WALK_X = 20.0                # N-S walk on the top terrace, leading to the stair head
+# shot-5 camera path (x, y) start -> end: starts ~3.5 m behind the strollers and lets them walk away
+# (camera travel ~45 % of theirs) while arcing 1.85 m east and panning ~5 deg back onto them
+T5_CAM = ((WALK_X - 0.95, 16.2), (WALK_X + 0.9, 12.8))
 WEST_QUAY_X = -236.0       # river face of the west-bank quay wall (inner city, western quarter)
 WEST_WALL_X = -1050.0      # west wall of the western quarter
 CITY_S = -1250.0           # south wall line
@@ -350,20 +355,75 @@ def make_drape(name, width, length, mats, seed, shape='leaf'):
     return ob
 
 
-def _cordate_outline(nv=26, teeth=17, tooth=0.018):
+def _cordate_outline(nv=26, teeth=17, tooth=0.018, deep=0.0):
     """Vitis-like leaf outline in (along, across) units of the blade length: rounded, 5 shallow lobes,
-    small teeth, a deep petiolar sinus at the base (origin = petiole junction)."""
+    small teeth, a deep petiolar sinus at the base (origin = petiole junction). deep > 0: palmate
+    5-lobed blade whose sinuses cut in by `deep` of the radius (hero spray)."""
     pts = []
     for j in range(nv):
         ph = -math.pi + 2 * math.pi * (j + 0.5) / nv          # 0 = tip direction
-        r = 0.5 * (1.0 + 0.16 * math.cos(5 * ph) * (1 - 0.6 * abs(ph) / math.pi)) + tooth * (abs(math.cos(0.5 * teeth * ph)) - 0.5)
+        if deep > 0:
+            lobe = (0.5 + 0.5 * math.cos(5 * ph)) ** 0.45          # rounded lobes, narrow sinuses
+            r = 0.5 * (1.0 - deep + deep * lobe) * (1 - 0.15 * abs(ph) / math.pi) + tooth * (abs(math.cos(0.5 * teeth * ph)) - 0.5)
+        else:
+            r = 0.5 * (1.0 + 0.16 * math.cos(5 * ph) * (1 - 0.6 * abs(ph) / math.pi)) + tooth * (abs(math.cos(0.5 * teeth * ph)) - 0.5)
         r *= 1.0 - 0.62 * math.exp(-((abs(ph) - math.pi) / 0.32) ** 2)   # petiolar sinus
         pts.append((0.42 + r * math.cos(ph), 0.95 * r * math.sin(ph)))
     return pts
 
 
 CORDATE = _cordate_outline(48, 25, 0.03)          # drapes / canopy: ~5 teeth per lobe
-CORDATE_HI = _cordate_outline(130, 55, 0.034)     # hero spray (shot 6): ~11 teeth per lobe
+CORDATE_HI = _cordate_outline(170, 55, 0.068, deep=0.35)   # hero spray (shot 6): palmate, deep sinuses, 2x teeth
+
+
+_TK_PALM_TRUNK = W._palm_trunk
+
+
+def _palm_trunk_fine(bm, p0, lean_xy, h, r0, r1, rnd, boots=True, course=0.24, segs=14, k_r=0.69):
+    """Local date-palm trunk (structure review r3): the toolkit trunk is 0.64 m across with a coarse
+    zig-zag boot silhouette. Here the radius is k_r x the toolkit's (0.32->0.22 m at the foot), the
+    leaf-base rings are twice as dense and their radial relief is halved, so the edge reads as texture."""
+    p0 = Vector(p0)
+    r0 *= k_r; r1 *= k_r
+    segs = 18
+    def centre(t):
+        return p0 + Vector((lean_xy[0] * t * t * h, lean_xy[1] * t * t * h, t * h))
+    specs = []
+    n = max(6, int(h / (course * 0.5)))
+    for i in range(n + 1):
+        t = i / n
+        r = r0 + (r1 - r0) * t
+        ragged = 1.0 + 0.10 * max(0.0, (t - 0.85) / 0.15)
+        specs.append((centre(t), r * (0.975 + 0.015 * math.sin(i * 2.7)), 0.0 if i % 2 == 0 else 0.5))
+        if i < n:
+            specs.append((centre((i + 0.62) / n), r * 1.08 * ragged, 0.5 if i % 2 == 0 else 0.0))
+    lay = bm.verts.layers.float.get(W.LEAF_AO_ATTR) or bm.verts.layers.float.new(W.LEAF_AO_ATTR)
+    rings = []
+    for j, (c, r, off) in enumerate(specs):
+        outer = boots and j % 2 == 1
+        ring = []
+        for k in range(segs):
+            tipv = outer and (k + j // 2) % 2 == 0
+            rr = r * (1.035 if tipv else 0.985) if outer else r
+            v = bm.verts.new(c + Vector((math.cos(2 * math.pi * (k + off) / segs) * rr,
+                                         math.sin(2 * math.pi * (k + off) / segs) * rr, 0)))
+            v[lay] = 0.0 if tipv else (0.4 if outer else 0.7)
+            ring.append(v)
+        rings.append(ring)
+    for i in range(len(rings) - 1):
+        a, b = rings[i], rings[i + 1]
+        for k in range(segs):
+            bm.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    return specs[-1][0]
+
+
+def fine_palm(name, k_r=0.69, **kw):
+    """W.make_palm with the local slimmer, finer trunk (the toolkit function is swapped in only for this call)."""
+    W._palm_trunk = lambda *a, **k: _palm_trunk_fine(*a, k_r=k_r, **k)
+    try:
+        return W.make_palm(name, **kw)
+    finally:
+        W._palm_trunk = _TK_PALM_TRUNK
 
 
 def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False, lobed=False, **kw):
@@ -491,15 +551,18 @@ def babylonian_extras(root, name, mc, female, shawl_col, fringe_col, hair_col='#
                 _ellipsoid(bmc, Vector((Rr * math.cos(a), 0.02 + Rr * math.sin(a), z)) * s, Vector((0.035, 0.035, 0.035)) * s, 10)
         out.append(W.bm_to_obj(name + '_curls', bmc, M('hairC', hair_col, 0.55), smooth=True))
     if veil_col:
-        bmv = bmesh.new(); U, V = 22, 6
+        bmv = bmesh.new(); U, V = 40, 8
         rows = []
         for j in range(V):
             t = j / (V - 1)
             z = 1.44 - 0.36 * t
+            tap = 1.0 - 0.2 * t * t                       # tapers in toward the waist (x0.8)
+            def fold(a):                                   # 3 vertical fold ridges (centre, +-60 deg)
+                return (0.5 + 0.5 * math.cos(6 * (a - math.pi / 2))) ** 3
             rows.append([bmv.verts.new((
-                (0.23 + 0.05 * t) * math.cos(a) * s,
-                (0.035 + (0.155 + 0.02 * t) * math.sin(a) + 0.012 * t * math.sin(7 * a)) * s,
-                (z - 0.02 * t * math.cos(5 * a)) * s))
+                (0.23 + 0.05 * t) * tap * math.cos(a) * s,
+                (0.035 + (0.155 + 0.02 * t) * math.sin(a) + 0.022 * t * fold(a) + 0.006 * t * math.sin(11 * a)) * s,
+                (z - 0.05 * t * t * math.sin(a) ** 2 - 0.012 * t * math.cos(5 * a)) * s))   # hem dips 5 cm at the centre
                 for a in [math.pi * (0.05 + 0.9 * i / (U - 1)) for i in range(U)]])
         for a_, b_ in zip(rows, rows[1:]):
             for i in range(U - 1):
@@ -529,28 +592,28 @@ def person(name, mc, coll, kind='gardener', seed=0, pose=None):
                           belt_color=rnd.choice(['#5A3A22', '#8E2F25', '#C79A3A']),
                           hair_style='curled_babylonian', headgear='fillet',
                           headgear_color=rnd.choice(['#C9A23A', '#8E2F25', '#E8E1CC']), hair='#17110D',
-                          sandals=True, pose=pose, mats_cache=mc, collection=coll, seed=seed)
-        return babylonian_extras(r, name, mc, False, sh, fr)
+                          sandals=True, pose=pose, hands='open', mats_cache=mc, collection=coll, seed=seed)
+        return babylonian_extras(r, name, mc, False, sh, fr, curls=False)
     if kind == 'lady':
         cl = rnd.choice(['#2E3F6E', '#8E2F25', '#C79A3A', '#D8CCAE', '#5E6E3A'])
         sh = rnd.choice(['#8E2F25', '#2E3F6E', '#E3DAC2'])
         hs = rnd.choice(['#E3DAC2', '#C9B48A', '#8E2F25'])
         r = W.make_person(name, rnd.uniform(1.56, 1.64), skin=sk, garment='babylonian', cloth=cl, female=True,
                           shawl_color=sh, fringe_color='#C79A3A', belt_color='#8E2F25', hair_style='long',
-                          head_shawl=hs, sandals=True, pose=pose,
+                          head_shawl=hs, sandals=True, pose=pose, hands='open',
                           mats_cache=mc, collection=coll, seed=seed)
         return babylonian_extras(r, name, mc, True, sh, '#C79A3A', veil_col=hs, curls=False)
     if kind == 'lifter':
         return W.make_person(name, rnd.uniform(1.62, 1.72), skin=rnd.choice(SKINS[2:]), garment='kilt',
                              cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#BDAE8A']), beard=rnd.random() < 0.6,
                              hair_style=rnd.choice(['long', 'cropped', 'curled_babylonian']), hair='#17110D',
-                             pose=pose, mats_cache=mc, collection=coll, seed=seed)
+                             pose=pose, hands='open', mats_cache=mc, collection=coll, seed=seed)
     h = rnd.uniform(1.62, 1.72)
     return W.make_person(name, h, skin=sk, garment=rnd.choice(['tunic', 'tunic', 'kilt']),
                          cloth=rnd.choice(['#D8CCAE', '#CFC3A2', '#E0D6BC', '#B9A27A']), belt_color='#7A5A3A',
                          headgear=rnd.choice([None, None, 'fillet']), headgear_color='#BDAE8A',
                          beard=rnd.random() < 0.7, hair_style=rnd.choice(['long', 'curled_babylonian', 'cropped']),
-                         hair='#17110D', pose=pose, mats_cache=mc, collection=coll, seed=seed)
+                         hair='#17110D', pose=pose, hands='open', mats_cache=mc, collection=coll, seed=seed)
 
 
 def set_z_track(root, z):
@@ -594,7 +657,11 @@ def shaduf(name, x, y, z_base, post_h, L, Ls, rope, dirx, c_deg, amp_deg, period
     bmp = bmesh.new()
     W._tube(bmp, [(L, 0, 0), (L * 0.5, 0, 0.02), (-Ls, 0, 0)], [0.045, 0.06, 0.075], 6)
     pole = W.bm_to_obj(name + 'Pole', bmp, wood, coll); pole.parent = piv
-    cw = W.lathe(name + 'Weight', [(0.0, -0.32), (0.28, -0.24), (0.33, 0.0), (0.24, 0.22), (0.0, 0.28)], 10, mud, coll)
+    bmw = bmesh.new()
+    bmesh.ops.create_icosphere(bmw, subdivisions=3, radius=1.0, matrix=Matrix.Diagonal((0.34, 0.31, 0.26, 1)))
+    for v in bmw.verts:                       # lumpy hand-packed clay
+        v.co *= 1.0 + 0.06 * math.sin(5 * v.co.x / 0.34 + 2 * v.co.y / 0.31) * math.cos(4 * v.co.z / 0.26)
+    cw = W.bm_to_obj(name + 'Weight', bmw, mud, coll, smooth=True)
     cw.parent = piv; cw.location = (-Ls + 0.2, 0, -0.12)
     tip = bpy.data.objects.new(name + 'Tip', None); W.link(tip, coll)
     tip.parent = piv; tip.location = (L, 0, 0); tip.rotation_euler = (0, math.radians(c_deg), 0)
@@ -799,6 +866,18 @@ def build(quality):
         lo.location = (xw(0) + 0.9, c, 1.9); lo.rotation_euler = (0, -math.pi / 2, 0)
         lo.visible_camera = False
         gal_lights.append(ld)
+    # r4 (light review): the ArchSky cards light the INNER wall; the arch-side wall only saw orange bounce
+    # (166/93/1). A second 6500 K card per bay on the inner side faces W onto the arch wall: the cool
+    # skylight bounced off the far side of the passage.
+    gal_lights2 = []
+    for c in face_w[0]:
+        ld = bpy.data.lights.new('ArchSkyB%d' % len(gal_lights2), 'AREA')
+        ld.shape = 'RECTANGLE'; ld.size = 2.6; ld.size_y = 2.8; ld.energy = 0.0
+        ld.color = W.blackbody_rgb(6500)
+        lo = bpy.data.objects.new(ld.name, ld); W.link(lo)
+        lo.location = (xw(0) + INSET - 0.35, c, 1.9); lo.rotation_euler = (0, math.pi / 2, 0)
+        lo.visible_camera = False
+        gal_lights2.append(ld)
     # soft sky-coloured fill above the top-terrace walk (garden shot only)
     fd = bpy.data.lights.new('WalkFill', 'AREA'); fd.shape = 'RECTANGLE'; fd.size = 8.0; fd.size_y = 40.0
     fd.energy = 0.0; fd.color = tuple(W.hexc('#BFD0E8')[:3])
@@ -889,7 +968,8 @@ def build(quality):
         add_box('water', RIVER_WALL_X - 5.6, RIVER_WALL_X - 1.9, y - 0.15, y + 0.15, LEDGE_TOP + 0.58, LEDGE_TOP + 0.61)
         for xx in (RIVER_WALL_X - 4.9, RIVER_WALL_X - 2.6):
             add_box('wood', xx - 0.06, xx + 0.06, y - 0.06, y + 0.06, LEDGE_TOP, LEDGE_TOP + 0.5)
-        operator('ShadufMan%d' % k, RIVER_WALL_X - 4.72, y + 0.42, LEDGE_TOP, -math.pi / 2, per, ph, grip, seed=400 + k)
+        # the nearest operator (k=0) stands on the camera side of the spout trough so he reads whole in shot 2
+        operator('ShadufMan%d' % k, RIVER_WALL_X - 4.72, y + (-0.45 if k == 0 else 0.42), LEDGE_TOP, -math.pi / 2, per, ph, grip, seed=400 + k)
     # jar carriers at the cistern
     for k in range(2):
         p2 = person('CisternMan%d' % k, mc, people, 'gardener', seed=410 + k)
@@ -952,8 +1032,8 @@ def build(quality):
     for nm, kind, (x, y), sp in walkers:
         p = person(nm, mc, people, kind, seed=sum(map(ord, nm)))
         if kind == 'gardener':
-            W.hold(W.instance(hoe_t, (0, 0, 0), (0, 0, 0), 1.0, people), p, 'L', pose='shoulder', offset=(0, 0.1, 0.0), rot=(0.5, 0, 0))
-        W.walk(p, [(x, y, zt + 0.06), (x, y - 21.5, zt + 0.06)], speed=sp, start_frame=f5)
+            W.hold(W.instance(hoe_t, (0, 0, 0), (0, 0, 0), 1.0, people), p, 'L', pose='shoulder', offset=(0, 0.1, 0.0), rot=(1.1, 0, 0))
+        W.walk(p, [(x, y, zt + 0.06), (x, y - 21.5, zt + 0.06)], speed=sp, start_frame=f5, arm_deg=17)
         set_z_track(p, zt + 0.06)
     # gardeners at work on the strips (static, baked & instanced): hoes, baskets on the head, jars
     basket_t = W.hide_template(W.lathe('BasketT', [(0.0, 0.0), (0.16, 0.0), (0.24, 0.16), (0.25, 0.2), (0.0, 0.2)], 14, reedbundle))
@@ -981,7 +1061,7 @@ def build(quality):
     elite = []
     for k in range(4):
         e = person('E%d' % k, mc, people, 'courtier' if k % 2 == 0 else 'lady', seed=600 + k,
-                   pose=['greet', None, 'hand_on_hip', 'arm_forward'][k])
+                   pose=['greet', None, 'hand_on_hip', 'point'][k])
         elite.append(W.hide_template(W.bake_person(e, 'EliteBaked%d' % k)))
     for j, (x, y, r) in enumerate(((30, 1.0, 2.6), (31, -1.0, -0.4), (44, 0.6, 1.2), (-3, 12, 4.0), (8, -10, 1.0), (45, -2.2, 4.4))):
         W.instance(elite[j % 4], (x, y, zt + 0.08), (0, 0, r), 1.0, people)
@@ -1043,8 +1123,30 @@ def build(quality):
     # ---------------- birds ----------------
     birds = W.coll('Birds')
     # egrets flying S low over the water toward the quay camera, crossing ~40 m ahead mid-shot (shot 2)
-    W.flock('egret', 6, (RIVER_WALL_X - 26, -100, WATER_Z + 5.0), heading=-95, mode='line', frames=7 * 24, start=1,
-            seed=3, collection=birds)
+    egrets = W.flock('egret', 6, (RIVER_WALL_X - 26, -100, WATER_Z + 5.0), heading=-95, mode='line', frames=7 * 24, start=1,
+                     seed=3, collection=birds)
+    # Egretta garzetta is white: own material, albedo #F2F0EA + a faint emission so it stays white backlit
+    eg_m = None
+    def _desc(o):
+        yield o
+        for c in o.children:
+            yield from _desc(c)
+    for root, _w in egrets:
+        for o in _desc(root):
+            if o.type != 'MESH':
+                continue
+            for sl in o.material_slots:
+                if sl.material and sl.material.name.startswith('bird_F6F5F0'):
+                    if eg_m is None:
+                        eg_m = sl.material.copy(); eg_m.name = 'EgretWhite'
+                        for nd in eg_m.node_tree.nodes:
+                            if nd.type == 'BSDF_PRINCIPLED':
+                                col = tuple(W.hexc('#F2F0EA')[:3]) + (1.0,)
+                                if not nd.inputs['Base Color'].is_linked:
+                                    nd.inputs['Base Color'].default_value = col
+                                nd.inputs['Emission Color'].default_value = col
+                                nd.inputs['Emission Strength'].default_value = 0.1
+                    sl.material = eg_m
     # sacred ibis in a skein passing through the reveal; white storks soaring over the river
     W.flock('ibis', 7, (-120, -40, 26), heading=70, mode='v', frames=13 * 24, start=1, seed=4, collection=birds)
     W.flock('stork', 5, (-150, -60, 55), mode='circle', radius=38, seed=5, collection=birds, total_frames=1500)
@@ -1150,10 +1252,16 @@ def build(quality):
     W.merlons('ZigTopMN', 24, 'X', z + 15, (zx, zy + 10.1, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
     W.merlons('ZigTopMW', 19.6, 'Y', z + 15, (zx - 11.6, zy, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
     W.merlons('ZigTopME', 19.6, 'Y', z + 15, (zx + 11.6, zy, 0), glaze_b, h=1.4, w=1.0, gap=0.8, depth=0.7)
-    # south triple stair (main perpendicular stair) up to the first stages
-    for k in range(66):
-        zz = (k + 1) * 0.5
-        add_box('zig', zx - 4.5, zx + 4.5, zy - 45.75 - 60 + zz / 0.55, zy - 45.75, zz - 0.5 - 2, zz)
+    # south triple stair, as in film 08 (Schmid): the central flight projects 60 m from the S face and
+    # climbs to the 2nd stage (z 51, ends at the stage-2 face y = zy - 39); two lateral flights at x +-30
+    # project 40 m and climb to the top of stage 1 (z 33). Built as stacked 0.5 m step slabs, so every
+    # tread has a visible riser (no solid ramp) and no faces are coplanar.
+    for xo, L_, top, y_end in ((0.0, 60.0, 51.0, zy - 39.0), (-30.0, 40.0, 33.0, zy - 45.75), (30.0, 40.0, 33.0, zy - 45.75)):
+        y_foot = zy - 45.75 - L_
+        n_ = int(round(top / 0.5))
+        run = (y_end - y_foot) / n_
+        for k in range(n_):
+            add_box('zig', zx + xo - 4.5, zx + xo + 4.5, y_foot + k * run, y_end if (k + 1) * 0.5 > 33.0 else zy - 45.4, k * 0.5, (k + 1) * 0.5)
     # temenos wall
     tw0 = 205.0
     for (a, b, c, d) in ((zx - tw0, zx + tw0, zy + tw0 - 4, zy + tw0), (zx - tw0, zx + tw0, zy - tw0, zy - tw0 + 4),
@@ -1288,24 +1396,27 @@ def build(quality):
     # neighbouring crowns repeat; instances also get anisotropic scale and random yaw.
     T_ = {}
     pr_ = random.Random(41)
-    T_['date'] = [W.make_palm('DateP%d' % k, height=pr_.uniform(8.5, 13), kind='date', seed=k, mats=(palm_trunk, palm_leaf),
+    T_['date'] = [fine_palm('DateP%d' % k, height=pr_.uniform(8.5, 13), kind='date', seed=k, mats=(palm_trunk, palm_leaf),
                               fronds=pr_.randint(20, 28), lean=pr_.uniform(0.04, 0.14), season='flower',
                               offshoots=[0, 2, 0, 3, 1][k], skirt=(k % 2 == 1)) for k in range(5)]
-    T_['date_tall'] = [W.make_palm('DatePT%d' % k, height=pr_.uniform(15, 20), kind='date', seed=50 + k,
+    T_['date_tall'] = [fine_palm('DatePT%d' % k, k_r=0.8, height=pr_.uniform(15, 20), kind='date', seed=50 + k,
                                    mats=(palm_trunk, palm_leaf), lean=pr_.uniform(0.06, 0.16), season='flower',
                                    skirt=(k == 1)) for k in range(3)]
     _t('palms')
     T_['pom'] = [W.make_tree('Pom%d' % k, height=pr_.uniform(3.0, 4.4), crown_r=pr_.uniform(1.5, 2.2), kind='multistem',
                              seed=10 + k, mats=(bark, pom_leaf, pom_flower), trunk_r=0.06, bloom='#D8432A',
                              leaf_size=0.085, card_density=1.0, max_cards=15000, core_ao=0.0, ao=0.3,
-                             crown_flat=0.6) for k in range(4)]
+                             crown_flat=0.6, crown='lobed', lobes=[7, 8, 9, 7][k]) for k in range(4)]
     _t('pom')
     T_['fig'] = []
-    for k in range(3):
+    for k in range(2):
         f_ = W.make_tree('Fig%d' % k, height=pr_.uniform(4.5, 6.0), crown_r=pr_.uniform(2.6, 3.3),
                          kind='broadleaf', seed=20 + k, mats=(bark, fig_leaf), clumps=[5, 4, 6][k],
                          trunk_r=0.13, crown_flat=0.75, cards=False, core_ao=0.3, ao=0.3)
         T_['fig'].append(leafify(f_, fig_leaf, 5200, 0.2, 920 + k, elong=0.95, shape='lobed', droop=0.25))
+    T_['fig'].append(W.make_tree('Fig2', height=pr_.uniform(4.5, 6.0), crown_r=pr_.uniform(2.6, 3.3), kind='broadleaf',
+                                 seed=22, mats=(bark, fig_leaf), trunk_r=0.13, crown_flat=0.75, crown='lobed', lobes=6,
+                                 leaf_shape='lobed', leaf_size=0.2, ao=0.3))
     _t('fig')
     T_['tam'] = [W.make_tree('Tam%d' % k, height=pr_.uniform(4.0, 6.0), crown_r=pr_.uniform(2.2, 3.0), kind='tamarisk',
                              seed=30 + k, mats=(bark, tam_leaf, tam_flower), trunk_r=0.12, bloom=True, max_cards=12000) for k in range(3)]
@@ -1601,8 +1712,10 @@ def build(quality):
     W.scatter(T_['willow'] + T_['poplar'] * 2 + T_['tam_far'] * 2, 900, bankline, height_fn, seed=10, scale=(0.9, 1.3),
               collection=land, mode='cluster')
     # reeds at the foot of the quay ledge, in frame of the quay shot, and further south
-    for k, y in enumerate((-68, -62, -55, -50, -44, -36, -31, -24, -18, -8)):
-        plant(T_['reed_q'][k % 2], RIVER_WALL_X - 6.4 - rnd.uniform(0, 1.2), y + rnd.uniform(-2, 2), WATER_Z - 0.4, 0.9, coll=land)
+    # r4: a continuous fringe every ~1.6 m along the ledge foot from just N of the shadufs (y -90) on
+    for k, y in enumerate(np.arange(-90.0, -6.0, 1.6)):
+        plant(T_['reed_q'][k % 2], RIVER_WALL_X - 6.3 - rnd.uniform(0, 0.9), y + rnd.uniform(-0.5, 0.5), WATER_Z - 0.4,
+              rnd.uniform(0.8, 1.0), coll=land)
     for k in range(10):
         y = -440 - k * 14 + rnd.uniform(-4, 4)
         plant(rnd.choice(T_['reed']), RIVER_WALL_X - 9.5, y, WATER_Z - 0.4, coll=land)
@@ -1630,13 +1743,15 @@ def build(quality):
     river_bsdf = [nd for nd in water.node_tree.nodes if nd.type == 'BSDF_PRINCIPLED']
     river_rough = [nd.inputs['Roughness'].default_value for nd in river_bsdf]
     DAY_FOG = dict(dist=4800, color='#D6BE98', strength=1.0, maxf=0.68, start=150)
-    def light(elev, sun_s, kelvin, sky_s, expo=0.0, gal=0.0, fill=0.0, fill2=0.0, ao=1.0, rough=None, fog=DAY_FOG):
+    def light(elev, sun_s, kelvin, sky_s, expo=0.0, gal=0.0, gal2=0.0, fill=0.0, fill2=0.0, ao=1.0, rough=None, fog=DAY_FOG):
         def f():
             W.set_sun(elev, SUN_AZ + (12 - elev) * 0.25, strength=sun_s, kelvin=kelvin)
             W.S['sky_bg'].inputs['Strength'].default_value = sky_s
             bpy.context.scene.view_settings.exposure = expo
             for ld in gal_lights:
                 ld.energy = gal
+            for ld in gal_lights2:
+                ld.energy = gal2
             walk_fill.data.energy = fill
             walk_fill2.data.energy = fill2
             for mm in ao_scales:
@@ -1648,7 +1763,7 @@ def build(quality):
     plain_l = light(SUN_ELEV, 4.6, 3700, 0.12, fog=dict(DAY_FOG, dist=4000, maxf=0.7, start=300, far=(3500, 9000)))
     golden = light(SUN_ELEV, 4.6, 3700, 0.12)
     garden = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.5, fill=1500.0, fill2=900.0, ao=0.5)
-    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.0, gal=400.0)
+    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.0, gal=400.0, gal2=300.0)
     rack_l = light(SUN_ELEV, 4.6, 3700, 0.12, expo=-0.3)
     dusk = light(5.0, 3.2, 2900, 0.09, expo=0.8, rough=0.03,
                  fog=dict(dist=3000, color='#9E7E70', strength=0.45, maxf=0.6, start=200))
@@ -1662,39 +1777,57 @@ def build(quality):
     spray.location = (near6.x - 0.85, near6.y, near6.z - 0.75)
     ex = vine_extras('VineSprayX', 0.3, 0.25, 12, 9, 334)       # tendrils + flower clusters in the focus plane
     ex.location = (near6.x - 0.5, near6.y, near6.z - 0.15)
+    # r4: a tendril and a flower cluster ON the focus plane (2.6 m from the lens at frame 11)
+    rt6 = d6.cross(Vector((0, 0, 1))).normalized(); up6 = rt6.cross(d6).normalized()
+    for j, (u_, v_) in enumerate(((0.10, 0.02), (0.15, -0.07))):
+        exf = vine_extras('VineFocus%d' % j, 0.01, 0.01, 1, 1, 340 + j)
+        exf.location = c6 + (d6 + rt6 * u_ + up6 * v_).normalized() * 2.6
     bms = bmesh.new(); W._tube(bms, [(near6.x - 0.85, near6.y, zt), (near6.x - 0.83, near6.y, zt + 2.2)], [0.05, 0.04], 6)
     W.bm_to_obj('VinePost', bms, wood)
+    # shot 5: no card shrubs or tree crowns within 3 m of the camera path (flat card facets at the lens)
+    (ax_, ay_), (bx_, by_) = T5_CAM
+    def _seg_d(x, y):
+        dx, dy = bx_ - ax_, by_ - ay_
+        t = max(0.0, min(1.0, ((x - ax_) * dx + (y - ay_) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - ax_ - t * dx, y - ay_ - t * dy)
+    n_cull = 0
+    for ob in list(veg.objects):
+        dn = ob.data.name if ob.data else ''
+        if dn.startswith(('Myrtle', 'Shrub', 'Oleander', 'Pom', 'Fig', 'Tam', 'Jun', 'Cyp', 'Pine')) and \
+                ob.location.z > zt - 1.0 and _seg_d(ob.location.x, ob.location.y) < 3.0:
+            bpy.data.objects.remove(ob, do_unlink=True); n_cull += 1
+    print('shot-5 camera-path cull:', n_cull, flush=True)
     WZ, RW, LT = WATER_Z, RIVER_WALL_X, LEDGE_TOP
     shots = [
         # 1. the plain: a long descending drift from the SE over barley and palm groves; the gardens'
         #    block between Etemenanki and the palace, the river and the western quarter beyond
-        W.Shot('plain', 0, 8, [(0, (380, -1250, 170), (-60, -620, 10), 24),
-                               (8, (240, -790, 105), (0, 0, 15), 35)], setup=plain_l),
+        W.Shot('plain', 0, 9, [(0, (380, -1250, 170), (-60, -620, 10), 24),
+                               (9, (187, -650, 95), (-60, 0, 20), 50)], setup=plain_l),
         # 2. the quay: walking pace along the ledge, shadufs filling the cistern, egrets ahead
-        W.Shot('quay', 8, 7, [(0, (RW - 6.0, -141, LT + 1.5), (RW - 32, -40, LT + 1.2), 35),
-                              (7, (RW - 6.0, -124, LT + 1.55), (RW - 32, -16, LT + 1.5), 35)],
+        W.Shot('quay', 9, 7, [(0, (RW - 12.0, -141, LT + 1.5), (RW - 42, -40, LT + 1.2), 35),
+                              (7, (RW - 5.0, -124, LT + 1.55), (RW - 29, -16, LT + 1.5), 35)],
                setup=golden, shake=0.01),
         # 3. hero crane reveal from the river: the relay of shadufs climbing the terraces
-        W.Shot('reveal', 15, 13, [(0, (-142, -118, WZ + 1.8), (-100, -40, 4.0), 28),
+        W.Shot('reveal', 16, 13, [(0, (-142, -118, WZ + 1.8), (-100, -40, 4.0), 28),
                                   (5.5, (-150, -128, 14.0), (-70, -25, 9.0), 28),
                                   (13, (-152, -116, 36.0), (-22, -6, 10.0), 28)], setup=golden),
         # 4. inside the tier-0 gallery: dolly N along the vault, turn into an arch mouth and look out
         #    at the tier-0 shaduf relay
-        W.Shot('gallery', 28, 9, [(0, (-56.9, -47.0, 1.65), (-57.0, -8.0, 2.3), 21),
+        W.Shot('gallery', 29, 9, [(0, (-56.9, -47.0, 1.65), (-57.0, -8.0, 2.3), 21),
                                   (5.0, (-57.3, -35.0, 1.65), (-58.2, -8.0, 2.3), 21),
                                   (9, (-61.5, -30.6, 1.7), (-65.0, -15.2, 2.9), 21)], setup=gallery, shake=0.006),
         # 5. the top-terrace walk: strollers on the left third, the avenue receding on the right
         #    (camera W of the group: facing S, east is screen-left)
-        W.Shot('terrace', 37, 10, [(0, (WALK_X - 0.95, 17.6, zt + 1.35), (WALK_X - 0.55, -40, zt + 2.6), 35),
-                                   (10, (WALK_X - 0.95, 9.0, zt + 1.35), (WALK_X - 0.65, -48, zt + 2.8), 35)],
+        W.Shot('terrace', 38, 8, [(0, (T5_CAM[0][0], T5_CAM[0][1], zt + 1.35), (WALK_X - 0.55, -40, zt + 2.6), 35),
+                                  (8, (T5_CAM[1][0], T5_CAM[1][1], zt + 1.4), (WALK_X - 4.0, -46, zt + 2.8), 35)],
                setup=garden, shake=0.008),
         # 6. rack focus: young vine leaves -> Etemenanki 900 m S in the haze
-        W.Shot('rack', 47, 5.5, [(0, tuple(c6), tuple(near6), 85), (1.2, tuple(c6), tuple(near6), 85),
+        W.Shot('rack', 46, 5.5, [(0, tuple(c6), tuple(near6), 85), (1.2, tuple(c6), tuple(near6), 85),
                                  (3.6, tuple(c6 + Vector((0.3, 0, 0))), tuple(zig_aim), 85),
                                  (5.5, tuple(c6 + Vector((0.38, 0, 0))), tuple(zig_aim), 85)], fstop=2.0, setup=rack_l),
         # 7. closing: from high over the palace (SE), a slow crane down toward the stepped gardens
         #    seen against the sunset river and the western quarter (contre-jour, new direction)
-        W.Shot('dusk', 52.5, 7.5, [(0, (195, -192, 48), (-60, 52, 27), 35),
-                                   (7.5, (152, -150, 22), (-60, 44, 24), 35)], setup=dusk),
+        W.Shot('dusk', 51.5, 8.5, [(0, (195, -192, 48), (-46.9, 65.0, 27), 35),
+                                   (8.5, (146, -144, 21), (-49.6, 54.8, 24), 35)], setup=dusk),   # panned 3 deg right of r3: sun wedge off the left edge
     ]
     return shots

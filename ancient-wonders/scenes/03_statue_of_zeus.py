@@ -2127,11 +2127,11 @@ def build_zeus(M, col):
             toes.ell(U(ax - 0.004, y0 + sm_ * 0.03, SOLE_TOP + 0.068), (0.012 * K, 0.008 * K, 0.012 * K), sub=2)  # malleoli
         toes.ell(U(ax - 0.022, y0, SOLE_TOP + 0.03), (0.03 * K, 0.03 * K, 0.03 * K), sub=3)  # heel
         tl = tx - 0.012                                                                           # toe line
-        for k in range(9):
-            t = k / 8
+        for k in range(25):                                    # dense sections: no terracing on the dorsum
+            t = k / 24
             hz = 0.045 + (0.012 - 0.045) * t
             hw = 0.034 + (0.043 - 0.034) * t
-            toes.ell(U(ax + (tl - ax) * t, y0 - sd * 0.004 * t, SOLE_TOP + hz * 0.95), (0.03 * K, hw * K, hz * K), sub=3)
+            toes.ell(U(ax + (tl - ax) * t, y0 - sd * 0.004 * t, SOLE_TOP + hz * 0.95), (0.05 * K, hw * K, hz * K), sub=3)
         # toes: big toe medial, decreasing outward, with gaps; nail flats
         for k in range(5):
             yy = y0 - sd * 0.03 + sd * k * 0.0155
@@ -2445,11 +2445,11 @@ def build_altis(M):
     return spots
 
 
-def add_field_blocks(m, scale=0.0055, amount=0.45):
+def add_field_blocks(m, scale=0.0055, amount=0.6):
     """August Elis: tint the ground by rectangular field blocks (a Chebyshev Voronoi on world XY, rotated 18
     deg) mixed over the existing base colour. Each block kind has its own texture: harvested stubble in
     0.6 m stripes (#B9A46A / #9C8752), ploughed earth (#7A5E44) with darker furrows, vineyards as rows of
-    dark vine-stock dots every 2 m on dry soil, and pale fallow/threshing floors. On slopes over ~10 deg a
+    dark vine-stock dots every 2 m on dry soil, and pale fallow/threshing floors. On slopes from ~4 deg (full by ~10 deg) a
     patchy maquis / oak-scrub mask (#5A5A36, 40 %) covers the ground."""
     nt = m.node_tree; n = nt.nodes; L = nt.links
     p = next(nd for nd in n if nd.type == 'BSDF_PRINCIPLED')
@@ -2502,15 +2502,18 @@ def add_field_blocks(m, scale=0.0055, amount=0.45):
     col_ = mix_(math_('LESS_THAN', fid, 0.55), col_, plough)
     col_ = mix_(math_('LESS_THAN', fid, 0.35), col_, stub)
     out = mix_(amount, src, col_)
-    # maquis / oak scrub on slopes steeper than ~10 deg, patchy
+    # maquis / oak scrub fading in from ~4 deg slope, full by ~10 deg, patchy (the Elis hills are gentle)
     geo = n.new('ShaderNodeNewGeometry')
     nz = n.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Normal'], nz.inputs[0])
-    slope = math_('MULTIPLY', math_('SUBTRACT', 0.985, nz.outputs['Z']), 1.0 / 0.012)
+    slope = math_('MULTIPLY', math_('SUBTRACT', 0.998, nz.outputs['Z']), 1.0 / 0.012)
     slope = math_('MINIMUM', math_('MAXIMUM', slope, 0.0), 1.0)
     nn = n.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value = 0.05; nn.inputs['Detail'].default_value = 4
     L.new(tc.outputs['Object'], nn.inputs['Vector'])
     patch = math_('MINIMUM', math_('MAXIMUM', math_('MULTIPLY', math_('SUBTRACT', nn.outputs['Fac'], 0.42), 6.0), 0.0), 1.0)
-    scrub = math_('MULTIPLY', math_('MULTIPLY', slope, patch), 0.4)
+    # ... and on all high ground (terrain above ~12 m: the Elis hills), whatever the slope
+    oz = n.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], oz.inputs[0])
+    high = math_('MINIMUM', math_('MAXIMUM', math_('MULTIPLY', math_('SUBTRACT', oz.outputs['Z'], 12.0), 1.0 / 18.0), 0.0), 1.0)
+    scrub = math_('MULTIPLY', math_('MULTIPLY', math_('MAXIMUM', slope, high), patch), 0.4)
     out = mix_(scrub, out, '#5A5A36')
     L.new(out, bc)
 
@@ -2638,7 +2641,7 @@ def build_vegetation(M):
         if k < 0.8:
             return r.uniform(1400, 2600), r.uniform(-650, 900)
         return r.uniform(-2500, 2500), r.uniform(-1900, -1150)
-    W.scatter(scrub_lod, 3000, hills, height_fn, seed=13, scale=(0.8, 1.4), collection=col, mode='cluster',
+    W.scatter(scrub_lod, 4000, hills, height_fn, seed=13, scale=(0.8, 1.4), collection=col, mode='cluster',
               cluster_sigma=40.0)
 
 
@@ -2657,8 +2660,7 @@ def build_people(M):
                                cloth2=r.choice(cloths) if g == 'himation' else None, beard=r.random() < 0.7,
                                hair=r.choice(['#1A1410', '#2A1C12', '#3A2A1C']), hair_style='cropped', sandals=True,
                                pose=None, mats_cache=mc, collection=col, seed=seed)
-            for sd_ in ('L', 'R'):
-                W._arm_pose(p_, sd_, (-1.55, -0.22, 0.0), (-0.5, 0.0, 0.0))   # forearms ~25 deg apart in a V
+            W.set_pose(p_, 'orans')          # toolkit pass 2: both forearms raised in a V, open palms
             return p_
         if pose is None:
             pose = r.choice([None, None, 'arm_forward', 'hand_on_hip', 'greet'])
