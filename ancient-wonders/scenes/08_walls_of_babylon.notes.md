@@ -138,16 +138,54 @@ This pass supersedes the earlier notes on the relief contour line, the 6.5 mm jo
 - **Aurochs (`BULL_SPEC`, sc 0.95, cap 11 cm):** a striding body in yellow-brown glaze (`#C9A35A`), with shoulder hump, brisket, dewlap, haunch and neck swells, and a lowered head with jaw crease, ear and eye. A blue-green horn curves forward. Blue-green wavy hair locks hang from the dewlap and belly, curled locks run along the nape and hump, and there is a blue-green tail tuft and hooves.
 - **Shot 5** subject points follow the new head height (head at z0 + 1.10, body mid at z0 + 0.70).
 
+## Round-4 changes (r3 reviews)
+This round's mušḫuššu entry supersedes the anatomy listed in "r5 animal pass" above; that section's material and joint notes still hold.
+- **Mušḫuššu (`DRAGON_SPEC`, history/structure/nature majors):**
+  - Legs shortened by about 20 %, so the legs are about 1.2× the chest depth.
+  - Torso radii +15 % (haunch 0.175, loins 0.135, chest 0.19, shoulder 0.185) with a belly curve; the neck base is 0.14.
+  - Feline forelegs: 0.13 at the shoulder, a 0.10 forearm swell with a forearm-muscle bump, 0.042 at the wrist (thinner than the reviewer's 0.06, so the taper actually reads), and the forearm angled about 9° back. Each `_forepaw` is a flat-bottomed oval pad set forward of the wrist, with three toe lobes, creases between them and three ochre claw tips standing 1.5 cm proud.
+  - `_talons` hind feet: three long, fanned forward toes ending in hooked claws that curl down and back, plus a hind toe raised about 2.5 cm off the ground.
+  - The head is 1.4× longer: a flat snake head with a closed mouth line. The tongue is about 4 cm with a 1.5 cm fork, and only the tongue is ochre.
+  - The horn sweeps back about 30° from vertical, its tip curling forward. The tail is held lower, rising at about 35°, with the sting curling forward.
+  - Shot 5's subject points follow the new head position (z0 + 1.03).
+- **Irrigated hinterland (nature major):**
+  - `add_irrigation` paints the ground shader out to 3 km from the walls: 40 × 300 m strips (about 50 % green barley around `#7E8A4A`, about 30 % fallow around `#A89A72`, the rest bare alluvium), plus 9 m dark canals every 600 m (N–S) and 800 m (E–W). The city, the river and the gate approach are left unpainted.
+  - About 22k far date palms stand in 150 m blocks of three rows each side along the canals, more than 800 m from the gate. `far_palm` is a local far-LOD stand-in, because `make_palm` has no `far_lod`: a thin trunk, a lumpy flattened crown and a grove-floor disc. The palms are placed by vertex instancing, so the build stays fast.
+  - The fog is unchanged; I did not add the "20 % fog lift only beyond 3 km".
+- **Moat reeds:** a continuous strip of green reed (`#6C7A3A`, `make_reeds` n 120, 1500 clumps) at the moat waterline.
+- **Flock:** `make_flock` places 14 sheep, 5 goats and a herder in a tunic on the berm outside the outer wall, east of the gate. They are at most a few pixels in any shot.
+- **Egret skein:** passes about 20 m ahead of the shot-2 crane at frames 150–199, over the outer wall right of the gate (visible in `shot02/0199`).
+- **Chariot road on the wall:** the chariot and its team stand on the top of the outer (Nemetti-Enlil) wall, between two towers. The wall top carries a beaten-earth road deck in the tower gaps (x 29–189 m). The patrol, donkeys and guards stay on the ground road between the walls. The chariot is small, at the lower right of `shot02/0199`.
+- **Cedar doors:** each leaf is swung about 8° off the passage wall about its hinge (it stood within 3 cm of the wall).
+- **Glaze:**
+  - The street walls (`glaze_wall`) use coat 0.25 and roughness 0.4, so shot 3 reads deeper lapis.
+  - Relief glazes use coat 0.6 at coat roughness 0.03.
+  - **Sun glint:** shot 4 now opens under the east tower, looking up at the sunlit east flank of the west tower. That puts the sun's mirror direction (due east, 30° down) into the lens, so the per-brick facet tilt makes the bricks flash (`shot04/0020`: 0.6 % of pixels > 250). The glint fades as the camera pulls back onto the axis.
+  - On the north facade itself a glint is geometrically impossible: with the sun at azimuth 105°, the facade gets no sun.
+- **People:**
+  - The three `'raised'` crowd roles now use the toolkit's `adore_bab` (hand at the face, open palm).
+  - Walkers swing their arms 16–17° (they were 3–10°).
+  - Hair is `#2E2018` and skin tones are about 0.1 lighter.
+  - The left bank of the city street doubles its gap probability beyond 60 m and is only 1–2 deep there.
+  - Not done: raising the beard top to the mouth corner (beard geometry is toolkit-level).
+- **Shots (names and durations unchanged, total 60 s):**
+  - Shot 1 is a 20° lateral arc around the city while descending 430 → 330 m.
+  - Shot 3 dollies 22 m along the frieze at 2.4 m eye level, aimed slightly down at the lions. The reviewer's 1.2 m camera let the crowd hide the lions (checked in a still), so I did not use it.
+  - Shot 4: the glint opening, then a pull-back onto the axis, ending on a target at z 11.
+  - Shot 6 widens 35 → 28 mm as it leaves the passage.
+  - Shot 7 ends at G(48, 138, 55), pitched 10.5° down: the whole gate is on the right third and Etemenanki on the left. The reviewer's G(40, 140, 55) put the subjects only 20° apart and cut the gate. `SUBJECTS` declares ForwardGate and Etemenanki0 for this shot.
+  - `motion_check` (final): no STATIC or CROP flags. Median motion for shots 1–7 is 13.2 / 5.3 / 11.8 / 66.1 / 8.7 / 4.6 / 11.3 % (shot 6 also zooms 0.80×), and shot 7 subject crop is 0 / 0 / 0 %.
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
-| 1 | aerial | 0–7 s | 20 mm | Descends 100 m (430→330 m) over the date gardens toward the gate. Shows the double circuit, moat, lion street, Etemenanki, the Euphrates and the walled west bank, with a band of sky. |
-| 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol, donkeys and the chariot. An egret skein crosses as the crane clears the merlons. |
-| 3 | lions | 16–25 s | 55 mm | Slow dolly along the west lion frieze (sunlit), with crowds in front and the procession passing. The gate is off-frame. |
-| 4 | gate_reveal | 25–35 s | 28 mm | Low frontal approach in the forecourt; tilts up to the full facade, balanced on axis. The main gate's top registers rise above. |
+| 1 | aerial | 0–7 s | 20 mm | A 20° lateral arc around the city while descending 430 → 330 m. Shows the double circuit, moat, lion street, Etemenanki, the Euphrates and the irrigated strips, canals and palm blocks beyond the walls, with a band of sky. |
+| 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol and donkeys. The chariot stands on the outer wall's top road. An egret skein crosses about 20 m ahead as the crane clears the merlons. |
+| 3 | lions | 16–25 s | 55 mm | A 22 m dolly at 2.4 m eye level along the west lion frieze (sunlit), with crowds in front and the procession passing. The gate is off-frame. |
+| 4 | gate_reveal | 25–35 s | 28 mm | Opens under the east tower on the glinting east flank of the west tower, then pulls back and swings onto the axis to the full facade (target at z 11). |
 | 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu. Slides along the body to end on the head and horn on the right third, lit by sky and warm paving bounce. |
-| 6 | through_arch | 42–51 s | 35 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis. |
-| 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and rises to about 45 m above the lion street. Ends with the whole gate in the lower third and the city and Etemenanki beyond. The river is not in frame. |
+| 6 | through_arch | 42–51 s | 35→28 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis. |
+| 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and pulls back and up to 55 m north-east of the gate. Ends with the gate's whole north face on the right third and Etemenanki on the left third. |
 
 ## Known weaknesses
 - **North facade in skylight:** with the gate only 8° off north, the facade gets no direct morning sun. Shot 5 therefore shows soft sky sheen, not sun glints; the glint light was disabled because it made halos.
@@ -159,5 +197,5 @@ This pass supersedes the earlier notes on the relief contour line, the 6.5 mm jo
 - **Figures:** onlookers are static baked instances; the variety comes from 16 templates. Instruments and standards are rough props.
 - **Some animation is static:** the chariot horses do not move (they are parked). The chariot is a hand-built prop; the toolkit has no horse or chariot rig.
 - **City detail is coarse:** houses are grid-placed boxes, and the Southern Palace is schematic. The Hanging Gardens are deliberately omitted. The outer wall is only a silhouette.
-- **Build time:** ~6.5 min on the shared machine (r5 preview check), with peak RAM ~3 GB. The main costs are ~15k palm instances, ~1.4k understorey trees and ~100 rigged figures.
+- **Build time:** ~12–13 min on the busy shared machine (round-4 preview check), with peak RAM 3.4 GB. The main costs are ~15k palm instances, ~1.4k understorey trees and ~100 rigged figures.
 - **Toolkit:** I hit no toolkit bugs. Instances use negative X scale to mirror relief walking direction, which Cycles renders correctly.
