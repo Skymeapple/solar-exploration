@@ -29,7 +29,7 @@ T = {
       "A shallow pool of olive oil protected the ivory from Olympia's marshy damp.",
       "Excavated beside the temple: Pheidias' workshop, and a cup inscribed 'I belong to Pheidias'."],
    grade=dict(lift=[0.01, 0.006, 0.0], gain=[1.04, 1.0, 0.92], saturation=1.08, contrast=1.18, bloom=0.26, vignette=0.32, grain=0.014, bloom_threshold=0.72)),
- '04': dict(title='The Temple of Artemis', sub='Ephesus · c. 300 BCE',
+ '04': dict(title='The Temple of Artemis', sub='Ephesus · 4th–3rd century BCE',
    q=[("…when I saw the house of Artemis that mounted to the clouds,\nthose other marvels lost their brilliancy…", 'Antipater of Sidon, Greek Anthology 9.58 (tr. W. R. Paton 1917)'),
       ("Lo, apart from Olympus, the Sun never looked on aught so grand.", 'Antipater of Sidon, Greek Anthology 9.58 (tr. W. R. Paton 1917)')],
    c=["Pliny counts 127 columns, each sixty feet, about 18 metres, tall.",
