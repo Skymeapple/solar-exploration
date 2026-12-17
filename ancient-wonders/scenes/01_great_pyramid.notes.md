@@ -10,10 +10,10 @@
 ## Shot list (60 s)
 | # | Name | Start | Dur | Lens | Content |
 |---|---|---|---|---|---|
-| 1 | flood | 0 | 8 | 50 | Low over the flood. The Tura stone barge rows downstream (NW, with the current), its mast and sail struck and stowed on a crutch, 8 oars and rowers working. The camera trucks more slowly than the barge (end key placed 3 s along the barge's course, not 8 s), so the barge advances across the frame. Pyramid on the left third of the horizon; an ibis skein crosses close; Egyptian geese raft in the foreground. |
+| 1 | flood | 0 | 8 | 50 | Low over the flood. The Tura stone barge rows downstream (NW, with the current), mast and sail struck and stowed on a crutch, 8 oars and rowers working. Near-locked camera 45 m off the barge with a fixed aim (a 3 m truck along its course for water parallax): the barge crosses the frame left to right, stern from ~0.25 to ~0.5 of the width, its bow leaving frame right by the end. Pyramid on the left third of the horizon; an ibis skein crosses close; Egyptian geese raft in the foreground. |
 | 2 | harbour | 8 | 10 | 50→40 | Crane up through the date/doum-palm grove on the harbour mound, holding the palm layer (mid key at 4.5 s), to reveal the valley temple, the causeway on its embankment, and the pyramid. Cattle graze on the mound; egrets stand on its shore. Exposure −0.75 EV (contre-jour). |
-| 3 | haulers | 18 | 12 | 18 | **Hero action**: a seated red-granite king (Khafre type, 2.75 m) on a sledge, hauled NNW up a prepared track (mud strip with timber sleepers) toward the pyramid by 48 men on 4 ropes. Camera on the sunlit west side, ~58° off the sledge's rear axis, 1.8 m high: the statue in three-quarter rear profile on the right, the crew leading the eye to the pyramid on the left, the queens' pyramids beyond. Slow 2.5 m push while the sledge moves ~5 m. Water-pourer ahead of the runners, a time-caller standing on the sledge deck facing the crew with both arms raised, overseer with staff, three laden donkeys with a keeper on the camera side, a relief gang with water jars in the left foreground. |
-| 4 | orbit | 30 | 10 | 24 | Starts on a bench edge inside the quarry looking down on quarrymen at the grid of half-cut blocks (mallets raised, chisels set, pounders), then cranes up and back out of the pit (mid key 4.5 s) to the pyramid beyond the north rim. |
+| 3 | haulers | 18 | 12 | 24 | **Hero action**: a seated red-granite king (Khafre type, 2.75 m) on a sledge, hauled NNW up a prepared track (mud strip with timber sleepers) toward the pyramid by 48 men on 4 ropes. Camera on the east side, ~60° off the sledge's rear axis, 2.3 m up: the statue in three-quarter profile, large on the left third and rim-lit by the low sun; the leaning crew and ropes run up the track to the pyramid on the right third. The camera dollies 4 m up the track (the sledge moves ~5 m) and pans 5° left. A water-pourer rides the front of the sledge, tipping a jar ~0.3 m ahead of the runners; a time-caller stands on the deck facing the crew, clapping (1 s cycle). Overseer with staff, three laden donkeys and a keeper, and a water-carrier with a jar on his shoulder on the camera side; two more carriers by their jars turned to the haulers; a relief gang on the far side. |
+| 4 | orbit | 30 | 10 | 24 | Starts on a bench edge inside the quarry, looking down on quarrymen at a grid of half-cut blocks: bent over the blocks, mallets swung from the shoulder onto copper chisels (the six nearest men swing on a 14-frame cycle at staggered phases), dolerite pounders held two-handed. More channel-cut grids at different stages across the floor; a part-cut stepped face; bench edges wander. Cranes up and back out of the pit to the pyramid (left of centre at the end) and the queens' pyramids. |
 | 5 | slope | 40 | 8 | 20 | Low and close at the NW corner, on the arris diagonal. The shadowed north face and the sunlit west face split the frame. Officials and a lector priest (calf-length kilt, diagonal white sash, shaven head, papyrus roll) walk away from the camera toward the corner; a slow tilt ends at z 22 with the arris left of centre (~0.4) and the priests still in frame. |
 | 6 | silhouette | 48 | 12 | 30→28 | **Closing**: a slow push and crane-down from the ENE, straight down-sun (800 m/50 m → 500 m/4.5 m), into the pyramid's shadowed east face. The pyramid's long shadow runs toward the camera. At 500 m the apex stands 15.8° up, above the 15° sun, so the sun disc, visible early in the move, is behind the pyramid at the end. Two officials, a keeper and a laden donkey walk toward the pyramid 38–43 m ahead of the end camera, in the lower frame. |
 
@@ -68,6 +68,39 @@
 - **Nature**: acacia `card_density` 1.0, `disp` 0.6; papyrus #5E7A30; reed plumes buff (#B49A6A); 1500 clustered herbs on the grove floor; the egret comment is corrected; the haul-road kites are removed.
 - **Timing**: 8 / 10 / 12 / 10 / 8 / 12 s. Every animation is keyed in shot-local frames from frame 1 and lasts at least its shot (barge 12 s, sledge and haulers 13 s, priests ~10.6 s, shot-6 walkers ~17 s, cattle grazing 300 frames); none is keyed against film time.
 - **Not done**: no pyramidion glint is claimed (no frame shows one). No compositor glare: the sun disc relies on the final bloom. No noise on the quarry bench edges and no second channel-cut grid. Sycomore bole height is unchanged. Audio items are handled centrally.
+
+## r4 changes (reviews/r3)
+- **Shot 1** (cinema major): the camera is near-locked with a fixed aim (`A1b = A1a + bdir*3`, the camera trucks the same 3 m), so the barge's 13.6 m of travel shows: its stern moves from ~0.25 to ~0.5 of the frame width and the bow leaves frame right. motion_check flags it STATIC (move 0.3 %, measured on the background); the hold is deliberate, and the moving barge is the motion.
+- **Shot 3** (cinema major): instead of the reviewer's west-side camera (from there the statue and pyramid are ~65° apart and cannot share a 28 mm frame; at that position the pyramid apex is off the left edge), the camera moves to the east side, where the statue and pyramid are only ~50° apart. The statue is now ~0.2–0.3 of the width and about 40 % of the frame height, in three-quarter profile, with the crew between it and the pyramid. motion_check: move 5.4 %, pan 5°, no crop of `KingStatue` or `Pyramidion`. The statue granite is lighter (#8A4A3C, roughness 0.4) so it reads on the shaded side.
+- **Shot 3** (history, people, structure minors):
+  - The pourer rides the front of the sledge. The time-caller claps (arm sine, 1 s).
+  - The throne back slab now touches the torso (front face at x −0.2).
+  - The plinth ropes now sit at x 0.45 and 0.95, in front of the throne. The back rope is at x −0.38.
+  - Water-carriers: one carries a shoulder jar and walks in, and two turn to the haulers.
+  - Donkeys, keeper and overseer have moved to the camera (east) side.
+- **Shot 4** (people and structure majors, history minor):
+  - Half-cut blocks are 0.55 m high on a 2.6 × 2.0 m pitch, so the channels are 0.7 m wide.
+  - The men stand at the channel crossings or on block tops, so their legs show.
+  - Strike pose: mallet arm at −1.9 (top of the swing) or −1.45 (mid-swing) for the baked templates. The chisel hand is set low (elbow −0.6). They lean 20°.
+  - The pounder is held two-handed in front, with a 25° lean.
+  - The six floor men nearest the camera are live figures. Their mallet arm swings −1.9 ↔ −1.2 on a 14-frame sine at random phases (checked in bpy: e.g. −1.26/−1.68/−1.84/−1.42 at frames 1/4/8/11).
+  - Six more channel-cut grids across the floor at mixed stages (0.55 m half-cut, 1.1 m channels only, 20 % extracted). A part-cut stepped face on the south side of the floor.
+  - Bench sides are built from ~12 m segments whose cut edge wanders ±0.6 m.
+  - A camera-invisible warm area light (60 × 20 m, 2000 W, ~3500 K) on the sunlit east side throws bounce into the floor.
+  - The end target is shifted 62 m east, so the pyramid sits left of centre and the queens' pyramids are whole in frame.
+- **Nature**:
+  - Sycomores use the toolkit's `crown='lobed'` with lobed leaves, `crown_flat` 0.75, `card_density` 1.2 and `disp` 0.5. Acacias also use `crown='lobed'`.
+  - Trees beyond 450 m of the shot-2 crane use `far_lod` sycomore and acacia templates. 60 card trees are scattered within 450 m.
+  - Papyrus: translucency 0.1, 70 culms, 120 rays. Grove herbs: `cluster_sigma` 3.
+  - A goat flock (7 goats, herdsman in a loincloth; no sheep, since the fat-tailed breed is not Old Kingdom) browses on the harbour mound (in the scene; not confirmed visible in the shot-2 stills).
+- **Shot 2** (cinema minor): the end camera is pulled back 15 m (and 2 m up), so the valley temple is clear of the bottom edge.
+- **Horizon fog** is left to the toolkit clamp (no per-shot fog values in the scene).
+- **Walk arm swing**: no non-hauler walker passes a small `arm_deg`. They use the toolkit default (18°). Only the haulers pass 10, and their arms are posed by `hold(pose='pull')`.
+- **Not done**:
+  - No silt-colour mask on the grove floor (the ground material is shared plateau-wide).
+  - No extra papyrus clumps on dry sand (they would be out of habitat).
+  - No umbel-size or culm-width control (no toolkit parameter).
+  - Shot 2's opening frame still has ~8 % of pixels below 8 (backlit trunks). This was 37 % at one point in this round, with denser near trees.
 
 ## Known weaknesses
 - The statue's face is only blocked in (brow, nose, lips, beard); there are no eyes or ears. Shot 3 sees it in three-quarter rear profile at ~13 m, where the throne back and nemes read more than the face.

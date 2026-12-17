@@ -1146,7 +1146,7 @@ def build(quality):
         # 2: harbour: crane up through the palm grove to reveal valley temple, causeway, pyramid
         W.Shot('harbour', 8, 10, [(0, (1205, 95, Z + 3.0), (900, -30, Z + 18), 50),
                                   (4.5, (1214, 78, Z + 13), (700, -30, Z + 24), 46),
-                                  (10, (1235, 40, Z + 60), (0, 0, 52), 40)],
+                                  (10, (1250, 40, Z + 62), (0, 0, 52), 40)],
                setup=light(-0.75)),
         # 3: the statue transport: statue large on the left third, the crew pulling up the track to the
         #    pyramid on the right third
