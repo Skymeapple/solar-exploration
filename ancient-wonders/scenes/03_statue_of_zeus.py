@@ -19,6 +19,8 @@ SUN_ELEV, SUN_AZ = 18.5, 86.0
 RENDER = dict(exposure=0.0)
 EXT_EXPOSURE = -0.25
 INT_EXPOSURE = 0.9
+# subjects for lib/motion_check.py crop warnings
+SUBJECTS = {'closing': ['Zeus_body', 'Nike_head'], 'detail': ['Nike_head']}
 SIDE_EXPOSURE = 0.7              # shots 6/7: a touch lower-key than the reveal
 INT_SPP = 2.0
 
@@ -274,7 +276,7 @@ def mat_coffer(name):
     L.new(vor.outputs['Distance'], lt.inputs[0])
     mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'
     L.new(lt.outputs[0], mx.inputs['Factor'])
-    mx.inputs['A'].default_value = W.hexc('#1F3F7A'); mx.inputs['B'].default_value = W.hexc('#E2B04A')
+    mx.inputs['A'].default_value = W.hexc('#4A6EA6'); mx.inputs['B'].default_value = W.hexc('#E2B04A')
     L.new(mx.outputs['Result'], p.inputs['Base Color'])
     L.new(lt.outputs[0], p.inputs['Metallic'])
     W._finish_material(m, p.outputs[0], True)
@@ -679,7 +681,8 @@ def relief_heights(U, Zs, figs, wrap_L=None, depth=1.0, fillet=0.03):
         X = UU - u0
         if wrap_L:
             X = (X + wrap_L / 2) % wrap_L - wrap_L / 2
-        rows = np.where(np.abs(X[:, 0]) < (1.45 if kind in ('horse', 'chariot', 'rider') else 0.62) * s)[0]
+        kb = kind.split('|')[0]
+        rows = np.where(np.abs(X[:, 0]) < (1.45 if kb in ('horse', 'chariot', 'rider', 'greek', 'amazon', 'fallen') else 0.62) * s)[0]
         if len(rows) == 0:
             continue
         h, r = relief_any(X[rows], ZZ[rows] - z0, kind, f, s, mantle, seed)
@@ -771,9 +774,103 @@ def horse_field(X, Z, f, s, seed, prance=True):
     return H, REG
 
 
+def fighter_field(X, Z, kind, f, s, seed):
+    """Amazonomachy figures in figure units (1.65*s tall), facing f (+1 = viewer's right).
+    'greek': nude hoplite in a lunge (front leg bent forward, rear leg straight back), crested helmet, round
+    aspis raised on the front arm, spear thrust overhand from the raised rear arm. 'amazon': the same lunge in
+    a short belted chiton with a Phrygian cap and a crescent pelta. 'fallen': a wounded Amazon sunk to the
+    ground on one arm, the other raised, her shield lying beside her."""
+    rnd = random.Random(seed)
+    X = X / s * f; Z = Z / s
+    H = np.zeros(X.shape); REG = np.full(X.shape, -1, np.int8)
+
+    def put(h, reg):
+        m = h > H
+        H[m] = h[m]; REG[m] = reg
+    if kind == 'fallen':
+        put(_ell(X, Z, -0.22, 0.1, 0.27, 0.06, 0.07), R_OCHRE)                          # shield on the ground
+        for a, b, c in (((-0.35, 0.2), (-0.62, 0.3), (-0.95, 0.07)), ((-0.35, 0.17), (-0.7, 0.13), (-1.02, 0.05))):
+            put(_cap(X, Z, a, b, 0.07, 0.11), R_MARBLE)
+            put(_cap(X, Z, b, c, 0.05, 0.105), R_MARBLE)
+        put(_ell(X, Z, -0.33, 0.22, 0.17, 0.11, 0.115), R_RED)                          # chiton over the hips
+        t_, _ = _rell(X, Z, -0.05, 0.36, 0.27, 0.12, 0.42, 0.12)
+        put(t_, R_MARBLE)                                                                # torso, rising to the head
+        put(_cap(X, Z, (0.14, 0.47), (0.22, 0.26), 0.045, 0.125), R_MARBLE)              # propping arm
+        put(_cap(X, Z, (0.22, 0.26), (0.3, 0.06), 0.04, 0.12), R_MARBLE)
+        put(_cap(X, Z, (0.1, 0.5), (0.28, 0.76), 0.042, 0.13), R_MARBLE)                 # raised arm, pleading
+        put(_cap(X, Z, (0.28, 0.76), (0.36, 0.98), 0.036, 0.135), R_MARBLE)
+        put(_ell(X, Z, 0.3, 0.6, 0.085, 0.095, 0.13), R_MARBLE)                          # head, bowed
+        put(_ell(X, Z, 0.27, 0.66, 0.09, 0.07, 0.125), R_BLUE)                           # cap
+        H = np.clip(H, 0, None) * s
+        REG[H < 0.003] = -1
+        return H, REG
+    amazon = kind == 'amazon'
+    lean = rnd.uniform(0.25, 0.4)
+    kx = rnd.uniform(0.32, 0.4)                                                          # front knee
+    ax_ = -rnd.uniform(0.5, 0.6)                                                         # rear foot
+    # legs: front leg bent forward ~35-45 deg, rear leg straight back
+    put(_cap(X, Z, (0.05, 0.86), (kx, 0.52), 0.075, 0.115), R_MARBLE)
+    put(_cap(X, Z, (kx, 0.52), (kx + 0.05, 0.07), 0.055, 0.11), R_MARBLE)
+    put(_ell(X, Z, kx + 0.1, 0.035, 0.08, 0.032, 0.09), R_MARBLE)
+    put(_cap(X, Z, (-0.04, 0.86), (ax_ * 0.5, 0.46), 0.072, 0.105), R_MARBLE)
+    put(_cap(X, Z, (ax_ * 0.5, 0.46), (ax_, 0.08), 0.052, 0.1), R_MARBLE)
+    put(_ell(X, Z, ax_ - 0.03, 0.035, 0.075, 0.03, 0.085), R_MARBLE)
+    put(_ell(X, Z, 0.0, 0.88, 0.16, 0.11, 0.115), R_MARBLE)                              # pelvis
+    t_, _ = _rell(X, Z, 0.08 + 0.1 * lean, 1.12, 0.18, 0.27, -lean, 0.125)
+    put(t_, R_MARBLE)                                                                    # torso leaning in
+    sx = 0.14 + 0.25 * lean
+    if amazon:                                                                           # short belted chiton
+        sk = _ell(X, Z, 0.03, 0.78, 0.24, 0.17, 0.13)
+        put(np.where(Z > 0.62, sk, 0), R_RED)
+        tc, _ = _rell(X, Z, 0.08 + 0.1 * lean, 1.14, 0.19, 0.22, -lean, 0.13)
+        put(np.where(Z > 1.0, tc, 0), R_RED)
+        H += np.where(REG == R_RED, _folds((X - 0.3 * Z) / 0.045, 0.006), 0)
+    # head and headgear
+    hx, hz = sx + 0.1, 1.5
+    put(_ell(X, Z, hx, hz, 0.08, 0.1, 0.135), R_MARBLE)
+    if amazon:
+        cp, _ = _rell(X, Z, hx - 0.01, hz + 0.08, 0.1, 0.075, 0.5, 0.14)
+        put(cp, R_BLUE)                                                                  # Phrygian cap
+        put(_ell(X, Z, hx + 0.05, hz + 0.13, 0.04, 0.03, 0.14), R_BLUE)
+        put(_cap(X, Z, (hx - 0.08, hz - 0.02), (hx - 0.12, hz - 0.17), 0.03, 0.12), R_HAIR)
+    else:
+        put(_ell(X, Z, hx - 0.01, hz + 0.04, 0.092, 0.085, 0.14), R_HAIR)               # helmet bowl
+        put(_cap(X, Z, (hx - 0.16, hz + 0.1), (hx + 0.04, hz + 0.17), 0.035, 0.145), R_OCHRE)   # crest
+    # spear arm raised back, thrusting overhand
+    sh = (sx - 0.06, 1.33)
+    el = (sx - 0.26, 1.47)
+    hd = (sx - 0.12, 1.64)
+    put(_cap(X, Z, sh, el, 0.05, 0.12), R_MARBLE)
+    put(_cap(X, Z, el, hd, 0.042, 0.125), R_MARBLE)
+    d_ = np.array((0.86, -0.5)); h_ = np.array(hd)
+    put(_cap(X, Z, tuple(h_ - 0.5 * d_), tuple(h_ + rnd.uniform(0.95, 1.15) * d_), 0.013, 0.15), R_OCHRE)
+    # shield arm forward, shield raised
+    put(_cap(X, Z, (sx + 0.04, 1.3), (sx + 0.2, 1.18), 0.05, 0.12), R_MARBLE)
+    if amazon:                                                                           # crescent pelta
+        cx_, cz_ = sx + 0.26, 1.3
+        pel = _ell(X, Z, cx_, cz_, 0.2, 0.17, 0.155)
+        cut = _ell(X, Z, cx_, cz_ + 0.15, 0.12, 0.09, 1.0) > 0
+        put(np.where(cut, 0, pel), R_OCHRE)
+    else:                                                                                # round aspis with rim
+        cx_, cz_ = sx + 0.28, 1.17
+        rr = np.sqrt((X - cx_) ** 2 + (Z - cz_) ** 2)
+        asp = 0.15 * np.clip(1 - (rr / 0.27) ** 2, 0, None) ** 0.25 + 0.012 * np.clip(1 - np.abs(rr - 0.25) / 0.02, 0, 1)
+        put(asp, R_OCHRE)
+    H = np.clip(H, 0, None) * s
+    REG[H < 0.003] = -1
+    return H, REG
+
+
 def relief_any(X, Z, kind, f, s, mantle, seed):
     """relief_field plus horse teams: 'horse', 'chariot' (Helios: horse, wheel and driver) and 'rider'
-    (Selene sitting side-saddle)."""
+    (Selene sitting side-saddle); fighter_field kinds 'greek', 'amazon', 'fallen'. A '|n' suffix narrows the
+    figure to 0.74 of its width (a three-quarter turn)."""
+    if '|' in kind:
+        kind, mod = kind.split('|', 1)
+        if 'n' in mod:
+            X = X / 0.74
+    if kind in ('greek', 'amazon', 'fallen'):
+        return fighter_field(X, Z, kind, f, s, seed)
     if kind not in ('horse', 'chariot', 'rider'):
         return relief_field(X, Z, kind, f, s, mantle, seed)
     H, REG = horse_field(X - 0.25 * s * f, Z, f, s, seed, prance=kind != 'rider')
@@ -816,9 +913,11 @@ def lion_couchant(name, mat, s=1.0):
             th = 2 * math.pi * (k + 0.5 * ring) / n_
             c = Vector((rx, rr * math.cos(th), 0.42 + rr * 1.02 * math.sin(th)))
             d = Vector((-0.6, math.cos(th) * 0.55, math.sin(th) * 0.55 - 0.25)).normalized()
-            q = d.to_track_quat('X', 'Z').to_matrix().to_4x4()
-            a.ell(c, (0.075, 0.045, 0.032), q, sub=1)
-    a.ell((0.5, 0, 0.27), (0.1, 0.13, 0.12), sub=2)                              # chest ruff
+            # r4: elongated swept tube locks (length ~3x width), curling at the tip
+            side = Vector((0, -math.sin(th), math.cos(th)))
+            pts_ = [c - d * 0.04, c + d * 0.05, c + d * 0.12 + side * 0.02 * (1 if k % 2 else -1)]
+            a.tube(pts_, [0.026, 0.024, 0.012], 8)
+    a.ell((0.5, 0, 0.31), (0.08, 0.11, 0.09), sub=2)                             # chest ruff (raised: forelegs show)
     a.tube([(-0.5, 0.0, 0.2), (-0.55, 0.2, 0.06), (-0.25, 0.26, 0.04), (0.05, 0.25, 0.05)], [0.03, 0.025, 0.022, 0.03], 6)
     det = a.obj(name + '_d', mat, smooth=True)
     ob = W.join([body, det], name)
@@ -832,6 +931,7 @@ def lion_couchant(name, mat, s=1.0):
     for sd in (-1, 1):
         b.ell((0.47, sd * 0.12, 0.56), (0.035, 0.045, 0.055), sub=1)             # ears
         b.ell((0.6, sd * 0.065, 0.415), (0.02, 0.025, 0.012), sub=1)             # eye ridge
+        b.tube([(0.42, sd * 0.13, 0.17), (0.6, sd * 0.13, 0.1), (0.76, sd * 0.13, 0.07)], [0.06, 0.05, 0.05], 10)  # forelegs
         b.ell((0.84, sd * 0.13, 0.06), (0.12, 0.085, 0.065), sub=2)              # forepaws (1.5x)
         for t in (-1, 0, 1):
             b.ell((0.94, sd * 0.13 + t * 0.045, 0.04), (0.03, 0.025, 0.03), sub=1)   # toes
@@ -1204,10 +1304,23 @@ def build_cella(M):
     fo = bpy.data.objects.new('CellaFill', fd); W.link(fo, col)
     fo.location = (CX1 - 0.3, 0, SZ + 4.5)
     fo.rotation_euler = Vector((-1, 0, 0.12)).to_track_quat('-Z', 'Y').to_euler()
-    sk = bpy.data.lights.new('CeilingSkyBounce', 'AREA'); sk.shape = 'RECTANGLE'; sk.size = 22.0; sk.size_y = 6.0
-    sk.energy = 28.0; sk.color = (0.72, 0.82, 1.0)
+    # broad up-facing card under the beams: daylight from the door bounced off the floor onto the ceiling
+    # (r4: 28 -> 200 W and 8 x 26 m so the coffers and beams no longer crush to black)
+    sk = bpy.data.lights.new('CeilingSkyBounce', 'AREA'); sk.shape = 'RECTANGLE'; sk.size = 26.0; sk.size_y = 8.0
+    sk.energy = 200.0; sk.color = (0.85, 0.88, 1.0)
     sko = bpy.data.objects.new('CeilingSkyBounce', sk); W.link(sko, col)
-    sko.location = ((CX0 + CX1) / 2 + 2, 0, BEAM_Z - 0.4)
+    sko.location = ((CX0 + CX1) / 2, 0, BEAM_Z - 0.4)
+    sko.rotation_euler = (math.pi, 0, 0)          # faces up
+    # sun patch: the low morning sun (elev 18.5 deg) through the great door lays a warm slab of light on the
+    # floor in front of the pool. A low, narrow area light stands in for the sun beam through the door.
+    sp = bpy.data.lights.new('SunPatch', 'AREA'); sp.shape = 'RECTANGLE'; sp.size = 5.0; sp.size_y = 2.5
+    sp.energy = 70.0; sp.color = W.blackbody_rgb(5500)
+    try:
+        sp.spread = math.radians(25)
+    except Exception:
+        pass
+    spo = bpy.data.objects.new('SunPatch', sp); W.link(spo, col)
+    spo.location = (7.2, 0.0, SZ + 0.35)
     # head key: warm lamplight from above and to the statue's right-front (the south-gallery lamps), so the
     # face is modelled by top-side light (shadowed sockets, lit brow and beard) rather than lit from below
     hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.2
@@ -1229,7 +1342,7 @@ def build_cella(M):
     nike_c = U(0.31, -0.215, 0.42)
     nko.location = nike_c + Vector((1.8, -3.0, 2.4))
     nko.rotation_euler = (nike_c - nko.location).to_track_quat('-Z', 'Y').to_euler()
-    for o_ in (ao, fo, sko, hko, nko, rmo):
+    for o_ in (ao, fo, sko, hko, nko, rmo, spo):
         o_.visible_camera = False
         o_.visible_glossy = o_ in (ao, hko, nko)
 
@@ -1258,16 +1371,23 @@ def build_statue(M):
     # relief (Paus. 5.11.8): the birth of Aphrodite among the gods, framed by Helios driving his chariot up
     # (viewer's left) and Selene riding down (right). Gold figures in a height field on the dark stone.
     rmats = [M['gold_relief'], M['blackstone'], gold, M['gold_bronze'], gold, gold, M['gold_hair']]
-    sF = 0.6 / 1.65
-    comp = [(-2.72, 'chariot', 1.0), (-1.9, 'draped', 0.5), (-1.48, 'female', 0.4), (-1.06, 'hermes', 0.9),
-            (-0.66, 'female', 0.7), (-0.27, 'thanatos', 1.0), (0.02, 'female', 0.0), (0.3, 'female', -1.0),
-            (0.7, 'draped', -0.5), (1.1, 'female', -0.4), (1.5, 'veiled', -0.6), (1.92, 'draped', -0.8),
-            (2.72, 'rider', -1.0)]
+    # r4: smaller figures (0.5 m) in overlapping pairs and threes (spacing ~0.75 of a figure width, every other
+    # figure narrowed to a three-quarter turn), heads turned toward the centre, where Eros receives Aphrodite
+    # rising from the sea and Peitho crowns her, that group 1.25x; Helios' team fills two slots at the left.
+    sF = 0.5 / 1.65
+    comp = [(-2.62, 'chariot', 1.0, 1.0),
+            (-1.98, 'draped', 0.6, 1.0), (-1.84, 'female|n', 0.9, 1.0), (-1.68, 'hermes', 0.5, 1.0),
+            (-1.3, 'female', 0.7, 1.0), (-1.15, 'draped|n', 1.0, 1.0),
+            (-0.82, 'veiled|n', 0.6, 1.0), (-0.68, 'female', 0.9, 1.0), (-0.53, 'draped|n', 0.4, 1.0),
+            (-0.24, 'thanatos', 1.0, 1.25), (0.02, 'female', 0.0, 1.25), (0.25, 'female|n', -0.8, 1.25),
+            (0.55, 'draped', -0.6, 1.0), (0.7, 'female|n', -1.0, 1.0),
+            (1.02, 'hermes', -0.9, 1.0), (1.17, 'female', -0.3, 1.0), (1.31, 'draped|n', -0.7, 1.0),
+            (1.66, 'veiled', -0.5, 1.0), (1.81, 'female|n', -1.0, 1.0), (1.96, 'draped', 0.3, 1.0),
+            (2.62, 'rider', -1.0, 1.0)]
     figs = []
-    for i, (u, kind, f) in enumerate(comp):
-        sc_ = sF * (1.06 if (kind == 'female' and f == 0.0) else 1.0)
-        z0 = 0.035 if (kind == 'female' and f == 0.0) else 0.004               # Aphrodite rising
-        figs.append((u, z0, kind, f, sc_, MANTLES[i % 3], 3000 + i * 7))
+    for i, (u, kind, f, k) in enumerate(comp):
+        z0 = 0.004 if not (kind == 'female' and f == 0.0) else 0.02                    # Aphrodite rising
+        figs.append((u, z0, kind, f, sF * k, MANTLES[i % 3], 3000 + i * 7))
     br = plane_relief('BaseRelief', (BASE_X1 + 0.004, 0.0, SZ + 0.22), (1, 0, 0), 2 * BASE_Y - 0.4, 0.66, figs, rmats,
                       cell=0.006, depth=1.0, fillet=0.012)
     relink(br, col)
@@ -1278,16 +1398,13 @@ def build_statue(M):
     W.box('FootstoolTop', (fx1 - fx0 + 0.1, 4.1, 0.18), ((fx0 + fx1) / 2, 0, BZ + 0.71), gold)
     # footstool front: Theseus and the Athenians fighting the Amazons (Paus. 5.11.7), gold on ebony
     fmats = [M['footstool_relief'], ebony, gold, M['gold_bronze'], gold, gold, M['gold_hair']]
+    # r4: duels of lunging fighters overlapping 20-30 %, spears crossing over the shields; at the centre
+    # Theseus strides over a fallen Amazon
     sA = 0.48 / 1.65
-    figs = []
-    for i in range(11):
-        u = -1.68 + i * 0.336
-        pair = i // 2
-        if i % 2 == 0:
-            kind, f = ('hermes' if pair % 2 == 0 else 'draped'), 1.0
-        else:
-            kind, f = ('female' if pair != 2 else 'rider'), -1.0
-        figs.append((u + (0.06 if i % 2 else -0.04), 0.004, kind, f, sA, MANTLES[i % 3], 4100 + i * 11))
+    comp = [(-1.62, 'greek', 1.0), (-1.32, 'amazon', -1.0), (-1.0, 'amazon', 1.0), (-0.7, 'greek', -1.0),
+            (-0.22, 'greek', 1.0), (0.12, 'fallen', -1.0), (0.55, 'greek', 1.0), (0.86, 'amazon', -1.0),
+            (1.3, 'amazon', 1.0), (1.6, 'greek', -1.0)]
+    figs = [(u, 0.004, kind, f, sA, MANTLES[i % 3], 4100 + i * 11) for i, (u, kind, f) in enumerate(comp)]
     fr = plane_relief('FootstoolFrieze', (fx1 + 0.004, 0.0, BZ + 0.04), (1, 0, 0), 3.9, 0.55, figs, fmats,
                       cell=0.0045, depth=1.0, fillet=0.008)
     relink(fr, col)
@@ -1653,7 +1770,7 @@ class HeadFrame:
             for s in (-1, 1):
                 for u0 in us:
                     u0s = s * u0 + rnd.uniform(-0.02, 0.02)
-                    v0 = self.beard_top(u0) if v0_ is None else (v0_ + (0.05 if (v0_ == 0.3 and u0 < 0.35) else 0.0))
+                    v0 = self.beard_top(u0) if v0_ is None else (v0_ + ((0.09 if u0 < 0.25 else 0.05) if (v0_ == 0.3 and u0 < 0.4) else 0.0))
                     ph = rnd.uniform(0, 6.3)
                     # convex U-shaped lower edge: locks shorten toward the sides
                     LL = L * rnd.uniform(0.92, 1.08) * (1 - 0.38 * u0 * u0 if v0_ is not None else 1.0)
@@ -1676,7 +1793,7 @@ class HeadFrame:
             v = 0.1 + vi * 0.075
             for ui in range(11):
                 u = -1.0 + ui * 0.2
-                if v < self.beard_top(u) + 0.04 or (abs(u) < 0.36 and v < 0.3):
+                if v < self.beard_top(u) + 0.04 or (abs(u) < 0.5 and v < 0.36):
                     continue
                 if v > 1.05 - 0.3 * u * u:                  # inside the U
                     continue
@@ -1890,15 +2007,15 @@ def build_zeus(M, col):
         ('chin', (0.04, 0, 0.74), 0.03),
         ('shL', (-0.01, 0.185, 0.615), 0.062), ('elL', (0.02, 0.37, 0.47), 0.044), ('haL', (0.10, 0.42, 0.58), 0.036),
         ('shR', (-0.01, -0.185, 0.615), 0.062), ('elR', (0.06, -0.26, 0.35), 0.044), ('haR', (0.285, -0.212, 0.222), 0.034),
-        ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.398), 0.042), ('toL', (0.60, 0.14, -0.463), 0.034),
-        ('hipR', (0.03, -0.10, 0.10), 0.1), ('knR', (0.47, -0.125, 0.07), 0.068), ('anR', (0.53, -0.13, -0.398), 0.042), ('toR', (0.66, -0.14, -0.463), 0.034),
+        ('hipL', (0.03, 0.10, 0.10), 0.1), ('knL', (0.45, 0.125, 0.07), 0.068), ('anL', (0.47, 0.13, -0.398), 0.034),
+        ('hipR', (0.03, -0.10, 0.10), 0.1), ('knR', (0.47, -0.125, 0.07), 0.068), ('anR', (0.53, -0.13, -0.398), 0.034),
     ]
     names = [j[0] for j in J]
     pos = {j[0]: U(*j[1]) for j in J}
     E = [('pelvis', 'waist'), ('waist', 'chest'), ('chest', 'neckb'), ('neckb', 'neck'), ('neck', 'head'), ('head', 'crown'),
          ('head', 'chin'), ('neckb', 'shL'), ('shL', 'elL'), ('elL', 'haL'), ('neckb', 'shR'), ('shR', 'elR'), ('elR', 'haR'),
-         ('pelvis', 'hipL'), ('hipL', 'knL'), ('knL', 'anL'), ('anL', 'toL'), ('pelvis', 'hipR'), ('hipR', 'knR'),
-         ('knR', 'anR'), ('anR', 'toR')]
+         ('pelvis', 'hipL'), ('hipL', 'knL'), ('knL', 'anL'), ('pelvis', 'hipR'), ('hipR', 'knR'),
+         ('knR', 'anR')]      # feet are built separately below (lofted wedge + toes, own fine remesh)
     radii = [tuple(r * K for r in j[2]) if isinstance(j[2], tuple) else j[2] * K for j in J]
     body = W.skeleton_statue('Zeus_body', [tuple(pos[n]) for n in names], [(names.index(a), names.index(b)) for a, b in E],
                              radii, ivory, subdiv=2, collection=col)
@@ -2001,16 +2118,32 @@ def build_zeus(M, col):
         sa.tube(ring, [0.0055 * K] * 17, 8)
         sa.tube([U(ax - 0.052, y0, SOLE_TOP + 0.075), U(ax - 0.06, y0, SOLE_TOP + 0.03), U(ax - 0.05, y0, SOLE_TOP)], [0.005 * K] * 3, 8)
         sa.ell(U(xi + 0.004, y0, SOLE_TOP + 0.056), (0.01 * K, 0.012 * K, 0.004 * K), sub=2)
+        # r4 foot: the shin tapers to a slim ankle (0.6x the calf) with malleoli; a wedge lofted from the ankle
+        # ring to the toe line (half-height 0.045 -> 0.012 U, half-width 0.034 -> 0.043 U) with a rounded heel;
+        # toes are tubes rooted 0.02 U inside the wedge. The foot is remeshed alone at a fine voxel.
+        toes.tube([U(ax - 0.002, y0, -0.30), U(ax, y0, -0.36), U(ax + 0.002, y0, SOLE_TOP + 0.075)],
+                  [0.042 * K, 0.036 * K, 0.034 * K], 12)                                       # lower shin -> ankle
+        for sm_ in (-1, 1):
+            toes.ell(U(ax - 0.004, y0 + sm_ * 0.03, SOLE_TOP + 0.068), (0.012 * K, 0.008 * K, 0.012 * K), sub=2)  # malleoli
+        toes.ell(U(ax - 0.022, y0, SOLE_TOP + 0.03), (0.03 * K, 0.03 * K, 0.03 * K), sub=3)  # heel
+        tl = tx - 0.012                                                                           # toe line
+        for k in range(9):
+            t = k / 8
+            hz = 0.045 + (0.012 - 0.045) * t
+            hw = 0.034 + (0.043 - 0.034) * t
+            toes.ell(U(ax + (tl - ax) * t, y0 - sd * 0.004 * t, SOLE_TOP + hz * 0.95), (0.03 * K, hw * K, hz * K), sub=3)
         # toes: big toe medial, decreasing outward, with gaps; nail flats
         for k in range(5):
             yy = y0 - sd * 0.03 + sd * k * 0.0155
             xx = tx + 0.014 - k * 0.007 - (0.002 if k == 0 else 0)
             rx, ry, rz = (0.021 if k == 0 else 0.017), (0.011 if k == 0 else 0.0078), (0.0105 if k == 0 else 0.008)
-            toes.ell(U(xx, yy, SOLE_TOP + rz * 0.85), (rx * K, ry * K, rz * K), sub=2)
+            toes.tube([U(tl - 0.02, yy * 0.97 + y0 * 0.03, SOLE_TOP + rz * 1.1), U(xx - rx * 0.4, yy, SOLE_TOP + rz * 0.95),
+                       U(xx + rx * 0.6, yy, SOLE_TOP + rz * 0.8)], [ry * 0.9 * K, ry * 0.78 * K, ry * 0.7 * K], 10)   # gaps between toes
             nails.ell(U(xx + rx * 0.55, yy, SOLE_TOP + rz * 1.55), (rx * 0.42 * K, ry * 0.7 * K, 0.0018 * K), sub=2)
     sa.obj('Zeus_sandal_straps', gold, smooth=True, coll=col)
     sl.obj('Zeus_sandal_soles', gold, coll=col)
-    toes.obj('Zeus_toes', ivory, smooth=True, coll=col)
+    feet_o = toes.obj('Zeus_feet', ivory, smooth=True, coll=col)
+    remesh_smooth(feet_o, 0.012, 2, 0.5)       # 1.2 cm voxels: ~5 across a toe
     nails.obj('Zeus_toenails', M['ivory_nail'], smooth=True, coll=col)
 
     # ---- the himation: wrapped across the lap and both legs, falling in vertical folds ----
@@ -2060,11 +2193,29 @@ def build_zeus(M, col):
             z += 0.004 * math.sin(y * 55 + t * 9) * (1 - u_)
             # front edge follows the knee spheres and recedes between them
             x = xs + (0.035 * knee - 0.03 * math.exp(-(y / 0.07) ** 2)) * t ** 3 + 0.006 * math.sin(y * 40)
-            if i == 12:
-                z -= 0.025 * (1 - knee) + 0.01 * math.sin(y * 70)
             ring.append(U(x, y, z))
         rings.append(ring)
+    # r4: no frilled brim. The front edge turns down over the knees (never more than knee + 0.01 U proud) in
+    # 6 shallow vertical folds springing from the knee crowns, which flare only in the bottom 15 %, and ends
+    # in a rolled hem.
+    last = rings[-1]
+    hem = []
+    for j, dz in enumerate((0.025, 0.05, 0.075, 0.095)):
+        tj = (j + 1) / 4
+        ring = []
+        for k, p_ in enumerate(last):
+            y = -0.21 + 0.42 * k / 40
+            q = (p_ - P0) / K
+            knee = math.exp(-((abs(y) - 0.125) / 0.055) ** 2)
+            fold = math.sin((y + 0.21) / 0.42 * 6 * math.pi) * (0.02 + 0.03 * max(0.0, (tj - 0.85) / 0.15))
+            x = min(q.x + 0.004 * tj, 0.47 + 0.068 + 0.01) + fold * 0.5 * (0.4 + 0.6 * knee)
+            ring.append(U(x, q.y, q.z - dz * (0.55 + 0.45 * knee)))
+        rings.append(ring)
+    for p_ in rings[-1]:
+        hem.append(p_)
     lo_ = loft('Zeus_himation_lapsheet', rings, drape, solid=0.06, coll=col)
+    hm = Acc(); hm.tube(hem[1:-1], [0.0125 * K] * (len(hem) - 2), 8)
+    hm.obj('Zeus_himation_hem', drape, smooth=True, coll=col)
     lo_.modifiers.new('sub', 'SUBSURF').levels = 1
     # curtain hanging between the knees down to the footstool in deep vertical folds
     rings = []
@@ -2294,9 +2445,12 @@ def build_altis(M):
     return spots
 
 
-def add_field_blocks(m, scale=0.0055, amount=0.38):
-    """August Elis: tint the ground by rectangular field blocks (stubble, ploughed earth, vines, threshing
-    floors) -- a Chebyshev Voronoi on world XY mixed over the existing base colour."""
+def add_field_blocks(m, scale=0.0055, amount=0.45):
+    """August Elis: tint the ground by rectangular field blocks (a Chebyshev Voronoi on world XY, rotated 18
+    deg) mixed over the existing base colour. Each block kind has its own texture: harvested stubble in
+    0.6 m stripes (#B9A46A / #9C8752), ploughed earth (#7A5E44) with darker furrows, vineyards as rows of
+    dark vine-stock dots every 2 m on dry soil, and pale fallow/threshing floors. On slopes over ~10 deg a
+    patchy maquis / oak-scrub mask (#5A5A36, 40 %) covers the ground."""
     nt = m.node_tree; n = nt.nodes; L = nt.links
     p = next(nd for nd in n if nd.type == 'BSDF_PRINCIPLED')
     bc = p.inputs['Base Color']
@@ -2308,17 +2462,57 @@ def add_field_blocks(m, scale=0.0055, amount=0.38):
     L.new(tc.outputs['Object'], mp.inputs['Vector'])
     vo = n.new('ShaderNodeTexVoronoi'); vo.distance = 'CHEBYCHEV'; vo.inputs['Scale'].default_value = scale
     L.new(mp.outputs['Vector'], vo.inputs['Vector'])
-    ramp = n.new('ShaderNodeValToRGB'); ramp.color_ramp.interpolation = 'CONSTANT'
-    e = ramp.color_ramp.elements
-    e[0].position = 0.0; e[0].color = W.hexc('#C9B27A')          # harvested stubble
-    e[1].position = 0.35; e[1].color = W.hexc('#8A6A48')         # ploughed
-    e2 = e.new(0.55); e2.color = W.hexc('#6E7A44')               # vines
-    e3 = e.new(0.75); e3.color = W.hexc('#BFB08C')               # threshing floors / fallow
     sepc = n.new('ShaderNodeSeparateColor'); L.new(vo.outputs['Color'], sepc.inputs[0])
-    L.new(sepc.outputs[0], ramp.inputs['Fac'])
-    mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs['Factor'].default_value = amount
-    L.new(src, mx.inputs['A']); L.new(ramp.outputs['Color'], mx.inputs['B'])
-    L.new(mx.outputs['Result'], bc)
+    fid = sepc.outputs[0]
+    sxyz = n.new('ShaderNodeSeparateXYZ'); L.new(mp.outputs['Vector'], sxyz.inputs[0])
+
+    def math_(op, a, b=None):
+        nd = n.new('ShaderNodeMath'); nd.operation = op
+        for i_, v_ in enumerate((a, b)):
+            if v_ is None:
+                continue
+            if isinstance(v_, (int, float)):
+                nd.inputs[i_].default_value = v_
+            else:
+                L.new(v_, nd.inputs[i_])
+        return nd.outputs[0]
+
+    def mix_(fac, a, b):
+        nd = n.new('ShaderNodeMix'); nd.data_type = 'RGBA'
+        if isinstance(fac, (int, float)):
+            nd.inputs['Factor'].default_value = fac
+        else:
+            L.new(fac, nd.inputs['Factor'])
+        for key, v_ in (('A', a), ('B', b)):
+            if isinstance(v_, str):
+                nd.inputs[key].default_value = W.hexc(v_)
+            else:
+                L.new(v_, nd.inputs[key])
+        return nd.outputs['Result']
+    # 0.6 m stripes across each block (stubble rows / plough furrows)
+    stripe = math_('GREATER_THAN', math_('SINE', math_('MULTIPLY', sxyz.outputs['X'], 2 * math.pi / 0.6)), 0.0)
+    # vine stocks: dots on a 2 m grid
+    gx = math_('SUBTRACT', math_('FRACT', math_('MULTIPLY', sxyz.outputs['X'], 0.5)), 0.5)
+    gy = math_('SUBTRACT', math_('FRACT', math_('MULTIPLY', sxyz.outputs['Y'], 0.5)), 0.5)
+    dot = math_('LESS_THAN', math_('ADD', math_('MULTIPLY', gx, gx), math_('MULTIPLY', gy, gy)), 0.045)
+    stub = mix_(stripe, '#B9A46A', '#9C8752')
+    plough = mix_(stripe, '#7A5E44', '#684E38')
+    vine = mix_(dot, '#A8936A', '#3E4A28')
+    col_ = mix_(math_('LESS_THAN', fid, 0.75), '#BFB08C', vine)
+    col_ = mix_(math_('LESS_THAN', fid, 0.55), col_, plough)
+    col_ = mix_(math_('LESS_THAN', fid, 0.35), col_, stub)
+    out = mix_(amount, src, col_)
+    # maquis / oak scrub on slopes steeper than ~10 deg, patchy
+    geo = n.new('ShaderNodeNewGeometry')
+    nz = n.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Normal'], nz.inputs[0])
+    slope = math_('MULTIPLY', math_('SUBTRACT', 0.985, nz.outputs['Z']), 1.0 / 0.012)
+    slope = math_('MINIMUM', math_('MAXIMUM', slope, 0.0), 1.0)
+    nn = n.new('ShaderNodeTexNoise'); nn.inputs['Scale'].default_value = 0.05; nn.inputs['Detail'].default_value = 4
+    L.new(tc.outputs['Object'], nn.inputs['Vector'])
+    patch = math_('MINIMUM', math_('MAXIMUM', math_('MULTIPLY', math_('SUBTRACT', nn.outputs['Fac'], 0.42), 6.0), 0.0), 1.0)
+    scrub = math_('MULTIPLY', math_('MULTIPLY', slope, patch), 0.4)
+    out = mix_(scrub, out, '#5A5A36')
+    L.new(out, bc)
 
 
 def build_vegetation(M):
@@ -2326,11 +2520,12 @@ def build_vegetation(M):
     bark = M['bark']
     plane_l = W.mat_leaf('PlaneLeaf', '#556B2C', var_color='#6F8236')
     olive_l = W.mat_leaf('OliveLeaf', '#7C8463', var_color='#9AA07E', under_color='#B9BCA4')
-    poplar_l = W.mat_leaf('WhitePoplarLeaf', '#71834F', var_color='#8A9A66', translucency=0.45, under_color='#C8CEC0')
+    poplar_l = W.mat_leaf('WhitePoplarLeaf', '#6E7A52', var_color='#84906A', translucency=0.45, under_color='#D8DCD0')
     pine_l = W.mat_leaf('PineNeedle', '#56692E', var_color='#6E7E3C')
     cyp_l = W.mat_leaf('CypLeaf', '#2F3D22', var_color='#3E4C2A')
     olean_l = W.mat_leaf('OleanderLeaf', '#4E6A30', var_color='#C7708A')
-    planes = [W.make_tree('Plane%d' % i, height=random.uniform(16, 20), crown_r=7.5, kind='broadleaf', seed=60 + i, mats=(M['plane_bark'], plane_l), trunk_r=0.55, clumps=18) for i in range(3)]
+    planes = [W.make_tree('Plane%d' % i, height=random.uniform(16, 20), crown_r=7.5, kind='broadleaf', seed=60 + i, mats=(M['plane_bark'], plane_l), trunk_r=0.55, clumps=18,
+                           crown='lobed', leaf_shape='lobed') for i in range(3)]
     olives = [W.make_tree('WildOlive%d' % i, height=random.uniform(5.5, 7), crown_r=3.6, kind='olive', seed=70 + i, mats=(bark, olive_l), trunk_r=0.3) for i in range(3)]
     poplars = [W.make_tree('WhitePoplar%d' % i, height=random.uniform(15, 19), crown_r=5.5, kind='white_poplar', seed=80 + i, mats=(M['poplar_bark'], poplar_l), trunk_r=0.45) for i in range(2)]
     pines = [W.make_tree('AleppoPine%d' % i, height=random.uniform(10, 14), crown_r=4.5, kind='pine', seed=90 + i, mats=(bark, pine_l), trunk_r=0.35) for i in range(3)]
@@ -2341,7 +2536,16 @@ def build_vegetation(M):
             for i in range(2)]
     olives_far = [W.make_tree('GroveOlive%d' % i, height=random.uniform(5, 6.5), crown_r=3.2, kind='olive', seed=74 + i, mats=(bark, olive_l), trunk_r=0.28, card_density=0.4) for i in range(2)]
     reeds = [W.make_reeds('Reeds%d' % i, n=80, radius=2.4, height=2.6, mat=W.mat_leaf('Reed', '#8A8A4A', var_color='#B0A060'), seed=110 + i) for i in range(2)]
-    for o in planes + olives + poplars + pines + cyps + oleanders + reeds + olives_far + oaks:
+    # far LOD templates (solid crown masses, no cards) for the hill scatters beyond ~400 m
+    lod_s = W.lod_crown_scale(4.0, 1100, lens=24, res_x=1280)
+    pines_lod = [W.make_tree('AleppoPineLOD%d' % i, height=random.uniform(10, 13), crown_r=4.5, kind='pine', seed=140 + i,
+                             mats=(bark, pine_l), trunk_r=0.35, far_lod=True, lod_scale=lod_s) for i in range(2)]
+    olives_lod = [W.make_tree('OliveLOD%d' % i, height=6, crown_r=3.4, kind='olive', seed=150 + i,
+                              mats=(bark, olive_l), trunk_r=0.3, far_lod=True, lod_scale=lod_s) for i in range(2)]
+    scrub_l = W.mat_leaf('ScrubOakLeaf', '#4E5432', var_color='#62663E')
+    scrub_lod = [W.make_tree('ScrubOakLOD%d' % i, height=random.uniform(3.5, 5.5), crown_r=3.2, kind='multistem', seed=160 + i,
+                             mats=(bark, scrub_l), trunk_r=0.12, far_lod=True, lod_scale=lod_s) for i in range(3)]
+    for o in planes + olives + poplars + pines + cyps + oleanders + reeds + olives_far + oaks + pines_lod + olives_lod + scrub_lod:
         W.hide_template(o)
 
     def avoid(x, y):
@@ -2423,7 +2627,19 @@ def build_vegetation(M):
 
     def south(r):
         return r.uniform(-2500, 2500), r.uniform(-1600, -700)
-    W.scatter(pines * 2 + olives, 900, south, height_fn, seed=11, scale=(0.9, 1.3), collection=col)
+    W.scatter(pines_lod * 2 + olives_lod, 900, south, height_fn, seed=11, scale=(0.9, 1.3), collection=col)
+    # oak scrub / maquis clumps on the Elis hills (north, west, east and across the Alpheios), all > 600 m away
+    def hills(r):
+        k = r.random()
+        if k < 0.4:
+            return r.uniform(-1800, 2000), r.uniform(950, 2200)
+        if k < 0.6:
+            return r.uniform(-2400, -1100), r.uniform(-650, 900)
+        if k < 0.8:
+            return r.uniform(1400, 2600), r.uniform(-650, 900)
+        return r.uniform(-2500, 2500), r.uniform(-1900, -1150)
+    W.scatter(scrub_lod, 3000, hills, height_fn, seed=13, scale=(0.8, 1.4), collection=col, mode='cluster',
+              cluster_sigma=40.0)
 
 
 def build_people(M):
@@ -2433,7 +2649,7 @@ def build_people(M):
     cloths = ['#D9CDB0', '#E4DCCB', '#D9CDB0', '#C9B894', '#8E4A3E', '#B8975A', '#56688A', '#E4DCCB', '#7A6048']   # mostly undyed
     rnd = random.Random(7)
 
-    def pilgrim(name, seed, kind='pilgrim', pose=None):
+    def pilgrim(name, seed, kind='pilgrim', pose=None, hs='greek_short'):
         r = random.Random(seed)
         if pose == 'orans':     # Greek prayer: both arms raised forward, palms out (Berlin 'Praying Boy')
             g = r.choice(['himation', 'chiton'])
@@ -2442,7 +2658,7 @@ def build_people(M):
                                hair=r.choice(['#1A1410', '#2A1C12', '#3A2A1C']), hair_style='cropped', sandals=True,
                                pose=None, mats_cache=mc, collection=col, seed=seed)
             for sd_ in ('L', 'R'):
-                W._arm_pose(p_, sd_, (-2.0, -0.28, 0.0), (-0.6, 0.0, 0.0))
+                W._arm_pose(p_, sd_, (-1.55, -0.22, 0.0), (-0.5, 0.0, 0.0))   # forearms ~25 deg apart in a V
             return p_
         if pose is None:
             pose = r.choice([None, None, 'arm_forward', 'hand_on_hip', 'greet'])
@@ -2460,7 +2676,7 @@ def build_people(M):
                              cloth2=r.choice(cloths) if g == 'himation' else None,
                              cloak_color=r.choice(cloths) if (g == 'chiton' and r.random() < 0.5) else None,
                              beard=r.random() < 0.8, hair=r.choice(['#1A1410', '#2A1C12', '#3A2A1C']),
-                             hair_style='greek_short', sandals=r.random() < 0.7, pose=pose,
+                             hair_style=hs, sandals=r.random() < 0.7, pose=pose,
                              headgear=r.choice([None, None, None, 'petasos', 'fillet']), headgear_color='#8A6A3A',
                              belt_color='#6B4A2E' if r.random() < 0.4 else None, mats_cache=mc, collection=col, seed=seed)
     # walkers on the ramp and the east forecourt (shot 2)
@@ -2476,7 +2692,7 @@ def build_people(M):
     # pilgrims entering the cella through the door (shot 3 silhouettes)
     for i in range(3):
         y = (-0.8, 0.7, -0.1)[i]
-        p = pilgrim('Entrant%d' % i, 150 + i)
+        p = pilgrim('Entrant%d' % i, 150 + i, hs='cropped')
         W.walk(p, [(CX1 + 4.5 + i * 1.6, y, SZ), (CX1 - 9, y * 0.5, SZ)], speed=0.75)
     # static crowds outside (baked & instanced)
     statics = [W.bake_person(pilgrim('Stat%d' % i, 200 + i, 'hellanodikes' if i == 0 else ('priest' if i == 1 else 'pilgrim')),
@@ -2519,8 +2735,8 @@ def build_people(M):
     for (x, y, r, k) in [(9.4, -2.7, -80, 3), (9.6, 0.4, -95, 4), (-6.5, 5.0, -150, 6), (11.5, -4.8, -70, 7),
                          (4.6, -5.2, -60, 8)]:
         W.instance(statics[k], (x, y, SZ), (0, 0, math.radians(r)), 1.0, col)
-    # pilgrims praying with raised hands in the north aisle (foreground of the closing shot)
-    for (x, y, r, k) in [(2.4, 3.45, -74, 0), (1.15, 3.62, -71, 1), (-0.2, 3.5, -70, 1)]:
+    # pilgrims praying with raised hands at the south-east pool corner (foreground of the closing shot)
+    for (x, y, r, k) in [(6.5, -3.6, -103, 0), (5.8, -4.25, -100, 1), (6.85, -4.0, -98, 1)]:
         W.instance(prayers[k], (x, y, SZ), (0, 0, math.radians(r)), 1.0, col)
     W.instance(statics[5], (2.0, 5.2, SZ), (0, 0, math.radians(-110)), 1.0, col)
 
@@ -2591,7 +2807,7 @@ def build(quality):
     M['ochre'] = W.mat('PaintOchre', '#C99A3A', rough=0.6)
     M['triglyph'] = W.mat('TriglyphBlue', '#1B2436', rough=0.55)
     M['eggdart'] = mat_bands('EggDart', '#A8322A', '#1F4E9A', period=0.36)
-    M['ceiling_wood'] = W.mat('CeilingWood', '#4A3020', rough=0.7, var=0.15, var_scale=4)
+    M['ceiling_wood'] = W.mat('CeilingWood', '#8A6A4A', rough=0.7, var=0.15, var_scale=4)
     M['coffer'] = mat_coffer('Coffers')
     M['bronze'] = W.mat('Bronze', '#8C5A2B', rough=0.35, metal=1.0, var=0.15, var_scale=3)
     M['bronze_dark'] = W.mat('BronzeDark', '#5A3A1E', rough=0.4, metal=1.0)
@@ -2633,7 +2849,7 @@ def build(quality):
     M['terracotta_paint'] = W.mat('TerracottaPaint', '#B8663E', rough=0.6, var=0.3, var_scale=4, var_color='#1A1A1A')
     M['wood_paint'] = W.mat('PaintedWood', '#6B3A22', rough=0.7, var=0.3, var_scale=2, var_color='#1F4E9A')
     M['bark'] = W.mat('Bark', '#5A4A3A', 0.9)
-    M['plane_bark'] = W.mat('PlaneBark', '#9A9278', 0.85, var=0.4, var_scale=3, var_color='#6E6A50')
+    M['plane_bark'] = W.mat('PlaneBark', '#8E866C', 0.85, var=0.55, var_scale=3, var_color='#BDB49A')   # pale mottled plates
     M['poplar_bark'] = W.mat('PoplarBark', '#C8C4B4', 0.85, var=0.3, var_scale=4, var_color='#6A6658')
     ground = W.mat_ground('AltisGround', ['#A8955E', '#8C7E48', '#B3A06A'], scale=0.01, detail_scale=0.25,
                           slope_rock='#9C8862', bump=0.3, bump_scale=2.0, low=(-2.2, 0.5, '#7C7A48', '#8C8456'))
@@ -2672,31 +2888,34 @@ def build(quality):
         # 2: east facade - slow dolly up the axis behind pilgrims, tilting up to the pediment and Nike acroterion
         W.Shot('east_front', 8, 9, [(0, (84, -9, 2.2), (32, 0, 8.0), 35),
                                     (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 1.8), 35)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT2)),
-        # 3: threshold - push through the bronze doors; exposure adapts to the dark cella
-        W.Shot('threshold', 17, 7, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
-                                    (7, (12.5, 0.2, Z + 1.9), (-8, 0, Z + 6.8), 28)],
-               setup=set_exposure(EXT_EXPOSURE, [(1, -0.8), (60, -0.6), (168, INT_EXPOSURE - 0.7)], spp_mult=INT_SPP)),
+        # 3: threshold - push through the bronze doors; exposure adapts to the dark cella (light reviewer's keys,
+        #    rescaled from 7 s to 6 s)
+        W.Shot('threshold', 17, 6, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
+                                    (6, (13.6, 0.25, Z + 1.9), (-8, 0, Z + 6.8), 28)],
+               setup=set_exposure(EXT_EXPOSURE, [(1, -0.8), (34, -0.5), (82, 0.5), (144, 0.9)], spp_mult=INT_SPP)),
         # 4: the oil pool - low lateral move along the east kerb; the oil mirrors base, lions and lamps
-        W.Shot('pool', 24, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 0.5), 35),
+        W.Shot('pool', 23, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 0.5), 35),
                                (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 0.8), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - opens low on the footstool lion and the Amazon frieze, tilts up to hold on the chest (t=5),
-        #    then pulls back over the pool to a heroic low angle with the head large in frame
-        W.Shot('reveal', 33, 11, [(0, (-2.6, -1.0, Z + 1.35), (-4.6, -2.3, Z + 1.5), 32),
+        #    then pulls back over the pool to a heroic low angle, 35 mm, the head large in frame
+        W.Shot('reveal', 32, 11, [(0, (-2.6, -1.0, Z + 1.35), (-4.6, -2.3, Z + 1.5), 32),
                                   (5, (-0.9, -1.0, Z + 1.9), (-8.0, 0.0, Z + 8.4), 28),      # beat: hold on the chest
-                                  (11, (0.6, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 1.0), 28)],
+                                  (11, (0.6, -0.35, Z + 1.75), (head.x + 0.3, 0, head.z - 0.6), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
-        # 6: detail - 40 mm from ~17 m at gallery height, 2.4 m lateral travel across the nave: the Nike lower
-        #    left (in focus), Zeus's head and shoulders upper right; rack focus to the face
-        W.Shot('detail', 44, 7, [(0, (8.4, 0.7, Z + 9.3), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.0, -0.2))), 40),
-                                 (7, (7.7, 3.0, Z + 9.5), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.3, -0.15))), 40)],
-               fstop=0.5,    # wide aperture: the Nike and the head are only ~2 m apart in depth at ~17 m
+        # 6: detail - 40 mm from ~17 m at gallery height: a 6 m lateral crab across the nave with a 1.5 m rise,
+        #    the Nike lower left held in focus to frame 60, then a 30-frame rack to Zeus's eye. f/0.12: the
+        #    Nike and the face are only ~1.6 m apart in depth at 17 m, so a real lens would show no rack at all
+        W.Shot('detail', 43, 7, [(0, (8.4, -2.8, Z + 8.7), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, -0.45, -0.25))), 40),
+                                 (7, (8.4, 3.2, Z + 10.2), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.45, -0.1))), 40)],
+               fstop=0.12,
                setup=set_exposure(SIDE_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
-                                  focus=[(1, nike_face), (36, nike_face), (120, zeus_eye), (168, zeus_eye)])),
-        # 7: closing - wide and low behind the praying pilgrims (orans) at the north-east pool corner: a slow
-        #    pull-back and tilt-up until the god towers over his worshippers (20 mm, camera at eye level)
-        W.Shot('closing', 51, 9, [(0, (6.0, 3.0, Z + 1.6), (-6.5, 0.6, Z + 2.8), 24),
-                                  (9, (7.6, 2.4, Z + 1.7), (head.x, 0.2, Z + 5.6), 20)],
+                                  focus=[(1, nike_face), (60, nike_face), (90, zeus_eye), (168, zeus_eye)])),
+        # 7: closing - low and off-axis behind three praying pilgrims (orans) at the south-east pool corner: the
+        #    camera sinks and pulls back from their raised hands until the god stands full height on the right
+        #    third with headroom, the pilgrims dark against the lit south colonnade in the lower left (24 -> 20 mm)
+        W.Shot('closing', 50, 10, [(0, (7.9, -3.05, Z + 1.75), (-6.0, -3.6, Z + 3.6), 24),
+                                   (10, (9.0, -2.7, Z + 1.2), (head.x, -4.4, Z + 6.3), 20)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
     ]
     return shots

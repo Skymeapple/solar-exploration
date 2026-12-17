@@ -389,7 +389,7 @@ def statue_parts(bronze):
         'R': [(-0.086, 0.006, 0.932, 0.092), (-0.086, -0.006, 0.760, 0.084), (-0.079, -0.010, 0.600, 0.064),
               (-0.073, -0.014, 0.500, 0.052), (-0.068, 0.004, 0.380, 0.058), (-0.063, 0.016, 0.230, 0.038),
               (-0.060, 0.024, 0.090, 0.029)],
-        'L': [(0.086, 0.006, 0.900, 0.092), (0.089, -0.032, 0.740, 0.084), (0.086, -0.062, 0.585, 0.064),
+        'L': [(0.086, 0.006, 0.885, 0.092), (0.089, -0.032, 0.740, 0.084), (0.086, -0.062, 0.585, 0.064),
               (0.082, -0.075, 0.495, 0.052), (0.078, -0.042, 0.370, 0.058), (0.074, -0.010, 0.225, 0.038),
               (0.071, 0.012, 0.090, 0.029)],
     }
@@ -417,13 +417,12 @@ def statue_parts(bronze):
         ell(bm, (s * 0.080, -0.066, 1.366), (0.100, 0.030, 0.060), rot=(-12, s * 10, s * 12))  # pectorals
         ell(bm, (s * 0.214, 0.010, 1.432), (0.060, 0.064, 0.080), rot=(0, s * -18, 0))       # deltoids
         ell(bm, (s * 0.110, 0.030, 1.255), (0.050, 0.074, 0.100), rot=(0, s * 8, 0))         # lats
-        ell(bm, (s * 0.110, -0.004, 1.030 - s * 0.007), (0.044, 0.072, 0.060), rot=(0, s * -15, s * 4))  # iliac crest (pelvis tilted)
-        ell(bm, (s * 0.062, 0.050, 0.900 - s * 0.007), (0.068, 0.058, 0.080))                 # glutes
+        ell(bm, (s * 0.110, -0.004, 1.045 - s * 0.012), (0.046, 0.072, 0.062), rot=(0, s * -15, s * 7))  # iliac crest, higher; pelvis tilted ~7 deg
+        ell(bm, (s * 0.062, 0.050, 0.895 - s * 0.012), (0.068, 0.058, 0.080))                 # glutes
         ell(bm, (s * 0.068, 0.034, 1.518), (0.090, 0.050, 0.052), rot=(0, s * 26, 0))        # trapezius
         ell(bm, (s * 0.050, 0.040, 1.580), (0.040, 0.040, 0.060), rot=(0, s * 18, 0))        # trapezius onto the neck
-        for k in range(3):                                                                     # serratus
-            ell(bm, (s * 0.135, -0.050, 1.285 - k * 0.040), (0.020, 0.022, 0.014), rot=(0, s * -30, 0))
-        ell(bm, (s * 0.118, -0.045, 1.120), (0.030, 0.034, 0.070), rot=(0, s * -8, 0))       # external obliques
+        # r4: serratus and external oblique as ONE smooth flank mass (no stacked bulges)
+        ell(bm, (s * 0.128, -0.040, 1.190), (0.030, 0.038, 0.130), rot=(0, s * -10, 0))      # flank: serratus + oblique
         # inguinal ridge ('Greek girdle') from the iliac crest to the pubis
         seg_ell(bm, (s * 0.120, -0.040, 1.045), (s * 0.030, -0.082, 0.935), 0.5, (0, 0, 0), 0.016, 0.075)
         # sternocleidomastoids: behind the ear to the sternum
@@ -663,11 +662,11 @@ def mat_bronze(name='Bronze', base='#D0A26C', hi='#E2BA88', recess='#7A5232', gr
         # where rain and dew sit; the crust is a dull mineral, not metal
         nz3 = n.new('ShaderNodeTexNoise'); nz3.inputs['Scale'].default_value = 3.0; nz3.inputs['Detail'].default_value = 5
         L.new(co, nz3.inputs['Vector'])
-        bl = n.new('ShaderNodeMapRange'); bl.inputs['From Min'].default_value = 0.38; bl.inputs['From Max'].default_value = 0.62
+        bl = n.new('ShaderNodeMapRange'); bl.inputs['From Min'].default_value = 0.26; bl.inputs['From Max'].default_value = 0.52
         L.new(nz3.outputs['Fac'], bl.inputs['Value'])
         geo = n.new('ShaderNodeNewGeometry'); sn = n.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Normal'], sn.inputs[0])
         up = n.new('ShaderNodeMapRange'); up.inputs['From Min'].default_value = -0.4; up.inputs['From Max'].default_value = 1.0
-        up.inputs['To Min'].default_value = 0.35; L.new(sn.outputs['Z'], up.inputs['Value'])
+        up.inputs['To Min'].default_value = 0.55; L.new(sn.outputs['Z'], up.inputs['Value'])   # r4: sides crusted too
         pm = n.new('ShaderNodeMath'); pm.operation = 'MULTIPLY'
         L.new(bl.outputs['Result'], pm.inputs[0]); L.new(up.outputs['Result'], pm.inputs[1])
         pm2 = n.new('ShaderNodeMath'); pm2.operation = 'MULTIPLY'; pm2.inputs[1].default_value = patina
@@ -1432,7 +1431,7 @@ def build(quality):
     linen = W.mat('Linen', '#E6DCC4', 0.85, translucent=0.25, var=0.08, var_scale=3)
     bark = W.mat('Bark', '#5A4A3A', 0.9)
     cyp_leaf = W.mat_leaf('CypressLeaf', '#2C3F25', 0.25, var_color='#3B5230')
-    olive_leaf = W.mat_leaf('OliveLeaf', '#77806A', 0.15, var_color='#8E9884')
+    olive_leaf = W.mat_leaf('OliveLeaf', '#717A64', 0.10, var_color='#88927E')   # r4: less back-lit glow (read yellow at dusk)
     pine_leaf = W.mat_leaf('PineLeaf', '#3E5530', 0.25, var_color='#566B3A')
     shrub_leaf = W.mat_leaf('Phrygana', '#7D7A4E', 0.2, var_color='#6A7044')
 
@@ -1519,7 +1518,7 @@ def build(quality):
     ship('DawnMerchant', 'merchant', 22, (1980, 3260), 280, speed=2.5, sail=True, brace=-30)
     ship('DawnMerchant2', 'merchant', 18, (1500, 3400), 250, speed=2.5, sail=True, brace=-25)
     ship('Trihemiolia2', 'galley', 28, (2200, 3600), 285, speed=4.0, sail=False, oars=24)
-    for k, (x, y, hd) in enumerate([(391, 481, 270), (400, 510, 265), (430, 300, 200), (470, 420, 20),
+    for k, (x, y, hd) in enumerate([(380, 470, 270), (400, 510, 265), (430, 300, 200), (470, 420, 20),
                                     (360, 250, 275), (365, 290, 272), (372, 602, 300), (340, 560, 268),
                                     (410, 445, 250)]):
         ship('Galley%d' % k, 'galley', rnd.uniform(26, 32), (x, y), hd, speed=0.8 if k == 3 else 0.0,
@@ -1623,7 +1622,8 @@ def build(quality):
     groups = [
         [(1, -27.0, 44.0, None), (3, -26.2, 43.2, None), (2, -27.8, 43.6, None), (4, -28.6, 45.0, None),
          (0, -25.6, 45.4, None)],
-        [(5, -17.6, 41.0, 'face:1'), (7, -16.4, 41.8, 'face:0'), (6, -18.6, 42.6, None), (0, -15.2, 40.2, None)],
+        [(5, -16.6, 30.0, 'face:1'), (7, -14.6, 30.8, 'face:0'), (6, -18.2, 31.6, None), (0, -12.8, 29.4, None),
+         (3, -17.2, 31.0, None)],
         [(2, -35.0, 38.0, 'face:1'), (4, -34.0, 38.8, 'face:0'), (1, -36.2, 39.0, None)],
     ]
     for grp in groups:
@@ -1683,8 +1683,8 @@ def build(quality):
             collection=people, name='GullStatue')
     W.flock('gull', 6, (470, 520, 14), mode='circle', radius=45, frames=264, total_frames=360, seed=2,
             collection=people, name='GullHarbour')
-    # dawn gulls cross the shot-1 frame 15-30 m from the camera (right to left), against the dawn sky
-    W.flock('gull', 6, (477, 479, 7.5), heading=138, mode='loose', frames=192, speed=6.0, seed=3,
+    # dawn gulls cross the shot-1 frame ~27 m from the camera mid-shot (right to left), against the dawn sky
+    W.flock('gull', 6, (470, 472, 7.5), heading=138, mode='loose', frames=192, speed=6.0, seed=3,
             collection=people, name='GullDawn')
 
     _t('Helios sanctua')
@@ -1756,8 +1756,20 @@ def build(quality):
     zz = height_fn(cand[:, 0], cand[:, 1]); dd = land_dist(cand[:, 0], cand[:, 1])
     nh = 0
     court_trees = []
+    # r4: keep the shot-3 sightline open (a boat in Mandraki at ~(464, 564, 2.4) looking at the statue's
+    # knees, z ~ ZTOP + 8): houses whose roofs would rise into it within 14 m of the line are left out
+    cam3 = np.array((464.0, 564.0)); L3 = np.linalg.norm(cam3); u3 = cam3 / L3
+    def blocks_shot3(x, y, z):
+        t = x * u3[0] + y * u3[1]                       # distance from the statue along the line
+        if t < 60 or t > L3:
+            return False
+        lat = abs(-x * u3[1] + y * u3[0])
+        sight = (ZTOP + 8.0) + (2.4 - (ZTOP + 8.0)) * t / L3
+        return lat < 14 and z + 9.0 > sight
     for (x, y), z, d in zip(cand, zz, dd):
         if z < 1.4 or d < 14:
+            continue
+        if blocks_shot3(x, y, z):
             continue
         t = rnd.choice(templates)
         rz = ga + rnd.choice([0, math.pi]); sc = rnd.uniform(0.9, 1.1)
@@ -1848,11 +1860,11 @@ def build(quality):
                        mats=(bark, olive_leaf), card_density=0.6) for i in range(3)]
     # Pinus brutia (Rhodes' ship-timber forest): far templates without leaf cards, two hero pines with cards
     pin = [W.make_tree('Pine%d' % i, height=rnd.uniform(11, 16), crown_r=4.5, kind='pine', seed=20 + i,
-                       mats=(bark, pine_leaf), cards=False) for i in range(4)]
+                       mats=(bark, pine_leaf), far_lod=True, lod_scale=1.3) for i in range(4)]   # r4: solid far LOD
     # hero pines (seen close in shots 6-7): wider crown, more needle tufts and cards (r3: they read thin)
     pin_hero = [W.make_tree('PineHero%d' % i, height=rnd.uniform(14, 17), crown_r=6.0, kind='pine', seed=26 + i,
-                            mats=(bark, pine_leaf), clumps=26, card_density=1.8, max_cards=14000,
-                            crown_flat=0.6) for i in range(2)]
+                            mats=(bark, pine_leaf), clumps=26, card_density=1.8, max_cards=12000,
+                            crown_flat=0.6, tuft_scale=1.7) for i in range(2)]      # r4: toolkit tuft_scale
     figt = [W.make_tree('Fig%d' % i, height=rnd.uniform(4.5, 6), crown_r=3.2, kind='broadleaf', seed=40 + i,
                         mats=(bark, fig_leaf), cards=False) for i in range(2)]
     shr = [W.make_tree('Shrub%d' % i, height=1.4, crown_r=1.2, kind='multistem', seed=30 + i, mats=(bark, shrub_leaf),
@@ -1952,17 +1964,17 @@ def make_shots():
     shot renders local frames 1..dur*24, so all animation is keyed against the shot's own length."""
     head = to_world((0, 0, 1.70))
     mid = to_world((0, 0, 0.95))
-    ruin_c = Vector(local_dir(0, 26, ZS + 1.5))
+    ruin_c = Vector(local_dir(2, 29, ZS + 1.5))      # centre of the fallen body (thighs to head)
     # sunrise: statue on the right third of the long-lens frame: aim left of it (camera-left of the axis)
     c2 = Vector((345, 372, 42.0)); f2 = (Vector((0, 0, 0)) - c2); f2.z = 0; f2.normalize()
     left2 = Vector((-f2.y, f2.x, 0))
-    # deck-level 150 mm from a boat drifting in Mandraki: the moored galley's hull across the bottom of
-    # the frame, the town a band, the statue on the left third; the drift carries the mast across it
+    # deck-level 210 mm from a boat drifting in Mandraki: the statue above a band of rooftops on the left
+    # third; the 14 m drift (c3b -> c3) uncovers it from behind a moored galley's mast and rigging
     c3 = Vector((470, 560, 2.4)); f3 = (Vector((0, 0, 0)) - c3); f3.z = 0; f3.normalize()
     right3 = Vector((f3.y, -f3.x, 0))
-    t3 = right3 * 30 + Vector((0, 0, 41))
+    t3 = right3 * 21 + Vector((0, 0, 70))
     c3b = c3 + Vector((-12, 8, 0.4)); f3b = (Vector((0, 0, 0)) - c3b); f3b.z = 0; f3b.normalize()
-    t3b = Vector((f3b.y, -f3b.x, 0)) * 30 + Vector((0, 0, 41.5))
+    t3b = Vector((f3b.y, -f3b.x, 0)) * 21 + Vector((0, 0, 70.5))
     # scale shot: low and back (53-56 m), a 20 deg arc; statue right of centre, pilgrims in the foreground
     c4a = local_dir(-38, 53, ZS + 1.8); c4b = local_dir(-18, 56, ZS + 3.4)
 
@@ -1970,10 +1982,11 @@ def make_shots():
         f = Vector((-c[0], -c[1], 0)).normalized()
         return Vector((0, 0, z)) + Vector((-f.y, f.x, 0)) * 19.0
     shots = [
-        # 1: pre-dawn from inside the Mandraki: a 28 m truck to the left, so the mole towers slide
-        #    against the trihemiolia rowing out toward the dawn glow over Caria; gulls cross the lens
+        # 1: pre-dawn from inside the Mandraki: a 22 m truck to the RIGHT (following the trihemiolia,
+        #    which keeps between the towers while the mole towers slide left against it), toward the
+        #    dawn glow over Caria; gulls cross the frame ~27 m from the lens mid-shot
         W.Shot('predawn', 0, 8, [(0, (440, 464, 4.0), (700, 760, 14), 30),
-                                 (8, (419, 483, 5.0), (694, 768, 15), 30)],
+                                 (8, (456, 449, 5.0), (706, 752, 15), 30)],
                setup=light(-1.2, strength=0.0, sky=0.55, exposure=0.1,
                            fog=dict(dist=6000, color='#5F6A7C', strength=1.0, maxf=0.6, start=400))),
         # 2: sunrise across Mandraki: a slow crane up (+10 m) with a zoom drift 135 -> 180 mm onto the
@@ -1983,19 +1996,21 @@ def make_shots():
                setup=light(1.0, strength=7.0, kelvin=3000, sky=0.17, exposure=0.6, occluder=True,
                            elev_end=1.29, frames=7 * 24,
                            fog=dict(dist=6000, color='#6E6E88', strength=0.35, maxf=0.6, start=300, sky_mix=0.3))),
-        # 3: deck level in Mandraki, 150 mm: a 14 m boat drift; the galley's mast crosses the statue
-        W.Shot('harbour', 15, 8, [(0, tuple(c3), tuple(t3), 150),
-                                  (8, tuple(c3b), tuple(t3b), 150)],
+        # 3: deck level in Mandraki, 210 mm: a 14 m boat drift; the statue emerges from behind a moored
+        #    galley's mast, yard and rigging, which slide away to the right
+        W.Shot('harbour', 15, 8, [(0, tuple(c3b), tuple(t3b), 210),
+                                  (8, tuple(c3), tuple(t3), 210)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: scale: low and back on the terrace, 15 mm; a 20 deg arc and a small lift: the pilgrim
         #    groups slide past in the foreground, the 15 m pedestal and the crown stay in frame
         W.Shot('scale', 23, 11, [(0, c4a, tuple(aim4(c4a, ZS + 19.0)), 15),
                                  (11, c4b, tuple(aim4(c4b, ZS + 20.0)), 15)],
                setup=light(4.5, strength=5.5, kelvin=3400, sky=0.2, exposure=0.0, fog=FOG_DAY)),
-        # 5: 85 mm three-quarter orbit (statue's right side, slightly below), 28 deg with a small rise:
+        # 5: 85 mm three-quarter orbit (statue's right side, slightly below), 30 deg with a push-in
+        #    from 60 to 45 m and a small rise:
         #    face profile, the anastole and the rays, hand clear above the eyes
-        W.Shot('crown', 34, 8, [(0, local_dir(-54, 54, head.z - 3.2), tuple(head + Vector((0, 0, 0.3))), 85),
-                                (8, local_dir(-26, 51, head.z - 1.6), tuple(head + Vector((0, 0, 0.5))), 85)],
+        W.Shot('crown', 34, 8, [(0, local_dir(-56, 60, head.z - 3.6), tuple(head + Vector((0, 0, 0.1))), 85),
+                                (8, local_dir(-26, 45, head.z - 1.4), tuple(head + Vector((0, 0, 0.5))), 85)],
                setup=light(5.0, strength=5.5, kelvin=3500, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 6: pull-back & rise: statue, town and the acropolis on Monte Smith
         W.Shot('reveal', 42, 10, [(0, local_dir(8, 95, ZS + 28), tuple(mid), 35),

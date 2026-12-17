@@ -287,9 +287,9 @@ def build(quality):
     mudbrick = W.mat('Mudbrick', '#8A6A4A', rough=0.95, var=0.12, var_scale=0.3,
                      courses=dict(h=0.18, w=0.015, depth=0.15, vjoint=0.38))
     granite = W.mat('RedGranite', '#9C5A4E', rough=0.3, var=0.25, var_scale=40, var_color='#3E2C28')
-    statue_granite = W.mat('StatueGranite', '#6A3128', rough=0.36, spec=0.3, var=0.5, var_scale=45, var_color='#221817')
+    statue_granite = W.mat('StatueGranite', '#8A4A3C', rough=0.4, spec=0.3, var=0.5, var_scale=45, var_color='#2E201C')
     # nemes: the same granite with the carved horizontal stripes of the headcloth
-    nemes_m = W.mat('StatueNemes', '#6A3128', rough=0.36, spec=0.3, var=0.5, var_scale=45, var_color='#221817',
+    nemes_m = W.mat('StatueNemes', '#8A4A3C', rough=0.4, spec=0.3, var=0.5, var_scale=45, var_color='#2E201C',
                     courses=dict(h=0.045, w=0.02, depth=0.75, vjoint=1e6))
     basalt = W.mat('Basalt', '#3A3A38', rough=0.4, var=0.1, var_scale=3)
     wall_l = W.mat('EnclosureWall', '#D8CDB6', rough=0.75, var=0.06, var_scale=0.1, dirt=0.2)
@@ -308,7 +308,7 @@ def build(quality):
     tree_bark = W.mat('Bark', '#5A4A3A', 0.9)
     syc_leaf = W.mat_leaf('SycLeaf', '#4A5E2C', 0.3, var_color='#647A35')
     acacia_leaf = W.mat_leaf('AcaciaLeaf', '#6B7A3A', 0.3, var_color='#8A8C4B')
-    papyrus = W.mat_leaf('Papyrus', '#5E7A30', 0.4, var_color='#7E9440')
+    papyrus = W.mat_leaf('Papyrus', '#5E7A30', 0.1, var_color='#7E9440')
     reed_m = W.mat_leaf('Reed', '#7A8A45', 0.4, var_color='#9A9A55')
     jar_m = W.mat('JarClay', '#9A5A38', 0.8, var=0.1, var_scale=8)
     water_pour = W.mat('PourWater', '#B8B6A8', rough=0.05, spec=0.6, translucent=0.5)
@@ -411,22 +411,62 @@ def build(quality):
     qface = W.mat('QuarryFace', '#E0CFAB', 0.8, var=0.1, var_scale=0.6, var_color='#B89E74',
                   courses=dict(h=1.1, w=0.05, depth=0.25, vjoint=1.7, block_var=0.08), bump=0.2, bump_scale=4)
     blk_m = W.mat('QuarryBlock', '#D8C59E', 0.85, var=0.12, var_scale=1.2)
+    # benches: each side built from ~12 m segments whose inner (cut) edge wanders +-0.6 m, so the faces
+    # read as worked back unevenly rather than machined
+    qj = random.Random(77)
     for kq in range(3):
         top = -QSTEP * kq + (0.15 if kq == 0 else 0.0)
         ox_, oy_ = QAX - QW * kq, QAY - QW * kq
         ix_, iy_ = ox_ - QW, oy_ - QW
         hgt = top + 17.5
         for sgn in (-1, 1):
-            W.box('QBench%d' % kq, (2 * ox_, QW, hgt), (QX, QY + sgn * (oy_ - QW / 2), top - hgt / 2), qface)
-            W.box('QBench%d' % kq, (QW, 2 * iy_, hgt), (QX + sgn * (ox_ - QW / 2), QY, top - hgt / 2), qface)
+            n_ = max(1, int(round(2 * ox_ / 12.0)))
+            for k in range(n_):                                  # x-running sides (full length, corners)
+                x0, x1 = QX - ox_ + 2 * ox_ * k / n_, QX - ox_ + 2 * ox_ * (k + 1) / n_
+                inner = iy_ + qj.uniform(-0.6, 0.6)
+                W.box('QBench%d' % kq, (x1 - x0 + 0.02, oy_ + 0.5 - inner, hgt),
+                      ((x0 + x1) / 2, QY + sgn * (inner + oy_ + 0.5) / 2, top - hgt / 2), qface)
+            n_ = max(1, int(round(2 * iy_ / 12.0)))
+            for k in range(n_):                                  # y-running sides
+                y0, y1 = QY - iy_ - 0.7 + (2 * iy_ + 1.4) * k / n_, QY - iy_ - 0.7 + (2 * iy_ + 1.4) * (k + 1) / n_
+                inner = ix_ + qj.uniform(-0.6, 0.6)
+                W.box('QBench%d' % kq, (ox_ + 0.5 - inner, y1 - y0 + 0.02, hgt),
+                      (QX + sgn * (inner + ox_ + 0.5) / 2, (y0 + y1) / 2, top - hgt / 2), qface)
     fx, fy = QAX - 3 * QW, QAY - 3 * QW
     W.box('QFloor', (2 * fx, 2 * fy, 4.6), (QX, QY, -QSTEP * 3 - 2.3), qface)
-    # half-cut blocks in rows on the floor (channels between them), loose blocks on the benches
-    for i in range(10):
-        for j in range(4):
-            if rnd.random() < 0.25:
-                continue
-            W.box('QCut', (1.9, 1.3, 1.1), (QX - fx + 4 + i * 2.3, QY - fy + 4 + j * 1.7, -QSTEP * 3 + 0.55), blk_m)
+    # channel-cut block grids across the floor at different stages: half-cut (0.55 m, channels 0.7 m),
+    # channels only (1.1 m, still in the bed), and gaps where blocks have been levered out
+    QFZ = -QSTEP * 3
+    QGRID_A = (QX - fx + 4, QY - fy + 4, 10, 4)               # near the camera of shot 4 (workers)
+    QGRIDS = [QGRID_A, (-5.0, -336.0, 8, 4), (14.0, -325.0, 6, 4), (28.0, -346.0, 6, 4), (84.0, -350.0, 6, 4),
+              (100.0, -330.0, 6, 4), (40.0, -326.0, 6, 4)]
+    q_blocks = []
+    for gi, (gx_, gy_, ni, nj) in enumerate(QGRIDS):
+        for i in range(ni):
+            for j in range(nj):
+                r_ = qj.random()
+                if r_ < 0.2:
+                    continue                                    # already extracted
+                hb = 0.55 if (gi == 0 or r_ < 0.7) else 1.1
+                bx_, by_ = gx_ + i * 2.6, gy_ + j * 2.0
+                W.box('QCut', (1.9, 1.3, hb), (bx_, by_, QFZ + hb / 2), blk_m)
+                q_blocks.append((gi, bx_, by_, hb))
+    for _ in range(40):
+        rnd.random()                                            # keep the old random stream for what follows
+    # warm bounce from the sunlit west-facing faces into the shaded floor (camera-invisible fill)
+    bl = bpy.data.lights.new('QuarryBounce', 'AREA')
+    bl.shape = 'RECTANGLE'; bl.size = 60.0; bl.size_y = 20.0; bl.energy = 2000.0
+    bl.color = (1.0, 0.72, 0.48)                                    # ~3500 K
+    blo = bpy.data.objects.new('QuarryBounce', bl); W.link(blo, W.coll('Lights'))
+    blo.location = (QX + fx - 1.0, QY, QFZ + 8.0)
+    blo.rotation_euler = (0, math.pi / 2 - 0.35, 0)                  # emits toward -X (west), a little down
+    blo.visible_camera = False
+    # one bench face (south side of the floor) left part-cut in a stepped profile
+    for k in range(14):
+        xk = 28.0 + k * 1.75
+        W.box('QStep', (1.7, 2.0, 1.1), (xk, QY - fy + 1.0, QFZ + 0.55), qface)
+        if k < 10:
+            W.box('QStep', (1.7, 1.0, 1.1), (xk + 0.4, QY - fy + 0.5, QFZ + 1.65), qface)
     for i in range(30):
         kq = rnd.randrange(0, 3)
         side = rnd.random()
@@ -465,15 +505,21 @@ def build(quality):
     dom_p = [W.make_palm('DomPalm%d' % i, height=random.uniform(9, 12), kind='dom', seed=10 + i,
                          mats=(palm_trunk, dom_leaf)) for i in range(3)]
     syc = [W.make_tree('Sycomore%d' % i, height=random.uniform(9, 11), crown_r=6.0, kind='sycomore_fig', seed=20 + i,
-                       trunk_r=0.7, crown_flat=0.55, mats=(tree_bark, syc_leaf), card_density=0.5) for i in range(2)]
+                       trunk_r=0.7, crown_flat=0.75, mats=(tree_bark, syc_leaf), card_density=1.2, disp=0.5,
+                       crown='lobed', leaf_shape='lobed') for i in range(2)]
     aca = [W.make_tree('Acacia%d' % i, height=7, crown_r=4.5, kind='acacia', seed=30 + i, mats=(tree_bark, acacia_leaf),
-                       card_density=1.0, disp=0.6) for i in range(2)]
-    pap = [W.make_reeds('Papyrus%d' % i, n=40, radius=2.0, height=3.2, mat=papyrus, seed=40 + i, kind='papyrus', rays=60)
+                       card_density=1.0, disp=0.6, crown='lobed') for i in range(2)]
+    # far versions (solid irregular crown masses) for the scatter beyond ~450 m of any camera
+    syc_far = [W.make_tree('SycomoreFar%d' % i, height=10, crown_r=6.0, kind='sycomore_fig', seed=20 + i, trunk_r=0.7,
+                           mats=(tree_bark, syc_leaf), far_lod=True) for i in range(2)]
+    aca_far = [W.make_tree('AcaciaFar%d' % i, height=7, crown_r=4.5, kind='acacia', seed=30 + i,
+                           mats=(tree_bark, acacia_leaf), far_lod=True) for i in range(2)]
+    pap = [W.make_reeds('Papyrus%d' % i, n=70, radius=2.0, height=3.2, mat=papyrus, seed=40 + i, kind='papyrus', rays=120)
            for i in range(2)]
     reed_plume = W.mat_leaf('ReedPlume', '#B49A6A', 0.6, var_color='#9C8258')
     reeds = [W.make_reeds('Reeds%d' % i, n=50, radius=2.3, height=2.4, mat=reed_m, seed=50 + i, plume_mat=reed_plume)
              for i in range(2)]
-    templates = date_p + dom_p + syc + aca + pap + reeds
+    templates = date_p + dom_p + syc + aca + syc_far + aca_far + pap + reeds
     for o in templates:
         W.hide_template(o)
     trees = dom_p * 3 + syc + aca + date_p  # dom palms dominate; date palms sparse
@@ -493,8 +539,22 @@ def build(quality):
         if (Vector((x, y)) - crane0).length < 45:
             return True
         return 760 < x < 900 and -130 < y < 40
-    W.scatter(trees, 2200, on_land_near_water, height_fn, seed=3, scale=(0.8, 1.2), collection=veg,
-              mode='cluster', cluster_sigma=30.0, avoid_fn=keep_clear)
+    NEAR_R = 450.0
+
+    def near_cam(x, y):
+        return (Vector((x, y)) - crane0).length < NEAR_R
+    W.scatter(dom_p * 3 + syc_far + aca_far + date_p, 2000, on_land_near_water, height_fn, seed=3, scale=(0.8, 1.2),
+              collection=veg, mode='cluster', cluster_sigma=30.0, avoid_fn=lambda x, y: keep_clear(x, y) or near_cam(x, y))
+
+    def near_land(rnd):
+        for _ in range(80):
+            a_ = rnd.uniform(0, 2 * math.pi); r_ = NEAR_R * math.sqrt(rnd.random())
+            x, y = crane0.x + r_ * math.cos(a_), crane0.y + r_ * math.sin(a_)
+            if WATER_Z + 0.25 < hz(x, y) < WATER_Z + 6.0:
+                return x, y
+        return 20000, 20000
+    W.scatter(trees, 60, near_land, height_fn, seed=13, scale=(0.8, 1.2), collection=veg,
+              mode='cluster', cluster_sigma=30.0, avoid_fn=lambda x, y: keep_clear(x, y) or not near_cam(x, y))
 
     def shoreline(rnd):
         for _ in range(80):
@@ -522,7 +582,7 @@ def build(quality):
                 return x, y
         return 20000, 20000
     W.scatter_herbs(1500, grove_floor, height_fn, seed=12, collection=veg, kinds=('tuft', 'halfa', 'halfa', 'dry'),
-                    cluster_sigma=5.0)
+                    cluster_sigma=3.0)
 
     # fallen limestone along the escarpment
     rock_m = W.mat('Rock', '#B39169', 0.9, var=0.2, var_scale=1.5, bump=0.5, bump_scale=4)
@@ -837,7 +897,7 @@ def build(quality):
                                  (0.075, 0.49)], 14, jar_m)
     W.link(sj, people); sj.scale = (1.2, 1.2, 1.2)
     W.hold(sj, wc, side='R', pose='shoulder', offset=(0, 0.12, 0.0), rot=(0.3, 0, 0))
-    cb = L3(-3.0, -6.8)
+    cb = L3(7.0, -6.0)
     W.walk(wc, [tuple(cb), tuple(cb + hd * 9.0 + lt * 3.0)], speed=0.85, stride_deg=22)
     for i, (lx, ly) in enumerate([(4.5, -9.2), (6.3, -9.8)]):
         q3 = L3(lx, ly)
@@ -900,33 +960,43 @@ def build(quality):
                 y = QY + random.choice([-1, 1]) * (QAY - QW * kq - random.uniform(2, QW - 2))
             z = -QSTEP * kq
         W.instance(random.choice(baked), (x, y, z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
-    # quarrymen: men swinging mauls / pounders over the half-cut blocks on the floor and at the faces,
-    # and three small gangs dragging blocks on sledges toward the ramp
-    # (templates 0-1: wooden mallet raised in the right hand, copper chisel set to the stone in the
-    # left; template 2: a two-handed dolerite pounder held up at the shoulder)
+    # quarrymen (Rekhmire / Saqqara reliefs): bent over the block, wooden mallet swung from the shoulder
+    # onto a copper chisel set on the stone, or a dolerite pounder held two-handed over the block.
+    # Templates 0-1: mallet men baked at different points of the swing; template 2: pounder.
+    # The men nearest the camera of shot 4 are live figures whose mallet arm swings on a 14-frame cycle.
     qm = []
     maul_wood = W.mat('MalletWood', '#7A5634', 0.75, var=0.2, var_scale=8)
     dolerite = W.mat('Dolerite', '#3C3A36', 0.6, var=0.2, var_scale=10)
     copper = W.mat('Copper', '#9A5A36', 0.4, metal=0.8)
-    for i in range(3):
-        qp = person('Quarryman%d' % i, random.uniform(1.6, 1.7), skin=skins[i * 2], garment='kilt',
-                           cloth=whites[i], hair_style='cropped' if i else 'shaved', mats_cache=mc, collection=people,
-                           seed=500 + i)
+    STRIKE_UP, STRIKE_DOWN = -1.9, -1.2                          # mallet-arm pivot x at the top / at impact
+
+    def quarryman(name, seed, skin, cloth, hair, kind, arm_x=STRIKE_UP):
+        qp = person(name, random.uniform(1.6, 1.7), skin=skin, garment='kilt', cloth=cloth, hair_style=hair,
+                    mats_cache=mc, collection=people, seed=seed)
         bm = bmesh.new()
-        if i < 2:
+        if kind == 'mallet':
             W._tube(bm, [(0, 0, -0.08), (0, 0, 0.3)], [0.022, 0.024], 6)              # handle
-            W._tube(bm, [(0, 0, 0.26), (0, 0, 0.52)], [0.075, 0.065], 10)             # club head
-            mal = W.bm_to_obj('Mallet%d' % i, bm, maul_wood, people, smooth=True)
-            W.hold(mal, qp, side='L', pose='raised', rot=(0.35, 0, 0))
+            W._tube(bm, [(0, 0, 0.26), (0, 0, 0.5)], [0.075, 0.065], 10)              # club head
+            mal = W.bm_to_obj(name + '_mallet', bm, maul_wood, people, smooth=True)
+            W.hold(mal, qp, side='L', pose='front', rot=(2.2, 0, 0))                    # head forward-down
+            W._arm_pose(qp, 'L', (arm_x, -0.25, 0.0), (-1.2, 0.0, 0.0), hold_tag='strike')
             bm = bmesh.new()
-            W._tube(bm, [(0, 0, 0.05), (0, 0, -0.24)], [0.012, 0.009], 5)
-            ch_ = W.bm_to_obj('Chisel%d' % i, bm, copper, people)
-            W.hold(ch_, qp, side='R', pose='front', rot=(-0.5, 0, 0))
+            W._tube(bm, [(0, 0, 0.06), (0, 0, -0.24)], [0.012, 0.009], 5)
+            ch_ = W.bm_to_obj(name + '_chisel', bm, copper, people)
+            W.hold(ch_, qp, side='R', pose='front')
+            W._arm_pose(qp, 'R', (-0.3, -0.12, 0.0), (-0.6, 0.0, 0.0), hold_tag='front')   # chisel on the stone
+            lean = 20
         else:
             W._ell(bm, (0, 0, 0), (0.16, 0.13, 0.14), 10)
-            pnd = W.bm_to_obj('Pounder%d' % i, bm, dolerite, people, smooth=True)
-            W.hold(pnd, qp, side='L', pose='shoulder', offset=(0.1, 0.0, 0.08))
-            W.set_pose(qp, 'raised', side='R')
+            pnd = W.bm_to_obj(name + '_pounder', bm, dolerite, people, smooth=True)
+            W.hold(pnd, qp, side='L', pose='front', offset=(0.17, -0.05, 0.0))
+            W.hold(None, qp, side='R', pose='front')
+            lean = 25
+        qp['lean'] = math.radians(lean)
+        qp.rotation_euler = (math.radians(lean), 0, 0)
+        return qp
+    for i, (kind, ax_) in enumerate([('mallet', STRIKE_UP), ('mallet', -1.45), ('pounder', 0)]):
+        qp = quarryman('Quarryman%d' % i, 500 + i, skins[i * 2], whites[i], 'cropped' if i else 'shaved', kind, ax_)
         qm.append(W.bake_person(qp, 'QuarrymanBaked%d' % i))
 
     def face_to(x, y, tx_, ty_):          # root yaw that turns a figure's front (-Y) toward (tx_, ty_)
@@ -938,14 +1008,32 @@ def build(quality):
     for o in qm + [qh]:
         W.hide_template(o)
     qrnd = random.Random(31)
-    for i in range(10):
-        for j in range(4):
-            if qrnd.random() < 0.45:
-                continue
-            bx_, by_ = QX - fx + 4 + i * 2.3, QY - fy + 4 + j * 1.7
-            px_, py_ = bx_ + 1.1, by_ + 0.8
-            W.instance(qrnd.choice(qm), (px_, py_, -QSTEP * 3),
-                       (0, 0, face_to(px_, py_, bx_, by_) + qrnd.uniform(-0.3, 0.3)), 1.0, people)
+    # floor men: at the channel crossings (0.7 m channels, block tops at knee height) or kneeling-height
+    # on the block tops of half-cut grids; each faces the block he is working
+    QCAM4 = Vector((8.0, -359.8))
+    live = []
+    for (gi, bx_, by_, hb) in q_blocks:
+        if hb > 0.6 or qrnd.random() < (0.35 if gi == 0 else 0.6):
+            continue
+        if qrnd.random() < 0.33:
+            px_, py_, pz_ = bx_ + 0.5 * qrnd.choice([-1, 1]), by_, QFZ + hb         # on the block top
+            fx_, fy_ = bx_ + (bx_ - px_), by_ + qrnd.uniform(-0.3, 0.3)
+        else:
+            px_, py_, pz_ = bx_ + 1.3, by_ + 1.0, QFZ                                # channel crossing
+            fx_, fy_ = bx_, by_
+        if gi == 0 and (Vector((px_, py_)) - QCAM4).length < 15.0 and len(live) < 6:
+            live.append((px_, py_, pz_, face_to(px_, py_, fx_, fy_)))
+            continue
+        W.instance(qrnd.choice(qm), (px_, py_, pz_), (0, 0, face_to(px_, py_, fx_, fy_) + qrnd.uniform(-0.3, 0.3)),
+                   1.0, people)
+    for k, (px_, py_, pz_, yaw_) in enumerate(live):
+        qp = quarryman('QLive%d' % k, 520 + k, skins[(k * 3) % len(skins)], whites[k % len(whites)],
+                       ['cropped', 'shaved'][k % 2], 'mallet', -1.55)
+        qp.location = (px_, py_, pz_)
+        qp.rotation_euler = (qp['lean'], 0, yaw_)
+        arm_, _el = W._arm_objs(qp, 'L')
+        arm_.keyframe_insert('rotation_euler', index=0, frame=1)
+        _sine_mod(arm_, 'rotation_euler', 0, 0.35, 14, phase=qrnd.uniform(0, 2 * math.pi))
     for i in range(24):
         kq = qrnd.randrange(0, 3)
         x = QX + qrnd.uniform(-1, 1) * (QAX - QW * kq - 6)
@@ -980,6 +1068,11 @@ def build(quality):
     hm = person('Herdsman', 1.66, skin='#6E4428', garment='loincloth', hair_style='cropped', mats_cache=mc,
                        collection=herd, seed=96, pose='arm_forward')
     hm.location = (1113, 78, max(hz(1113, 78), WATER_Z + 0.3)); hm.rotation_euler = (0, 0, 2.6)
+    # goats browsing at the edge of the cultivation on the harbour mound, with their herdsman (no sheep:
+    # the woolly fat-tailed breed is not Old Kingdom)
+    W.make_flock('Goats', (1142.0, 40.0), n_sheep=0, n_goats=7, radius=6.0, height_fn=height_fn, collection=herd,
+                 seed=11, frames=(1, 240), herder=True,
+                 herder_kw=dict(garment='loincloth', hair_style='cropped', skin='#6E4428'))
 
     # ---------------- birds ----------------
     for i in range(4):
@@ -1001,8 +1094,12 @@ def build(quality):
         return (c[0] + d * math.cos(math.radians(az)), c[1] + d * math.sin(math.radians(az)),
                 c[2] + d * math.tan(math.radians(pitch)))
     B1 = B0 + bdir * B_SPEED * 8
-    C1a = cam_from(B0, 156, 56, 5.5); C1b = cam_from(B0 + bdir * B_SPEED * 3, 164, 46, 5.0)
-    A1a = aim_at(C1a, az_of(C1a, (0, 0)) - 8.5, -0.6); A1b = aim_at(C1b, az_of(C1b, (0, 0)) - 8.0, -0.9)
+    # near-locked camera 45 m off the barge's mid-shot position with a fixed aim (a 3 m truck along the
+    # barge's course for water parallax): the barge's 13.6 m of travel carries it ~40 % across the frame,
+    # stern from ~0.26 to ~0.65, its bow leaving frame right at the end
+    C1a = Vector(cam_from(B0 + bdir * B_SPEED * 2, 156, 45, 5.5))
+    C1b = C1a + bdir * 3.0
+    A1a = Vector(aim_at(C1a, az_of(C1a, (0, 0)) - 11.0, -0.6)); A1b = A1a + bdir * 3.0
     # sacred ibis skein crossing ~50 m in front of the camera, flying north; Egyptian geese rafting
     cm = ((C1a[0] + C1b[0]) / 2, (C1a[1] + C1b[1]) / 2)
     W.flock('ibis', 9, (cm[0] + 50 * math.cos(math.radians(171)), cm[1] + 50 * math.sin(math.radians(171)), Z + 11.5),
@@ -1027,21 +1124,23 @@ def build(quality):
     a6 = c6 + u6 * 43 + p6 * 3.6
     W.walk_quadruped(dk6, [(a6.x, a6.y), ((a6 + u6 * 18).x, (a6 + u6 * 18).y)], speed=1.05, height_fn=height_fn,
                      end_frame=12 * 24 + 5)
-    # shot 3: from the east side, ~45 deg off the sledge's rear axis, 2.4 m up, 28 mm: the statue large on
+    # shot 3: from the east side, ~60 deg off the sledge's rear axis, 2.3 m up, 24 mm: the statue large on
     # the left third (rim-lit by the low sun ahead-left), the ropes and crew running up the track to the
-    # pyramid on the right third. 6 m push along the track while the sledge moves ~5 m.
+    # pyramid on the right third. The camera dollies 4 m up the track (the sledge moves ~5 m) and pans
+    # 5 deg left with the statue.
     hd3 = Vector((math.cos(HAUL_HEAD), math.sin(HAUL_HEAD), 0))
     S3 = Vector((HAUL_S0[0], HAUL_S0[1], HAUL_Z))
     lt3 = Vector((-hd3.y, hd3.x, 0))
-    C3a = S3 - hd3 * 10.0 - lt3 * 10.0 + Vector((0, 0, 2.4))
-    C3b = S3 - hd3 * 4.0 - lt3 * 9.0 + Vector((0, 0, 2.3))
-    y3 = math.radians(134.0)
-    A3a = C3a + Vector((100 * math.cos(y3), 100 * math.sin(y3), 100 * math.tan(math.radians(4.0))))
-    A3b = A3a + hd3 * 6.0 + lt3 * 1.0
+    C3a = S3 - hd3 * 5.0 - lt3 * 8.6 + Vector((0, 0, 2.3))
+    C3b = S3 - hd3 * 1.0 - lt3 * 8.0 + Vector((0, 0, 2.2))
+    y3 = math.radians(141.0)
+    A3a = C3a + Vector((100 * math.cos(y3), 100 * math.sin(y3), 100 * math.tan(math.radians(1.0))))
+    y3b = math.radians(146.0)                 # 5 deg pan left keeps the statue on the left third
+    A3b = C3b + Vector((100 * math.cos(y3b), 100 * math.sin(y3b), 100 * math.tan(math.radians(1.0))))
 
     shots = [
-        # 1: low over the flood: the stone barge rows downstream, sail struck; the camera trucks slower
-        #    than the barge, so the barge overtakes across the frame; pyramid on the left third, ibis close
+        # 1: low over the flood: the stone barge rows downstream, sail struck, and crosses the frame
+        #    past a near-locked camera; pyramid on the left third, ibis close
         W.Shot('flood', 0, 8, [(0, C1a, A1a, 50), (8, C1b, A1b, 50)],
                setup=light(-0.55)),
         # 2: harbour: crane up through the palm grove to reveal valley temple, causeway, pyramid
@@ -1051,13 +1150,13 @@ def build(quality):
                setup=light(-0.75)),
         # 3: the statue transport: statue large on the left third, the crew pulling up the track to the
         #    pyramid on the right third
-        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 28), (12, C3b, A3b, 28)], fstop=11.0, shake=0.008,
+        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 24), (12, C3b, A3b, 24)], fstop=11.0, shake=0.008,
                setup=light(-0.6)),
         # 4: from a bench in the quarry over the quarrymen at the half-cut blocks, craning up and back
         #    out of the pit to the pyramid beyond the north rim
         W.Shot('orbit', 30, 10, [(0, (8, -359.8, -6.8), (4, -338, -13.5), 24),
                                  (4.5, (9, -378, 2.0), (-12, -260, 8), 24),
-                                 (10, (15, -410, 22), (-20, -220, 26), 24)],
+                                 (10, (15, -410, 22), (42, -220, 26), 24)],
                setup=light(-0.6)),
         # 5: ground level at the north face, looking up the 51.8 deg slope; priests for scale
         W.Shot('slope', 40, 8, [(0, (-HALF - 19, HALF + 19, 1.1), (-HALF + 15, HALF - 15, 9), 20),
@@ -1100,3 +1199,7 @@ def light(expo, sun_int=0.25, fog=None):
 
 
 WB_TEMP = 7200.0
+
+# subjects for lib/motion_check.py (crop check)
+SUBJECTS = {'flood': ['Pyramidion'], 'haulers': ['KingStatue', 'Pyramidion'], 'slope': ['Priest0_g', 'Priest1_g'],
+            'silhouette': ['Pyramidion', 'Walker6_0_g']}
