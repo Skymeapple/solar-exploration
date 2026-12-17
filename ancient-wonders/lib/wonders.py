@@ -5082,10 +5082,42 @@ def skeleton_statue(name, joints, bones, radii, mat, subdiv=2, collection=None, 
 # rendering helpers
 # ----------------------------------------------------------------------------
 
+HEM_HOOK_MAX_DIST = 35.0   # m: beyond this the hem follow is sub-pixel, so the hook is switched off
+
+
+def _cull_hem_hooks(cam, f0, f1):
+    """Enable each hem Hook modifier only on garments that come within HEM_HOOK_MAX_DIST of the
+    shot camera (checked at the first, middle and last frames). Deformed meshes are re-synced and
+    re-built every frame, so far walkers keep their static (rest) skirts. Restores the frame."""
+    sc = bpy.context.scene
+    obs = [o for o in bpy.data.objects if o.get('tk_hem_hooked')]
+    if not obs:
+        return
+    keep = sc.frame_current
+    near = set()
+    for fr in sorted({int(f0), int((f0 + f1) // 2), int(f1)}):
+        sc.frame_set(fr)
+        cp = cam.matrix_world.translation
+        for o in obs:
+            if (o.matrix_world.translation - cp).length < HEM_HOOK_MAX_DIST:
+                near.add(o.name)
+    sc.frame_set(keep)
+    n = 0
+    for o in obs:
+        on = o.name in near
+        n += on
+        for m in o.modifiers:
+            if m.type == 'HOOK' and m.name.startswith('hem'):
+                m.show_render = on
+                m.show_viewport = on
+    print('hem hooks: %d of %d garments near the camera' % (n, len(obs)))
+
+
 def render_shot(cam, f0, f1, outdir, step=1, frames=None):
     sc = bpy.context.scene
     sc.camera = cam
     fog_near_ground(cam, frames[0] if frames else f0)     # near-ground far ramp for this shot's camera
+    _cull_hem_hooks(cam, f0, f1)                           # knee hooks only where the hem can be seen
     sc.frame_start = f0
     sc.frame_end = f1
     sc.frame_step = step
