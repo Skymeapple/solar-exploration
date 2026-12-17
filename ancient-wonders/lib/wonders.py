@@ -4247,6 +4247,223 @@ def make_deer(name, height=0.9, sex='buck', coat='#84492A', collection=None, see
     return _finish_rig(name, root, body, neck, head, tail, legs, u, 'deer', 1.3, extra)
 
 
+SHEEP_FLEECE = {'cream': '#D9CDB4', 'white': '#E4DCCB', 'fawn': '#B89C74', 'brown': '#7A5A3E', 'dark': '#4A3A2E'}
+GOAT_COATS = {'black': '#1E1A18', 'brown': '#5A3A26', 'red': '#7A4A2C', 'pied': '#1E1A18', 'grey': '#6A625A'}
+
+
+def _wool(ob, u, strength=0.06, scale=0.07):
+    """Lumpy fleece: cloud displacement after the skin/subsurf stack."""
+    tex = bpy.data.textures.get('tk_WoolTex')
+    if tex is None:
+        tex = bpy.data.textures.new('tk_WoolTex', 'CLOUDS'); tex.noise_scale = scale; tex.noise_depth = 2
+    d = ob.modifiers.new('wool', 'DISPLACE'); d.texture = tex; d.strength = strength * u; d.texture_coords = 'OBJECT'
+    return ob
+
+
+def make_sheep(name, height=0.7, fleece='cream', face=None, collection=None, seed=0, sheared=False):
+    """Fat-tailed Near-Eastern sheep (Awassi type: Mesopotamia, Levant, Anatolia, Egypt), height =
+    withers height (ewe ~0.65-0.7 m, ram ~0.75 m). Deep woolly barrel (lumpy fleece), slim dark
+    legs, long Roman-nosed head, long droopy ears, and the broad fat tail hanging over the rump.
+    fleece: 'cream' (default), 'white', 'fawn', 'brown', 'dark' or a hex colour; face: head / leg
+    colour (default brown, cream sheep often have tan or dark heads). sheared=True: tight short
+    fleece. Same rig as make_donkey / make_cattle / make_deer: walk_quadruped() (~0.9 m/s) and
+    graze() work on it; kind 'sheep'."""
+    u = height
+    rnd = random.Random(seed)
+    fc = SHEEP_FLEECE.get(fleece, fleece)
+    face = face or rnd.choice(['#6A4630', '#7E5636', '#3A2A20', '#8A6A4A'])
+    tag = '%s_%s_%d' % (fc.lstrip('#'), face.lstrip('#'), int(u * 100))
+    m_wool = _coat_mat('tk_SheepWool_' + tag, fc, [dict(color='#8A7A62', conds=[('z', -9, 0.5 * u, 0.06 * u)])],
+                       rough=0.95, var=0.28, var_scale=40.0 / max(u, 0.1), sheen=0.4)
+    m_face = _coat_mat('tk_SheepFace_' + tag, face, [dict(color='#2A201A', conds=[('r', 0.25 * u, 9, 0.02 * u)])],
+                       rough=0.75, var=0.1)
+    m_leg = _coat_mat('tk_SheepLeg_' + tag, face, [], rough=0.8, var=0.12)
+    m_hoof = _tk_mat('tk_DeerHoof', '#1E1A17', rough=0.5)
+    root = bpy.data.objects.new(name, None); link(root, collection)
+    w = 0.85 if sheared else 1.0
+    body = _skin_part(name + '_body',
+                      [(0, 0.46 * u, 0.72 * u), (0, 0.38 * u, 0.72 * u), (0, 0.15 * u, 0.7 * u), (0, -0.08 * u, 0.7 * u),
+                       (0, -0.28 * u, 0.73 * u), (0, -0.4 * u, 0.76 * u)],
+                      [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
+                      [(0.16 * u * w, 0.16 * u * w), (0.29 * u * w, 0.28 * u * w), (0.33 * u * w, 0.32 * u * w),
+                       (0.33 * u * w, 0.32 * u * w), (0.27 * u * w, 0.28 * u * w), (0.15 * u * w, 0.17 * u * w)],
+                      m_wool, collection)
+    body.parent = root
+    if not sheared:
+        _wool(body, u)
+    neck = _chain(name + '_neck', [(0, 0.06 * u, -0.03 * u), (0, 0, 0), (0, -0.09 * u, 0.1 * u), (0, -0.15 * u, 0.2 * u),
+                                   (0, -0.17 * u, 0.24 * u)],
+                  [(0.13 * u * w, 0.15 * u * w), (0.12 * u * w, 0.14 * u * w), (0.085 * u, 0.1 * u), (0.06 * u, 0.065 * u),
+                   (0.05 * u, 0.055 * u)], m_wool, collection)
+    neck.parent = body; neck.location = (0, -0.38 * u, 0.76 * u)
+    if not sheared:
+        _wool(neck, u, 0.04)
+    head = _chain(name + '_head', [(0, 0, 0), (0, -0.05 * u, -0.04 * u), (0, -0.13 * u, -0.11 * u), (0, -0.18 * u, -0.16 * u)],
+                  [(0.06 * u, 0.068 * u), (0.058 * u, 0.07 * u), (0.046 * u, 0.058 * u), (0.038 * u, 0.045 * u)],
+                  m_face, collection)
+    head.parent = neck; head.location = (0, -0.16 * u, 0.22 * u)
+    ears = [_ear(name + '_ear%d' % sx, (sx * 0.05 * u, 0.0, 0.02 * u), (sx * 0.6, 0.25, -1.0), 0.15 * u, 0.035 * u,
+                 m_face, head, collection) for sx in (-1, 1)]
+    eyes = bmesh.new()
+    for sx in (-1, 1):
+        bmesh.ops.create_uvsphere(eyes, u_segments=8, v_segments=5, radius=0.013 * u,
+                                  matrix=Matrix.Translation((sx * 0.05 * u, -0.06 * u, -0.01 * u)))
+    eo = bm_to_obj(name + '_eyes', eyes, _tk_mat('tk_Eye', '#0E0B09', rough=0.2), collection, smooth=True)
+    eo.parent = head
+    # fat tail: broad bilobed pad hanging over the rump, a short thin tip below
+    tb = bmesh.new()
+    for sx in (-1, 1):
+        _ellipsoid_bm(tb, Vector((sx * 0.06 * u, 0.04 * u, -0.17 * u)), (0.1 * u, 0.075 * u, 0.17 * u), 10)
+    _ellipsoid_bm(tb, Vector((0, 0.06 * u, -0.36 * u)), (0.025 * u, 0.025 * u, 0.06 * u), 8)
+    tail = bm_to_obj(name + '_tail', tb, m_wool, collection, smooth=True)
+    tail.parent = body; tail.location = (0, 0.47 * u, 0.82 * u)
+    legs = _quad_legs(name, u, body, dict(front_y=-0.27, hind_y=0.33, half_w=0.1, hip_z=0.62, knee_z=0.33, fet_z=0.09,
+                                          hoof_h=0.045, r_up=0.06, r_knee=0.028, r_low=0.022, r_fet=0.026, hock_back=0.07),
+                      m_wool if not sheared else m_leg, m_leg, m_hoof, collection)
+    return _finish_rig(name, root, body, neck, head, tail, legs, u, 'sheep', 0.9, ears + [eo])
+
+
+def make_goat(name, height=0.7, coat='black', sex='female', horn_len=1.0, collection=None, seed=0):
+    """Mediterranean / Levantine long-haired goat (black Bedouin / Mamber type), height = withers
+    height (~0.65-0.75 m). Lean angular body with a skirt of long hair hanging from the flanks,
+    long droopy ears, a beard, short upturned tail and scimitar horns sweeping up and back
+    (sex='male': longer, heavier; horn_len scales them; 0 = polled). coat: 'black' (default),
+    'brown', 'red', 'grey', 'pied' (black with white blotches) or a hex colour. Same rig as the other
+    quadrupeds: walk_quadruped() (~1.0 m/s) and graze() work on it; kind 'goat'."""
+    u = height
+    rnd = random.Random(seed)
+    cc = GOAT_COATS.get(coat, coat)
+    layers = [dict(color='#E8E0D2', patches=(2.2, 0.56), seed=float(seed % 13))] if coat == 'pied' else []
+    tag = '%s_%d_%d' % (coat.lstrip('#'), int(u * 100), seed % 13 if coat == 'pied' else 0)
+    m_body = _coat_mat('tk_GoatCoat_' + tag, cc, layers, rough=0.88, var=0.2, var_scale=30.0, sheen=0.1)
+    m_hair = _coat_mat('tk_GoatHair_' + tag, cc, layers, rough=0.8, var=0.3, var_scale=60.0, sheen=0.15)
+    m_horn = _coat_mat('tk_GoatHorn', '#5E5244', [dict(color='#2E2822', conds=[('r', 0.2, 9, 0.05)])], rough=0.5)
+    m_hoof = _tk_mat('tk_DeerHoof', '#1E1A17', rough=0.5)
+    root = bpy.data.objects.new(name, None); link(root, collection)
+    body = _skin_part(name + '_body',
+                      [(0, 0.42 * u, 0.82 * u), (0, 0.36 * u, 0.8 * u), (0, 0.15 * u, 0.77 * u), (0, -0.08 * u, 0.77 * u),
+                       (0, -0.28 * u, 0.8 * u), (0, -0.36 * u, 0.79 * u)],
+                      [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
+                      [(0.08 * u, 0.08 * u), (0.15 * u, 0.15 * u), (0.18 * u, 0.2 * u), (0.19 * u, 0.21 * u),
+                       (0.16 * u, 0.19 * u), (0.1 * u, 0.13 * u)], m_body, collection)
+    body.parent = root
+    # long hair: a continuous ragged skirt hanging from the flanks and rump to below the belly line
+    mb = _MB()
+    top_l = []; mid_l = []; bot_l = []
+    nring = 28
+    for k in range(nring + 1):
+        a = 2 * math.pi * k / nring
+        ca, sa = math.cos(a), math.sin(a)
+        y = (0.05 + 0.36 * sa) * u                       # ellipse around the barrel (front open under the neck)
+        x = 0.19 * u * ca
+        if sa < -0.75:
+            y = (0.05 - 0.27) * u + (sa + 0.75) * 0.1 * u
+        top_l.append((x * 0.8, y, 0.9 * u))
+        mid_l.append((x * 1.12, y * 1.04, 0.7 * u))
+        bot_l.append((x * 1.15, y * 1.06, (0.47 + (0.05 if k % 2 else -0.02) + rnd.uniform(-0.03, 0.03)) * u))
+    mb.ribbon(top_l, mid_l, 0); mb.ribbon(mid_l, bot_l, 0)
+    hair = mb.obj(name + '_hair', [m_hair], collection, smooth=True); hair.parent = body
+    so = hair.modifiers.new('sol', 'SOLIDIFY'); so.thickness = 0.015 * u
+    neck = _chain(name + '_neck', [(0, 0.05 * u, -0.02 * u), (0, 0, 0), (0, -0.08 * u, 0.12 * u), (0, -0.14 * u, 0.24 * u),
+                                   (0, -0.15 * u, 0.28 * u)],
+                  [(0.1 * u, 0.13 * u), (0.09 * u, 0.12 * u), (0.065 * u, 0.08 * u), (0.05 * u, 0.055 * u),
+                   (0.045 * u, 0.05 * u)], m_body, collection)
+    neck.parent = body; neck.location = (0, -0.33 * u, 0.8 * u)
+    head = _chain(name + '_head', [(0, 0, 0), (0, -0.06 * u, -0.03 * u), (0, -0.17 * u, -0.1 * u), (0, -0.23 * u, -0.15 * u)],
+                  [(0.055 * u, 0.06 * u), (0.052 * u, 0.06 * u), (0.038 * u, 0.045 * u), (0.03 * u, 0.035 * u)],
+                  m_body, collection)
+    head.parent = neck; head.location = (0, -0.14 * u, 0.27 * u)
+    ears = [_ear(name + '_ear%d' % sx, (sx * 0.045 * u, 0.01 * u, 0.02 * u), (sx * 0.45, 0.2, -1.0), 0.16 * u, 0.03 * u,
+                 m_body, head, collection) for sx in (-1, 1)]
+    eyes = bmesh.new()
+    for sx in (-1, 1):
+        bmesh.ops.create_uvsphere(eyes, u_segments=8, v_segments=5, radius=0.012 * u,
+                                  matrix=Matrix.Translation((sx * 0.045 * u, -0.05 * u, 0.0)))
+    eo = bm_to_obj(name + '_eyes', eyes, _tk_mat('tk_Eye', '#0E0B09', rough=0.2), collection, smooth=True)
+    eo.parent = head
+    # beard under the chin
+    bb = bmesh.new()
+    bmesh.ops.create_cone(bb, segments=8, radius1=0.006 * u, radius2=0.03 * u, depth=0.14 * u, cap_ends=True,
+                          matrix=Matrix.Translation((0, -0.15 * u, -0.17 * u)) @ Matrix.Rotation(0.35, 4, 'X'))
+    beard = bm_to_obj(name + '_beard', bb, m_hair, collection, smooth=True); beard.parent = head
+    extra = ears + [eo, hair, beard]
+    hl = horn_len * u / 0.7 * (0.9 if sex == 'male' else 0.45)
+    if hl > 0:
+        bmh = bmesh.new()
+        r0 = (0.022 if sex == 'male' else 0.015) * u
+        for sx in (-1, 1):
+            pts = [Vector((sx * 0.03 * u, 0.0, 0.04 * u))]
+            for k in range(1, 7):     # scimitar: up, then sweeping back in a flat arc, slightly outward
+                t = k / 6
+                a = t * 1.9
+                pts.append(pts[0] + Vector((sx * 0.07 * t, 0.24 * (1 - math.cos(a)) + 0.1 * t, 0.14 * math.sin(a))) * hl)
+            _ptube(bmh, pts, [r0 * (1 - 0.85 * k / 6) for k in range(7)], 7, cap=True)
+        horns = bm_to_obj(name + '_horns', bmh, m_horn, collection, smooth=True); horns.parent = head
+        extra.append(horns)
+    tail = _chain(name + '_tail', [(0, 0, 0), (0, 0.03 * u, 0.05 * u), (0, 0.05 * u, 0.1 * u)],
+                  [0.02 * u, 0.018 * u, 0.012 * u], m_hair, collection)
+    tail.parent = body; tail.location = (0, 0.43 * u, 0.82 * u)
+    legs = _quad_legs(name, u, body, dict(front_y=-0.26, hind_y=0.33, half_w=0.075, hip_z=0.76, knee_z=0.4, fet_z=0.1,
+                                          hoof_h=0.045, r_up=0.06, r_knee=0.03, r_low=0.024, r_fet=0.028, hock_back=0.09),
+                      m_body, m_body, m_hoof, collection)
+    return _finish_rig(name, root, body, neck, head, tail, legs, u, 'goat', 1.0, extra)
+
+
+def make_flock(name, center, n_sheep=12, n_goats=4, radius=8.0, height_fn=None, collection=None, seed=0,
+               frames=(1, 240), herder=True, herder_kw=None, fleeces=('cream', 'cream', 'cream', 'fawn', 'brown'),
+               goat_coats=('black', 'black', 'brown', 'pied'), graze_frac=0.75, heading=None):
+    """Grazing flock of fat-tailed sheep and long-haired goats with a herder, around center (x, y)
+    within radius m (loose Gaussian bunching, >= 0.9 m apart, mostly facing one way). graze_frac of
+    the animals graze over frames, the rest stand heads-up. herder: a man in a belted tunic with a
+    staff at the flock's edge (herder_kw overrides make_person arguments, e.g. garment / cloth /
+    headgear for the period). Returns dict(sheep=[rigs], goats=[rigs], herder=root or None,
+    staff=object or None). Animate any rig further with walk_quadruped() / graze() (e.g. a flock
+    moving: walk each rig along offset copies of one path)."""
+    rnd = random.Random(seed)
+    cx, cy = center
+    hd = rnd.uniform(0, 2 * math.pi) if heading is None else heading
+    def z_at(x, y):
+        return float(height_fn(np.array([x]), np.array([y]))[0]) if height_fn else 0.0
+    placed = []
+    def spot():
+        for _ in range(60):
+            x = cx + rnd.gauss(0, radius * 0.45); y = cy + rnd.gauss(0, radius * 0.45)
+            if (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2 and all((x - a) ** 2 + (y - b) ** 2 > 0.81 for a, b in placed):
+                placed.append((x, y)); return x, y
+        x = cx + rnd.uniform(-radius, radius); y = cy + rnd.uniform(-radius, radius); placed.append((x, y))
+        return x, y
+    out = dict(sheep=[], goats=[], herder=None, staff=None)
+    for i in range(n_sheep + n_goats):
+        x, y = spot()
+        if i < n_sheep:
+            rig = make_sheep('%s_Sheep%d' % (name, i), height=rnd.uniform(0.64, 0.74), fleece=rnd.choice(fleeces),
+                             collection=collection, seed=seed * 31 + i)
+            out['sheep'].append(rig)
+        else:
+            rig = make_goat('%s_Goat%d' % (name, i), height=rnd.uniform(0.64, 0.74), coat=rnd.choice(goat_coats),
+                            sex='male' if rnd.random() < 0.25 else 'female', collection=collection, seed=seed * 31 + i)
+            out['goats'].append(rig)
+        rig.root.location = (x, y, z_at(x, y))
+        rig.root.rotation_euler = (0, 0, hd + rnd.gauss(0, 0.6))
+        if rnd.random() < graze_frac:
+            graze(rig, frames[0], frames[1], seed=seed * 7 + i)
+    if herder:
+        a = hd + math.pi + rnd.uniform(-0.6, 0.6)
+        hx = cx + math.cos(a) * radius * 0.95; hy = cy + math.sin(a) * radius * 0.95
+        kw = dict(height=1.68, skin='#9A6A44', garment='tunic', cloth='#B8A684', hair_style='long', beard=True,
+                  headgear=None, collection=collection, seed=seed + 5)
+        kw.update(herder_kw or {})
+        h = make_person(name + '_Herder', **kw)
+        h.location = (hx, hy, z_at(hx, hy))
+        h.rotation_euler = (0, 0, math.atan2(cx - hx, -(cy - hy)))     # front = -Y faces the flock
+        bm = bmesh.new()
+        _ptube(bm, [(0, 0, -0.78), (0, 0, 0.5), (0.03, 0, 0.78), (0.1, 0, 0.83)], [0.016, 0.015, 0.014, 0.012], 6)
+        staff = bm_to_obj(name + '_Staff', bm, _tk_mat('tk_Staff', '#6A5238', rough=0.7), collection, smooth=True)
+        hold(staff, h, 'L', 'carry')
+        out['herder'] = h; out['staff'] = staff
+    return out
+
+
 def _bake(ob, path, index, frames, values):
     """Write sampled keys on one channel, keeping keys outside [frames[0], frames[-1]]."""
     if not len(frames):
@@ -4273,7 +4490,7 @@ def _bake(ob, path, index, frames, values):
 def walk_quadruped(rig, path_pts, speed=None, fps=24, start_frame=1, end_frame=None, height_fn=None, step=2,
                    stride=None, swing_deg=None):
     """Walk the rig along a polyline at `speed` m/s (default per species: donkey 1.1, cattle 1.0,
-    deer 1.3) with a lateral four-beat walk: leg phases LH 0, LF pi/2, RH pi, RF 3pi/2 (WALK_PHASE),
+    deer 1.3, sheep 0.9, goat 1.0) with a lateral four-beat walk: leg phases LH 0, LF pi/2, RH pi, RF 3pi/2 (WALK_PHASE),
     knee/hock flexion in swing, head nod (twice per stride) and tail sway. Stops at the end of the
     path (legs settle) and holds until end_frame. Points may be (x, y) or (x, y, z); height_fn(X, Y)
     (numpy) gives z if supplied. Returns the arrival frame."""
@@ -4346,7 +4563,8 @@ def walk_quadruped(rig, path_pts, speed=None, fps=24, start_frame=1, end_frame=N
     return arrive
 
 
-GRAZE_POSE = {'donkey': (1.75, -0.95), 'cattle': (1.3, -0.6), 'deer': (2.0, -1.05)}   # (neck, head) pitch, rad
+GRAZE_POSE = {'donkey': (1.75, -0.95), 'cattle': (1.3, -0.6), 'deer': (2.0, -1.05), 'sheep': (1.7, -0.7),
+              'goat': (1.9, -0.9)}   # (neck, head) pitch, rad
 
 
 def graze(rig, start_frame, end_frame, fps=24, seed=0, step=2, head_down=None, look_up_every=8.0):
