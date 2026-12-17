@@ -2,36 +2,36 @@
  {
   "name": "plain",
   "start": 0,
-  "dur": 8
+  "dur": 9
  },
  {
   "name": "quay",
-  "start": 8,
+  "start": 9,
   "dur": 7
  },
  {
   "name": "reveal",
-  "start": 15,
+  "start": 16,
   "dur": 13
  },
  {
   "name": "gallery",
-  "start": 28,
+  "start": 29,
   "dur": 9
  },
  {
   "name": "terrace",
-  "start": 37,
-  "dur": 10
+  "start": 38,
+  "dur": 8
  },
  {
   "name": "rack",
-  "start": 47,
+  "start": 46,
   "dur": 5.5
  },
  {
   "name": "dusk",
-  "start": 52.5,
-  "dur": 7.5
+  "start": 51.5,
+  "dur": 8.5
  }
 ]

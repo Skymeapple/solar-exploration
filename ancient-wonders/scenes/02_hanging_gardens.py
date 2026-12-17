@@ -500,7 +500,7 @@ def babylonian_extras(root, name, mc, female, shawl_col, fringe_col, hair_col='#
     """Scene-side upgrades of the toolkit 'babylonian' figure (people review r2):
     - the narrow diagonal shawl band is replaced by a BROAD fringed wrap wound 1.5 turns round the body
       from under the arms (z 1.27) to the knees (z ~0.7), fringe along its lower edge, hem fringe kept;
-    - curled_babylonian: two rows of larger nape curls pushed out of the hair mass (reads from behind);
+    - curled_babylonian (curls=True, now unused: the toolkit builds two overlapping curl rows since r4): two rows of nape curls;
     - women: the head-shawl's back panel falls to mid-back with folds."""
     s = root.get('s', 1.0)
     fw, hipw = (0.86, 1.08) if female else (1.0, 1.0)
@@ -1028,7 +1028,7 @@ def build(quality):
     # frame -23 (1 s before the cut) and lasts ~25 s: they never stop or swing their legs on the spot.
     f5 = 1 - 24
     walkers = [('Courtier', 'courtier', (WALK_X + 0.4, 12.35), 0.85), ('Lady', 'lady', (WALK_X - 0.45, 13.5), 0.85),
-               ('Gardener', 'gardener', (WALK_X - 1.0, 10.4), 0.85)]
+               ('Gardener', 'gardener', (WALK_X + 0.95, 10.4), 0.85)]
     for nm, kind, (x, y), sp in walkers:
         p = person(nm, mc, people, kind, seed=sum(map(ord, nm)))
         if kind == 'gardener':
@@ -1125,7 +1125,7 @@ def build(quality):
     # egrets flying S low over the water toward the quay camera, crossing ~40 m ahead mid-shot (shot 2)
     egrets = W.flock('egret', 6, (RIVER_WALL_X - 26, -100, WATER_Z + 5.0), heading=-95, mode='line', frames=7 * 24, start=1,
                      seed=3, collection=birds)
-    # Egretta garzetta is white: own material, albedo #F2F0EA + a faint emission so it stays white backlit
+    # Egretta garzetta is white: own material, albedo #F2F0EA + a small emission (0.4) so it stays white backlit against the sky
     eg_m = None
     def _desc(o):
         yield o
@@ -1145,7 +1145,7 @@ def build(quality):
                                 if not nd.inputs['Base Color'].is_linked:
                                     nd.inputs['Base Color'].default_value = col
                                 nd.inputs['Emission Color'].default_value = col
-                                nd.inputs['Emission Strength'].default_value = 0.1
+                                nd.inputs['Emission Strength'].default_value = 0.4
                     sl.material = eg_m
     # sacred ibis in a skein passing through the reveal; white storks soaring over the river
     W.flock('ibis', 7, (-120, -40, 26), heading=70, mode='v', frames=13 * 24, start=1, seed=4, collection=birds)
@@ -1763,7 +1763,7 @@ def build(quality):
     plain_l = light(SUN_ELEV, 4.6, 3700, 0.12, fog=dict(DAY_FOG, dist=4000, maxf=0.7, start=300, far=(3500, 9000)))
     golden = light(SUN_ELEV, 4.6, 3700, 0.12)
     garden = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.5, fill=1500.0, fill2=900.0, ao=0.5)
-    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.0, gal=400.0, gal2=300.0)
+    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=0.4, gal=300.0, gal2=140.0)
     rack_l = light(SUN_ELEV, 4.6, 3700, 0.12, expo=-0.3)
     dusk = light(5.0, 3.2, 2900, 0.09, expo=0.8, rough=0.03,
                  fog=dict(dist=3000, color='#9E7E70', strength=0.45, maxf=0.6, start=200))
