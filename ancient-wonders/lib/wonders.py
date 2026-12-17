@@ -272,6 +272,17 @@ def fog_group():
     # far ramp: beyond fog_far0 everything converges fully to the sky horizon colour by fog_far1
     far0 = val('fog_far0', 5000.0); far1 = val('fog_far1', 14000.0)
     ramp = op('MINIMUM', op('MAXIMUM', op('DIVIDE', op('SUBTRACT', d, far0), op('SUBTRACT', far1, far0)), 0.0), 1.0)
+    # near-ground variant (fog_near_ground): for low cameras the ramp is pulled in to the horizon
+    # distance, but only for rays at / below the horizon (ground band); rays a little above it
+    # (distant hills, mountains) keep the scene's ramp, so ridges keep a base-to-top haze gradient.
+    # With fog_far0n/1n equal to far0/1 (the default, all aerial shots) this is the old ramp.
+    far0n = val('fog_far0n', 5000.0); far1n = val('fog_far1n', 14000.0)
+    rampn = op('MINIMUM', op('MAXIMUM', op('DIVIDE', op('SUBTRACT', d, far0n), op('SUBTRACT', far1n, far0n)), 0.0), 1.0)
+    geo0 = n.new('ShaderNodeNewGeometry')
+    sep0 = n.new('ShaderNodeSeparateXYZ'); L.new(geo0.outputs['Incoming'], sep0.inputs[0])
+    band = val('fog_near_band', 0.006)                      # rad above the horizon over which it fades out
+    wn = op('MINIMUM', op('MAXIMUM', op('DIVIDE', op('ADD', sep0.outputs['Z'], band), band), 0.0), 1.0)
+    ramp = op('ADD', ramp, op('MULTIPLY', op('SUBTRACT', rampn, ramp), wn))
     amt = op('MAXIMUM', amt, op('MULTIPLY', op('MULTIPLY', ramp, ramp), 0.92))
     gate = op('MINIMUM', op('ADD', iscam, lp.outputs['Is Glossy Ray']), 1.0)
     amt = op('MULTIPLY', amt, gate)
@@ -320,11 +331,59 @@ def set_fog(dist=6000.0, color='#D9CFB8', strength=1.0, maxf=0.85, start=0.0, sk
     g.nodes['fog_sky_gain'].outputs[0].default_value = 1.0 if sky_gain is None else sky_gain
     g.nodes['fog_far0'].outputs[0].default_value = far[0]
     g.nodes['fog_far1'].outputs[0].default_value = far[1]
+    g.nodes['fog_far0n'].outputs[0].default_value = far[0]
+    g.nodes['fog_far1n'].outputs[0].default_value = far[1]
+    S['fog_far'] = (float(far[0]), float(far[1]))
+    S.pop('fog_near_h', None)
     fog_sync()
     _fill_world_ramp()
 
 
 FOG_SKY_MIX = 0.85
+NEAR_GROUND_H = 50.0       # m: cameras lower than this get the near-ground far ramp
+
+
+def ground_height(x, y):
+    """Ground / water height under (x, y) from the terrains and water planes built with terrain(),
+    water_plane() and ocean() (None if none covers the point)."""
+    zs = []
+    for fn, cx, cy, he in S.get('terrains', []):
+        if abs(x - cx) <= he and abs(y - cy) <= he:
+            zs.append(float(np.asarray(fn(np.array([x], dtype=float), np.array([y], dtype=float))).ravel()[0]))
+    for z, cx, cy, he in S.get('waters', []):
+        if abs(x - cx) <= he and abs(y - cy) <= he:
+            zs.append(float(z))
+    return max(zs) if zs else None
+
+
+def fog_near_ground(cam=None, frame=None):
+    """Near-ground far-fog ramp. For a camera lower than NEAR_GROUND_H (50 m) above the ground under
+    it (at `frame`, default current), the terrain horizon lies inside the scene's far ramp, so the
+    ground meets the sky as a hard step. Clamp the ramp for rays at / just below the horizon to
+    far0 = min(far0, 0.7*D), far1 = min(far1, 1.6*D) with D = 3570*sqrt(h) m (geometric horizon).
+    Higher cameras get the scene's ramp unchanged. render_shot() calls this per shot; returns h."""
+    if 'Fog' not in S:
+        return None
+    sc = bpy.context.scene
+    cam = cam or sc.camera
+    nd = S['Fog'].nodes
+    f0, f1 = S.get('fog_far', (nd['fog_far0'].outputs[0].default_value, nd['fog_far1'].outputs[0].default_value))
+    n0, n1 = f0, f1
+    h = None
+    if cam is not None:
+        if frame is not None and sc.frame_current != frame:
+            sc.frame_set(frame)
+        p = cam.matrix_world.translation
+        gz = ground_height(p.x, p.y)
+        h = p.z - (gz if gz is not None else 0.0)
+        if h < NEAR_GROUND_H:
+            D = 3570.0 * math.sqrt(max(h, 1.0))
+            n0 = min(f0, 0.7 * D)
+            n1 = max(n0 + 100.0, min(f1, 1.6 * D))
+    nd['fog_far0n'].outputs[0].default_value = n0
+    nd['fog_far1n'].outputs[0].default_value = n1
+    S['fog_near_h'] = h
+    return h
 
 
 def _horizon_probe(n_az=24, elev_deg=0.15, half_deg=0.1):
@@ -367,6 +426,10 @@ def _horizon_probe(n_az=24, elev_deg=0.15, half_deg=0.1):
     skn = S.get('sky_node'); disc = skn.sun_disc if skn is not None else None
     if skn is not None:
         skn.sun_disc = False  # measure the sky glow, not the solar disc
+    aur = S.get('aureole_str'); aur_v = None
+    if aur is not None:
+        aur_v = aur.outputs[0].default_value
+        aur.outputs[0].default_value = 0.0      # nor the circumsolar aureole
     # measure the pure sky: switch off the below-horizon fill blend (it would feed the last ramp back in)
     wmr = S.get('world_mr'); fmax = None
     if wmr is not None:
@@ -377,6 +440,8 @@ def _horizon_probe(n_az=24, elev_deg=0.15, half_deg=0.1):
     finally:
         if skn is not None:
             skn.sun_disc = disc
+        if aur is not None:
+            aur.outputs[0].default_value = aur_v
         if wmr is not None:
             wmr.inputs['From Max'].default_value = fmax
     img = bpy.data.images.load(path, check_existing=False)
@@ -747,11 +812,17 @@ def sun_vector(elev_deg, azim_deg):
 
 def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aerosol=1.5,
         ozone=1.0, sun_kelvin=None, sun_angle=0.6, altitude=50.0, sky_tint=None, sky_kelvin_shift=None,
-        ground_color='#7A6A55', sun_intensity=0.25):
+        ground_color='#7A6A55', sun_intensity=0.25, aureole=1.0):
     """Physical (multiple scattering) sky + matching sun lamp.
 
     The lamp gives crisp shadows; the sky supplies ambient light and the visible
     gradient. Sun colour is derived from elevation unless sun_kelvin is given.
+    aureole: circumsolar glow around the sun disc (forward scattering by the aerosol) in the world
+    shader: the sky radiance is brightened by a sun-tinted gain with two angular falloffs (~1.2
+    and ~5 deg): x(1 + 2.0*aureole) at the limb, ~x1.3 at 5 deg, ~+9 % at 10 deg (at sun_strength
+    4.5, aerosol 1.5; scales with both), faded out as the sun sets. 0 disables (the old hard disc).
+    Camera rays only (the scene's lighting is unchanged); kept out of the fog horizon probe;
+    set_sun() moves it with the sun.
     """
     sc = bpy.context.scene
     w = bpy.data.worlds.new('World')
@@ -774,6 +845,7 @@ def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aer
     s.aerosol_density = aerosol
     s.ozone_density = ozone
     out = s.outputs[0]
+    out = _aureole_nodes(nt, out)
     if sky_tint is not None:
         mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'
         mx.inputs['Factor'].default_value = 1.0
@@ -830,7 +902,74 @@ def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aer
     d = sun_vector(elev, azim)
     sun.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
     S['sun'] = sun
+    S['aureole'] = dict(k=float(aureole), aerosol=float(aerosol))
+    _aureole_update(elev, azim, sun_strength, ld.color)
     return w, sun
+
+
+AUREOLE_K = 2.0           # sky radiance gain at the solar limb per unit aureole (sun_strength 4.5, aerosol 1.5)
+
+
+def _aureole_nodes(nt, out):
+    """Add the circumsolar glow to the sky colour socket `out`; returns the new socket."""
+    n = nt.nodes; L = nt.links
+    tc = n.new('ShaderNodeTexCoord')
+    nv = n.new('ShaderNodeVectorMath'); nv.operation = 'NORMALIZE'; L.new(tc.outputs['Generated'], nv.inputs[0])
+    sd = n.new('ShaderNodeCombineXYZ'); sd.name = 'aureole_dir'
+    dt = n.new('ShaderNodeVectorMath'); dt.operation = 'DOT_PRODUCT'
+    L.new(nv.outputs[0], dt.inputs[0]); L.new(sd.outputs[0], dt.inputs[1])
+    cl = n.new('ShaderNodeClamp'); cl.inputs['Min'].default_value = -1.0; cl.inputs['Max'].default_value = 1.0
+    L.new(dt.outputs['Value'], cl.inputs['Value'])
+    ac = n.new('ShaderNodeMath'); ac.operation = 'ARCCOSINE'; L.new(cl.outputs[0], ac.inputs[0])
+    def lobe(width, weight):
+        d_ = n.new('ShaderNodeMath'); d_.operation = 'DIVIDE'; L.new(ac.outputs[0], d_.inputs[0])
+        d_.inputs[1].default_value = -width
+        e_ = n.new('ShaderNodeMath'); e_.operation = 'EXPONENT'; L.new(d_.outputs[0], e_.inputs[0])
+        m_ = n.new('ShaderNodeMath'); m_.operation = 'MULTIPLY'; L.new(e_.outputs[0], m_.inputs[0])
+        m_.inputs[1].default_value = weight
+        return m_.outputs[0]
+    ad = n.new('ShaderNodeMath'); ad.operation = 'ADD'
+    L.new(lobe(math.radians(1.2), 0.65), ad.inputs[0]); L.new(lobe(math.radians(5.0), 0.35), ad.inputs[1])
+    st = n.new('ShaderNodeValue'); st.name = 'aureole_str'; st.outputs[0].default_value = 0.0
+    mm = n.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'; L.new(ad.outputs[0], mm.inputs[0]); L.new(st.outputs[0], mm.inputs[1])
+    # camera rays only: the glow is seen, it does not relight the scene (lighting stays as before)
+    lp = n.new('ShaderNodeLightPath')
+    mc = n.new('ShaderNodeMath'); mc.operation = 'MULTIPLY'
+    L.new(mm.outputs[0], mc.inputs[0]); L.new(lp.outputs['Is Camera Ray'], mc.inputs[1])
+    mm = mc
+    col = n.new('ShaderNodeRGB'); col.name = 'aureole_col'; col.outputs[0].default_value = (1, 0.9, 0.75, 1)
+    sc_ = n.new('ShaderNodeVectorMath'); sc_.operation = 'SCALE'
+    L.new(col.outputs[0], sc_.inputs[0]); L.new(mm.outputs[0], sc_.inputs['Scale'])
+    one = n.new('ShaderNodeVectorMath'); one.operation = 'ADD'
+    L.new(sc_.outputs[0], one.inputs[0]); one.inputs[1].default_value = (1.0, 1.0, 1.0)
+    sm = n.new('ShaderNodeVectorMath'); sm.operation = 'MULTIPLY'      # gain on the sky's own radiance
+    L.new(out, sm.inputs[0]); L.new(one.outputs[0], sm.inputs[1])
+    S['aureole_dir'] = sd; S['aureole_str'] = st; S['aureole_col'] = col
+    return sm.outputs[0]
+
+
+def _aureole_update(elev, azim, strength=None, color=None, frame=None):
+    """Point the aureole at the sun and set its strength / colour (called by sky() and set_sun())."""
+    sd = S.get('aureole_dir'); st = S.get('aureole_str'); col = S.get('aureole_col')
+    if sd is None:
+        return
+    a = S.get('aureole', {'k': 1.0, 'aerosol': 1.5})
+    v = sun_vector(elev, azim)
+    for i in range(3):
+        sd.inputs[i].default_value = v[i]
+    if strength is None:
+        strength = S['sun'].data.energy if 'sun' in S else 4.5
+    fade = smoothstep(-2.0, 1.5, elev)
+    st.outputs[0].default_value = AUREOLE_K * a['k'] * strength / 4.5 * min(2.5, a['aerosol'] / 1.5) * fade
+    if color is not None:
+        c = tuple(color)[:3]
+        mx = max(max(c), 1e-6)
+        col.outputs[0].default_value = (c[0] / mx, c[1] / mx, c[2] / mx, 1.0)
+    if frame is not None:
+        for i in range(3):
+            sd.inputs[i].keyframe_insert('default_value', frame=frame)
+        st.outputs[0].keyframe_insert('default_value', frame=frame)
+        col.outputs[0].keyframe_insert('default_value', frame=frame)
 
 
 def set_sun(elev, azim, strength=None, kelvin=None, frame=None):
@@ -843,6 +982,7 @@ def set_sun(elev, azim, strength=None, kelvin=None, frame=None):
         sun.data.energy = strength
     if kelvin is not None:
         sun.data.color = blackbody_rgb(kelvin)
+    _aureole_update(elev, azim, sun.data.energy, sun.data.color, frame)
     if frame is not None:
         sun.keyframe_insert('rotation_euler', frame=frame)
         s.keyframe_insert('sun_elevation', frame=frame)
@@ -965,6 +1105,7 @@ def terrain(name, height_fn, half_extent=20000.0, n=400, center=(0, 0), mat=None
     ob = bpy.data.objects.new(name, me)
     if mat:
         me.materials.append(mat)
+    S.setdefault('terrains', []).append((height_fn, float(center[0]), float(center[1]), float(half_extent)))
     return link(ob, collection)
 
 
@@ -1055,12 +1196,14 @@ def water_plane(name, size, z, mat, loc=(0, 0), subdiv=0, collection=None):
     bm = bmesh.new()
     bmesh.ops.create_grid(bm, x_segments=max(1, subdiv), y_segments=max(1, subdiv), size=size / 2)
     ob = bm_to_obj(name, bm, mat, collection, loc=(loc[0], loc[1], z))
+    S.setdefault('waters', []).append((float(z), float(loc[0]), float(loc[1]), size / 2))
     return ob
 
 
 def ocean(name, z=0.0, size=400.0, repeat=6, resolution=12, wave_scale=1.2, choppiness=1.0,
           wind=8.0, mat=None, fps=24, duration_frames=1500, foam=False, loc=(0, 0), collection=None):
     """Ocean modifier sea with animated time."""
+    S.setdefault('waters', []).append((float(z), float(loc[0]), float(loc[1]), size * repeat / 2))
     bm = bmesh.new()
     bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=1)
     ob = bm_to_obj(name, bm, mat, collection, loc=(loc[0], loc[1], z))
@@ -2724,6 +2867,69 @@ def _body_r(z, fw=1.0, hipw=1.0):
     return tab[-1][1], tab[-1][2]
 
 
+HAND_SHAPES = ('mitten', 'open', 'point')
+
+
+def _hand_bm(shape, side, s, roll=0.0):
+    """Hand mesh in elbow-pivot space (forearm hangs along -Z, slightly forward). side -1 = 'L' (-X).
+    mitten: closed flattened ellipsoid + thumb nub (the original toolkit hand); open: flat palm, four
+    fingers and a spread thumb; point: fist with the index finger extended. roll (rad) turns the hand
+    about the forearm axis (palm direction), mirrored per side."""
+    bm = bmesh.new()
+    if shape in (True, None, 'mitten'):
+        _ell(bm, (-side * 0.007 * s, -0.057 * s, -0.297 * s), (0.021 * s, 0.04 * s, 0.06 * s), 12,
+             Matrix.Rotation(-0.12, 4, 'X'))
+        _ell(bm, (-side * 0.012 * s, -0.093 * s, -0.272 * s), (0.014 * s, 0.014 * s, 0.03 * s), 8,
+             Matrix.Rotation(-0.55, 4, 'X'))
+    elif shape == 'open':
+        tilt = Matrix.Rotation(-0.12, 4, 'X')
+        _ell(bm, (-side * 0.006 * s, -0.06 * s, -0.305 * s), (0.012 * s, 0.04 * s, 0.045 * s), 10, tilt)
+        for k, (dy, ln) in enumerate(((-0.088, 0.066), (-0.07, 0.076), (-0.052, 0.072), (-0.035, 0.058))):
+            zc = -0.345 - ln / 2
+            _ell(bm, (-side * 0.006 * s, (dy + 0.12 * (zc + 0.305)) * s, zc * s),
+                 (0.0075 * s, 0.0085 * s, ln / 2 * s), 6, Matrix.Rotation(-0.12 + 0.05 * (k - 1.5), 4, 'X'))
+        _ell(bm, (-side * 0.01 * s, -0.112 * s, -0.302 * s), (0.008 * s, 0.009 * s, 0.032 * s), 6,
+             Matrix.Rotation(-0.75, 4, 'X'))
+    elif shape == 'point':
+        _ell(bm, (-side * 0.007 * s, -0.058 * s, -0.292 * s), (0.022 * s, 0.038 * s, 0.045 * s), 10,
+             Matrix.Rotation(-0.12, 4, 'X'))
+        _ell(bm, (-side * 0.006 * s, -0.085 * s, -0.37 * s), (0.0085 * s, 0.0085 * s, 0.045 * s), 6,
+             Matrix.Rotation(-0.1, 4, 'X'))
+        _ell(bm, (-side * 0.014 * s, -0.09 * s, -0.285 * s), (0.012 * s, 0.012 * s, 0.026 * s), 6,
+             Matrix.Rotation(-0.55, 4, 'X'))
+    else:
+        raise ValueError('hand shape must be one of %s, not %r' % (', '.join(HAND_SHAPES), shape))
+    if roll:
+        ax = Vector((-side * 0.005, -0.05, -0.24)).normalized()
+        bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(-side * roll, 3, ax))
+    return bm
+
+
+def set_hand(root, side, shape='mitten', roll=0.0):
+    """Swap the hand mesh of arm 'L' / 'R' of a make_person figure: 'mitten' | 'open' | 'point'; roll
+    (rad) turns the palm about the forearm (positive turns the palm forward when the arm hangs).
+    Figures built without hands (or by an old toolkit) are left alone."""
+    if 'hand_objs' not in root:
+        return None
+    i = _side_idx(side)
+    ob = bpy.data.objects.get(root['hand_objs'][i])
+    if ob is None:
+        return None
+    side_ = -1 if i == 0 else 1
+    bm = _hand_bm(shape, side_, root.get('s', 1.0), roll)
+    me = bpy.data.meshes.new(ob.data.name)
+    bm.to_mesh(me); bm.free()
+    me.shade_smooth()
+    for m in ob.data.materials:
+        me.materials.append(m)
+    old = ob.data
+    ob.data = me
+    if old.users == 0:
+        bpy.data.meshes.remove(old)
+    ob['hand_shape'] = shape
+    return ob
+
+
 def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8DA', cloth2=None,
                 hair='#1A1410', headgear=None, headgear_color=None, female=False, mats_cache=None,
                 collection=None, beard=None, seed=0, cloak_color=None, collar_color=None, belt_color=None,
@@ -2751,7 +2957,13 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     hair_style: None (default dome; women get a back mass) | shaved | cropped | long |
                 curled_babylonian (shoulder length, curled ends; men also get a long square beard
                 unless beard=False) | greek_short (short curls; beard=True adds a curly beard)
-    sandals: True -> dark 1 cm sole with ankle strap ring. hands: mitten hands (default True).
+    sandals: True -> dark 1 cm sole with ankle strap ring.
+    hands: True / 'mitten' (default: closed mitten, palm to the thigh) | 'open' (flat hand, fingers
+           and thumb) | 'point' (fist with the index extended) | False. Gesture poses switch the
+           active hand by themselves (set_hand(root, side, shape) to do it by hand).
+    Long garments (hem below 0.3*s: chiton, himation, robe, babylonian, long_kilt, sheath) record
+    root['hem'] / root['skirts']; walk() then shortens the stride and hooks the lower skirt to the
+    knees so legs do not poke through the cloth.
     pose: None/'arms_down' | 'arm_forward' | 'hand_on_hip' | 'raised' | 'greet' (static pose, set
           before bake_person, using the 'L' arm = anatomical right; set_pose(root, pose, side) for the
           other arm; walk() replaces these arm poses with its swing).
@@ -2824,21 +3036,40 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     elif hs == 'curled_babylonian':
         dome()
         _ell(bmh, (0, 0.045 * s, 1.5 * s), (0.105 * s, 0.085 * s, 0.115 * s), 12)
-        for k in range(7):                                   # curled ends along the nape
-            a = math.pi * (0.15 + 0.7 * k / 6)
-            _ell(bmh, (0.1 * math.cos(a) * s, (0.05 + 0.05 * math.sin(a)) * s, 1.39 * s), (0.03 * s,) * 3, 8)
+        # curled ends along the nape: two staggered rows of flattened curls overlapping the hair mass
+        # (not a detached bead collar), plus a ridge of small bumps across the back mass
+        for row, (zz, n_, rr) in enumerate(((1.40, 9, 0.085), (1.44, 8, 0.088))):
+            for k in range(n_):
+                a = math.pi * (0.1 + 0.8 * (k + 0.5 * row) / (n_ - 1 + 0.5 * row))
+                ca, sa = math.cos(a), math.sin(a)
+                _ell(bmh, (rr * ca * s, (0.045 + 0.075 * sa) * s, zz * s), (0.035 * s, 0.02 * s, 0.03 * s), 8,
+                     Matrix.Rotation(math.atan2(-ca, sa), 4, 'Z'))
+        hr = random.Random(seed * 7 + 11)            # own stream: garment folds keep their random sequence
+        for j in range(6):
+            zz0 = 1.45 + 0.027 * j
+            for k in range(12):
+                zz = zz0 + hr.uniform(-0.008, 0.008)
+                f_ = math.sqrt(max(0.0, 1.0 - ((zz - 1.5) / 0.115) ** 2))
+                a = math.pi * (0.2 + 0.6 * (k + 0.5 * (j % 2) + hr.uniform(-0.25, 0.25)) / 12)
+                rr_ = hr.uniform(0.008, 0.011)
+                _ell(bmh, ((0.103 * f_ - 0.004) * math.cos(a) * s, (0.045 + (0.083 * f_ - 0.004) * math.sin(a)) * s, zz * s),
+                     (rr_ * s, rr_ * 0.8 * s, rr_ * 1.2 * s), 6)
     elif hs == 'greek_short':
         dome(0.97, 0.005)
         for row, el in enumerate((0.15, 0.55, 0.95)[:1 if headgear in ('petasos', 'pilos', 'kausia', 'helmet', 'cap',
                                                                        'tiara_persian', 'babylonian_king', 'wig', 'polos') else 3]):
-            n = (16, 13, 7)[row]
+            n = (32, 26, 14)[row]
+            hr = random.Random(seed * 7 + 3 + row)    # own stream: garment folds keep their random sequence
             for k in range(n):
-                az = 2 * math.pi * (k + 0.5 * row) / n
+                az = 2 * math.pi * (k + 0.5 * row + hr.uniform(-0.3, 0.3)) / n
                 if row == 0 and math.cos(az) > 0.45:        # keep the forehead clear
                     continue
-                c = (0.096 * math.cos(el) * math.sin(az) * s, (0.014 - 0.106 * math.cos(el) * math.cos(az)) * s,
-                     (1.632 + 0.005 + 0.088 * math.sin(el)) * s)
-                _ell(bmh, c, (0.024 * s,) * 3, 6)
+                # small tight curls sunk 0.01*s into the dome: textured hair, not a bowl of grapes
+                e_ = el + hr.uniform(-0.12, 0.12)
+                c = ((0.096 - 0.01) * math.cos(e_) * math.sin(az) * s,
+                     (0.014 - (0.106 - 0.01) * math.cos(e_) * math.cos(az)) * s,
+                     (1.632 + 0.005 + (0.088 - 0.01) * math.sin(e_)) * s)
+                _ell(bmh, c, (0.015 * s * hr.uniform(0.85, 1.15),) * 3, 6)
     elif hs != 'shaved':
         raise ValueError('unknown hair_style %r' % hs)
     if len(bmh.verts):
@@ -2993,6 +3224,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(Vector(c) * s) @ Matrix.Rotation(th, 4, 'Z') @
                                   Matrix.Diagonal((w * s, 0.01 * s, length * s, 1)))
 
+    skirts = []; hem = 9.0
     sw = 0.2 * fw
     full_top = [(1.47, 0.08, 0.075), (1.43, sw, 0.11), (1.3, 0.16 * fw + 0.01, 0.115), (1.08, 0.135, 0.1)]
     if garment == 'kilt':          # Egyptian shendyt: waist to knee, slight front flare
@@ -3000,9 +3232,13 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     elif garment == 'loincloth':
         shell([(1.0, 0.13, 0.1), (0.9, 0.14, 0.105), (0.82, 0.13, 0.1)], m_cloth)
     elif garment == 'long_kilt':
-        shell([(1.1, 0.125, 0.095), (0.95, 0.155, 0.12), (0.6, 0.175, 0.145, -0.02), (0.22, 0.19, 0.16, -0.03)], m_cloth)
+        skirts.append(shell([(1.1, 0.125, 0.095), (0.95, 0.155, 0.12), (0.6, 0.175, 0.145, -0.02), (0.22, 0.19, 0.16, -0.03)],
+                            m_cloth).name)
+        hem = 0.22
     elif garment == 'sheath':      # Egyptian women's sheath dress with straps
-        shell([(1.36, 0.135, 0.105), (1.25, 0.14, 0.11), (1.08, 0.12, 0.095), (0.92, 0.15 * hipw, 0.11), (0.5, 0.15, 0.12), (0.1, 0.15, 0.12)], m_cloth, wob=0.015)
+        skirts.append(shell([(1.36, 0.135, 0.105), (1.25, 0.14, 0.11), (1.08, 0.12, 0.095), (0.92, 0.15 * hipw, 0.11),
+                             (0.5, 0.15, 0.12), (0.1, 0.15, 0.12)], m_cloth, wob=0.015).name)
+        hem = 0.1
     elif garment == 'exomis':
         # pinned on the left shoulder (+X); the top edge runs diagonally under the right arm (-X),
         # leaving the right shoulder and that side of the chest bare. Belted, knee length.
@@ -3019,10 +3255,11 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         bot = {'chiton': 0.08, 'tunic': 0.55, 'himation': 0.08, 'robe': 0.06, 'babylonian': 0.05}[garment]
         prof = full_top + [(0.93, 0.155 * hipw, 0.115), (0.6, 0.18, 0.14)]
         if bot < 0.55:
-            prof += [(0.3, 0.2, 0.16), (bot, 0.22, 0.17)]
+            prof += [(0.3, 0.205, 0.165), (bot, 0.24, 0.19)]     # wider hem: room for the stride
         else:
             prof[-1] = (0.55, 0.18, 0.14)
-        shell(prof, m_cloth)
+        skirts.append(shell(prof, m_cloth).name)
+        hem = min(hem, bot)
         if garment == 'babylonian':
             shc = shawl_color or ('#8E2F25' if cloth.upper() == '#C79A3A' else '#C79A3A')
             frc = fringe_color or '#C79A3A'
@@ -3044,7 +3281,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
                 th = 2 * math.pi * k / 64
                 pts.append(((0.226 * math.cos(th), 0.175 * math.sin(th), 0.075), th))
             fringe_ring(bmf, pts, 0.055, 0.011)
-            add(bmf, m_fr, '_fringe', smooth=False)
+            skirts.append(add(bmf, m_fr, '_fringe', smooth=False).name)
             bc = M('belt', belt_color or frc, 0.6)
             shell([(1.11, 0.15, 0.115), (1.05, 0.15, 0.115)], bc, wob=0.0)
         elif belt_color:
@@ -3058,8 +3295,9 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             c = max(0.0, math.cos(th))
             k = smoothstep(0.95, 1.2, z) * (1.0 - smoothstep(1.4, 1.47, z))
             return 0.085 * c * c * k, 0.02 * c * k
-        wrap(lambda th: 1.3 + 0.165 * math.cos(th) + 0.02 * math.sin(th), lambda th: 0.4 + 0.06 * math.cos(th), 10, c2,
-             ease=0.032, wob=0.05, extra=m_extra, thick=0.01, suffix='_mantle')
+        skirts.append(wrap(lambda th: 1.3 + 0.165 * math.cos(th) + 0.02 * math.sin(th), lambda th: 0.4 + 0.06 * math.cos(th),
+                           10, c2, ease=0.032, wob=0.05, extra=m_extra, thick=0.01, suffix='_mantle').name)
+        hem = min(hem, 0.34)
     if head_shawl:
         m_hs = M('veil', head_shawl, 0.88, var=0.06, var_scale=25, translucent=0.08)
         bmv = bmesh.new()
@@ -3085,7 +3323,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         o = add(bmv, m_hs, '_headshawl')
         sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.008 * s
     # --- limbs: hip -> knee and shoulder -> elbow pivots ---
-    limbs = {}; knees = {}; elbows = {}; sockets = {}
+    limbs = {}; knees = {}; elbows = {}; sockets = {}; hobj = {}
     m_sandal = M('sandal', sandal_color, 0.7) if sandals else None
     for side in (-1, 1):
         sd = 'L' if side < 0 else 'R'
@@ -3135,12 +3373,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             o = add(bsl, m_cloth, '_sleeve' + sd, parent=piv2)
             o.modifiers.new('sol', 'SOLIDIFY').thickness = 0.006 * s
         if hands:
-            bmk = bmesh.new()      # mitten: flattened ellipsoid, palm facing the thigh, thumb nub in front
-            _ell(bmk, (-side * 0.007 * s, -0.057 * s, -0.297 * s), (0.021 * s, 0.04 * s, 0.06 * s), 12,
-                 Matrix.Rotation(-0.12, 4, 'X'))
-            _ell(bmk, (-side * 0.012 * s, -0.093 * s, -0.272 * s), (0.014 * s, 0.014 * s, 0.03 * s), 8,
-                 Matrix.Rotation(-0.55, 4, 'X'))
-            add(bmk, m_skin, '_hand' + sd, parent=el)
+            hobj[sd] = add(_hand_bm('mitten' if hands is True else hands, side, s), m_skin, '_hand' + sd, parent=el)
         so = bpy.data.objects.new(name + '_hand_socket' + sd, None); link(so, collection)
         so.parent = el; so.location = (-side * 0.004 * s, -0.058 * s, -0.3 * s)
         so.empty_display_size = 0.05 * s
@@ -3149,6 +3382,12 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     root['knees'] = [knees['L'].name, knees['R'].name]
     root['elbows'] = [elbows['L'].name, elbows['R'].name]
     root['sockets'] = [sockets['L'].name, sockets['R'].name]
+    if hobj:
+        root['hand_objs'] = [hobj['L'].name, hobj['R'].name]
+        root['hand_default'] = 'mitten' if hands is True else hands
+    if hem < 0.3:
+        root['hem'] = hem
+        root['skirts'] = skirts
     if pose and pose != 'arms_down':
         set_pose(root, pose)
     return root
@@ -3193,9 +3432,19 @@ def _arm_pose(root, side, arm_rot, elbow_rot, hold_tag=None):
 _POSE_ARMS = {
     'arm_forward': ((-1.05, -0.08, 0.0), (-0.4, 0.0, 0.0)),
     'hand_on_hip': ((0.25, -0.85, 0.0), (0.0, 1.75, 0.0)),
-    'raised': ((-2.75, -0.18, 0.0), (-0.15, 0.0, 0.0)),
+    # raised: open hand lifted forward-up, elbow soft, palm forward (was a straight-up fist)
+    'raised': ((-2.25, -0.22, 0.0), (-0.3, 0.0, 0.0)),
     'greet': ((-0.8, -0.35, 0.0), (-1.7, 0.0, 0.25)),
+    # orans (Greek prayer, Berlin 'Praying Boy'): both arms raised forward, forearms in a shallow V
+    'orans': ((-1.55, -0.22, 0.0), (-0.5, 0.0, 0.0)),
+    # point: straight arm forward and a little up, index extended
+    'point': ((-1.75, -0.1, 0.0), (-0.1, 0.0, 0.0)),
+    # adore_bab (Neo-Babylonian adoration, 'labān appi'): hand raised before the face, palm in
+    'adore_bab': ((-1.1, 0.05, -0.7), (-1.9, 0.0, 0.0)),
 }
+# (hand shape, roll) for gesture poses; (other arm pose, other hand) for two-armed ones
+_POSE_HANDS = {'raised': ('open', 1.4), 'greet': ('open', 0.9), 'orans': ('open', 1.2), 'point': ('point', 0.0),
+               'adore_bab': ('open', -0.2)}
 _HOLD_ARMS = {
     'carry': ((0.0, -0.06, 0.0), (-0.15, 0.0, 0.0)),
     'front': ((-0.3, -0.12, 0.0), (-1.3, 0.0, 0.0)),
@@ -3208,21 +3457,33 @@ _HOLD_ARMS = {
 
 def set_pose(root, pose, side='L'):
     """Static pose for crowds (call before bake_person). pose: arms_down | arm_forward | hand_on_hip |
-    raised | greet. side picks the active arm for one-armed poses (default 'L' = -X pivot = the
-    figure's anatomical RIGHT hand, which stays free of the mantle)."""
+    raised (open hand lifted forward-up, palm out) | greet | orans (both arms raised forward, open
+    palms: Greek prayer) | point (arm out, index extended) | adore_bab (Babylonian adoration: hand
+    raised before the face, palm in, the other forearm across the waist). side picks the active arm
+    for one-armed poses (default 'L' = -X pivot = the figure's anatomical RIGHT hand, which stays
+    free of the mantle). Gesture poses switch that hand to an open / pointing hand (set_hand)."""
+    dflt = root.get('hand_default', 'mitten')
     if pose in (None, 'arms_down'):
         for sd in ('L', 'R'):
             _arm_pose(root, sd, (0, 0, 0), (-0.1, 0, 0))
+            set_hand(root, sd, dflt)
         return root
     if pose not in _POSE_ARMS:
         raise ValueError('unknown pose %r' % pose)
     a, e = _POSE_ARMS[pose]
     _arm_pose(root, side, a, e)
     other = 'L' if _side_idx(side) == 1 else 'R'
+    if pose in _POSE_HANDS:
+        set_hand(root, side, *_POSE_HANDS[pose])
     if pose == 'hand_on_hip':
         _arm_pose(root, other, (-0.05, 0.0, 0.0), (-0.2, 0, 0))
     elif pose == 'greet':
         _arm_pose(root, other, (-0.05, 0.03, 0.0), (-0.25, 0, 0))
+    elif pose == 'orans':
+        _arm_pose(root, other, a, e)
+        set_hand(root, other, *_POSE_HANDS[pose])
+    elif pose == 'adore_bab':
+        _arm_pose(root, other, (-0.2, 0.0, -1.0), (-1.4, 0.0, 0.0))      # forearm across the waist
     return root
 
 
@@ -3276,6 +3537,59 @@ def hold(prop, person_root, side='L', pose='carry', offset=(0, 0, 0), rot=(0, 0,
     return sock
 
 
+LONG_HEM_SWING = 0.2      # rad: max thigh swing for walkers in ankle-length garments
+HEM_HOOK_WEIGHT = 0.6     # how far the hem follows the knees
+
+
+def _hem_hooks(root):
+    """Hook the lower part of each long garment in root['skirts'] to the knees: vertex groups
+    hemL / hemR (weight ramps from 0 at 0.62*s to HEM_HOOK_WEIGHT at the hem, split across the
+    centre line) driven by empties parented to the knee pivots. Bound at the rest pose; idempotent."""
+    s = root.get('s', 1.0)
+    if 'knees' not in root or not root.get('skirts'):
+        return
+    hip = [bpy.data.objects[n] for n in root['limbs'][:2]]
+    kn = [bpy.data.objects[n] for n in root['knees']]
+    for nm in root['skirts']:
+        ob = bpy.data.objects.get(nm)
+        if ob is None or ob.get('tk_hem_hooked') or ob.type != 'MESH':
+            continue
+        me = ob.data
+        n = len(me.vertices)
+        co = np.empty(n * 3, dtype=np.float64); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+        z = co[:, 2] / s
+        zlo = float(z.min()); top = 0.62
+        if zlo >= top - 0.05:
+            continue
+        t = np.clip((top - z) / (top - zlo), 0.0, 1.0)
+        w = HEM_HOOK_WEIGHT * t ** 1.3
+        fL = np.clip(0.5 - co[:, 0] / (0.16 * s), 0.0, 1.0)          # 'L' leg is on -X
+        # garment space relative to root (objects are parented to root without inverse)
+        g_m = ob.matrix_basis.copy() if ob.parent == root else ob.matrix_world.copy()
+        for i, (sd, wf) in enumerate((('L', fL), ('R', 1.0 - fL))):
+            vg = ob.vertex_groups.new(name='hem' + sd)
+            ww = w * wf
+            for wv in np.unique(np.round(ww, 3)):
+                if wv <= 0.001:
+                    continue
+                idx = np.nonzero(np.round(ww, 3) == wv)[0].tolist()
+                vg.add(idx, float(wv), 'REPLACE')
+            e = bpy.data.objects.new(ob.name + '_hook' + sd, None)
+            for c in root.users_collection:
+                c.objects.link(e)
+            e.parent = kn[i]; e.empty_display_size = 0.05 * s
+            # rest transform of the knee in root space (hip and knee rotations at zero)
+            k_rest = Matrix.Translation(hip[i].location) @ Matrix.Translation(kn[i].location)
+            hm = ob.modifiers.new('hem' + sd, 'HOOK')
+            hm.object = e; hm.vertex_group = vg.name; hm.falloff_type = 'NONE'
+            hm.matrix_inverse = k_rest.inverted() @ g_m
+            try:
+                ob.modifiers.move(len(ob.modifiers) - 1, i)        # before the solidify
+            except Exception:
+                pass
+        ob['tk_hem_hooked'] = 1
+
+
 def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_deg=18, idle=False,
          seed=None, knee=True, turn=False):
     """Keyframe root along polyline at walking speed; limbs swing (sin modifiers).
@@ -3284,9 +3598,23 @@ def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_de
     swing) so the swinging leg bends and the stance leg stays nearly straight; knee=False disables.
     The per-limb phase jitter is seeded (seed, default derived from the root name), so renders are
     reproducible. turn=True also keys the heading at every corner of the path (default: the figure
-    faces along the first segment only). Arms posed by hold() keep their pose."""
+    faces along the first segment only). Arms posed by hold() keep their pose; free arms swing in
+    counter-phase to the same-side leg (arm_deg, default 18 deg ~ 0.31 rad).
+
+    Long garments (root['hem'] < 0.3, i.e. ankle-length chiton / himation / robe / babylonian /
+    long_kilt / sheath): the thigh swing is capped at LONG_HEM_SWING (0.2 rad) with a slightly faster
+    cadence, and the lower skirt rings are hooked to the knees (Hook modifiers on empties parented
+    to the knee pivots, weight up to HEM_HOOK_WEIGHT at the hem) so the cloth follows the legs."""
     import zlib
     rng = random.Random(seed if seed is not None else zlib.crc32(root.name.encode()))
+    long_hem = root.get('hem', 9.0) < 0.3
+    cadence = 1.0
+    if long_hem and not idle:
+        cap = math.degrees(LONG_HEM_SWING)
+        if stride_deg > cap:
+            cadence = (stride_deg / cap) ** 0.3          # shorter steps, slightly quicker
+            stride_deg = cap
+        _hem_hooks(root)
     pts = [Vector(p) for p in path_pts]
     lean = root.get('lean', 0.0)
     f = start_frame
@@ -3323,7 +3651,7 @@ def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_de
     # limb swing
     if idle:
         stride_deg *= 0.0; arm_deg *= 0.15
-    freq = speed / (0.75 * 1.0) / fps * 2 * math.pi * 0.5  # radians per frame (step ~0.75 m)
+    freq = speed / (0.75 * 1.0) / fps * 2 * math.pi * 0.5 * cadence  # radians per frame (step ~0.75 m)
     names = root['limbs']
     knees = list(root['knees']) if 'knees' in root else []
     for i, nm in enumerate(names):
@@ -4757,6 +5085,7 @@ def skeleton_statue(name, joints, bones, radii, mat, subdiv=2, collection=None, 
 def render_shot(cam, f0, f1, outdir, step=1, frames=None):
     sc = bpy.context.scene
     sc.camera = cam
+    fog_near_ground(cam, frames[0] if frames else f0)     # near-ground far ramp for this shot's camera
     sc.frame_start = f0
     sc.frame_end = f1
     sc.frame_step = step
