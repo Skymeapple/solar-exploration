@@ -29,7 +29,7 @@ from wonders import Vector, Matrix
 SUN_ELEV, SUN_AZ = 30.0, 105.0   # ~08:30 local, early April (Nisannu)
 GATE_DEG = 8.0                    # the gate / lion street axis is skewed 8 deg (clockwise) from the city grid
 RENDER = dict(exposure=0.0)
-ROAD_FILL_W = 6000.0              # r6: shot-2 bounce panel (see build)
+ROAD_FILL_W = 500.0              # r6: shot-2 bounce panel (see build)
 SUBJECTS = {'gate_reveal': ['ForwardGate'], 'glaze_macro': ['MushhushshuHead'], 'through_arch': ['Etemenanki0'],
             'closing_crane': ['ForwardGate', 'Etemenanki0']}
 
@@ -912,10 +912,10 @@ DRAGON_SPEC = dict(   # mushhushshu after the Ishtar Gate panels (Pergamon Museu
         # crest: spiral locks down the back of the neck (r6: ochre, as on the Pergamon panels)
         dict(mat=1, ride=True, lift=0.004, chains=_crest()),
         # one long horn from the back of the skull, swept back ~60 deg from vertical, tip curling up
-        # (r6: ochre and 1.5x wider, so it reads at gate scale)
-        dict(mat=1, ride=True, lift=0.008, chains=[_hd([(0.80, 1.35, 0.036), (0.75, 1.379, 0.03), (0.69, 1.414, 0.025),
-                                                        (0.63, 1.449, 0.021), (0.575, 1.481, 0.018), (0.54, 1.505, 0.015),
-                                                        (0.525, 1.527, 0.0125), (0.532, 1.547, 0.011), (0.55, 1.551, 0.009)])]),
+        # (r6: ochre and ~1.8x wider, so it reads at gate scale)
+        dict(mat=1, ride=True, lift=0.008, chains=[_hd([(0.80, 1.35, 0.04), (0.75, 1.379, 0.036), (0.69, 1.414, 0.031),
+                                                        (0.63, 1.449, 0.026), (0.575, 1.481, 0.022), (0.54, 1.505, 0.018),
+                                                        (0.525, 1.527, 0.015), (0.532, 1.547, 0.0125), (0.55, 1.551, 0.01)])]),
         # thin forked tongue (ochre), ~0.25 of the head length
         dict(mat=1, chains=[_hd([(1.155, 1.272, 0.007), (1.195, 1.272, 0.006), (1.228, 1.286, 0.0048)]),
                             _hd([(1.195, 1.272, 0.006), (1.228, 1.258, 0.0048)])]),
@@ -1642,6 +1642,8 @@ def build(quality):
         face = '+X' if s < 0 else '-X'
         xw = s * 10.02 * -1 * -1
         for i in range(60):
+            if i == 0:     # r6 (cinema minor): the lion nearest the gate sat out of focus in the bottom-right
+                continue   # corner of the shot-4 end frame (x 0.97, y 0.9); the row now starts 3.1 m further north
             yc = PW_Y0 + 4.0 + i * (PW_Y1 - PW_Y0 - 6.0) / 60.0
             tpl = lionA if i % 2 == 0 else lionB
             # local +X of the template must point to -Y (south)
@@ -1780,7 +1782,265 @@ def build(quality):
         rot = math.atan2(d.y, d.x)
         wall_run(outer, a, b, rot, arch, spacing=50.0)
 
+    print('BUILD08 %6.1fs  people' % (time.time() - _T0), flush=True)
+    # r6 (build time): the people are built BEFORE the vegetation (bake_person / join remove objects, which
+    # scans every object in the file; with ~30k plants present the 22 crowd bakes alone took ~2.5 min).
+    # They draw from their own random stream, so the vegetation keeps its r5 placement.
+    _rnd_veg = rnd
+    rnd = random.Random(808)
+    # r6 (build time): make_person / hold / bake_person evaluate the whole depsgraph (view_layer.update,
+    # evaluated_depsgraph_get) once or more per figure; with ~10k vegetation and house objects in the view
+    # layer that made this section ~12 of the ~15 build minutes. Exclude those collections from the view
+    # layer while the figures are built and bring them back afterwards (no effect on the result).
+    _lcs = [lc for lc in bpy.context.view_layer.layer_collection.children if lc.name in ('Vegetation', 'Houses')]
+    for lc in _lcs:
+        lc.exclude = True
+    # ---------------- people ----------------
+    mc = {}
+    # baked crowd templates: Babylonian dress (fringed robe + shawl), curled hair, women in head-shawls
+    # ~60 % commoners in undyed wool / linen; fringed, dyed garments for the better-off and the elite
+    roles = [('commoner', None), ('commoner', None), ('commoner', 'adore_bab'), ('commoner', 'greet'),
+             ('commoner_w', None), ('commoner_w', None), ('commoner_w', 'adore_bab'), ('commoner', 'arm_forward'),
+             ('commoner', None), ('commoner_w', 'greet'), ('citizen', None), ('citizen', 'greet'), ('elite', None),
+             ('elite', 'greet'), ('woman', None), ('woman', 'adore_bab'),
+             # r6 (people: crowd variety): 6 more templates -- raised and pointing arms, a second plain
+             # man and woman in undyed wool, an elite in adoration (16 -> 22 templates)
+             ('commoner', 'raised'), ('commoner_w', 'point'), ('citizen', 'arm_forward'), ('commoner', None),
+             ('commoner_w', None), ('elite', 'adore_bab')]
+    tpl_people = []
+    for i, (role, pose) in enumerate(roles):
+        p = figure('Crowd%d' % i, role, M, mc, ppl, seed=500 + i, pose=pose)
+        tpl_people.append(W.hide_template(W.bake_person(p, 'CrowdT%d' % i)))
+    kid_t = [tpl_people[i] for i in (0, 1, 4, 5)]
+    sold_t = [W.hide_template(W.bake_person(figure('GuardT%d' % i, 'soldier', M, mc, ppl, seed=600 + i), 'GuardB%d' % i)) for i in range(3)]
+
+    def crowd_band(s, x0, x1, y0, y1, seed, z=0.12, face_bias=0.0, gap_p=0.1, thin_from=None):
+        """Irregular crowd 2-4 deep between |x| x0..x1 on side s (s=-1 west/left), y0 < y1.
+        Clumps and gaps come from a 1D noise along the street; +-40 deg yaw; ~12% children."""
+        r_ = random.Random(seed)
+        base = math.pi / 2 if s < 0 else -math.pi / 2
+        y = y0
+        while y < y1:
+            dens = 0.5 + 0.5 * math.sin(y * 0.11 + seed) * math.sin(y * 0.037 + 2 * seed)
+            gp = gap_p
+            if thin_from is not None:     # thinner, gappier crowd with distance from the gate
+                dist = abs(y - thin_from)
+                gp = min(0.75, gap_p + 0.004 * dist)
+                dens = max(0.0, dens - r_.uniform(0, min(0.8, dist / 250.0)))
+                if s < 0 and dist > 60:       # r4: left bank thins faster, only 1-2 deep
+                    gp = min(0.85, 2 * gp)
+            if r_.random() < gp * (1.5 - dens):
+                y += r_.uniform(1.5, 4.0)        # a gap
+                continue
+            n = 2 + int(round(2 * dens + r_.uniform(-0.5, 0.5)))
+            if thin_from is not None and s < 0 and abs(y - thin_from) > 60:
+                n = min(n, r_.choice([1, 2]))
+            for k in range(max(1, min(4, n))):
+                x = x0 + (x1 - x0) * (k + 0.5) / 4.0 + r_.uniform(-0.4, 0.4)
+                x = min(max(x, x0), x1)
+                yy = y + r_.uniform(-0.4, 0.4)
+                yaw = base + face_bias * s + math.radians(r_.uniform(-40, 40))
+                if r_.random() < 0.12 and k < 2:
+                    W.instance(r_.choice(kid_t), (s * x, yy, z), (0, 0, yaw), r_.uniform(0.55, 0.65), ppl)
+                else:
+                    W.instance(r_.choice(tpl_people), (s * x, yy, z), (0, 0, yaw), r_.uniform(0.96, 1.04), ppl)
+            y += r_.uniform(0.55, 0.85)
+
+    # gate frame: crowds lining the walled street and the forecourt, guards on the gate and corridor
+    m_ppl = mark()
+    for s in (-1, 1):
+        crowd_band(s, 6.4, 9.2, PW_Y0 + 6, PW_Y1 - 4, seed=31 + s)
+        crowd_band(s, 9.0, 14.4, 7.5, PW_Y0 - 1.5, seed=41 + s, face_bias=-0.4)
+    for s in (-1, 1):
+        for k in range(4):
+            W.instance(rnd.choice(sold_t), (s * (8.5 + k * 1.7), 5.2, FG_TH), (0, 0, math.pi), 1.0, ppl)
+        for k in range(11):
+            W.instance(rnd.choice(sold_t), (s * 11.6, PW_Y0 + 10 + k * 16, 13.0), (0, 0, math.pi / 2 * -s), 1.0, ppl)
+        for k in range(3):   # spearmen flanking the forward gate's mouth
+            W.instance(rnd.choice(sold_t), (s * (3.5 + 0.9 * k), 4.6, 0.12), (0, 0, s * math.pi / 2 * 0.4), 1.0, ppl)
+
+    # the Akitu procession, leaving the city north through the gate (walking +Y, gate frame)
+    SPEED = 0.7
+    HEAD_Y = 95.0
+    rows = [['soldier'] * 3, ['soldier'] * 3, ['bearer', 'elite', 'bearer'], ['drummer'] * 3, ['lyre', 'lyre', 'drummer'],
+            ['piper'] * 3, ['priest'] * 3, ['priest'] * 3, 'PALANQUIN', ['elite', 'king', 'elite'], ['elite'] * 3,
+            ['soldier'] * 3, ['soldier'] * 3, ['soldier'] * 3]
+    y = HEAD_Y
+    k = 0
+    path_len = SPEED * 15.0
+    for row in rows:
+        if row == 'PALANQUIN':
+            y -= 1.2
+            pal = bpy.data.objects.new('Palanquin', None); W.link(pal, ppl)
+            parts = [bbox('PalBase', -0.9, 0.9, -1.4, 1.4, 1.25, 1.55, M['cedar'], ppl)]
+            for s in (-1, 1):
+                parts.append(bbox('PalPole', s * 0.95 - 0.05, s * 0.95 + 0.05, -3.2, 3.2, 1.40, 1.5, M['wood'], ppl))
+                for t in (-1, 1):
+                    parts.append(cyl('PalPost', 0.04, 2.3, (s * 0.8, t * 1.25, 1.55), M['gold'], 8, coll=ppl))
+            parts.append(bbox('PalCanopy', -1.0, 1.0, -1.45, 1.45, 3.85, 3.97, M['linen_red'], ppl))
+            st = marduk_statue('Marduk', M, mc, ppl)
+            st.location = (0, 0, 1.55)
+            st_b = W.bake_person(st, 'MardukStatue')
+            parts.append(st_b)
+            for o in parts:
+                o.parent = pal
+            pal.location = (0, y - 1.6, 0.0); pal.keyframe_insert('location', frame=1)
+            pal.location = (0, y - 1.6 + path_len, 0.0); pal.keyframe_insert('location', frame=1 + 15 * 24)
+            W._linear_fcurves(pal)
+            for s in (-1, 1):
+                for t in (-2.6, -0.9, 0.9, 2.6):
+                    p = figure('PalBearer%d' % k, 'priest', M, mc, ppl, seed=900 + k, height=1.72)
+                    yy = y - 1.6 + t
+                    W.walk(p, [(s * 0.95, yy, 0.12), (s * 0.95, yy + path_len, 0.12)], speed=SPEED, stride_deg=18, arm_deg=16)
+                    W.hold(None, p, side='L' if s > 0 else 'R', pose='shoulder')
+                    k += 1
+            y -= 5.2
+            continue
+        for j, role in enumerate(row):
+            x = (j - 1) * 2.4 + rnd.uniform(-0.15, 0.15)
+            yy = y + rnd.uniform(-0.2, 0.2)
+            p = figure('Proc%d' % k, role, M, mc, ppl, seed=700 + k)
+            W.walk(p, [(x, yy, 0.12), (x, yy + path_len, 0.12)], speed=SPEED, stride_deg=20,
+                   arm_deg=17)
+            k += 1
+        y -= 2.1
+
+    # bounce fill inside the two gate passages (sunlit paving and court reflect into the vaults);
+    # invisible to camera and to glossy rays, so the glazed passage walls do not mirror a light panel
+    for (yc, ln, zz) in ((0.5, 7.5, 7.0), (-6.0, 6.0, 9.0), (-20.5, 23.0, 9.5)):
+        ld = bpy.data.lights.new('PassageBounce', 'AREA'); ld.shape = 'RECTANGLE'
+        ld.size = 3.6; ld.size_y = ln; ld.energy = 120.0 * ln; ld.color = W.blackbody_rgb(4300)
+        lo = bpy.data.objects.new('PassageBounce', ld); W.link(lo, arch)
+        lo.location = (0, yc, zz)
+        lo.visible_camera = False; lo.visible_glossy = False
+
+    # warm bounce from the sunlit paving in front of the gate: the north facade gets no direct sun,
+    # but the cream limestone forecourt floor throws warm light up onto it. A large, low, warm area
+    # light at ground level stands in for that bounce (hidden from camera and from glossy rays,
+    # since the paving itself is already seen in the glaze reflections).
+    bd = bpy.data.lights.new('PavingBounce', 'AREA'); bd.shape = 'RECTANGLE'
+    bd.size = 26.0; bd.size_y = 9.0; bd.energy = 2600.0; bd.color = W.blackbody_rgb(3900)
+    bounce = bpy.data.objects.new('PavingBounce', bd); W.link(bounce, arch)
+    bounce.location = (0.0, 12.0, 0.35)
+    bounce.rotation_euler = (Vector((0.0, 6.5, 7.0)) - bounce.location).to_track_quat('-Z', 'Y').to_euler()
+    bounce.visible_camera = False; bounce.visible_glossy = False; bounce.visible_transmission = False
+
+    # macro subject: a dragon on the west tower of the forward gate (2nd register)
+    dg = gate_dragons[0]
+    x0d, yfd, z0d = dg[0], dg[1], dg[2]
+    # r6 anatomy: head centre at x 1.0 / z 1.12 of the spec (x 0.9 / z 1.01 at sc 0.9), horn tip at z 1.24
+    head = (x0d + 0.90 * dg[3], yfd + 0.08, z0d + 1.01)
+    mid = (x0d + 0.05 * dg[3], yfd, z0d + 0.64)
+    # hidden proxy around the head and horn: the shot-5 SUBJECT for motion_check (not rendered)
+    hp = W.box('MushhushshuHead', (0.62, 0.04, 0.30), (x0d + 0.855 * dg[3], yfd + 0.05, z0d + 1.10), None, arch)
+    hp.hide_render = True; hp.visible_camera = False; hp.display_type = 'BOUNDS'
+    to_gate(m_ppl)
+
+    # onlookers along the street inside the city (world frame)
+    for s in (-1, 1):
+        crowd_band(s, 6.4, 9.2, -330.0, -40.0, seed=51 + s, gap_p=0.18, thin_from=-40.0)
+    for kk in range(60):    # sentries along the outer wall walk
+        x = rnd.choice([-1, 1]) * rnd.uniform(30, 1200)
+        if not (CITY_W < x < CITY_E):
+            continue
+        W.instance(rnd.choice(sold_t), (x, rnd.uniform(-0.8, 0.8), 11.0), (0, 0, math.pi + rnd.uniform(-0.6, 0.6)), 1.0, ppl)
+
+    # r6 (light minor, shot 2): the sunlit south face of the outer wall (y -1.85) bounces warm light across
+    # the 7 m military road onto the shaded north face of the main wall (y -9.05), and the road and that
+    # wall bounce some back into the tower shadows on the sunlit side. Two diffuse bounces leave the tower
+    # shadows and the dark bitumen foot crushed (3.9 % < 8 at preview frame 18), so two camera- and
+    # glossy-invisible 100 x 9 m warm panels stand in for those bounces. World frame (built after the
+    # gate-local objects are collected). Shot 2 only (setup_for(fill_road=True)).
+    road_fills = []
+    for (yy, ang, e_) in ((-2.4, -90.0, ROAD_FILL_W), (-8.5, 90.0, 0.6 * ROAD_FILL_W)):
+        rd = bpy.data.lights.new('RoadBounce', 'AREA'); rd.shape = 'RECTANGLE'
+        rd.size = 100.0; rd.size_y = 9.0; rd.energy = e_; rd.color = W.blackbody_rgb(3600)
+        rf = bpy.data.objects.new('RoadBounce', rd); W.link(rf, arch)
+        rf.location = (110.0, yy, 5.0)
+        rf.rotation_euler = (math.radians(ang), 0.0, 0.0)      # -90: emits along -Y; +90: along +Y
+        rf.visible_camera = False; rf.visible_glossy = False; rf.visible_transmission = False
+        rf.hide_render = True
+        road_fills.append(rf)
+    # military road between the walls: patrol, donkeys, guards. The chariot stands on the "road for
+    # chariots" ON TOP of the wall (Herodotus 1.179): the outer (Nemetti-Enlil) wall top carries a
+    # beaten-earth road deck inside its battlements between the towers, and the chariot stands in the
+    # gap west of the 104.6 m tower, where the end of the shot-2 crane looks down past the tower
+    horse = animal_body('horse', 'HorseT', (M['horse'],), relief=False)
+    W.hide_template(horse)
+    cx, cy, cz = 96.6, -0.9, 11.0
+    for k in range(8):      # road deck in the tower gaps along the wall top
+        x0 = 15.0 + 19.925 * (k + 1) - 6.0
+        bbox('WallTopRoad', x0, x0 + 12.0, -1.85, 1.2, cz - 0.05, cz + 0.06, M['earth'], arch)
+    for s in (-1, 1):
+        W.instance(horse, (cx - 2.2, cy + s * 0.55, cz + 0.06), (0, 0, math.pi), 1.0, ppl)
+    bbox('ChariotBox', cx + 0.2, cx + 1.3, cy - 0.65, cy + 0.65, cz + 0.75, cz + 1.75, M['wicker'], ppl)
+    bbox('ChariotPole', cx - 3.6, cx + 0.3, cy - 0.05, cy + 0.05, cz + 1.0, cz + 1.1, M['wood'], ppl)
+    bbox('Yoke', cx - 3.2, cx - 3.1, cy - 1.0, cy + 1.0, cz + 1.55, cz + 1.65, M['wood'], ppl)
+    for s in (-1, 1):
+        wb = bmesh.new()
+        bmesh.ops.create_cone(wb, segments=24, radius1=0.5, radius2=0.5, depth=0.08, cap_ends=False,
+                              matrix=Matrix.Translation((cx + 0.9, cy + s * 0.78, cz + 0.62)) @ Matrix.Rotation(math.radians(90), 4, 'X'))
+        for kk in range(6):
+            a = kk * math.pi / 3
+            bmesh.ops.create_cube(wb, size=1, matrix=Matrix.Translation((cx + 0.9, cy + s * 0.78, cz + 0.62)) @
+                                  Matrix.Rotation(a, 4, 'Y') @ Matrix.Diagonal((1.0, 0.04, 0.04, 1)))
+        W.bm_to_obj('Wheel', wb, M['wood'], ppl)
+    for i in range(2):
+        p = figure('Charioteer%d' % i, 'soldier', M, mc, ppl, seed=880 + i)
+        p.location = (cx + 0.75, cy + (i - 0.5) * 0.6, cz + 0.8); p.rotation_euler = (0, 0, -math.pi / 2)
+    bbox('MilRoad', 17.0, CITY_E - 12, -9.0, -1.9, -0.2, 0.06, M['earth'], arch)
+    bbox('MilRoadW', CITY_W, -17.0, -9.0, -1.9, -0.2, 0.06, M['earth'], arch)
+    for i in range(5):   # a patrol marching west, ahead of the dolly
+        p = figure('Patrol%d' % i, 'soldier', M, mc, ppl, seed=840 + i)
+        x0 = 132 - (i // 2) * 1.6; yy = -5.45 + (0.8 if i % 2 else -0.8)
+        W.walk(p, [(x0, yy, 0.06), (x0 - 30, yy, 0.06)], speed=1.25, stride_deg=24, arm_deg=17)
+    for i in range(3):   # townsfolk leading pack donkeys the other way, close to the camera
+        p = figure('RoadWalker%d' % i, 'citizen' if i != 1 else 'woman', M, mc, ppl, seed=850 + i)
+        x0 = 104 - i * 2.6; yy = -3.4 - (i % 2) * 0.7
+        if i == 0:
+            W.hold(None, p, side='R', pose='pull')
+        W.walk(p, [(x0, yy, 0.06), (x0 + 30, yy, 0.06)], speed=1.0)
+    for i in range(2):
+        dk = W.make_donkey('Donkey%d' % i, height=1.05 + 0.05 * i, load='panniers' if i == 0 else 'sacks', collection=ppl, seed=60 + i)
+        x0 = 102.2 - i * 2.6
+        W.walk_quadruped(dk, [(x0, -3.6, 0.06), (x0 + 30, -3.6, 0.06)], speed=1.0, end_frame=24 * 10)
+    for i in range(4):   # resting guards in the tower shade
+        W.instance(rnd.choice(sold_t), (112 - i * 9.0, -8.2 + (i % 2) * 0.3, 0.06), (0, 0, math.pi + rnd.uniform(-1, 1)), 1.0, ppl)
+    for i in range(6):
+        p = figure('RoadGuard%d' % i, 'soldier', M, mc, ppl, seed=860 + i)
+        x0 = 40 + i * 6.0
+        W.walk(p, [(x0, -5.45 + (i % 2 - 0.5) * 2.2, 0.0), (x0 - 12, -5.45 + (i % 2 - 0.5) * 2.2, 0.0)], speed=0.9)
+
+    # birds: an egret skein crossing the military-road crane, doves over the gate, egrets on the river
+    # r4: the skein passes ~20 m ahead of the rising crane at frames 150-199, crossing the sky gap
+    # above the outer wall, right of the gate
+    W.flock('egret', 7, (109.0, -1.0, 19.8), heading=-115.0, mode='v', frames=350, speed=8.0, seed=3)
+    # r5: the egrets get their own plain white plumage glaze (no shared noise-textured bird material)
+    # r6 (nature minor): the far wing, seen from below in shadow, read brown and blotchy: a little
+    # translucency and a weak white emission (0.3) keep both faces of the thin wing white
+    eg_m = W.mat('EgretPlumage', '#F2F0EA', rough=0.7, translucent=0.25, emission='#F2F0EA', emission_strength=0.3)
+    em = bpy.data.materials.get('bird_F6F5F0')
+    if em is not None:
+        for ob in bpy.data.objects:
+            if ob.type == 'MESH':
+                for sl in ob.material_slots:
+                    if sl.material is em:
+                        sl.material = eg_m
+    W.flock('dove', 9, TG((0.0, 14.0, 26.0)), mode='circle', radius=22.0, frames=240, seed=4)
+    W.flock('egret', 6, (RIVER_X + 10, -380.0, 22.0), heading=-80.0, mode='line', frames=240, seed=5)
+    W.flock('ibis', 5, (-700.0, 260.0, 45.0), heading=-30.0, mode='v', frames=168, seed=6)
+
+    for lc in _lcs:
+        lc.exclude = False
+    rnd = _rnd_veg
+
     print('BUILD08 %6.1fs  vegetation' % (time.time() - _T0), flush=True)
+    # r6 (build time): template building below evaluates the depsgraph per template (apply_modifiers);
+    # keep the ~thousands of city houses and figure parts out of the view layer meanwhile (r6 builds the
+    # people first, while the scene is still small; see there)
+    _lch = [lc for lc in bpy.context.view_layer.layer_collection.children if lc.name in ('Houses', 'People')]
+    for lc in _lch:
+        lc.exclude = True
     # ---------------- vegetation ----------------
     # each date-palm template carries its own irrigated, shaded grove floor (dark green-brown disc),
     # so from the air the gardens read as continuous cover instead of bright bare soil between rows
@@ -1934,7 +2194,7 @@ def build(quality):
               collection=veg, avoid_fn=lambda x, y: abs(gate_x(x, y)) < 24)
     # r6 (nature minor, shot 7): within ~150 m of the gate (the bank the closing crane sees) a continuous
     # reed bed: 1.2 m clumps of 2-2.5 m culms every 1.5 m along both moat margins, with ~25 % gaps
-    mreeds2 = [W.hide_template(W.make_reeds('MoatBed%d' % i, n=70, radius=1.2, height=2.25, mat=moat_reed, seed=70 + i))
+    mreeds2 = [W.hide_template(W.make_reeds('MoatBed%d' % i, n=140, radius=1.2, height=2.25, mat=moat_reed, seed=70 + i))
                for i in range(3)]
     rr6 = random.Random(68)
     for yb in (MOAT_Y0 + 2.6, MOAT_Y1 - 2.4):
@@ -1956,235 +2216,8 @@ def build(quality):
     W.scatter_herbs(900, wall_foot, lambda X, Y: np.full(np.shape(X), 0.06), seed=12, collection=veg,
                     mode='cluster', cluster_sigma=2.5, scale=(0.6, 1.2))
 
-    print('BUILD08 %6.1fs  people' % (time.time() - _T0), flush=True)
-    # ---------------- people ----------------
-    mc = {}
-    # baked crowd templates: Babylonian dress (fringed robe + shawl), curled hair, women in head-shawls
-    # ~60 % commoners in undyed wool / linen; fringed, dyed garments for the better-off and the elite
-    roles = [('commoner', None), ('commoner', None), ('commoner', 'adore_bab'), ('commoner', 'greet'),
-             ('commoner_w', None), ('commoner_w', None), ('commoner_w', 'adore_bab'), ('commoner', 'arm_forward'),
-             ('commoner', None), ('commoner_w', 'greet'), ('citizen', None), ('citizen', 'greet'), ('elite', None),
-             ('elite', 'greet'), ('woman', None), ('woman', 'adore_bab'),
-             # r6 (people: crowd variety): 6 more templates -- raised and pointing arms, a second plain
-             # man and woman in undyed wool, an elite in adoration (16 -> 22 templates)
-             ('commoner', 'raised'), ('commoner_w', 'point'), ('citizen', 'arm_forward'), ('commoner', None),
-             ('commoner_w', None), ('elite', 'adore_bab')]
-    tpl_people = []
-    for i, (role, pose) in enumerate(roles):
-        p = figure('Crowd%d' % i, role, M, mc, ppl, seed=500 + i, pose=pose)
-        tpl_people.append(W.hide_template(W.bake_person(p, 'CrowdT%d' % i)))
-    kid_t = [tpl_people[i] for i in (0, 1, 4, 5)]
-    sold_t = [W.hide_template(W.bake_person(figure('GuardT%d' % i, 'soldier', M, mc, ppl, seed=600 + i), 'GuardB%d' % i)) for i in range(3)]
-
-    def crowd_band(s, x0, x1, y0, y1, seed, z=0.12, face_bias=0.0, gap_p=0.1, thin_from=None):
-        """Irregular crowd 2-4 deep between |x| x0..x1 on side s (s=-1 west/left), y0 < y1.
-        Clumps and gaps come from a 1D noise along the street; +-40 deg yaw; ~12% children."""
-        r_ = random.Random(seed)
-        base = math.pi / 2 if s < 0 else -math.pi / 2
-        y = y0
-        while y < y1:
-            dens = 0.5 + 0.5 * math.sin(y * 0.11 + seed) * math.sin(y * 0.037 + 2 * seed)
-            gp = gap_p
-            if thin_from is not None:     # thinner, gappier crowd with distance from the gate
-                dist = abs(y - thin_from)
-                gp = min(0.75, gap_p + 0.004 * dist)
-                dens = max(0.0, dens - r_.uniform(0, min(0.8, dist / 250.0)))
-                if s < 0 and dist > 60:       # r4: left bank thins faster, only 1-2 deep
-                    gp = min(0.85, 2 * gp)
-            if r_.random() < gp * (1.5 - dens):
-                y += r_.uniform(1.5, 4.0)        # a gap
-                continue
-            n = 2 + int(round(2 * dens + r_.uniform(-0.5, 0.5)))
-            if thin_from is not None and s < 0 and abs(y - thin_from) > 60:
-                n = min(n, r_.choice([1, 2]))
-            for k in range(max(1, min(4, n))):
-                x = x0 + (x1 - x0) * (k + 0.5) / 4.0 + r_.uniform(-0.4, 0.4)
-                x = min(max(x, x0), x1)
-                yy = y + r_.uniform(-0.4, 0.4)
-                yaw = base + face_bias * s + math.radians(r_.uniform(-40, 40))
-                if r_.random() < 0.12 and k < 2:
-                    W.instance(r_.choice(kid_t), (s * x, yy, z), (0, 0, yaw), r_.uniform(0.55, 0.65), ppl)
-                else:
-                    W.instance(r_.choice(tpl_people), (s * x, yy, z), (0, 0, yaw), r_.uniform(0.96, 1.04), ppl)
-            y += r_.uniform(0.55, 0.85)
-
-    # gate frame: crowds lining the walled street and the forecourt, guards on the gate and corridor
-    m_ppl = mark()
-    for s in (-1, 1):
-        crowd_band(s, 6.4, 9.2, PW_Y0 + 6, PW_Y1 - 4, seed=31 + s)
-        crowd_band(s, 9.0, 14.4, 7.5, PW_Y0 - 1.5, seed=41 + s, face_bias=-0.4)
-    for s in (-1, 1):
-        for k in range(4):
-            W.instance(rnd.choice(sold_t), (s * (8.5 + k * 1.7), 5.2, FG_TH), (0, 0, math.pi), 1.0, ppl)
-        for k in range(11):
-            W.instance(rnd.choice(sold_t), (s * 11.6, PW_Y0 + 10 + k * 16, 13.0), (0, 0, math.pi / 2 * -s), 1.0, ppl)
-        for k in range(3):   # spearmen flanking the forward gate's mouth
-            W.instance(rnd.choice(sold_t), (s * (3.5 + 0.9 * k), 4.6, 0.12), (0, 0, s * math.pi / 2 * 0.4), 1.0, ppl)
-
-    # the Akitu procession, leaving the city north through the gate (walking +Y, gate frame)
-    SPEED = 0.7
-    HEAD_Y = 95.0
-    rows = [['soldier'] * 3, ['soldier'] * 3, ['bearer', 'elite', 'bearer'], ['drummer'] * 3, ['lyre', 'lyre', 'drummer'],
-            ['piper'] * 3, ['priest'] * 3, ['priest'] * 3, 'PALANQUIN', ['elite', 'king', 'elite'], ['elite'] * 3,
-            ['soldier'] * 3, ['soldier'] * 3, ['soldier'] * 3]
-    y = HEAD_Y
-    k = 0
-    path_len = SPEED * 15.0
-    for row in rows:
-        if row == 'PALANQUIN':
-            y -= 1.2
-            pal = bpy.data.objects.new('Palanquin', None); W.link(pal, ppl)
-            parts = [bbox('PalBase', -0.9, 0.9, -1.4, 1.4, 1.25, 1.55, M['cedar'], ppl)]
-            for s in (-1, 1):
-                parts.append(bbox('PalPole', s * 0.95 - 0.05, s * 0.95 + 0.05, -3.2, 3.2, 1.40, 1.5, M['wood'], ppl))
-                for t in (-1, 1):
-                    parts.append(cyl('PalPost', 0.04, 2.3, (s * 0.8, t * 1.25, 1.55), M['gold'], 8, coll=ppl))
-            parts.append(bbox('PalCanopy', -1.0, 1.0, -1.45, 1.45, 3.85, 3.97, M['linen_red'], ppl))
-            st = marduk_statue('Marduk', M, mc, ppl)
-            st.location = (0, 0, 1.55)
-            st_b = W.bake_person(st, 'MardukStatue')
-            parts.append(st_b)
-            for o in parts:
-                o.parent = pal
-            pal.location = (0, y - 1.6, 0.0); pal.keyframe_insert('location', frame=1)
-            pal.location = (0, y - 1.6 + path_len, 0.0); pal.keyframe_insert('location', frame=1 + 15 * 24)
-            W._linear_fcurves(pal)
-            for s in (-1, 1):
-                for t in (-2.6, -0.9, 0.9, 2.6):
-                    p = figure('PalBearer%d' % k, 'priest', M, mc, ppl, seed=900 + k, height=1.72)
-                    yy = y - 1.6 + t
-                    W.walk(p, [(s * 0.95, yy, 0.12), (s * 0.95, yy + path_len, 0.12)], speed=SPEED, stride_deg=18, arm_deg=16)
-                    W.hold(None, p, side='L' if s > 0 else 'R', pose='shoulder')
-                    k += 1
-            y -= 5.2
-            continue
-        for j, role in enumerate(row):
-            x = (j - 1) * 2.4 + rnd.uniform(-0.15, 0.15)
-            yy = y + rnd.uniform(-0.2, 0.2)
-            p = figure('Proc%d' % k, role, M, mc, ppl, seed=700 + k)
-            W.walk(p, [(x, yy, 0.12), (x, yy + path_len, 0.12)], speed=SPEED, stride_deg=20,
-                   arm_deg=17)
-            k += 1
-        y -= 2.1
-
-    # bounce fill inside the two gate passages (sunlit paving and court reflect into the vaults);
-    # invisible to camera and to glossy rays, so the glazed passage walls do not mirror a light panel
-    for (yc, ln, zz) in ((0.5, 7.5, 7.0), (-6.0, 6.0, 9.0), (-20.5, 23.0, 9.5)):
-        ld = bpy.data.lights.new('PassageBounce', 'AREA'); ld.shape = 'RECTANGLE'
-        ld.size = 3.6; ld.size_y = ln; ld.energy = 120.0 * ln; ld.color = W.blackbody_rgb(4300)
-        lo = bpy.data.objects.new('PassageBounce', ld); W.link(lo, arch)
-        lo.location = (0, yc, zz)
-        lo.visible_camera = False; lo.visible_glossy = False
-
-    # warm bounce from the sunlit paving in front of the gate: the north facade gets no direct sun,
-    # but the cream limestone forecourt floor throws warm light up onto it. A large, low, warm area
-    # light at ground level stands in for that bounce (hidden from camera and from glossy rays,
-    # since the paving itself is already seen in the glaze reflections).
-    bd = bpy.data.lights.new('PavingBounce', 'AREA'); bd.shape = 'RECTANGLE'
-    bd.size = 26.0; bd.size_y = 9.0; bd.energy = 2600.0; bd.color = W.blackbody_rgb(3900)
-    bounce = bpy.data.objects.new('PavingBounce', bd); W.link(bounce, arch)
-    bounce.location = (0.0, 12.0, 0.35)
-    bounce.rotation_euler = (Vector((0.0, 6.5, 7.0)) - bounce.location).to_track_quat('-Z', 'Y').to_euler()
-    bounce.visible_camera = False; bounce.visible_glossy = False; bounce.visible_transmission = False
-    # r6 (light minor, shot 2): the sunlit south face of the outer wall (y -1.85) bounces warm light across
-    # the 7 m military road onto the shaded north face of the main wall (y -9.05). Two diffuse bounces
-    # leave its foot crushed (6.2 % < 8 at frame 18), so a camera- and glossy-invisible 100 x 9 m warm
-    # panel along the sunlit wall stands in for that bounce. Shot 2 only (setup_for(fill_road=True)).
-    rd = bpy.data.lights.new('RoadBounce', 'AREA'); rd.shape = 'RECTANGLE'
-    rd.size = 100.0; rd.size_y = 9.0; rd.energy = ROAD_FILL_W; rd.color = W.blackbody_rgb(3600)
-    road_fill = bpy.data.objects.new('RoadBounce', rd); W.link(road_fill, arch)
-    road_fill.location = (110.0, -2.4, 5.0)
-    road_fill.rotation_euler = (math.radians(-90), 0.0, 0.0)      # emits along -Y, onto the shaded wall
-    road_fill.visible_camera = False; road_fill.visible_glossy = False; road_fill.visible_transmission = False
-    road_fill.hide_render = True
-
-    # macro subject: a dragon on the west tower of the forward gate (2nd register)
-    dg = gate_dragons[0]
-    x0d, yfd, z0d = dg[0], dg[1], dg[2]
-    # r6 anatomy: head centre at x 1.0 / z 1.12 of the spec (x 0.9 / z 1.01 at sc 0.9), horn tip at z 1.24
-    head = (x0d + 0.90 * dg[3], yfd + 0.08, z0d + 1.01)
-    mid = (x0d + 0.05 * dg[3], yfd, z0d + 0.64)
-    # hidden proxy around the head and horn: the shot-5 SUBJECT for motion_check (not rendered)
-    hp = W.box('MushhushshuHead', (0.62, 0.04, 0.30), (x0d + 0.855 * dg[3], yfd + 0.05, z0d + 1.10), None, arch)
-    hp.hide_render = True; hp.visible_camera = False; hp.display_type = 'BOUNDS'
-    to_gate(m_ppl)
-
-    # onlookers along the street inside the city (world frame)
-    for s in (-1, 1):
-        crowd_band(s, 6.4, 9.2, -330.0, -40.0, seed=51 + s, gap_p=0.18, thin_from=-40.0)
-    for kk in range(60):    # sentries along the outer wall walk
-        x = rnd.choice([-1, 1]) * rnd.uniform(30, 1200)
-        if not (CITY_W < x < CITY_E):
-            continue
-        W.instance(rnd.choice(sold_t), (x, rnd.uniform(-0.8, 0.8), 11.0), (0, 0, math.pi + rnd.uniform(-0.6, 0.6)), 1.0, ppl)
-
-    # military road between the walls: patrol, donkeys, guards. The chariot stands on the "road for
-    # chariots" ON TOP of the wall (Herodotus 1.179): the outer (Nemetti-Enlil) wall top carries a
-    # beaten-earth road deck inside its battlements between the towers, and the chariot stands in the
-    # gap west of the 104.6 m tower, where the end of the shot-2 crane looks down past the tower
-    horse = animal_body('horse', 'HorseT', (M['horse'],), relief=False)
-    W.hide_template(horse)
-    cx, cy, cz = 96.6, -0.9, 11.0
-    for k in range(8):      # road deck in the tower gaps along the wall top
-        x0 = 15.0 + 19.925 * (k + 1) - 6.0
-        bbox('WallTopRoad', x0, x0 + 12.0, -1.85, 1.2, cz - 0.05, cz + 0.06, M['earth'], arch)
-    for s in (-1, 1):
-        W.instance(horse, (cx - 2.2, cy + s * 0.55, cz + 0.06), (0, 0, math.pi), 1.0, ppl)
-    bbox('ChariotBox', cx + 0.2, cx + 1.3, cy - 0.65, cy + 0.65, cz + 0.75, cz + 1.75, M['wicker'], ppl)
-    bbox('ChariotPole', cx - 3.6, cx + 0.3, cy - 0.05, cy + 0.05, cz + 1.0, cz + 1.1, M['wood'], ppl)
-    bbox('Yoke', cx - 3.2, cx - 3.1, cy - 1.0, cy + 1.0, cz + 1.55, cz + 1.65, M['wood'], ppl)
-    for s in (-1, 1):
-        wb = bmesh.new()
-        bmesh.ops.create_cone(wb, segments=24, radius1=0.5, radius2=0.5, depth=0.08, cap_ends=False,
-                              matrix=Matrix.Translation((cx + 0.9, cy + s * 0.78, cz + 0.62)) @ Matrix.Rotation(math.radians(90), 4, 'X'))
-        for kk in range(6):
-            a = kk * math.pi / 3
-            bmesh.ops.create_cube(wb, size=1, matrix=Matrix.Translation((cx + 0.9, cy + s * 0.78, cz + 0.62)) @
-                                  Matrix.Rotation(a, 4, 'Y') @ Matrix.Diagonal((1.0, 0.04, 0.04, 1)))
-        W.bm_to_obj('Wheel', wb, M['wood'], ppl)
-    for i in range(2):
-        p = figure('Charioteer%d' % i, 'soldier', M, mc, ppl, seed=880 + i)
-        p.location = (cx + 0.75, cy + (i - 0.5) * 0.6, cz + 0.8); p.rotation_euler = (0, 0, -math.pi / 2)
-    bbox('MilRoad', 17.0, CITY_E - 12, -9.0, -1.9, -0.2, 0.06, M['earth'], arch)
-    bbox('MilRoadW', CITY_W, -17.0, -9.0, -1.9, -0.2, 0.06, M['earth'], arch)
-    for i in range(5):   # a patrol marching west, ahead of the dolly
-        p = figure('Patrol%d' % i, 'soldier', M, mc, ppl, seed=840 + i)
-        x0 = 132 - (i // 2) * 1.6; yy = -5.45 + (0.8 if i % 2 else -0.8)
-        W.walk(p, [(x0, yy, 0.06), (x0 - 30, yy, 0.06)], speed=1.25, stride_deg=24, arm_deg=17)
-    for i in range(3):   # townsfolk leading pack donkeys the other way, close to the camera
-        p = figure('RoadWalker%d' % i, 'citizen' if i != 1 else 'woman', M, mc, ppl, seed=850 + i)
-        x0 = 104 - i * 2.6; yy = -3.4 - (i % 2) * 0.7
-        if i == 0:
-            W.hold(None, p, side='R', pose='pull')
-        W.walk(p, [(x0, yy, 0.06), (x0 + 30, yy, 0.06)], speed=1.0)
-    for i in range(2):
-        dk = W.make_donkey('Donkey%d' % i, height=1.05 + 0.05 * i, load='panniers' if i == 0 else 'sacks', collection=ppl, seed=60 + i)
-        x0 = 102.2 - i * 2.6
-        W.walk_quadruped(dk, [(x0, -3.6, 0.06), (x0 + 30, -3.6, 0.06)], speed=1.0, end_frame=24 * 10)
-    for i in range(4):   # resting guards in the tower shade
-        W.instance(rnd.choice(sold_t), (112 - i * 9.0, -8.2 + (i % 2) * 0.3, 0.06), (0, 0, math.pi + rnd.uniform(-1, 1)), 1.0, ppl)
-    for i in range(6):
-        p = figure('RoadGuard%d' % i, 'soldier', M, mc, ppl, seed=860 + i)
-        x0 = 40 + i * 6.0
-        W.walk(p, [(x0, -5.45 + (i % 2 - 0.5) * 2.2, 0.0), (x0 - 12, -5.45 + (i % 2 - 0.5) * 2.2, 0.0)], speed=0.9)
-
-    # birds: an egret skein crossing the military-road crane, doves over the gate, egrets on the river
-    # r4: the skein passes ~20 m ahead of the rising crane at frames 150-199, crossing the sky gap
-    # above the outer wall, right of the gate
-    W.flock('egret', 7, (109.0, -1.0, 19.8), heading=-115.0, mode='v', frames=350, speed=8.0, seed=3)
-    # r5: the egrets get their own plain white plumage glaze (no shared noise-textured bird material)
-    eg_m = W.mat('EgretPlumage', '#F2F0EA', rough=0.7)
-    em = bpy.data.materials.get('bird_F6F5F0')
-    if em is not None:
-        for ob in bpy.data.objects:
-            if ob.type == 'MESH':
-                for sl in ob.material_slots:
-                    if sl.material is em:
-                        sl.material = eg_m
-    W.flock('dove', 9, TG((0.0, 14.0, 26.0)), mode='circle', radius=22.0, frames=240, seed=4)
-    W.flock('egret', 6, (RIVER_X + 10, -380.0, 22.0), heading=-80.0, mode='line', frames=240, seed=5)
-    W.flock('ibis', 5, (-700.0, 260.0, 45.0), heading=-30.0, mode='v', frames=168, seed=6)
-
+    for lc in _lch:
+        lc.exclude = False
     print('BUILD08 %6.1fs  gate frame: parent everything built in g' % (time.time() - _T0), flush=True)
     # ---------------- gate frame: parent everything built in gate-local coordinates ----------------
     for ob in GATE:
@@ -2205,7 +2238,8 @@ def build(quality):
         r6: final_spp = this shot's sample count at final quality (replaces base x spp_mul there; preview and
         thumb keep spp_mul); fill_road = the shot-2 road bounce panel on."""
         def f():
-            road_fill.hide_render = not fill_road
+            for rf in road_fills:
+                rf.hide_render = not fill_road
             if gw is not None:     # r5: shot 3 sees the street walls at grazing angles -> less sheen there
                 gw.inputs['Specular IOR Level'].default_value = wall[0]
                 gw.inputs['Coat Weight'].default_value = wall[1]
@@ -2231,12 +2265,15 @@ def build(quality):
                     sc.view_settings.exposure = ex0 + ev; sc.view_settings.keyframe_insert('exposure', frame=fr)
         return f
     AIR = (6000, 0.65, 200)
-    SETUP = {'aerial': setup_for(1.0, 0.0, AIR), 'closing_crane': setup_for(1.5, 0.0, AIR),
-             'military_road': setup_for(1.0, 0.0, ramp=(0.9, 0.1, 150), fill_road=True), 'lions': setup_for(2.5, wall=(0.3, 0.1), wall_col=('#143A8A', '#1A4594')),
-             'gate_reveal': setup_for(2.5),
+    # r6 (final-frame time): final_spp per shot. r5 used base 28 x spp_mul at final (42-84 spp: 200-234 s per
+    # frame for shots 3-6 at load 6-8); the OIDN-denoised frames at the counts below are compared in the notes
+    SETUP = {'aerial': setup_for(1.0, 0.0, AIR), 'closing_crane': setup_for(1.5, 0.0, AIR, final_spp=28),
+             'military_road': setup_for(1.0, 0.0, ramp=(0.9, 0.1, 150), fill_road=True),
+             'lions': setup_for(2.5, wall=(0.3, 0.1), wall_col=('#143A8A', '#1A4594'), final_spp=28),
+             'gate_reveal': setup_for(2.5, final_spp=24),
              # r5: -0.2 EV over the last 60 frames of shot 6 (high-key paving after the blue gate)
-             'through_arch': setup_for(3.0, 0.3, ekeys=[(1, 0.0), (156, 0.0), (216, -0.2)]),
-             'glaze_macro': setup_for(2.0, 0.15)}
+             'through_arch': setup_for(3.0, 0.3, ekeys=[(1, 0.0), (156, 0.0), (216, -0.2)], final_spp=28),
+             'glaze_macro': setup_for(2.0, 0.15, final_spp=24)}
     # r6: per-shot off-camera culling (see cull()); shots 1, 2 and 7 see the whole city and keep everything
     _cc = ('Vegetation', 'Houses', 'People', 'Architecture')
     CULL = {'lions': dict(margin=12.0, keep=80.0, colls=_cc), 'gate_reveal': dict(margin=12.0, keep=80.0, colls=_cc),
@@ -2270,38 +2307,51 @@ def build(quality):
                 hx = math.atan(18.0 / lens) + math.radians(spec['margin'])
                 hy = math.atan(18.0 * aspect / lens) + math.radians(spec['margin'])
                 samp.append((c, fw, rt, up, math.tan(min(hx, 1.5)), math.tan(min(hy, 1.5))))
-        keep2 = spec['keep'] ** 2
-        hid = []
-        for cn in spec['colls']:
-            col = bpy.data.collections.get(cn)
-            if col is None:
-                continue
-            for o in col.all_objects:
-                if o.hide_render or o.type != 'MESH' or o.animation_data is not None:
+        if 'cand' not in cull_state:
+            # once: sort the static candidates into 80 m grid-cell child collections of their collection.
+            # Toggling Object.hide_render costs ~1 ms per object in a scene this size (25k toggles took
+            # minutes), while a collection's hide_render is one call per cell.
+            cells = {}
+            for cn in ('Vegetation', 'Houses', 'People', 'Architecture'):
+                col = bpy.data.collections.get(cn)
+                if col is None:
                     continue
-                if o.instance_type == 'VERTS' or (o.parent is not None and o.parent.type != 'EMPTY'):
-                    continue
-                if o.parent is not None and o.parent.name != 'GateRoot':
-                    continue
-                mw = o.matrix_world
-                bb = [mw @ Vector(v) for v in o.bound_box]
-                ctr = sum(bb, Vector()) / 8.0
-                rad = max((v - ctr).length for v in bb)
-                seen = False
-                for (c, fw, rt, up, tx, ty) in samp:
-                    d = ctr - c
-                    if d.length_squared < keep2:
-                        seen = True; break
-                    z = d.dot(fw)
-                    if z < -rad:
+                for o in list(col.objects):
+                    if o.hide_render or o.type != 'MESH' or o.animation_data is not None:
                         continue
-                    zz = max(z, 1e-3)
-                    if abs(d.dot(rt)) - rad <= tx * zz + rad and abs(d.dot(up)) - rad <= ty * zz + rad:
-                        seen = True; break
-                if not seen:
-                    o.hide_render = True; hid.append(o)
+                    if o.instance_type == 'VERTS' or (o.parent is not None and o.parent.name != 'GateRoot'):
+                        continue
+                    mw = o.matrix_world
+                    bb = [mw @ Vector(v) for v in o.bound_box]
+                    ctr = sum(bb, Vector()) / 8.0
+                    rad = max((v - ctr).length for v in bb)
+                    key = (cn, int(math.floor(ctr.x / 80.0)), int(math.floor(ctr.y / 80.0)))
+                    if key not in cells:
+                        cc = bpy.data.collections.new('%s_cell_%d_%d' % key)
+                        col.children.link(cc)
+                        cells[key] = [cc, []]
+                    cells[key][0].objects.link(o); col.objects.unlink(o)
+                    cells[key][1].append((ctr, rad))
+            objs, C, R = [], [], []
+            for key, (cc, sph) in cells.items():
+                ctr = sum((c for c, r in sph), Vector()) / len(sph)
+                objs.append((cc, key[0])); C.append(tuple(ctr)); R.append(max((c - ctr).length + r for c, r in sph))
+            cull_state['cand'] = (objs, np.array(C), np.array(R))
+            print('cull: %d objects in %d cells' % (sum(len(v[1]) for v in cells.values()), len(cells)), flush=True)
+        objs, C, R = cull_state['cand']
+        seen = np.zeros(len(objs), bool)
+        for (c, fw, rt, up, tx, ty) in samp:
+            d = C - np.array(c)
+            z = d @ np.array(fw)
+            zz = np.maximum(z, 1e-3)
+            inside = (z >= -R) & (np.abs(d @ np.array(rt)) - R <= tx * zz + R) & (np.abs(d @ np.array(up)) - R <= ty * zz + R)
+            seen |= inside | (np.sqrt((d * d).sum(1)) - R < spec['keep'])
+        hid = []
+        for (cc, cn), sn in zip(objs, seen):
+            if not sn and cn in spec['colls']:
+                cc.hide_render = True; hid.append(cc)
         cull_state['hidden'] = hid
-        print('cull %s: %d objects hidden' % (name, len(hid)), flush=True)
+        print('cull %s: %d of %d cells hidden' % (name, len(hid), len(cull_state['cand'][0])), flush=True)
 
     def SH(name, start, dur, keys, **kw):
         SHOT_KEYS[name] = keys

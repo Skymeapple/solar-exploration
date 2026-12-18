@@ -209,6 +209,76 @@ This round's mušḫuššu entry supersedes the anatomy in "r5 animal pass" and 
 - **Final-frame timing:** shot 5 (the heaviest shot: 2× spp, DOF) took 193 s for frame 151 at final quality. Shots 3 and 6 took 171 s and 131 s for their second frames. All three ran with load average 8–10 on the 4-core machine (other builders rendering), so the timings are about 2–2.5× what an idle machine would give. Peak RSS during the render was 3.5 GB. The build takes 12–12.5 min.
 - **Not done (not mine):** the audio items (`audio/`); the shot-6 caption in `post/text.json`, which repeats the Herodotus quote. Proposed replacement: "Excavated by Koldewey, 1899–1917; the gate's front now stands in Berlin's Pergamon Museum."
 
+## Round-6 changes (r5 reviews)
+Verification output: `/tmp/claude-0/s/435046331946/scratchpad/r6_08/` — `rel/` relief harness (`relief.py`: mušḫuššu and aurochs on a wall, full / head / 40 m "gate distance" views), `p1/` preview stills plus the motion_check run (`p1.log`), `f1/`, `f2/`, `f3/` final-quality frames (`f2.log` holds the timings), `base_final/` the r5 scene at final quality (timing baseline). Driver: `drv.py` (one build, then a list of shot:frame jobs; `N:f:old:spp` renders a frame with the r5 settings: no culling, the given spp).
+
+### Final-frame time and build time (coordinator priority 1)
+- **Per-shot `final_spp`** (`setup_for(..., final_spp=)`, final quality only; preview and thumb keep `spp_mul`): shot 3 lions 28 (was 70), shot 4 gate_reveal 24 (70), shot 5 glaze_macro 24 (56), shot 6 through_arch 28 (84), shot 7 closing_crane 28 (42); shots 1 and 2 keep 28. Same-process A/B at the same load (`f2/shot04_old` vs `f2/shot04`, `f2/shot03_old` vs `f2/shot03`): MAD 2.3/255 for both, means within 0.3, high-frequency noise unchanged, no visible difference in 2x crops (`rel/ab4.png`, `rel/ab3.png`). OIDN carries the glaze and paving at these counts.
+- **Off-camera culling** (`cull()`, `CULL` dict; shots 3–6): static meshes of Vegetation, Houses, People (baked crowd instances) and Architecture are sorted once into 80 m grid-cell child collections (31.6k objects in 3.1k cells); per shot every cell whose bounding sphere stays outside the camera frustum (widened 10–15°) along the whole move and is more than 60–80 m from the camera path gets `hide_render` (2.07k of 3.1k cells hidden for shot 5, 2.40k shot 3, 1.51k shot 4, 1.80k shot 6). Nearer cells stay for shadows and glossy reflections; shot-3 preview frame 199 is unchanged by it (mean 76.0 vs 76.1, floor 79.2 vs 79.0, wall 102.6 vs 102.6). Cells rather than objects because toggling `Object.hide_render` costs ~1 ms per object in a scene this size (the first per-object version spent ~6 min per shot setup).
+- **Measured, one final frame each** (1280x536, first frame of a shot, so the BVH build is included; load average in brackets, other builders' renders on the 4-core box):
+
+  | shot / frame | r5 settings | r6 |
+  |---|---|---|
+  | 5 glaze_macro / 151 | 200 s (load 7.9, `base_final`) | 78 s (3.2) |
+  | 3 lions / 22 | 234 s (5.9); 169 s in the same process as r6 (4.2) | 82 s (3.3) |
+  | 3 lions / 199 | – | 90 s (3.4) |
+  | 4 gate_reveal / 221 | – | 90 s (2.9, `f3.log`) |
+  | 6 through_arch / 18 | – | 92 s (3.2, `f3.log`) — heaviest r6 frame |
+  | 4 gate_reveal / 120 | 226 s (7.0); 128 s same process (3.8) | 73 s (3.2) |
+  | 6 through_arch / 194 | 218 s (7.4) | 66 s (3.3) |
+  | 7 closing_crane / 108 | – | 68 s (3.1) |
+  | 2 military_road / 18 | – | 86 s (2.8) |
+  | 2 military_road / 199 | – | 74 s (2.4) |
+
+  Peak RSS 4.07 GB. At the r5 load (8–10) expect roughly 1.5–2x these.
+- **Build time 943 s → 288–292 s** (r5 scene 15.7 min at load 6–8 in `base_final.log`; r6 4.8 min at load 1–2 in `f2.log` / `f3.log`; the intermediate run with only the first fix took 487 s at load 3–7). py-spy showed the people section (~12 min of the r5 build) spending its time in depsgraph evaluations (`apply_modifiers`, `hold()`'s `view_layer.update`) and in `bpy.data.objects.remove` inside `join`/`bake_person`, all of which scale with the ~30k vegetation and house objects already present. Fixes, scene-only: (1) the people section now runs BEFORE the vegetation, with its own random stream (`random.Random(808)`) so the vegetation keeps its r5 placement; (2) while figures are built the Vegetation/Houses layer collections are excluded from the view layer, and while vegetation templates are built Houses/People are excluded. The result is unchanged (the exclusion is undone before the shots). Section timings print as `BUILD08 …`.
+
+### Nature / structure / history: glazed-brick animals
+- **Mušḫuššu (`DRAGON_SPEC`, nature major + structure minors + history minor):**
+  - Forelegs: upper arm angled back ~24° to an elbow with a protruding elbow-point stub and an elbow fold under the chest; muscled forearm angled forward ~12–20° to a slim wrist (r 0.033–0.035). The near and far forelegs now form an inverted V (far wrist 0.26 body-lengths behind the near one); r5 had two parallel columns.
+  - Paws (`_forepaw`): pad r 0.065 vs wrist r 0.036 (1.8x), three toe pads fanning forward on the ground line with creases and three ochre claws. Hind feet keep the raptor talons.
+  - Chest depth x1.32 (keel lowered from z 0.455 to 0.37 with the back line kept), belly line rising to tucked loins.
+  - Neck: shorter and pitched forward ~20° (`_NECK`), 1.15–1.3x thicker toward the chest; the head (and horn, tongue, eye, mouth line, jaw groove: `_hd()`) moved 0.06 forward and 0.17 down. The head now sits ~0.29 above the withers (≈0.26 body-lengths; r5 ≈0.45).
+  - Tail: carried lower (top ≈ head height) and ends in a scorpion sting: a cream bulb (r 0.03) and a hooked ochre barb (5 segments, 0.017 → 0.004) curling down (`rel/c_dfull.png`, `f2/shot05/0151`).
+  - Horn and crest locks in the ochre detail glaze (Pergamon panels), horn ~1.8x wider than r5. At gate scale the horn now shows as an ochre stroke (`f1/shot04/0120`, `p1/shot04/0221`).
+- **Aurochs (`BULL_SPEC`, nature major):** head carried level (poll at the back line, face sloping ~35°, a longer, narrower muzzle with mouth and jaw creases); neck and shoulder 1.3x deeper; one horn in profile rising from the poll and curving forward, 1.6x longer and thicker; horn, hooves and hair locks in brighter `#3FA08A`/`#46A893` (detail colour of `r_bull`); legs 15 % shorter and 20 % thicker via `_bull_xf()` (z below 0.6 scaled 0.85, body lowered 0.09, leg radii x1.2); the tail tuft hangs to the hock. At 40 m (`rel/a_farz.png`) and in shot 4 the bulls read as horned bovines, not hyenas.
+
+### People
+- **Quiver over the right shoulder (people minor, coordinator):** the toolkit figure's right side is −X (front = −Y; the 'L' limbs sit at x < 0, which is why the spear in 'L' is in the right hand). r5 put the quiver top at +X, the left shoulder. It is now mirrored (x −0.035·s, tilt −20° about Y). The strap stays from the right shoulder across the chest to the left hip, which is the side that ties a quiver hung top-right / foot-left (the reviewer's "strap to the left shoulder" would cross the quiver instead). Checked from behind in `p1/shot06/0018` (quiver top over the screen-right = the figure's right shoulder).
+- **Nape ring (people minor):** `_open_nape()` drops the lower row of the toolkit's nape curls under the conical helmet and shrinks the upper-row curls to 0.62x about their centres, so they separate and skin shows below them (`p1/shot06/0018`: no black collar).
+- **Helmet size (people minor):** the soldiers' conical helmet is narrowed in the scene from r 0.118·s to 0.108·s about its axis (it still covers the trimmed hair, r ≤ 0.105·s).
+- **Crowd variety:** 22 baked crowd templates (was 16): added raised and pointing arms, a citizen with the arm forward, a second plain man and woman in undyed wool, an elite in adoration. The toolkit's pass-6 idle 'rest' stance applies to the baked templates automatically.
+
+### Light
+- **Shot-2 shade crush (light minor):** two camera- and glossy-invisible 100 x 9 m, 3600 K area panels along the military road (shot 2 only, `ROAD_FILL_W` = 500 W facing the shaded wall, 300 W facing back into the tower shadows on the sunlit wall). Final frame 18: crushed (< 8) 1.17 % (top third 0.08 %), mean 76.0; the shaded wall is lifted to mean 64 on the left 45 % but stays darker than the sunlit side (`f2/shot02/0018`). The remaining crushed pixels are the bitumen-brick foot of the walls in shade. A first try at 6000 W washed the street flat (mean 137, `f1/shot02/0018`). No grade change needed for this shot; if the grade wants a touch more: shadow_tint [0.012, 0.010, 0.008] for shot 2.
+
+### Cinema
+- **Shot-4 end, yellow blob bottom right (minor):** it was the first lion relief of the east street wall (white with a yellow mane, 13.5 m from the end camera), not a crowd element. The lion row now starts 3.1 m further north on both walls (lion i = 0 skipped), so it is out of frame (`f3/shot04/0221`).
+- **Shot-2 start "1.5 m nearer the centreline" (minor): not changed.** The camera is already on the road's centreline (y −5.3 against the road centre −5.45); the dark left half was the shaded wall, now handled by the fill above.
+
+### Nature minors
+- **Moat reeds (shot 7):** a continuous reed bed within 150 m of the gate on both margins: clumps of radius 1.2 m, 140 culms of 2–2.5 m, every 1.2–1.8 m with ~25 % gaps (`MoatBed*`, ~300 instances), on top of the r5 scatter. `f2/shot07/0108` (crop `rel/reeds2.png`) shows a continuous bed along the quay foot.
+- **Egret wing:** `EgretPlumage` gets translucency 0.25 and a 0.3 white emission. In `f3/shot02/0199` (crop `rel/egret.png`) the far wing seen from below is now an even light grey, no longer brown and blotchy; it is still darker than the sunlit near wing (a shadowed underside).
+
+### motion_check (r6 scene, `p1.log`)
+| # | shot | move% | pan | zoom | subj% | scale | flags |
+|---|---|---|---|---|---|---|---|
+| 1 | aerial | 13.3 | 19.3 | 1.00 | – | – | |
+| 2 | military_road | 5.2 | 3.7 | 1.00 | – | – | |
+| 3 | lions | 7.6 | 2.8 | 1.00 | – | – | |
+| 4 | gate_reveal | 65.6 | 77.5 | 0.93 | 928 | 0.02 | CROP 100/33/0 % |
+| 5 | glaze_macro | 8.2 | 2.1 | 1.40 | 39.8 | 2.18 | |
+| 6 | through_arch | 4.6 | 0.5 | 0.80 | 0.5 | 0.84 | |
+| 7 | closing_crane | 11.4 | 9.3 | 1.00 | 9.5 | 1.93 | |
+
+The only flag is the designed shot-4 reveal (as in r5: the gate block enters during the pull-back and is wholly in frame at the end). Shot 5 has no HEAD flag with the lowered head (`MushhushshuHead` proxy moved with it).
+
+### Not done
+- History minor (shot-6 caption wording) is in `post/text.json` (coordinator).
+- Lion reliefs did not get an anatomy pass.
+- The 80 m culling margins were checked on shot 3 (identical means); shots 4–6 were checked visually only.
+- Shot timings and names are unchanged (no re-dump of the shot list needed).
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
@@ -216,7 +286,7 @@ This round's mušḫuššu entry supersedes the anatomy in "r5 animal pass" and 
 | 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol and donkeys. The chariot stands on the outer wall's top road. An egret skein crosses about 20 m ahead as the crane clears the merlons. |
 | 3 | lions | 16–25 s | 50 mm | A 22 m dolly at 2.4 m eye level, 16 m off the west lion frieze (sunlit), tilted 2–3° down so the rosette band sits near the top; crowds in front and the procession passing. The gate is off-frame. |
 | 4 | gate_reveal | 25–35 s | 28→26 mm | Opens under the east tower on the glinting east flank of the west tower, then pulls back 43 m and swings onto the axis to the full facade (target at z 11.3). |
-| 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu (r5 anatomy). Slides along the body to end on the serpent head, horn and crest on the right third, lit by sky and warm paving bounce. |
+| 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu (r6 anatomy: elbowed forelegs, broad paws, deep chest, shorter neck, scorpion sting). Slides along the body to end on the serpent head, horn and crest on the right third, lit by sky and warm paving bounce. |
 | 6 | through_arch | 42–51 s | 35→28 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis; −0.2 EV over the last 60 frames. |
 | 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and pulls back and up to 55 m north-east of the gate. Ends with the gate's whole north face on the right third and Etemenanki on the left third. |
 
@@ -227,8 +297,8 @@ This round's mušḫuššu entry supersedes the anatomy in "r5 animal pass" and 
 - **Passage fill is cheated:** the fill inside the gate passages comes from hidden area lights standing in for bounce light.
 - **Relief animals:** all gate animals and the 120 lions are moulded height-field reliefs. The lion manes use a regular lock pattern rather than individually sculpted curls, and the lions did not get the anatomy rework of this pass (only the outline and joint changes). Very thin parts (tongue, claw tips) are still only a few grid cells wide, so their edges are slightly faceted in close-ups.
 - **Gate plan is simplified:** the passages are straight barrel-vaulted cuts, without the real gate chambers, and the forward gate's flanking towers are plain blocks. The forecourt layout and the street walls' outer towers are conjectural.
-- **Figures:** onlookers are static baked instances; the variety comes from 16 templates. Instruments and standards are rough props.
+- **Figures:** onlookers are static baked instances; the variety comes from 22 templates (r6). Instruments and standards are rough props.
 - **Some animation is static:** the chariot horses do not move (they are parked). The chariot is a hand-built prop; the toolkit has no horse or chariot rig.
 - **City detail is coarse:** houses are grid-placed boxes, and the Southern Palace is schematic. The Hanging Gardens are deliberately omitted. The outer wall is only a silhouette.
-- **Build time:** ~12–13 min on the busy shared machine (round-4 preview check), with peak RAM 3.4 GB. The main costs are ~15k palm instances, ~1.4k understorey trees and ~100 rigged figures.
+- **Build time:** r6 ~5 min at low load (was 12–16 min; see Round-6), peak RAM ~4.1 GB while rendering. The main remaining costs are the ~100 rigged figures (~2.7 min) and ~15k palm / 1.4k understorey instances (~1.8 min).
 - **Toolkit:** I hit no toolkit bugs. Instances use negative X scale to mirror relief walking direction, which Cycles renders correctly.
