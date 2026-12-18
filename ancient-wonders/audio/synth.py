@@ -510,10 +510,9 @@ def rumble(dur, amp=0.3, t0=0.0, length=3.0):
     return out
 
 
-def haul_chant(dur, amp=0.15, period=2.5, f=105.0):
-    """Work-gang call-and-response grunts on a pulling cycle."""
+def haul_chant(dur, amp=0.15, period=2.5, f=105.0, t0=0.3):
+    """Work-gang call-and-response grunts on a pulling cycle (t0: first call, s)."""
     n = int(dur * SR); out = np.zeros((n, 2))
-    t0 = 0.3
     k = 0
     while t0 < dur:
         L = 0.55 if k % 2 == 0 else 0.4

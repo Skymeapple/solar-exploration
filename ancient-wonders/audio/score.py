@@ -67,12 +67,12 @@ CFG = {
                     'harbour': dict(water=0.12, crowd=0.05, birds=0.06),
                     'haulers': dict(wind=0.12, chisel=0.06, chant=0.12, crowd=0.05),
                     'orbit': dict(wind=0.16, chisel=0.12, crowd=0.04),
-                    'slope': dict(wind=0.24, kites=0.25),
+                    'slope': dict(wind=0.24, kites=0.25, steps=0.05),
                     'silhouette': dict(wind=0.2, kites=0.25)}),
     '02': dict(title='Hanging Gardens', root=146.8, mode='babylonian_b', bpm=60, seed=202, hero=22, meter=4,
                drone=('reed', 0.13), melody=['reed', 'flute'], strings='harp', perc=['frame', 'cymbal'],
                cue='cymbal', voice='male', reverb=(1.4, 0.16),
-               interior={'gallery'}, interior_until={'gallery': 0.8},
+               interior={'gallery'}, interior_until={'gallery': 0.8}, mus_trim={'gallery': -4.0, 'dusk': -3.0},
                amb={'*': dict(wind=0.07, doves=0.1),
                     'plain': dict(wind=0.1, doves=0.0, birds=0.04),
                     'quay': dict(water=0.16, creak=0.1, frogs=0.04, crowd=0.03),
@@ -84,18 +84,18 @@ CFG = {
     '03': dict(title='Statue of Zeus', root=164.8, mode='dorian', bpm=58, seed=303, hero=34, meter=5, settle=0.6,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['krotala'],
                cue='krotala', voice='male', reverb=(1.6, 0.18), reverb_in=(3.0, 0.22),
-               interior={'threshold', 'pool', 'reveal', 'detail', 'closing'},
+               interior={'threshold', 'pool', 'reveal', 'detail', 'closing'}, room_beds={'crowd'},
                amb={'*': dict(cicadas=0.14, wind=0.05, birds=0.06, crowd=0.05),
-                    'east_front': dict(crowd=0.08, fire=0.05),
-                    'threshold': dict(steps=0.06, lamps=0.03),
-                    'pool': dict(steps=0.04, lamps=0.04),
-                    'reveal': dict(steps=0.03, lamps=0.03),
-                    'detail': dict(lamps=0.03),
-                    'closing': dict(steps=0.05, lamps=0.04, crowd=0.02)}),
+                    'east_front': dict(crowd=0.08, fire=0.0),
+                    'threshold': dict(steps=0.06, lamps=0.03, room=0.04, crowd=0.03),
+                    'pool': dict(steps=0.04, lamps=0.04, room=0.05, crowd=0.02),
+                    'reveal': dict(steps=0.03, lamps=0.03, room=0.05, crowd=0.02),
+                    'detail': dict(lamps=0.03, room=0.05, crowd=0.02),
+                    'closing': dict(steps=0.05, lamps=0.04, room=0.05, crowd=0.05)}),
     '04': dict(title='Temple of Artemis', root=174.6, mode='lydian', bpm=68, seed=404, hero=24, meter=4,
                drone=('reed', 0.13), melody=['reed', 'lyre'], strings='lyre', perc=['tympanon', 'krotala', 'cymbal'],
                cue='cymbal', voice='female', reverb=(1.8, 0.2),
-               interior={'sekos'}, room_beds={'torches'},
+               interior={'sekos'}, room_beds={'torches'}, mus_trim={'dusk': -1.0},
                amb={'*': dict(wind=0.08, birds=0.1, frogs=0.06, bees=0.06, cicadas=0.08),
                     'lagoon': dict(water=0.06, frogs=0.08),
                     'reeds': dict(frogs=0.1, water=0.06),
@@ -136,7 +136,7 @@ CFG = {
                     'tiers': dict(wind=0.2, gulls=0.1),
                     'ramp': dict(hooves=0.12, crowd=0.04, wind=0.12, steps=0.04),
                     'ignite': dict(fire=[(0, 0.0), (0.6, 0.02), (1.7, 0.1), (4.0, 0.25)], wind=0.14, gulls=0.0),
-                    'beacon': dict(fire=0.08, surf=0.2, gulls=0.0),
+                    'beacon': dict(fire=0.0, surf=0.2, gulls=0.0),
                     'night_arc': dict(fire=0.05, crowd=0.03, gulls=0.0, surf=0.14)}),
     '08': dict(title='Walls of Babylon', root=146.8, mode='babylonian', bpm=72, seed=808, hero=29, meter=4,
                drone=('reed', 0.14), melody=['reed', 'lyre'], strings='lyre', perc=['kettle', 'frame', 'cymbal'],
@@ -146,15 +146,15 @@ CFG = {
                amb={'*': dict(wind=0.08),
                     'aerial': dict(wind=0.1, birds=0.04),
                     'military_road': dict(crowd=0.06, hooves=0.05, steps=0.06),
-                    'lions': dict(crowd=0.15, hooves=0.08),
-                    'gate_reveal': dict(crowd=0.15, hooves=0.06),
+                    'lions': dict(crowd=0.17, hooves=0.08),
+                    'gate_reveal': dict(crowd=0.22, hooves=0.06),
                     'glaze_macro': dict(wind=0.05),
                     'through_arch': dict(crowd=0.1, steps=0.05),
                     'closing_crane': dict(crowd=0.03, wind=0.1, water=0.03)}),
 }
 
 # beds that belong to the room (not muffled on interior shots)
-INTERIOR_BEDS = {'steps', 'lamps', 'creak', 'torches'}
+INTERIOR_BEDS = {'steps', 'lamps', 'creak', 'torches', 'room'}
 
 
 def intensity_curve(hero, dur=60.0, settle=None, settle_delay=6.0, settle_len=6.0):
@@ -234,8 +234,11 @@ def make_bed(kind, dur):
         return S.steps(dur, 1.0)
     if kind == 'cascade':
         return S.cascade(dur, 1.0)
-    if kind == 'chant':
-        return S.haul_chant(dur, 1.0)
+    if kind == 'chant':      # pulls every 2 s from t=0: on the beat of film 01's exact 60 bpm grid
+        return S.haul_chant(dur, 1.0, period=2.0, t0=0.0)
+    if kind == 'room':       # interior room tone: low, slow, barely-moving air
+        r = S.noise_bed(dur, 70, 500, 1.0, 0.05, 0.25)
+        return np.stack([r, S.noise_bed(dur, 70, 500, 1.0, 0.05, 0.25)], 1)
     raise KeyError(kind)
 
 
@@ -244,13 +247,14 @@ class TempoMap:
     (within a few % of the nominal) so that it holds a whole number of bars; the bar restarts on
     every cut, so cuts always land on beat 1 and no beat is truncated."""
 
-    def __init__(self, cues, start, end, beat, meter, search=0.15, ramp_tol=0.04):
+    def __init__(self, cues, start, end, beat, meter, search=0.25, ramp_tol=0.04, nramp=3):
         bounds = [start] + [c for c in cues if start + 1e-6 < c < end - 1e-6] + [end]
         segs = [b - a for a, b in zip(bounds[:-1], bounds[1:])]
-        # allowed beats per shot: whole bars, or whole bars plus one half bar (2 of 4, 3 of 6, a '3' group of 5)
-        half = {4: 2, 6: 3, 5: 3, 3: None, 2: 1}.get(meter, None)
+        # allowed beats per shot: whole bars, or whole bars plus a short closing bar (2 or 3 of 4, 3 or 4 of 6,
+        # a '2' or '3' group of 5/8, 2 of 3)
+        part = {4: (2, 3), 6: (3, 4), 5: (2, 3), 3: (2,), 2: (1,)}.get(meter, ())
         allowed = sorted({k * meter for k in range(1, 64)} |
-                         ({k * meter + half for k in range(0, 64)} if half else set()))
+                         {k * meter + h for h in part for k in range(0, 64)})
 
         def fit(bt):
             nbs, dev = [], 0.0
@@ -262,26 +266,53 @@ class TempoMap:
                 if not last:
                     dev = max(dev, abs(L / nb / bt - 1))
             return dev, nbs
+
+        def build(bt, nbs):
+            """Beat durations per shot. Where neighbouring shots differ by more than ramp_tol the
+            tempo is ramped symmetrically across the cut (the last nramp beats before it and the
+            first nramp after it step through the mean); only the shot's other beats are rescaled
+            to keep its length, so the body of every shot stays at its own steady tempo."""
+            lbs = [L / nb for L, nb in zip(segs, nbs)]
+            ds = [np.full(nb, lb) for nb, lb in zip(nbs, lbs)]
+            fixed = [np.zeros(nb, bool) for nb in nbs]
+            for j in range(len(segs) - 1):
+                a, b = lbs[j], lbs[j + 1]
+                if abs(b / a - 1) <= ramp_tol:
+                    continue
+                r = min(nramp, nbs[j] // 3, nbs[j + 1] // 3)
+                if r < 1:
+                    continue
+                ramp = np.linspace(a, b, 2 * r + 2)[1:-1]      # 2r steps strictly between a and b
+                ds[j][-r:] = ramp[:r]; fixed[j][-r:] = True
+                ds[j + 1][:r] = ramp[r:]; fixed[j + 1][:r] = True
+            for j, L in enumerate(segs):
+                free = ~fixed[j]
+                if free.any():
+                    ds[j][free] *= (L - ds[j][fixed[j]].sum()) / ds[j][free].sum()
+                else:
+                    ds[j] *= L / ds[j].sum()
+            return ds
+
         best = None
-        for f in np.linspace(1 - search, 1 + search, 121):
-            dev, nbs = fit(beat * f)
-            key = (round(dev, 3), abs(f - 1))
+        for f in np.linspace(1 - search, 1 + search, 201):
+            bt = beat * f
+            _, nbs = fit(bt)
+            ds = build(bt, nbs)
+            body = np.concatenate(ds[:-1]) if len(ds) > 1 else ds[0]
+            dev = float(np.max(np.abs(body / bt - 1)))
+            allb = np.concatenate(ds)
+            step = float(np.max(np.abs(allb[1:] / allb[:-1] - 1))) if len(allb) > 1 else 0.0
+            key = (round(max(dev, step) + 0.2 * abs(f - 1), 4), abs(f - 1))   # stay near the composed tempo
             if best is None or key < best[0]:
-                best = (key, beat * f, nbs)
+                best = (key, bt, nbs, ds, dev, step)
         self.beat = best[1]
-        self.max_dev = best[0][0]
+        self.max_dev = best[4]        # largest beat deviation from the film tempo (after ramps, tail excluded)
+        self.max_step = best[5]       # largest beat-to-beat tempo change
         self.times = []          # beat onset times (seconds)
         self.pos = []            # position in bar (0 = downbeat)
-        lbs = [L / nb for L, nb in zip(segs, best[2])]
-        for j, (a, L, nb) in enumerate(zip(bounds[:-1], segs, best[2])):
-            d = np.full(nb, lbs[j])
-            # tempo ramp over the last bar into a neighbour more than ramp_tol away
-            if j + 1 < len(lbs) and abs(lbs[j + 1] / lbs[j] - 1) > ramp_tol and nb > meter:
-                m = min(meter, nb)
-                d[-m:] = np.linspace(lbs[j], lbs[j + 1], m + 1)[1:]
-                d *= L / d.sum()
+        for j, (a, d) in enumerate(zip(bounds[:-1], best[3])):
             tt = a + np.concatenate([[0.0], np.cumsum(d)[:-1]])
-            for k in range(nb):
+            for k in range(len(d)):
                 self.times.append(float(tt[k]))
                 self.pos.append(k % meter)
         self.times.append(end)
@@ -508,7 +539,8 @@ def compose(wid, out_path, shots=None, dur=60.0):
     if c.get('swell_into') in start_of:
         cu = start_of[c['swell_into']]
         for j in range(14):
-            S.place(mus, S.drum(60, 0.5, kind='kettle', damp=0.5), cu - 1.6 + j * 0.115, 0.05 + 0.012 * j, 0.5)
+            S.place(mus, S.hp(S.drum(90, 0.5, kind='kettle', damp=0.5), 60), cu - 1.6 + j * 0.115,
+                    min(0.15, 0.05 + 0.008 * j), 0.5)
         S.place(mus, S.metal(2.4, 1.0, 'cymbal', 2600), cu, 0.1, 0.5)
 
     # final cadence (root + true fifth + octave) or, for a coda, a bare lament
@@ -572,6 +604,11 @@ def compose(wid, out_path, shots=None, dur=60.0):
         room = S.reverb_ir(2.6, 0.02, 3500, seed_=11)
         inn = inn * (1 - ienv)[:, None] + S.apply_reverb(inn, room, 0.35) * ienv[:, None]
     amb = S.apply_reverb(ext, S.reverb_ir(0.8, 0.01, 6000, seed_=9), 0.12) + inn
+
+    # ---- per-shot music trim (dB), before the reverb so tails follow it
+    if c.get('mus_trim'):
+        tr = shot_env(shots, [10 ** (c['mus_trim'].get(nm, 0.0) / 20) for nm in names], n, xfade=1.5, lead=0.3)
+        mus = mus * tr[:, None]
 
     # ---- space, balance, master
     sec, wet = c['reverb']
