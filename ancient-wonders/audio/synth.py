@@ -332,10 +332,10 @@ def chisel(dur, amp=0.2, rate=1.5):
 def fire(dur, amp=0.3):
     n = int(dur * SR)
     roar = noise_bed(dur, 60, 500, amp * 0.6, 0.3, 0.5)
-    def crack():
-        m = int(0.02 * SR); t = np.arange(m) / SR
-        return hp(RNG.normal(0, 1, m), 1500) * np.exp(-t / 0.002)
-    st = scatter_events(dur, 12, crack, amp * 0.8)
+    def crack():          # r6: fewer, softer, duller cracks with varied strength (was 12/s, 2 ms, hp only)
+        m = int(0.03 * SR); t = np.arange(m) / SR
+        return lp(hp(RNG.normal(0, 1, m), 1500), 7000) * np.exp(-t / 0.004) * RNG.uniform(0.3, 1.0)
+    st = scatter_events(dur, 6, crack, amp * 0.8)
     return np.stack([roar, roar * 0.95], 1) + st
 
 
@@ -413,24 +413,34 @@ def stereo(mono, pan=0.5):
     return np.stack([mono * np.sqrt(1 - pan), mono * np.sqrt(pan)], 1)
 
 
-def master(st, target_rms_db=-19.0, ceiling=0.93):
+def master(st, target_rms_db=-19.0, ceiling=0.84, lookahead=0.005, release=0.08):
+    """Normalise to target RMS, then a look-ahead gain limiter (no waveshaping): the gain needed to keep
+    every sample under `ceiling` (~ -1.5 dBFS, about -1.5 dBTP after the 2x headroom of the smoothing) is
+    min-filtered over +-lookahead, box-smoothed (attack) and released with a one-pole."""
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+    from scipy.signal import lfilter
     st = hp(st.T, 30).T if st.ndim == 2 else st
     rms = np.sqrt(np.mean(st ** 2)) + 1e-12
-    g = 10 ** (target_rms_db / 20) / rms
-    st = st * g
-    # soft-knee limiter: linear below the knee (-6 dBFS), tanh compression above it
-    knee = 0.5
-    a = np.abs(st)
-    over = a > knee
-    room = ceiling - knee
-    st = np.where(over, np.sign(st) * (knee + room * np.tanh((a - knee) / room)), st)
+    st = st * (10 ** (target_rms_db / 20) / rms)
+    pk = np.max(np.abs(st), axis=1) if st.ndim == 2 else np.abs(st)
+    g_req = np.minimum(1.0, ceiling / (pk + 1e-12))
+    if g_req.min() < 1.0:
+        L = max(2, int(lookahead * SR))
+        gm = minimum_filter1d(g_req, 2 * L + 1)
+        ga = uniform_filter1d(gm, L + 1)
+        a = np.exp(-1.0 / (release * SR))
+        gr = lfilter([1 - a], [1, -a], ga, zi=[ga[0] * a])[0]
+        g = np.minimum(ga, gr)
+        st = st * (g[:, None] if st.ndim == 2 else g)
     return st
 
 
 def write_wav(path, st):
     import wave
-    x = np.clip(st, -1, 1)
-    pcm = (x * 32767).astype('<i2')
+    x = np.asarray(st, np.float64) * 32767
+    r = np.random.default_rng(12345)
+    x = x + (r.random(x.shape) - r.random(x.shape))          # TPDF dither, +-1 LSB
+    pcm = np.clip(np.round(x), -32768, 32767).astype('<i2')
     with wave.open(path, 'wb') as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes(pcm.tobytes())

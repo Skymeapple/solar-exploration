@@ -69,7 +69,7 @@ CFG = {
                     'orbit': dict(wind=0.16, chisel=0.12, crowd=0.04),
                     'slope': dict(wind=0.24, kites=0.25, steps=0.05),
                     'silhouette': dict(wind=0.2, kites=0.25)}),
-    '02': dict(title='Hanging Gardens', root=146.8, mode='babylonian_b', bpm=60, seed=202, hero=22, meter=4,
+    '02': dict(title='Hanging Gardens', root=146.8, mode='babylonian_b', bpm=66, seed=202, hero=22, meter=2,
                drone=('reed', 0.13), melody=['reed', 'flute'], strings='harp', perc=['frame', 'cymbal'],
                cue='cymbal', voice='male', reverb=(1.4, 0.16),
                interior={'gallery'}, interior_until={'gallery': 0.8}, mus_trim={'gallery': -4.0, 'dusk': -3.0},
@@ -77,22 +77,23 @@ CFG = {
                     'plain': dict(wind=0.1, doves=0.0, birds=0.04),
                     'quay': dict(water=0.16, creak=0.1, frogs=0.04, crowd=0.03),
                     'reveal': dict(water=0.12, cascade=0.1, doves=0.12),
-                    'gallery': dict(creak=[(0, 0.06), (7.2, 0.06), (9.0, 0.14)], steps=0.05, cascade=0.06, lamps=0.02),
+                    'gallery': dict(creak=[(0, 0.06), (7.0, 0.06), (7.8, 0.14)], steps=0.07, cascade=0.06, lamps=0.02, room=0.05),
                     'terrace': dict(cascade=0.08, doves=0.14, bees=0.05),
                     'rack': dict(bees=0.06, doves=0.08),
                     'dusk': dict(frogs=0.06, cascade=0.05, wind=0.08, doves=0.0)}),
     '03': dict(title='Statue of Zeus', root=164.8, mode='dorian', bpm=58, seed=303, hero=34, meter=5, settle=0.6,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['krotala'],
-               cue='krotala', voice='male', reverb=(1.6, 0.18), reverb_in=(3.0, 0.22),
+               cue='krotala', voice='male', reverb=(1.6, 0.18), reverb_in=(3.0, 0.22), air=0.9,
                interior={'threshold', 'pool', 'reveal', 'detail', 'closing'}, room_beds={'crowd'},
                amb={'*': dict(cicadas=0.14, wind=0.05, birds=0.06, crowd=0.05),
-                    'east_front': dict(crowd=0.08, fire=0.0),
+                    'valley': dict(crowd=0.0, birds=0.08),
+                    'east_front': dict(crowd=[(0, 0.08), (4, 0.05), (8, 0.03)], fire=0.0),
                     'threshold': dict(steps=0.06, lamps=0.03, room=0.04, crowd=0.03),
                     'pool': dict(steps=0.04, lamps=0.04, room=0.05, crowd=0.02),
-                    'reveal': dict(steps=0.03, lamps=0.03, room=0.05, crowd=0.02),
+                    'reveal': dict(steps=0.03, lamps=0.03, room=0.05, crowd=0.04),
                     'detail': dict(lamps=0.03, room=0.05, crowd=0.02),
-                    'closing': dict(steps=0.05, lamps=0.04, room=0.05, crowd=0.05)}),
-    '04': dict(title='Temple of Artemis', root=174.6, mode='lydian', bpm=68, seed=404, hero=24, meter=4,
+                    'closing': dict(steps=0.05, lamps=0.04, room=0.05, crowd=[(0, 0.08), (3, 0.12)])}),
+    '04': dict(title='Temple of Artemis', root=174.6, mode='lydian', bpm=60, seed=404, hero=24, meter=2,
                drone=('reed', 0.13), melody=['reed', 'lyre'], strings='lyre', perc=['tympanon', 'krotala', 'cymbal'],
                cue='cymbal', voice='female', reverb=(1.8, 0.2),
                interior={'sekos'}, room_beds={'torches'}, mus_trim={'dusk': -1.0},
@@ -102,22 +103,22 @@ CFG = {
                     'altar': dict(fire=0.12, crowd=0.08, steps=0.04),
                     'drums': dict(crowd=0.05),
                     'forest': dict(wind=0.05, frogs=0.0, bees=0.02),
-                    'sekos': dict(fire=0.0, torches=0.0, steps=0.06),
-                    'dusk': dict(frogs=0.1, cicadas=0.05, bees=0.0)}),
+                    'sekos': dict(fire=0.0, torches=0.0, steps=0.0, room=0.05),
+                    'dusk': dict(frogs=[(0, 0.03), (2.0, 0.07)], cicadas=0.04, bees=0.0, crowd_far=0.04, fire=0.02)}),
     '05': dict(title='Mausoleum', root=164.8, mode='mixolydian', bpm=56, seed=505, hero=46, meter=4,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon'],
-               cue='soft', voice='female', reverb=(2.0, 0.22), melody_delay_bars=1,
+               cue='soft', voice='female', reverb=(2.0, 0.22), melody_delay_bars=1, air=0.9, mus_trim={'sunset': -3.0},
                amb={'*': dict(wind=0.08, cicadas=0.1, gulls=0.06),
                     'harbour': dict(water=0.12, gulls=0.12),
-                    'avenue': dict(crowd=0.1, steps=0.06, cicadas=0.12),
-                    'propylon': dict(crowd=0.06, chisel=0.04),
+                    'avenue': dict(crowd=0.1, steps=0.06, cicadas=0.12, hooves=0.03),
+                    'propylon': dict(crowd=0.06, chisel=0.0, steps=0.06),
                     'frieze': dict(chisel=0.0, wind=0.06),
                     'orbit': dict(wind=0.12),
-                    'quadriga': dict(wind=0.25, cicadas=0.0, gulls=0.03),
+                    'quadriga': dict(wind=0.16, cicadas=0.0, gulls=0.03),
                     'sunset': dict(water=0.05, wind=0.1, cicadas=0.04)}),
     '06': dict(title='Colossus of Rhodes', root=164.8, mode='dorian', bpm=72, seed=606, hero=44, meter=5,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon', 'cymbal'],
-               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda', coda_rumble=(0.0, 0.0),
+               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda', coda_rumble=(0.0, 0.0), air=0.9,
                amb={'*': dict(wind=0.1, gulls=0.1),
                     'predawn': dict(water=0.1, oars=0.08, keleustes=0.05, gulls=0.04),
                     'sunrise': dict(water=0.06, gulls=0.06),
@@ -125,7 +126,7 @@ CFG = {
                     'scale': dict(crowd=0.08),
                     'crown': dict(wind=0.2, gulls=0.06),
                     'reveal': dict(wind=0.14, crowd=0.03),
-                    'coda': dict(wind=0.12, gulls=0.02, crowd=0.03)}),
+                    'coda': dict(wind=0.12, gulls=0.02, crowd=0.0, crowd_far=0.04)}),
     '07': dict(title='Lighthouse of Alexandria', root=146.8, mode='phrygian', bpm=60, seed=707, hero=40, meter=4,
                drone=('reed', 0.13), drone_late=('organ', 0.12, 'ignite'), melody=['reed', 'hydraulis'],
                strings='harp', perc=['sistrum', 'tympanon'], cue='soft', voice=None, reverb=(2.2, 0.22),
@@ -147,10 +148,10 @@ CFG = {
                     'aerial': dict(wind=0.1, birds=0.04),
                     'military_road': dict(crowd=0.06, hooves=0.05, steps=0.06),
                     'lions': dict(crowd=0.17, hooves=0.08),
-                    'gate_reveal': dict(crowd=0.22, hooves=0.06),
+                    'gate_reveal': dict(crowd=0.22, hooves=0.06, cheer=0.2),
                     'glaze_macro': dict(wind=0.05),
                     'through_arch': dict(crowd=0.1, steps=0.05),
-                    'closing_crane': dict(crowd=0.03, wind=0.1, water=0.03)}),
+                    'closing_crane': dict(crowd=0.0, crowd_far=0.04, wind=0.1, water=0.03)}),
 }
 
 # beds that belong to the room (not muffled on interior shots)
@@ -204,6 +205,13 @@ def make_bed(kind, dur):
         return S.bed2(S.cicadas, dur, 1.0)
     if kind == 'crowd':
         return S.bed2(S.crowd, dur, 1.0)
+    if kind == 'crowd_far':  # a crowd heard from far above / across: no consonant detail
+        return 0.7 * S.lp(make_bed('crowd', dur).T, 1000).T
+    if kind == 'cheer':      # acclamation bursts (~1.2 s swells of the crowd), the first on the shot's cut
+        def burst():
+            m = int(1.2 * S.SR); w = np.sin(np.pi * np.arange(m) / m) ** 1.5
+            return S.crowd(1.2, 1.0) * w
+        return S.scatter_events(dur, 0.15, burst, 1.0)
     if kind == 'chisel':
         return S.chisel(dur, 1.0)
     if kind == 'bees':
@@ -214,7 +222,8 @@ def make_bed(kind, dur):
         return S.oars(dur, 1.0)
     if kind == 'keleustes':
         k = S.keleustes(dur, 1.0, period=2.4 * 2)          # the ship is ~300 m off: distance-filtered
-        return S.lp(k.T, 1500).T if k.ndim == 2 else S.lp(k, 1500)
+        k = S.lp(k.T, 1500).T if k.ndim == 2 else S.stereo(S.lp(k, 1500))
+        return S.apply_reverb(k, S.reverb_ir(1.2, 0.04, 3000), 0.35)   # r6: heard across open water
     if kind == 'creak':
         return S.creak(dur, 1.0, period=2.5)
     if kind == 'fire':
@@ -483,7 +492,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
 
     # ---- percussion (metre-aware; re-phased at cuts)
     perc = c['perc']
-    strong = {0} if meter == 4 else {0, 3}          # 5 = 3+2 paeonic
+    strong = {0} if meter in (2, 4) else {0, 3}     # 5 = 3+2 paeonic; 2/4 accents alternate bars
     proc = c.get('processional', set())
     seg_name = lambda tt: names[max(i for i, cu in enumerate(cues) if cu <= tt + 1e-6)]
     for b in range(TM.nbeats):
@@ -498,7 +507,9 @@ def compose(wid, out_path, shots=None, dur=60.0):
         kind = 'frame' if 'frame' in perc else ('tympanon' if 'tympanon' in perc else None)
         if kind:
             if pos in strong:
-                S.place(mus, S.drum(85, 0.8, kind=kind), t, 0.3 * it, 0.45)
+                light = meter == 2 and TM.beat_at(t + 1e-3) % 4 >= 2
+                S.place(mus, S.drum(85, 0.8 if not light else 0.4, kind=kind, damp=1.0 if not light else 0.4),
+                        t, (0.3 if not light else 0.15) * it, 0.45 if not light else 0.55)
             elif pos == 2 and meter == 4:
                 S.place(mus, S.drum(85, 0.4, kind=kind, damp=0.4), t, 0.15 * it, 0.55)
             if pos % 2 == 1 and it > 0.6:
@@ -545,8 +556,13 @@ def compose(wid, out_path, shots=None, dur=60.0):
 
     # final cadence (root + true fifth + octave) or, for a coda, a bare lament
     if coda_t < dur:
-        S.place(mus, S.reed(root / 2, dur - coda_t, 1.0, vib=0.0, vib_depth=0.0, attack=0.8), coda_t + 0.2, 0.16, 0.5)
-        S.place(mus, S.pluck(freq(root, mode, nd), 4.5, 0.35, 0.998, body), coda_t + 1.2, 0.26, 0.4)
+        # r6: the lament sits in the speaker range (reed at the root, the sub-octave only as support) and a
+        # descending kithara figure (scale degrees 4-3-2-1) closes on the final
+        S.place(mus, S.reed(root, dur - coda_t, 1.0, vib=0.0, vib_depth=0.0, attack=0.8), coda_t + 0.2, 0.10, 0.5)
+        S.place(mus, S.reed(root / 2, dur - coda_t, 1.0, vib=0.0, vib_depth=0.0, attack=0.8), coda_t + 0.2, 0.06, 0.5)
+        for k, (deg, dt) in enumerate(((3, 1.2), (2, 2.4), (1, 3.6), (0, 5.5))):
+            S.place(mus, S.pluck(freq(root, mode, nd + deg), 4.5 if k == 3 else 2.5, 0.35, 0.998, body),
+                    coda_t + dt, 0.26 if k == 3 else 0.2, 0.4)
     else:
         end_t = dur - 6.0
         for k, deg in enumerate([nd, nd + f5, 2 * nd]):
@@ -623,7 +639,7 @@ def compose(wid, out_path, shots=None, dur=60.0):
     fade_out = np.clip((dur - t) / 3.5, 0, 1)
     mus = S.hp(mus.T, 75).T
     mus = mus - 0.29 * S.bp(mus.T, 180, 350).T           # ~ -3 dB around 250 Hz (mud)
-    mus = mus + 0.6 * S.hp(mus.T, 2200).T                # presence / air (plucks, reed edge)
+    mus = mus + c.get('air', 0.6) * S.hp(mus.T, 2200).T  # presence / air (plucks, reed edge); more in the Greek films
     mix = (mus * 0.85 + amb * 0.7) * (fade_in * fade_out)[:, None]
     mix = S.master(mix, -18.5)
     if not np.isfinite(mix).all() or np.sqrt(np.mean(mix ** 2)) < 10 ** (-40 / 20):
