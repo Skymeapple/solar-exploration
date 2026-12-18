@@ -78,8 +78,11 @@ def smooth_curve(x, contrast=1.1, pivot=0.45):
     return np.clip(pivot + (y - pivot) * contrast - 0.15 * (contrast - 1) * np.sin(2 * np.pi * (y - pivot)) / (2 * np.pi), 0, 1)
 
 
-def grade(im, fi, total):
+def grade(im, fi, total, shot=None):
     g = GRADE
+    sg = g.get('shots', {}).get(shot, {}) if shot else {}
+    if 'exposure' in sg:                 # per-shot exposure trim in EV (applied to the linear-ish render)
+        im = im * (2.0 ** sg['exposure'])
     lift = np.array(g.get('lift', [0.0, 0.0, 0.0]), np.float32)
     gain = np.array(g.get('gain', [1.0, 1.0, 1.0]), np.float32)
     gamma = g.get('gamma', 1.0)
@@ -88,6 +91,10 @@ def grade(im, fi, total):
     x = im * gain + lift * (1 - im)
     x = np.clip(x, 0, 1) ** (1.0 / gamma)
     lum = (x @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]
+    if 'shadow_tint' in sg:              # per-shot shade colour: an additive tint weighted to the shadows
+        wsh = np.clip(1.0 - lum / sg.get('shadow_pivot', 0.35), 0, 1) ** 1.5
+        x = np.clip(x + np.array(sg['shadow_tint'], np.float32) * wsh, 0, 1)
+        lum = (x @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]
     x = lum + (x - lum) * sat
     x = smooth_curve(x, contrast)
     # bloom
@@ -225,7 +232,7 @@ def main():
         local = int(round((t - s0) * FPS)) + 1
         im = frame_for(si, local)
         im = cv2.resize(im, (OUT_W, pic_h), interpolation=cv2.INTER_AREA if im.shape[1] > OUT_W else cv2.INTER_CUBIC)
-        im = grade(im, fi, total)
+        im = grade(im, fi, total, shots[si - 1].get('name'))
         # fades from / to black at the head and tail
         fade = min(1.0, t / 1.2, (60 - t) / 1.6)
         im = im * max(0.0, fade)

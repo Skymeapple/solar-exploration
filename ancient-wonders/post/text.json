@@ -15,7 +15,17 @@
    "contrast": 1.16,
    "bloom": 0.16,
    "vignette": 0.25,
-   "grain": 0.012
+   "grain": 0.012,
+   "shots": {
+    "silhouette": {
+     "shadow_tint": [
+      -0.02,
+      0.0,
+      0.07
+     ],
+     "shadow_pivot": 0.45
+    }
+   }
   },
   "items": [
    {
@@ -346,7 +356,17 @@
    "contrast": 1.15,
    "bloom": 0.24,
    "vignette": 0.26,
-   "grain": 0.012
+   "grain": 0.012,
+   "shots": {
+    "coda": {
+     "shadow_tint": [
+      -0.03,
+      0.008,
+      0.09
+     ],
+     "shadow_pivot": 0.45
+    }
+   }
   },
   "items": [
    {
