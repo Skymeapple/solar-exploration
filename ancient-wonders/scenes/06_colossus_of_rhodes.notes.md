@@ -268,11 +268,58 @@ Shot names and lengths are unchanged (8/7/8/11/8/10/8 s), so `out/shots/06.json`
 
 **Not done**
 - Gull underwing albedo (nature minor): the gull model is in the toolkit `flock()`.
-- The face still reads somewhat broad and mask-like at 85 mm. The requested changes (narrower lower face, level
+- (r5b: cheekbone and zygomatic planes, brow-to-nose flow, chin pad and deeper eye corners added; better in 3/4.) The face still reads somewhat broad and mask-like from the front at 85 mm. The requested changes (narrower lower face, level
   corners, wider and lower eyes, deeper sockets) are in, but no reference overlay against the tetradrachm was done.
 - Coda shade is neutral-cool (50/48/47), not the requested blue 46/50/58.
 - Shot 3's mast-in-the-town (structure, accepted in r4) is unchanged.
 - The rays, even front-only and long, still recall a radiate crown seen from the front. That is the brief's coin type.
+
+## r5b head pass (coordinator follow-up on the shot-5 close-up)
+Only the head, hair and crown changed (`_head_disp`, `make_head` eyes, `hair_lift`, `_ribbon`, `make_hair`,
+`crown_parts`). A shot-7 preview still of the committed r5 file and of this one differ only in the fallen head's
+region, so the rest of the film is unchanged.
+- **Rays.** r5 had flat boards fanned in one plane. Each ray is now a slender pointed blade with a diamond section:
+  0.060 wide at the root, a slight shoulder at 18 % of its length, then a taper to a point. It has a central ridge
+  0.004 half-thick and sharp edges, and is 0.146 long beyond the fillet. 10 rays sit over the front 220 deg on a cone
+  whose axis leans 25 deg back from vertical (half-angle 60 deg). The front rays rise steeply, and the side rays lean
+  out and back. The ray that would cross the saluting hand stands steeper (half-angle 32 deg). Each root is sunk
+  0.014 into a visible fillet band: a ribbon 0.018 high and 0.007 thick, lying 0.020 over the locks, with no rays
+  behind the ears.
+- **Locks.** r5 had round tubes on a smooth, helmet-like cap.
+  - Every lock is now a ribbon (`_ribbon`) with a flattened, rounded-lens section about 2:1 width to thickness. The
+    width varies along the lock, and the path is resampled with Catmull-Rom so the S-curves stay smooth.
+  - Crown: 18 locks run along great circles from the parting over the crown and back, S-curved (amplitude
+    0.08-0.14 rad). They taper to a point and end in a sideways flick lying on the hair. An outward curl read as a
+    snake's head and was dropped.
+  - Mane: 17 locks, in two overlapping layers, fall over the ears to the jaw and nape, each ending in a small
+    outward curl.
+  - Anastole: two thick upswept locks (0.048 wide, 0.026 thick) part at the centre, rise off the brow, and roll
+    outward and back onto the temples. The cap's crest swell is lowered (0.22 -> 0.12) so the two locks carry it.
+  - The cap's grooves are deeper (relief 0.060 * ridge - 0.026).
+  - The locks are a separate shell joined to the remeshed cap with one subdivision level. A voxel remesh of the
+    ribbons melted them into dripping, holed sheets (`/tmp/claude-0/s/435046331946/scratchpad/r5_06/hb1c.png`, `/tmp/claude-0/s/435046331946/scratchpad/r5_06/hb3c.png`). Their crossings with the cap
+    are now crisp creases that hold dark shadow.
+- **Face.**
+  - Brow and nose: the brow ridge is softer (0.060 -> 0.048) and flows into the nose bridge (+0.040).
+  - Cheeks: added cheekbone (+0.055) and zygomatic (+0.035) planes, with a hollow under the cheekbone (-0.030).
+  - Eyes: deeper inner (-0.040) and outer (-0.025) eye corners. The eyeball sits further forward in the socket,
+    the iris is larger (0.48 -> 0.56), and the gaze is slightly upward (z 0.20 -> 0.26). At 0.30 the iris hid
+    under the lid and the eyes read blank white.
+  - Mouth and chin: a fuller lower lip (0.066) and a chin pad (+0.040).
+- **Stills.**
+  - Harness (`r5_06/stat.py`, ST_MODE=h5): front, 3/4 at the shot-5 mid camera, profile, the shot-5 start/end and a
+    25 m close: `/tmp/claude-0/s/435046331946/scratchpad/r5_06/hb4.jpg`, with a 3/4 crop at `/tmp/claude-0/s/435046331946/scratchpad/r5_06/hb4q.png`.
+  - Close 22 m set (ST_MODE=hc: front, 3/4, profile, top, back, other 3/4): `/tmp/claude-0/s/435046331946/scratchpad/r5_06/hc3.jpg`.
+  - Scene shot 5, preview at 0.08/0.5/0.92: `/tmp/claude-0/s/435046331946/scratchpad/r5_06/s5b.jpg`.
+  - Final shot-5 frame 96: `/tmp/claude-0/s/435046331946/scratchpad/r5_06/f5b/shot05/0096.png`.
+  - Coda check: `/tmp/claude-0/s/435046331946/scratchpad/r5_06/s7b/shot07/0177.png` (compare with `/tmp/claude-0/s/435046331946/scratchpad/r5_06/s7a/shot07/0177.png`, the committed r5 file).
+- **Timing.** Final shot 5 frame 96 renders in 54.6 s, inside the 90 s budget. That was measured with a machine load
+  of about 10 on 4 cores; the whole run took 361 s including the build.
+- **Not done.**
+  - The face is better modelled in 3/4, but from the front it is still broad and somewhat mask-like. No overlay
+    against the Rhodes Helios head was done.
+  - The mane locks are still fairly regular strands, and their jaw-level curls read as small hooks at 85 mm.
+  - The eye whites are large at 25 m.
 
 ## Shot list (60 s, r5)
 | # | Name | Time | Lens | Content |
@@ -281,7 +328,7 @@ Shot names and lengths are unchanged (8/7/8/11/8/10/8 s), so `out/shots/06.json`
 | 2 | sunrise | 8–15 s | 135→180 mm | Across Mandraki: a crane up and a zoom drift onto the statue (right third) as first light catches it. |
 | 3 | harbour | 15–23 s | 200→228 mm | Deck level: the boat drifts and the statue emerges from behind a galley's rigging, above a band of rooftops. |
 | 4 | scale | 23–34 s | 15 mm, shift 0.185 | Low (0.6→2.2 m) on the terrace 43–45 m out, a 20° arc: a pilgrim group close to the lens, the 15 m pedestal and the full statue at ~55 % of the frame height. |
-| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face: the two rolled forelocks, the mane to the jaw, 10 long rays over the front. |
+| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face: the two upswept anastole locks, ribbon locks and the mane to the jaw, 10 pointed rays on a backward-tilted cone over the front (r5b). |
 | 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
 | 7 | coda | 52–60 s | 32→30 mm | Dusk, after c. 226 BCE: a crane down from ZS+17 to ZS+3.2 onto the fallen, patinated body; the head rises against the town; the pedestal at the right edge. |
 

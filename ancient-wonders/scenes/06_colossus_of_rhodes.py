@@ -97,10 +97,12 @@ def _head_disp(x, y, z):
     ax = abs(x)
     if wf > 0:
         g = _gauss
-        disp += 0.060 * g(ax, z, 0.28, 0.235, 0.30, 0.060)          # heavy brow ridge
+        disp += 0.048 * g(ax, z, 0.28, 0.235, 0.30, 0.060)          # brow ridge (r5b: softer)
+        disp += 0.040 * g(ax, z, 0.06, 0.230, 0.10, 0.070)          # r5b: the brow flows into the nose bridge
         disp += 0.020 * g(ax, z, 0.12, 0.360, 0.20, 0.10)           # rounded frontal eminences
         disp += -0.140 * g(ax, z, EYE_N[0], EYE_N[1], 0.165 * 1.2, 0.085) # deep-set orbits (r5: deeper, wider)
-        disp += -0.030 * g(ax, z, 0.20, 0.10, 0.05, 0.06)           # inner corner hollow by the nose
+        disp += -0.040 * g(ax, z, 0.20, 0.09, 0.05, 0.06)           # inner eye corner (r5b: deeper)
+        disp += -0.025 * g(ax, z, 0.48, 0.07, 0.05, 0.05)           # r5b: outer eye corner
         # upper lid: a fold over the top of the eyeball; lower lid: a softer rim
         disp += 0.040 * g(ax, z, EYE_N[0], EYE_N[1] + 0.058, 0.105 * EYE_W, 0.022)
         disp += 0.022 * g(ax, z, EYE_N[0] + 0.01, EYE_N[1] - 0.060, 0.10 * EYE_W, 0.020)
@@ -118,12 +120,17 @@ def _head_disp(x, y, z):
         disp += -0.045 * g(x, z, 0.0, -0.522, 0.17, 0.014)           # lips slightly parted (~0.004 gap)
         disp += -0.032 * g(ax, z, 0.230, -0.512, 0.035, 0.028)       # mouth corners, r5: level (were drooping)
         disp += 0.018 * g(ax, z, 0.250, -0.585, 0.060, 0.045)        # fullness under the corners (no droop)
-        disp += 0.052 * g(x, z, 0.0, -0.575, 0.20, 0.045)            # full lower lip
+        disp += 0.066 * g(x, z, 0.0, -0.578, 0.19, 0.048)            # full lower lip (r5b: fuller)
         disp += -0.040 * g(x, z, 0.0, -0.665, 0.20, 0.030)           # labiomental groove
-        disp += 0.070 * g(x, z, 0.0, -0.820, 0.38, 0.14)             # broad, soft rounded chin (r4: -30 %)
+        disp += 0.060 * g(x, z, 0.0, -0.820, 0.38, 0.14)             # broad, soft rounded chin
+        disp += 0.040 * g(x, z, 0.0, -0.770, 0.16, 0.07)             # r5b: chin pad
         disp += 0.035 * g(ax, z, 0.45, -0.62, 0.18, 0.14)            # strong jaw
-        disp += 0.075 * g(ax, z, 0.52, -0.20, 0.28, 0.26)            # full cheeks (youthful)
-        disp += 0.020 * g(ax, z, 0.55, 0.04, 0.12, 0.08)             # cheekbones
+        disp += 0.060 * g(ax, z, 0.50, -0.24, 0.26, 0.22)            # full cheeks (youthful)
+        # r5b: cheekbone and zygomatic planes: a ridge from under the outer eye back toward the ear,
+        # a soft plane change below it, so the face is not one flat mask
+        disp += 0.055 * g(ax, z, 0.56, -0.02, 0.16, 0.070)            # cheekbone (malar eminence)
+        disp += 0.035 * g(ax, z, 0.78, 0.00, 0.14, 0.060)            # zygomatic arch toward the ear
+        disp += -0.030 * g(ax, z, 0.62, -0.30, 0.10, 0.10)           # hollow under the cheekbone
         disp *= wf
     disp += 0.10 * g_ear(x, y, z)
     return disp
@@ -188,15 +195,15 @@ def make_head(bronze):
     for s in (-1, 1):
         surf = _head_point(_ndir(EYE_N[0], EYE_N[1], s).normalized())
         out = (surf - HEAD_C).normalized()
-        c = surf - out * rr.x * 0.45
+        c = surf - out * rr.x * 0.30                                  # r5b: further forward in the socket
         tg = Vector((-out.y, out.x, 0)).normalized()                 # horizontal tangent of the face
         Mb = Matrix.Translation(c) @ Matrix((tg, out.cross(tg).normalized(), out)).transposed().to_4x4() @ \
             Matrix.Diagonal((rr.x * EYE_W, rr.x, rr.x, 1))
         bmesh.ops.create_uvsphere(bme, u_segments=24, v_segments=14, radius=1.0, matrix=Mb)
-        gaze = Vector((-s * 0.06, -1.0, 0.20)).normalized()           # slightly up and converging
+        gaze = Vector((-s * 0.06, -1.0, 0.26)).normalized()           # r5b: a little more upward, converging
         q = gaze.to_track_quat('Z', 'Y')
         M = Matrix.Translation(c + gaze * rr.x * 0.92) @ q.to_matrix().to_4x4() @ \
-            Matrix.Diagonal((rr.x * 0.48, rr.x * 0.48, rr.x * 0.16, 1))
+            Matrix.Diagonal((rr.x * 0.56, rr.x * 0.56, rr.x * 0.16, 1))
         bmesh.ops.create_uvsphere(bmi, u_segments=16, v_segments=10, radius=1.0, matrix=M)
     eyes = W.bm_to_obj('ColossusEyes', bme, sclera, smooth=True)
     irises = W.bm_to_obj('ColossusIris', bmi, iris, smooth=True)
@@ -258,10 +265,10 @@ def hair_lift(d, relief=True):
     psi = math.atan2(t.dot(e2), t.dot(e1))
     front = max(0.0, -d.y) ** 0.7
     # r5: a rounder, closer mass (the r4 cap flared out at the sides like a beret): a low anastole
-    # swell above the forehead (the two rolled forelocks are tubes, see make_hair), a mane that
+    # swell above the forehead (r5b: lowered; the two upswept anastole locks are ribbons, see make_hair), a mane that
     # thickens downward over the ears and the nape instead of standing off at the temples
     lobe = (1 - 0.30 * math.exp(-(d.x / 0.07) ** 2))
-    crest = 0.22 * math.exp(-((al - 0.36) / 0.26) ** 2) * front * max(0.0, 1 - abs(d.x) * 1.35) ** 1.2 * lobe
+    crest = 0.12 * math.exp(-((al - 0.36) / 0.26) ** 2) * front * max(0.0, 1 - abs(d.x) * 1.35) ** 1.2 * lobe
     side = 0.10 * _smooth(0.5, -0.6, d.z) * min(1.0, abs(d.x) * 1.3)
     back = 0.10 * max(0.0, d.y) * _smooth(0.6, -0.4, d.z)
     base = 1.10 + crest + side + back
@@ -274,8 +281,45 @@ def hair_lift(d, relief=True):
         ridge = ridge ** 0.6
         k = math.floor(q + 0.5)
         tous = 1.0 + 0.25 * math.sin(k * 2.39) * math.sin(al * 3.0 + k)
-        rel = (0.050 * ridge - 0.018) * tous * fade * (0.6 + 0.4 * min(1.0, al / 0.4))
+        rel = (0.060 * ridge - 0.026) * tous * fade * (0.6 + 0.4 * min(1.0, al / 0.4))   # r5b: deeper grooves
     return 0.94 + m * (base + rel - 0.94)
+
+
+def _ribbon(bm, pts, widths, thicks, segs=10):
+    """A sculpted lock: a ribbon along pts with a lens-shaped section (width across the head surface,
+    thin edges, a rounded back), lying on the head (its flat side faces away from HEAD_C), capped."""
+    pts = [Vector(p_) for p_ in pts]
+    # resample (Catmull-Rom, 3 per span) so the S-curves are smooth without a remesh
+    P, Wd, Th = [], [], []
+    m_ = len(pts)
+    for i in range(m_ - 1):
+        p0, p1, p2, p3 = pts[max(0, i - 1)], pts[i], pts[i + 1], pts[min(m_ - 1, i + 2)]
+        for j in range(3):
+            t = j / 3.0
+            P.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                            + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t))
+            Wd.append(widths[i] + (widths[i + 1] - widths[i]) * t)
+            Th.append(thicks[i] + (thicks[i + 1] - thicks[i]) * t)
+    P.append(pts[-1]); Wd.append(widths[-1]); Th.append(thicks[-1])
+    pts, widths, thicks = P, Wd, Th
+    n = len(pts)
+    rings = []
+    for i in range(n):
+        T = (pts[min(n - 1, i + 1)] - pts[max(0, i - 1)]).normalized()
+        N = pts[i] - HEAD_C
+        N = (N - T * N.dot(T)).normalized()
+        B = T.cross(N).normalized()
+        ring = []
+        for k_ in range(segs):
+            a_ = 2 * math.pi * k_ / segs
+            c_, s_ = math.cos(a_), math.sin(a_)
+            ring.append(bm.verts.new(pts[i] + B * (c_ * widths[i] / 2) + N * (s_ * thicks[i] / 2 * (0.6 + 0.4 * abs(s_)))))
+        rings.append(ring)
+    for i in range(n - 1):
+        for k_ in range(segs):
+            bm.faces.new((rings[i][k_], rings[i][(k_ + 1) % segs], rings[i + 1][(k_ + 1) % segs], rings[i + 1][k_]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
 
 
 def make_hair(bronze):
@@ -293,51 +337,98 @@ def make_hair(bronze):
         q = _scalp(dd, hair_lift(dd, relief=False))
         return q + (q - HEAD_C).normalized() * h
     th0 = _hairline(0.0)
-    # r5: the anastole as TWO broad locks that rise from the parting and roll outward and back
-    # (r4 had four thin tubes): each lifts ~0.1 head-heights off the brow, arcs outward and
-    # curls down onto the mane at the temple
+    bl = bmesh.new()                       # r5b: the locks are a separate smooth shell (no remesh)
+    # r5b: the hair is built of sculpted LOCKS, flat ribbons with a lens section (thin edges, a rounded
+    # back), S-curved, of varying width, overlapping in two layers, the ends curling; the deep grooves
+    # between them carry the shadow (r5: round tubes read as sausages on a smooth helmet-like cap)
+    # the anastole: two thick upswept locks parting at the centre, rising off the brow and rolling
+    # outward and back onto the temples
     for sg in (-1, 1):
-        pts = [on_hair(sg * 0.03, th0 - 0.04, -0.012), on_hair(sg * 0.07, th0 + 0.04, 0.004),
-               on_hair(sg * 0.16, th0 + 0.11, 0.014), on_hair(sg * 0.30, th0 + 0.15, 0.018),
-               on_hair(sg * 0.46, th0 + 0.13, 0.014), on_hair(sg * 0.60, th0 + 0.07, 0.010),
-               on_hair(sg * 0.70, th0 + 0.00, 0.008), on_hair(sg * 0.72, th0 - 0.05, 0.012),
-               on_hair(sg * 0.66, th0 - 0.04, 0.016)]
-        W._ptube(bm, pts, [0.012, 0.017, 0.019, 0.019, 0.018, 0.016, 0.013, 0.010, 0.007], 12, cap=True)
-    # r5: the mane: thick wavy locks fall from under the crown over the ears to the jaw line at the
-    # sides and to the nape behind (+0.25 head-heights below the r4 cap), 7 a side plus 4 behind,
-    # each ending in a curl turned outward
+        pts = [on_hair(sg * 0.03, th0 - 0.04, -0.008), on_hair(sg * 0.05, th0 + 0.05, 0.008),
+               on_hair(sg * 0.10, th0 + 0.15, 0.018), on_hair(sg * 0.20, th0 + 0.22, 0.022),
+               on_hair(sg * 0.34, th0 + 0.24, 0.018), on_hair(sg * 0.50, th0 + 0.19, 0.012),
+               on_hair(sg * 0.64, th0 + 0.10, 0.010), on_hair(sg * 0.74, th0 + 0.00, 0.012),
+               on_hair(sg * 0.79, th0 - 0.07, 0.014), on_hair(sg * 0.80, th0 - 0.13, 0.010)]
+        _ribbon(bl, pts, [0.030, 0.040, 0.046, 0.048, 0.046, 0.042, 0.038, 0.032, 0.020, 0.006],
+                [0.020, 0.024, 0.026, 0.026, 0.025, 0.023, 0.021, 0.018, 0.012, 0.004])
     rl = random.Random(17)
-    for sg in (-1, 1):
-        for i in range(9):
-            ph = sg * (1.40 + i * 0.215 + rl.uniform(-0.04, 0.04))      # ~80 deg (behind the temple) .. ~180 deg
-            if i == 8 and sg > 0:
-                continue
-            back_t = min(1.0, max(0.0, (abs(ph) - 1.4) / 1.6))          # 0 at the ear, 1 at the nape
-            th_a = _hairline(ph) + 0.55 + rl.uniform(-0.05, 0.05)
-            z_end = HEAD_C.z - HEAD_R.z * (0.80 + 0.35 * back_t) - rl.uniform(0, 0.012)
-            pts = []
-            n_ = 8
-            for k in range(n_):
-                t = k / (n_ - 1)
-                th = th_a + (_hairline(ph) - 0.15 - th_a) * t
-                wav = 0.06 * math.sin(t * 5.5 + i * 1.7) * (0.3 + t)
-                dd = _hdir(ph + wav, th)
-                q = _scalp(dd, max(1.10, hair_lift(dd, relief=False)))
-                q = q + (q - HEAD_C).normalized() * (-0.012 + 0.030 * t)
-                pts.append(q)
-            # continue below the scalp sphere: straight down to the jaw line / nape, then curl outward
-            last = pts[-1]
-            outv = Vector((last.x - HEAD_C.x, last.y - HEAD_C.y, 0)).normalized()
-            for k, f in enumerate((0.45, 0.85)):
-                pts.append(Vector((last.x, last.y, last.z + (z_end - last.z) * f)) + outv * (0.004 + 0.006 * k))
-            pts.append(Vector((last.x, last.y, z_end)) + outv * 0.020 + Vector((0, 0, 0.010)))
-            r0 = rl.uniform(0.022, 0.026)
-            rad = [r0 * (0.75 + 0.35 * math.sin(math.pi * min(1.0, k / 7))) for k in range(len(pts) - 3)]
-            rad += [r0 * 0.9, r0 * 0.75, r0 * 0.45]
-            W._ptube(bm, pts, rad, 10, cap=True)
-    ob = W.bm_to_obj('ColossusHair', bm, bronze, smooth=True)
-    _remesh_smooth(ob, 0.0028, 6, 0.5, simple=True)        # r5: fuse the locks into one cast mass
-    return ob
+    # crown: locks flow away from the parting along great circles (front locks up and aside, the
+    # temple locks back over the ears, the crown locks to the nape), each S-curved
+    S = _S_PART
+    e1 = Vector((1, 0, 0)); e2 = S.cross(e1).normalized()
+    k = 0
+    for layer, (n_l, h0) in enumerate(((18, 0.002),)):
+        for i in range(n_l):
+            # psi -90 deg points at the face: the locks keep to -5 .. 185 deg (sides, crown, back)
+            psi = math.radians(12 + 156 * (i + 0.5 * layer + rl.uniform(-0.2, 0.2)) / n_l)
+            al0 = 0.50 + rl.uniform(0, 0.08) - 0.12 * abs(math.cos(psi))
+            side = abs(math.cos(psi))                         # 1 = toward a temple, 0 = toward the crown
+            al1 = al0 + rl.uniform(0.80, 1.10) - 0.30 * side
+            ph0 = rl.uniform(0, 6.28); amp = rl.uniform(0.08, 0.14)
+            pts = []; ws = []; ts = []
+            n_ = 9
+            for j in range(n_):
+                t = j / (n_ - 1)
+                al = al0 + (al1 - al0) * t
+                ps = psi + amp * math.sin(t * 5.0 + ph0)
+                d = S * math.cos(al) + (e1 * math.cos(ps) + e2 * math.sin(ps)) * math.sin(al)
+                q = _scalp(d, hair_lift(d, relief=False))
+                lift = h0 + 0.006 * math.sin(math.pi * t) - (0.008 if j == 0 else 0.0)
+                pts.append(q + (q - HEAD_C).normalized() * lift)
+                w = rl.uniform(0.026, 0.036) if j == 0 else ws[0]
+                ws.append(w * (0.55 + 0.45 * math.sin(math.pi * min(1.0, 0.15 + t))))
+                ts.append(0.017 * (0.55 + 0.45 * math.sin(math.pi * min(1.0, 0.1 + t))))
+            # the tip flicks sideways and tapers to a point, lying on the hair (an outward curl read
+            # as a snake's head)
+            last = pts[-1]; tg = (pts[-1] - pts[-2]).normalized(); out = (last - HEAD_C).normalized()
+            sdv = tg.cross(out).normalized() * (1 if rl.random() < 0.5 else -1)
+            pts.append(last + tg * 0.010 + sdv * 0.005 + out * 0.003); ws.append(ws[-1] * 0.55); ts.append(ts[-1] * 0.6)
+            pts.append(last + tg * 0.013 + sdv * 0.013 + out * 0.001); ws.append(ws[-1] * 0.35); ts.append(ts[-1] * 0.5)
+            _ribbon(bl, pts, ws, ts)
+            k += 1
+    # the mane: wavy locks fall over the ears to the jaw line at the sides and to the nape behind, in
+    # two overlapping layers, each ending in a curl turned outward
+    for layer in (0, 1):
+        for sg in (-1, 1):
+            for i in range(9 - layer):
+                ph = sg * (1.40 + (i + 0.5 * layer) * 0.215 + rl.uniform(-0.04, 0.04))
+                if i == 8 and sg > 0:
+                    continue
+                back_t = min(1.0, max(0.0, (abs(ph) - 1.4) / 1.6))
+                th_a = _hairline(ph) + 0.55 - 0.15 * layer + rl.uniform(-0.05, 0.05)
+                z_end = HEAD_C.z - HEAD_R.z * (0.80 + 0.35 * back_t - 0.12 * layer) - rl.uniform(0, 0.012)
+                pts = []
+                n_ = 8
+                ph0 = rl.uniform(0, 6.28)
+                for j in range(n_):
+                    t = j / (n_ - 1)
+                    th = th_a + (_hairline(ph) - 0.15 - th_a) * t
+                    wav = 0.08 * math.sin(t * 6.0 + ph0) * (0.3 + t)
+                    dd = _hdir(ph + wav, th)
+                    q = _scalp(dd, max(1.10, hair_lift(dd, relief=False)))
+                    pts.append(q + (q - HEAD_C).normalized() * (-0.008 + 0.026 * t + 0.008 * layer))
+                last = pts[-1]
+                outv = Vector((last.x - HEAD_C.x, last.y - HEAD_C.y, 0)).normalized()
+                tv = Vector((-outv.y, outv.x, 0)) * sg
+                for j, f in enumerate((0.35, 0.7)):
+                    pts.append(Vector((last.x, last.y, last.z + (z_end - last.z) * f)) + outv * (0.004 + 0.006 * j)
+                               + tv * 0.008 * math.sin(f * 4 + ph0))
+                pts.append(Vector((last.x, last.y, z_end)) + outv * 0.020 + Vector((0, 0, 0.004)))
+                pts.append(Vector((last.x, last.y, z_end)) + outv * 0.030 + Vector((0, 0, 0.016)))
+                w0 = rl.uniform(0.030, 0.040)
+                ws = [w0 * (0.6 + 0.4 * math.sin(math.pi * min(1.0, 0.2 + j / 8))) for j in range(len(pts) - 2)]
+                ws += [w0 * 0.40, w0 * 0.18]
+                ts = [0.016] * (len(pts) - 2) + [0.011, 0.005]
+                _ribbon(bl, pts, ws, ts)
+    ob = W.bm_to_obj('ColossusHairCap', bm, bronze, smooth=True)
+    _remesh_smooth(ob, 0.0028, 6, 0.5, simple=True)
+    # r5b: the locks are NOT remeshed (a voxel remesh + smooth melted the thin ribbons into dripping
+    # sheets); one subdivision level rounds them, and their crossings with the cap stay crisp creases
+    lk = W.bm_to_obj('ColossusLocks', bl, bronze, smooth=True)
+    sd = lk.modifiers.new('sub', 'SUBSURF'); sd.levels = 1; sd.render_levels = 1
+    hair = W.join([ob, lk], 'ColossusHair')
+    hair.data.shade_smooth()
+    return hair
 
 
 def seg_ell(bm, a, b, t, off, rw, rl, rd=None, u=16, v=10):
@@ -559,8 +650,8 @@ def _fillet_point(phi, z, lift):
 
 
 def crown_parts(bronze):
-    """Radiate crown of the Rhodian coin type: a fillet buried in the locks and 10 long, broad, slightly
-    tapering flat rays springing from the hair over the front 220 deg of the head, fanning upward."""
+    """Radiate crown of the Rhodian coin type: a visible fillet over the locks with 10 long, pointed,
+    ridged rays socketed in it over the front 220 deg, radiating on a cone tilted back."""
     bm = bmesh.new()
     zf = lambda ph: 1.763 + 0.016 * math.cos(ph)          # fillet tilts: higher at the front
     def fp(ph, dl):
@@ -568,42 +659,50 @@ def crown_parts(bronze):
         d = (p - HEAD_C - Vector((0, 0.008, 0.012)))
         d = Vector((d.x / (HEAD_R.x * 1.03), d.y / (HEAD_R.y * 1.02), d.z / (HEAD_R.z * 0.98))).normalized()
         return _scalp(d, hair_lift(d, relief=False) + dl)
-    ring = [fp(2 * math.pi * k / 40, -0.02) for k in range(40)]
-    W._tube(bm, ring + [ring[0]], [0.0085] * 41, 6)
-    # r5 (history major): the tetradrachm Helios wears a FEW LONG, BROAD rays over the front of the head,
-    # not a ring of short thorns: 10 rays over the front 220 deg, 0.65 head-heights beyond the mane,
-    # 0.07 wide at the root with a slight taper, fanning upward and outward; an even count leaves the
-    # front centre open, so the anastole shows between the two central rays
+    # r5b: a VISIBLE fillet band lying over the locks (lens section 0.018 high, 0.007 thick), in which
+    # the rays are socketed (cf. the Rhodes Museum Helios head, with sockets for metal rays)
+    FL = 0.020
+    ring = [fp(2 * math.pi * k / 48, FL) for k in range(48)]
+    _ribbon(bm, ring + ring[:2], [0.018] * 50, [0.007] * 50, segs=8)
+    # r5b (coordinator): the rays are slender, POINTED tapering spikes with a central ridge (diamond
+    # section: root 0.06 wide, 0.008 at the ridge, a point), radiating in 3D on a shallow cone whose
+    # axis leans 25 deg back from vertical (half-angle 60 deg): the front rays rise ~55 deg, the side
+    # rays ~25 deg and lean back -- a halo round the head, not a flat fan of boards. 10 rays over the
+    # front 220 deg; an even count leaves the anastole clear at the centre.
     n_rays = 10
     span = math.radians(220.0)
-    L = 0.65 * 2 * HEAD_R.z           # visible length beyond the mane (0.146)
-    w0 = 0.070                         # base width
-    w1 = 0.026                         # tip width (slight taper, blunt tip)
-    th = 0.0020                        # half-thickness: a flat prism 0.004 thick
+    L = 0.65 * 2 * HEAD_R.z           # length beyond the fillet (0.146)
+    w0 = 0.060                         # root width
+    rid = 0.0040                       # half-thickness at the ridge (the edges are sharp)
+    A = Vector((0, math.sin(math.radians(25)), math.cos(math.radians(25))))
     hand_pts = [WR_HAND, KNUCK_HAND, KNUCK_HAND + (KNUCK_HAND - WR_HAND).normalized() * 0.08]
     for i in range(n_rays):
         ph = -span / 2 + span * i / (n_rays - 1)
-        surf = fp(ph, 0.0)                                       # outer surface of the mane at the fillet
+        surf = fp(ph, FL)
         hor = Vector((math.sin(ph), -math.cos(ph), 0))
-        fr = max(0.0, math.cos(ph))
-        el = math.radians(24.0 + 14.0 * fr)                      # radial, ~normal to the head at the fillet
-        d = (hor * math.cos(el) + Vector((0, 0, math.sin(el)))).normalized()
-        tip = surf + d * L
+        u = (hor - A * hor.dot(A)).normalized()
+        half = math.radians(60)
+        d = (A * math.cos(half) + u * math.sin(half)).normalized()
         if min(min((surf + d * L * t - h).length for t in (0.3, 0.6, 1.0)) for h in hand_pts) < 0.03:
-            # the saluting hand is in the way: lean this ray back past the hand rather than dropping it
-            d = (hor * 0.55 + Vector((0, 0.25, 0.85))).normalized()
-            tip = surf + d * L
-        tang = d.cross(Vector((0, 0, 1)))
-        if tang.length < 1e-3:
-            tang = Vector((math.cos(ph), math.sin(ph), 0))
-        tang.normalize()
-        nrm = tang.cross(d).normalized()                          # blade normal: outward / up
-        wv = tang * (w0 / 2); tn = nrm * th; wt = tang * (w1 / 2)
-        rb = surf - d * 0.018                                     # root at about mid-depth of the mane
-        v = [bm.verts.new(p) for p in (rb + wv + tn, rb - wv + tn, rb - wv - tn, rb + wv - tn,
-                                        tip + wt + tn, tip - wt + tn, tip - wt - tn, tip + wt - tn)]
-        for f in ((0, 1, 5, 4), (3, 7, 6, 2), (0, 4, 7, 3), (1, 2, 6, 5), (4, 5, 6, 7), (0, 3, 2, 1)):
-            bm.faces.new([v[k] for k in f])
+            half = math.radians(32)              # the saluting hand is in the way: this ray stands steeper
+            d = (A * math.cos(half) + u * math.sin(half)).normalized()
+        w = A.cross(d)
+        if w.length < 1e-4:
+            w = Vector((math.cos(ph), math.sin(ph), 0))
+        w.normalize()
+        nr = w.cross(d).normalized()
+        if nr.dot(surf - HEAD_C) < 0:
+            nr = -nr
+        rb = surf - d * 0.014                                     # root sunk into the fillet socket
+        tip = surf + d * L
+        mid = rb + d * (L * 0.18)                                 # slight shoulder: the blade swells then tapers
+        vs = [bm.verts.new(p_) for p_ in (rb + w * w0 / 2, rb + nr * rid, rb - w * w0 / 2, rb - nr * rid,
+                                           mid + w * w0 * 0.47, mid + nr * rid * 0.95, mid - w * w0 * 0.47, mid - nr * rid * 0.95,
+                                           tip)]
+        for k_ in range(4):
+            bm.faces.new((vs[k_], vs[(k_ + 1) % 4], vs[4 + (k_ + 1) % 4], vs[4 + k_]))
+            bm.faces.new((vs[4 + k_], vs[4 + (k_ + 1) % 4], vs[8]))
+        bm.faces.new((vs[3], vs[2], vs[1], vs[0]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return W.bm_to_obj('ColossusCrown', bm, bronze)
 
