@@ -1,0 +1,37 @@
+[
+ {
+  "name": "plain",
+  "start": 0,
+  "dur": 9
+ },
+ {
+  "name": "quay",
+  "start": 9,
+  "dur": 7
+ },
+ {
+  "name": "reveal",
+  "start": 16,
+  "dur": 13
+ },
+ {
+  "name": "gallery",
+  "start": 29,
+  "dur": 9
+ },
+ {
+  "name": "terrace",
+  "start": 38,
+  "dur": 8
+ },
+ {
+  "name": "rack",
+  "start": 46,
+  "dur": 5.5
+ },
+ {
+  "name": "dusk",
+  "start": 51.5,
+  "dur": 8.5
+ }
+]
