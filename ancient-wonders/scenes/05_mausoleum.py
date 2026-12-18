@@ -626,11 +626,13 @@ def frieze_on_rect(name, lx, ly, z0, H, kind, seed, mats, ground, panel=5.4, cel
 
 def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
     """Life-size horse (1.0 = ~1.55 m withers, ~2.4 m nose-to-tail), front +X.
-    head_up raises/lowers poll and muzzle; step advances the near foreleg a little (standing at rest)."""
-    # spine: tail root, rump, barrel, chest, neck base, neck mid, poll, cheek, muzzle
+    head_up raises/lowers poll and muzzle; step advances the near foreleg a little (standing at rest).
+    r5: the neck runs forward at ~45 deg and the head is carried at ~45 deg (not hanging plumb); shoulder /
+    upper-arm and hindquarter masses join the legs to the barrel; forearm and second thigh are thicker."""
+    # spine: tail root, rump, barrel, chest, neck base, neck mid, poll, cheek, nose, muzzle
     J = [(-0.86, 0, 1.36), (-0.62, 0, 1.33), (-0.15, 0, 1.24), (0.36, 0, 1.27), (0.6, 0, 1.52),
-         (0.78, 0, 1.8), (0.9, 0, 2.0), (1.0, 0, 1.9), (1.14, 0, 1.72), (1.3, 0, 1.5)]
-    R = [0.12, 0.33, 0.37, 0.34, 0.26, 0.15, 0.1, 0.12, 0.09, 0.085]
+         (0.82, 0, 1.78), (1.0, 0, 1.98), (1.1, 0, 1.9), (1.24, 0, 1.74), (1.36, 0, 1.6)]
+    R = [0.12, 0.33, 0.37, 0.34, 0.3, 0.19, 0.11, 0.12, 0.095, 0.085]
     for i, f in ((5, 0.5), (6, 1.0), (7, 1.0), (8, 1.0), (9, 1.0)):
         J[i] = (J[i][0] - 0.25 * head_up * f, 0, J[i][2] + head_up * f)
     B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9)]
@@ -644,26 +646,26 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
         lift = (pose == 1 and side == 1) or (pose == 2)
         if lift:   # raised foreleg (pawing): forearm forward, carpus flexed, cannon folds back under it
             pts = [(0.44, y, 1.0), (0.56, y, 0.86), (0.66, y, 0.72), (0.61, y, 0.56), (0.56, y, 0.44), (0.59, y, 0.37)]
-            chain(pts, [0.11, 0.075, 0.072, 0.036, 0.056, 0.036], 3)
+            chain(pts, [0.14, 0.095, 0.08, 0.036, 0.056, 0.036], 3)
             hooves.append(((0.62, y, 0.33), -2.2))
-        else:      # forearm, carpal knee bulge, slim cannon, fetlock, sloping pastern
+        else:      # forearm (thick root tapering to the knee), carpal knee bulge, slim cannon, fetlock, pastern
             st = step if side == 1 else 0.0
             pts = [(0.43, y, 1.0), (0.44 + st * 0.3, y, 0.78), (0.45 + st * 0.6, y, 0.53), (0.455 + st * 0.8, y, 0.34),
                    (0.46 + st, y, 0.16), (0.5 + st, y, 0.085)]
-            chain(pts, [0.11, 0.075, 0.072, 0.034, 0.056, 0.036], 3)
+            chain(pts, [0.14, 0.095, 0.08, 0.036, 0.056, 0.036], 3)
             hooves.append(((0.53 + st, y, 0.045), 0.0))
         back = 0.08 if pose == 2 else 0.0
         # hind: thigh, stifle (forward), gaskin, hock (backward angle), cannon raked forward, fetlock, pastern
         pts = [(-0.6, y, 1.1), (-0.5, y, 0.86), (-0.68 - back, y, 0.68), (-0.86 - back, y, 0.5), (-0.82 - back, y, 0.3),
                (-0.79 - back, y, 0.16), (-0.75 - back, y, 0.085)]
-        chain(pts, [0.2, 0.13, 0.085, 0.068, 0.036, 0.056, 0.036], 1)
+        chain(pts, [0.2, 0.17, 0.11, 0.068, 0.036, 0.056, 0.036], 1)
         hock = len(J) - 4
         chain([(-0.93 - back, y, 0.55)], [0.04], hock)                                   # point of hock
         hooves.append(((-0.72 - back, y, 0.045), 0.0))
     chain([(-0.98, 0, 1.25), (-1.06, 0, 0.95), (-1.06, 0, 0.62)], [0.1, 0.09, 0.07], 0)   # tail
     for side in (-1, 1):
-        chain([(0.86 - 0.25 * head_up, side * 0.07, 2.18 + head_up)], [0.03], 6)                                   # ears
-    chain([(0.66, 0, 1.66), (0.84, 0, 1.94)], [0.1, 0.08], 4)                            # mane crest
+        chain([(0.96 - 0.25 * head_up, side * 0.07, 2.16 + head_up)], [0.03], 6)                                   # ears
+    chain([(0.58, 0, 1.78), (0.82, 0, 1.96)], [0.11, 0.08], 4)                           # mane crest
     J2 = [tuple(c * scale for c in p) for p in J]
     R2 = [r * scale for r in R]
     body = W.skeleton_statue(name + '_b', J2, B, R2, mat, subdiv=subdiv)
@@ -673,16 +675,29 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
         m = Matrix.Translation(tuple(v * scale for v in c)) @ Matrix.Rotation(tilt * 0.5, 4, 'Y')
         bmesh.ops.create_cone(bm, segments=12, radius1=0.08 * scale, radius2=0.058 * scale, depth=0.09 * scale,
                               cap_ends=True, matrix=m)
-    # head and back masses the skin chain can't give: a round jowl (cheek/jaw) under the poll, which makes the
-    # throat latch read as a pinch between jaw and neck, and the withers bump where the neck meets the back
+    # masses the skin chain can't give: a round jowl (cheek/jaw) under the poll, the withers bump where the
+    # neck meets the back, a shoulder / upper-arm mass over each forearm root (tilted -25 deg about Y, so the
+    # leg grows out of the chest instead of plugging into the barrel) and a hindquarter mass over each thigh
     hu = head_up
-    for (c, r) in (((0.97 - 0.25 * hu, 0.0, 1.84 + hu), (0.17, 0.09, 0.13)),
-                   ((0.28, 0.0, 1.55), (0.3, 0.15, 0.2))):
+    for (c, r, ry) in (((1.05 - 0.25 * hu, 0.0, 1.82 + hu), (0.17, 0.09, 0.13), 0.0),
+                       ((0.28, 0.0, 1.5), (0.3, 0.15, 0.2), 0.0),
+                       ((0.42, 0.19, 1.10), (0.30, 0.13, 0.17), -25.0), ((0.42, -0.19, 1.10), (0.30, 0.13, 0.17), -25.0),
+                       ((0.38, 0.17, 1.33), (0.13, 0.12, 0.30), -29.0), ((0.38, -0.17, 1.33), (0.13, 0.12, 0.30), -29.0),
+                       ((-0.55, 0.12, 1.05), (0.34, 0.16, 0.30), 0.0), ((-0.55, -0.12, 1.05), (0.34, 0.16, 0.30), 0.0)):
         bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0,
                                    matrix=Matrix.Translation(tuple(v * scale for v in c)) @
+                                   Matrix.Rotation(math.radians(ry), 4, 'Y') @
                                    Matrix.Diagonal((r[0] * scale, r[1] * scale, r[2] * scale, 1)))
     hv = W.bm_to_obj(name + '_hooves', bm, mat, smooth=True)
-    return W.join([body, hv], name)
+    ob = W.join([body, hv], name)
+    # one voxel remesh + smoothing fuses the separate masses (shoulder, hindquarter, jowl, withers, hooves)
+    # into one carved surface, so they read as muscle under one skin rather than lumps stuck on a tube
+    rm = ob.modifiers.new('fuse', 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.022 * scale
+    sm = ob.modifiers.new('soften', 'SMOOTH'); sm.factor = 0.6; sm.iterations = 6
+    ob = W.join([ob], name)
+    for pg in ob.data.polygons:
+        pg.use_smooth = True
+    return ob
 
 
 def boar_statue(name, mat):
@@ -751,6 +766,82 @@ def faded_marble(mats, col, f=0.2):
         mats['mc'][key] = add_veins(W.mat('Faded_%s_%d' % (col, int(f * 100)), c, rough=0.32, spec=0.5, var=0.06,
                                           var_scale=3, bump=0.02, bump_scale=14), scale=0.6, color='#B0ABA2', amount=0.18)
     return mats['mc'][key]
+
+
+def _fold_tube(bm, p0, p1, r0, r1, s, rnd, inward, side, groove=True, n=7):
+    """r5 carved fold: a ridge from p0 to p1 whose radius swells and thins (0.6-1.4x) along its length, with
+    a 0.02*s sideways S-wobble, sunk half its radius into the cloth (inward = unit vector into the body), and
+    a thinner companion ridge beside it so a shadow groove runs along the fold."""
+    ph, ph2 = rnd.uniform(0, 6.28), rnd.uniform(0, 6.28)
+    P, Rr, P2, R2 = [], [], [], []
+    for i in range(n):
+        t = i / (n - 1)
+        r = (r0 + (r1 - r0) * t) * (1.0 + 0.4 * math.sin(2.6 * math.pi * t + ph))
+        w = 0.02 * s * math.sin(2.0 * math.pi * t + ph2) * (0.3 + 0.7 * math.sin(math.pi * t))
+        c = [p0[j] + (p1[j] - p0[j]) * t + side[j] * w + inward[j] * 0.5 * r for j in range(3)]
+        P.append(tuple(c)); Rr.append(r)
+        if groove:
+            P2.append(tuple(c[j] + side[j] * 2.3 * r + inward[j] * 0.25 * r for j in range(3))); R2.append(0.45 * r)
+    W._tube(bm, P, Rr, 8)
+    if groove:
+        W._tube(bm, P2[1:-1], R2[1:-1], 6)
+
+
+def _carve_face(p, name, s):
+    """The toolkit hair dome (r 0.098*s round the whole head) hides the face of a marble figure: cut the
+    hair away in front of the face below the hairline (z 1.665*s), keeping the sideburns and the crown."""
+    o = bpy.data.objects.get(name + '_hair')
+    if o is None:
+        return
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    dead = [f for f in bm.faces if (lambda c: c.y < 0.0 * s and c.z < 1.665 * s and abs(c.x) < 0.08 * s)(f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    bm.to_mesh(o.data); bm.free(); o.data.update()
+
+
+def _mausolus_head(p, name, s, mats):
+    """'Mausolus' portrait type (BM 1000): heavy brow, full short beard round the jaw with a moustache,
+    and long hair swept back from the forehead to the nape."""
+    bm = bmesh.new()
+    for (c, r) in (((0.05, -0.045, 1.535), (0.03, 0.036, 0.05)), ((-0.05, -0.045, 1.535), (0.03, 0.036, 0.05)),
+                   ((0.0, -0.068, 1.5), (0.05, 0.035, 0.05)), ((0.0, -0.08, 1.566), (0.032, 0.012, 0.009))):
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(tuple(v * s for v in c)) @
+                                   Matrix.Diagonal((r[0] * s, r[1] * s, r[2] * s, 1)))
+    # hair swept back: a roll above the forehead and fuller back mass falling to the nape
+    for (c, r, rx) in (((0.0, -0.035, 1.68), (0.085, 0.04, 0.03), -0.4), ((0.0, 0.07, 1.56), (0.1, 0.06, 0.13), 0.25)):
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(tuple(v * s for v in c)) @
+                                   Matrix.Rotation(rx, 4, 'X') @ Matrix.Diagonal((r[0] * s, r[1] * s, r[2] * s, 1)))
+    hb = W.bm_to_obj(name + '_portrait_hair', bm, mats['hair_tint'], smooth=True); hb.parent = p
+    _brow(p, name, s, mats, 0.055, 0.016)
+
+
+def _brow(p, name, s, mats, w, h):
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation((0, -0.07 * s, 1.626 * s)) @
+                               Matrix.Diagonal((w * s, 0.013 * s, h * s, 1)))
+    W.bm_to_obj(name + '_brow', bm, mats['statue'], smooth=True).parent = p
+
+
+def _curve_mantle_hem(name, s, seed):
+    """r5: the mantle hem curves (dips ~0.04*s at the front centre, +-0.03*s swags) instead of a level line,
+    and the mantle is solidified to 0.025*s so its edge reads as a thick rounded rim."""
+    o = bpy.data.objects.get(name + '_mantle')
+    if o is None:
+        return
+    rnd = random.Random(seed)
+    ph = rnd.uniform(0, 6.28)
+    zs = [v.co.z for v in o.data.vertices]
+    z0 = min(zs)
+    for v in o.data.vertices:
+        f = max(0.0, 1.0 - (v.co.z - z0) / (0.16 * s))
+        if f <= 0:
+            continue
+        th = math.atan2(v.co.x, -v.co.y)
+        v.co.z += f * (-0.045 * s * max(0.0, math.cos(th)) ** 2 + 0.03 * s * math.sin(2.5 * th + ph))
+    o.data.update()
+    for m in o.modifiers:
+        if m.type == 'SOLIDIFY':
+            m.thickness = max(m.thickness, 0.025 * s); m.offset = 0.0; m.use_rim = True
 
 
 def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, mantle=None):
@@ -848,11 +939,13 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
     # carved drapery folds on long garments (vertical ridges down the front and sides)
     if long_dress:
         bm = bmesh.new()
+        fr = random.Random(seed * 13 + 5)
         for k in range(9):
-            a_ = -1.1 + k * 0.275
+            a_ = -1.1 + k * 0.275 + fr.uniform(-0.06, 0.06)
             x0, y0 = math.sin(a_) * 0.15 * s, -math.cos(a_) * 0.12 * s
             x1, y1 = math.sin(a_) * 0.215 * s, -math.cos(a_) * 0.17 * s
-            W._tube(bm, [(x0, y0, 0.98 * s), (x1, y1, 0.12 * s)], [0.012 * s, 0.022 * s], 5)
+            _fold_tube(bm, (x0, y0, (0.98 - fr.uniform(0, 0.12)) * s), (x1, y1, 0.12 * s), 0.012 * s, 0.022 * s, s, fr,
+                       (-math.sin(a_), math.cos(a_), 0.0), (math.cos(a_), math.sin(a_), 0.0), groove=(k % 2 == 0))
         fo = W.bm_to_obj(name + '_folds', bm, mats['mc'][('cloth', drape)] if ('cloth', drape) in mats['mc'] else marble,
                          smooth=True)
         fo.parent = p
@@ -872,17 +965,40 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
             # forearm at the breast (BM 1000), and 5 deep folds falling from it down the front
             mm = faded_marble(mats, mantle)
             bm = bmesh.new()
-            W._tube(bm, [(0.19 * s, -0.06 * s, 1.43 * s), (0.1 * s, -0.15 * s, 1.27 * s), (-0.03 * s, -0.19 * s, 1.13 * s),
-                         (-0.15 * s, -0.17 * s, 0.98 * s), (-0.2 * s, -0.1 * s, 0.9 * s)],
-                    [0.03 * s, 0.038 * s, 0.042 * s, 0.038 * s, 0.03 * s], 8)
+            RP = [(0.19 * s, -0.06 * s, 1.43 * s), (0.1 * s, -0.15 * s, 1.27 * s), (-0.03 * s, -0.19 * s, 1.13 * s),
+                  (-0.15 * s, -0.17 * s, 0.98 * s), (-0.2 * s, -0.1 * s, 0.9 * s)]
+            RR = [0.03 * s, 0.038 * s, 0.042 * s, 0.038 * s, 0.03 * s]
+            # r5: the roll swells (1.5x) round the forearm and half buries the hand where it crosses the body
+            bpy.context.view_layer.update()
+            hp = p.matrix_world.inverted() @ W.hand_socket(p, 'L').matrix_world.translation
+            if pose in ('chest', 'scepter') and hp.z > 0.95 * s:
+                k_ = min(range(1, 4), key=lambda i: (Vector(RP[i]) - hp).length)
+                RP[k_] = (hp.x, min(hp.y, RP[k_][1]) + 0.01 * s, hp.z); RR[k_] *= 1.5
+            # break the constant radius: subdivide with a gentle +-25 % swell
+            fr = random.Random(seed * 17 + 3)
+            P2, R2 = [], []
+            for i in range(len(RP) - 1):
+                for j in range(3):
+                    t = j / 3.0
+                    P2.append(tuple(RP[i][c] + (RP[i + 1][c] - RP[i][c]) * t for c in range(3)))
+                    R2.append((RR[i] + (RR[i + 1] - RR[i]) * t) * (1.0 + (0.25 * math.sin(fr.uniform(0, 6.28)) if j else 0.0)))
+            P2.append(RP[-1]); R2.append(RR[-1])
+            W._tube(bm, P2, R2, 10)
             for k in range(5):   # soft, half-buried catenary folds of uneven length, fanning from the roll
                 t_ = 0.12 + 0.19 * k
                 x0 = 0.15 * s - t_ * 0.32 * s; z0 = 1.3 * s - t_ * 0.38 * s - 0.03 * s
                 x1 = x0 + (0.035 - 0.02 * k) * s
                 ze = (0.62, 0.78, 0.58, 0.72, 0.66)[k] * s
-                W._tube(bm, [(x0, -0.15 * s, z0), (x1, -0.165 * s, (z0 + ze) / 2), (x1 + 0.008 * s, -0.155 * s, ze)],
-                        [0.016 * s, 0.024 * s, 0.012 * s], 8)
+                _fold_tube(bm, (x0, -0.15 * s, z0), (x1 + 0.008 * s, -0.158 * s, ze), 0.018 * s, 0.012 * s, s, fr,
+                           (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), groove=True)
             sl = W.bm_to_obj(name + '_sling', bm, mm, smooth=True); sl.parent = p
+    if kind in ('dynast_m', 'dynast_f', 'charioteer'):
+        _carve_face(p, name, s)                       # r5: the faces were hidden inside the hair dome
+        if kind == 'dynast_m':
+            _mausolus_head(p, name, s, mats)
+        elif kind == 'dynast_f':
+            _brow(p, name, s, mats, 0.045, 0.011)
+        _curve_mantle_hem(name, s, seed)
     ob = W.bake_person(p, name + '_baked')
     if pose in ('veiled', 'chest', 'down', 'scepter'):
         contrapposto(ob, height)
@@ -1102,12 +1218,12 @@ def build_mausoleum(M):
     for k, y in enumerate(QY):
         h = horse_statue('QHorse%d' % k, mstat, pose=(1 if k == 3 else 0), scale=1.5, subdiv=2,
                          head_up=(0.06, -0.05, 0.02, 0.1)[k], step=(0.0, 0.12, 0.0, 0.1)[k])
-        h.location = (0.6 + (0.12 if k in (0, 3) else 0.0), y, zq)
-        h.rotation_euler = (0, 0, 0.04 * (k - 1.5))
+        h.location = (0.6, y, zq)                     # r5: truly abreast (equal x, ~0.55 m between barrels)
+        h.rotation_euler = (0, 0, 0.015 * (k - 1.5))
         # bronze bridle: noseband and browband/cheek ring along the head axis (horse's own frame)
         hu = (0.06, -0.05, 0.02, 0.1)[k] * 1.5
         bm = bmesh.new()
-        for (cx, cz, r) in ((1.86, 2.4, 0.16), (1.5, 2.85, 0.19)):
+        for (cx, cz, r) in ((1.95, 2.5, 0.16), (1.59, 2.9, 0.19)):
             bmesh.ops.create_cone(bm, segments=14, radius1=r, radius2=r, depth=0.05, cap_ends=False,
                                   matrix=Matrix.Translation((cx - 0.25 * hu, 0, cz + hu)) @ Matrix.Rotation(2.44, 4, 'Y'))
         hn = W.bm_to_obj('QBridle%d' % k, bm, M['bronze'])
@@ -1144,13 +1260,14 @@ def build_mausoleum(M):
     # charioteer reins (bronze), sagging slightly to each bit
     bm = bmesh.new()
     for y in QY:
-        p0 = (-1.45, -0.38 + y * 0.08, zq + 2.55); p1 = (0.6 + 1.86, y, zq + 2.42)
+        p0 = (-1.45, -0.38 + y * 0.08, zq + 2.55); p1 = (0.6 + 1.95, y, zq + 2.5)
         mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2 - 0.12)
         W._tube(bm, [p0, mid, p1], [0.018, 0.018, 0.018], 4)
     W.bm_to_obj('QReins', bm, M['bronze'])
     # the group faces south, toward the harbour and the city's 'theatre'
     qroot = bpy.data.objects.new('QuadrigaRoot', None); W.link(qroot)
-    qroot.rotation_euler = (0, 0, -0.62)          # faces ESE: toward the propylon and the harbour
+    qroot.rotation_euler = (0, 0, -1.0)           # faces SE toward the harbour; r5: turned 22 deg more so the shot-6
+                                                  # camera (on the sun line, az ~98) gets a three-quarter read
     qroot.location = (0.25, 0.15, 0)
     for o in set(bpy.data.objects) - before:
         if o.parent is None and o is not qroot:
@@ -1563,6 +1680,19 @@ def flora_templates(M):
             o = W.instance(shrubs[i % 3], (math.cos(a) * r, math.sin(a) * r, -0.1), (0, 0, rp.uniform(0, 6.3)), rp.uniform(0.7, 1.5))
             parts.append(o)
         maq.append(W.join(parts, 'MaquisPatch%d' % k))
+    # r5: near patches (inside NEAR_R) with leaf cards, so the shrubs by the avenue are not smooth boulders
+    shrubs_c = [W.make_tree('MaqShrubC%d' % i, height=random.uniform(1.1, 1.8), crown_r=random.uniform(0.9, 1.4),
+                            kind='multistem', seed=298 + i, mats=(bark, maq_l), trunk_r=0.05, card_density=0.7)
+                for i in range(2)]
+    maq_near = []
+    for k in range(2):
+        parts = []
+        for i in range(rp.randint(6, 9)):
+            a = rp.uniform(0, 6.283); r = rp.uniform(0, 5.0)
+            parts.append(W.instance(shrubs_c[i % 2], (math.cos(a) * r, math.sin(a) * r, -0.1), (0, 0, rp.uniform(0, 6.3)),
+                                    rp.uniform(0.7, 1.4)))
+        maq_near.append(W.join(parts, 'MaquisNear%d' % k))
+    maq_near += shrubs_c
     # far templates (city / hill samples, mostly 300 m - 2 km away): toolkit far_lod crowns (one solid irregular
     # leaf mass on a short bole), scaled so a crown stays >= 3 px wide at 1 km with a 35 mm lens. Far cypresses
     # are dark flames >= 0.8 m in radius with no visible trunk.
@@ -1575,6 +1705,10 @@ def flora_templates(M):
                              trunk_r=0.35, far_lod=True, lod_scale=ls(6.0))]
     cyp_far = [W.make_tree('CypressFar%d' % i, height=random.uniform(13, 17), crown_r=1.6, kind='cypress', seed=170 + i,
                            mats=(bark, M['cyp_far']), far_lod=True, lod_scale=max(1.3, ls(1.6))) for i in range(2)]
+    # r5: mid-distance olives (city gardens and groves within NEAR_R of the tomb, seen at 100-450 m in shots
+    # 2-7): full card trees with the lobed crown instead of far_lod eggs
+    olive_mid = [W.make_tree('OliveMid%d' % i, height=random.uniform(4.5, 6), crown_r=3.0, kind='olive', seed=260 + i,
+                             mats=(bark, olive_l), crown='lobed', card_density=1.0) for i in range(3)]
     # hero stone pines just outside the precinct (shots 2, 3): fuller needle pads
     spine_hero = [W.make_tree('StonePineHero', height=13.5, crown_r=6.0, kind='stone_pine', seed=81, mats=(bark, pine_l),
                               trunk_r=0.35, tuft_scale=1.7, max_cards=12000)]
@@ -1584,14 +1718,44 @@ def flora_templates(M):
                          crown='lobed') for i in range(2)]
     tamar = [W.make_tree('Tamarisk%d' % i, height=random.uniform(4, 5.5), crown_r=2.4, kind='tamarisk', seed=195 + i,
                          mats=(bark, M['tamarisk_leaf']), far_lod=True, lod_scale=1.3) for i in range(2)]
+    # r5: never a clean ellipsoid - a 0.3 R noise displacement of every far crown (above the bole)
+    for o in olive_far + tpine_far + spine_far + tamar:
+        _rough_far_crown(o)
     for o in (olive + cypress + spine + tpine + fig + olea + maq + shrubs + olive_far + tpine_far + spine_far + pomeg + tamar
-              + cyp_far + spine_hero):
+              + cyp_far + spine_hero + olive_mid + maq_near):
         W.hide_template(o)
-    return olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar, cyp_far, spine_hero
+    return (olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar, cyp_far, spine_hero,
+            olive_mid, maq_near[:2])
+
+
+NEAR_R = 450.0      # m from the tomb: inside it the city / hill / grove trees are full card templates, never far_lod
+
+
+def _rough_far_crown(ob, amp=0.3, seed=0):
+    """Displace the crown vertices of a far_lod tree template along their normals by up to amp x the
+    crown radius (two-octave noise), so the solid crown is never a clean ellipsoid."""
+    from mathutils import noise
+    me = ob.data
+    zs = [v.co.z for v in me.vertices]
+    if not zs:
+        return
+    z0, z1 = min(zs), max(zs)
+    xs = [abs(v.co.x) for v in me.vertices]
+    R = max(0.3, max(xs))
+    zc = z0 + 0.3 * (z1 - z0)
+    off = Vector((seed * 7.1 + 3.3, 1.7, 0.4))
+    for v in me.vertices:
+        if v.co.z < zc:
+            continue
+        p = v.co / R * 1.6 + off
+        n = noise.noise(p) + 0.5 * noise.noise(p * 2.3)
+        v.co += v.normal * amp * R * n
+    me.update()
 
 
 def build_flora(M, T):
-    olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar, cyp_far, spine_hero = T
+    (olive, cypress, spine, tpine, fig, olea, maq, olive_far, tpine_far, spine_far, pomeg, tamar, cyp_far, spine_hero,
+     olive_mid, maq_near) = T
     veg = W.coll('Vegetation')
 
     rs = np.random.default_rng(12)
@@ -1611,13 +1775,17 @@ def build_flora(M, T):
         A = np.array(res)
         Z = height_fn(A[:, 0], A[:, 1])
         return [(float(a), float(b), float(c)) for (a, b), c in zip(res, Z)]
-    def place(templates, pts, scale, seed):
+    near_sub = {}
+    def place(templates, pts, scale, seed, near=None):
+        """near: templates used instead inside NEAR_R of the tomb (r5: no far_lod crowns at 100-450 m)."""
         rnd = random.Random(seed)
         for (x, y, z) in pts:
-            W.instance(rnd.choice(templates), (x, y, z - 0.15), (0, 0, rnd.uniform(0, 6.283)), rnd.uniform(*scale), veg)
+            tl = near if (near and x * x + y * y < NEAR_R ** 2) else templates
+            W.instance(rnd.choice(tl), (x, y, z - 0.15), (0, 0, rnd.uniform(0, 6.283)), rnd.uniform(*scale), veg)
     city_ok = lambda X, Y, D: (D > 10) & (D < 900)
     hill_ok = lambda X, Y, D: (D > 40) & (np.hypot(X - HCX, (Y - HCY) * 1.1) > 850)
-    place(olive_far * 3 + fig + cyp_far + pomeg, sample(2200, -1300, 1000, -1100, 900, city_ok), (0.8, 1.2), 3)
+    place(olive_far * 3 + fig + cyp_far + pomeg, sample(2200, -1300, 1000, -1100, 900, city_ok), (0.8, 1.2), 3,
+          near=olive_mid * 3 + fig + cypress + pomeg)
     # olive groves on the slopes outside the town, planted in rows along the contours
     groves = sample(60, -1800, 1600, -1300, 1500, hill_ok)
     rnd = random.Random(41)
@@ -1641,8 +1809,25 @@ def build_flora(M, T):
         keep = (D > 30) & ~on_roof(A[:, 0], A[:, 1])
         A = A[keep]
         Z = height_fn(A[:, 0], A[:, 1])
-        place(olive_far, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z) if not in_reserved(a, b)], (0.9, 1.2), 4)
-    place(spine_far + tpine_far * 3 + cyp_far, sample(3200, -2600, 2400, -1500, 2600, hill_ok), (0.9, 1.3), 5)
+        place(olive_far, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z) if not in_reserved(a, b)], (0.9, 1.2), 4,
+              near=olive_mid)
+    # hill trees: r5 - clustered (30 % of the samples become clumps of 2-4 trees within ~6 m, the samples
+    # themselves bunched by a 25 m Gaussian around fewer centres) instead of an even one-per-40 m scatter
+    hp = sample(2400, -2600, 2400, -1500, 2600, hill_ok)
+    rc = random.Random(55)
+    hpts = []
+    for (x, y, z) in hp:
+        cx_, cy_ = x + rc.gauss(0, 25.0), y + rc.gauss(0, 25.0)
+        hpts.append((cx_, cy_))
+        if rc.random() < 0.3:
+            for _ in range(rc.randint(1, 3)):
+                hpts.append((cx_ + rc.gauss(0, 3.5), cy_ + rc.gauss(0, 3.5)))
+    A = np.array(hpts)
+    D = _inland(A[:, 0], A[:, 1])
+    keep = hill_ok(A[:, 0], A[:, 1], D) & ~on_roof(A[:, 0], A[:, 1])
+    A = A[keep]; Z = height_fn(A[:, 0], A[:, 1])
+    place(spine_far + tpine_far * 3 + cyp_far, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z)
+                                                if not in_reserved(a, b)], (0.9, 1.3), 5, near=spine + tpine * 3 + cypress)
     # maquis thickets (each instance is a patch of 7-10 shrubs): clustered on the hillsides
     C = sample(900, -2600, 2400, -1500, 2600, lambda X, Y, D: D > 25)
     mp = []
@@ -1653,7 +1838,8 @@ def build_flora(M, T):
     keep = (_inland(A[:, 0], A[:, 1]) > 20) & ~on_roof(A[:, 0], A[:, 1])
     A = A[keep]
     Z = height_fn(A[:, 0], A[:, 1])
-    place(maq, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z) if not in_reserved(a, b)], (0.9, 1.5), 6)
+    place(maq, [(float(a), float(b), float(c)) for (a, b), c in zip(A, Z) if not in_reserved(a, b)], (0.9, 1.5), 6,
+          near=maq_near)
     # precinct: cypress rows inside the north and west walls, a few stone pines outside
     for k in range(12):
         x = PRE_X0 + 12 + k * 19
@@ -1800,8 +1986,18 @@ def build_people(M):
         W.walk(p, [(x0, y0, float(hz(x0, y0))), (x1, y0, float(hz(x1, y0)))], speed=rnd.uniform(1.0, 1.3), knee=True,
                arm_deg=17)
     # a herd of black goats with a few fat-tailed sheep and a herder on the verge below the avenue (shot 2)
-    W.make_flock('AveFlock', (150.0, -71.0), n_sheep=4, n_goats=12, radius=5.0, height_fn=height_fn, collection=people,
-                 seed=21, frames=(1, 9 * 24), goat_coats=('black', 'black', 'black', 'brown', 'pied'), heading=3.0)
+    # r5: moved onto the verge just ahead of the shot-2 camera, so the nearest animals are 3-6 m from the lens
+    W.make_flock('AveFlock', (168.0, -79.0), n_sheep=3, n_goats=8, radius=4.0, height_fn=height_fn, collection=people,
+                 seed=22, frames=(1, 9 * 24), goat_coats=('black', 'black', 'black', 'brown', 'pied'), heading=3.0)
+    W.make_flock('AveFlock2', (146.0, -72.0), n_sheep=2, n_goats=6, radius=4.0, height_fn=height_fn, collection=people,
+                 seed=21, frames=(1, 9 * 24), goat_coats=('black', 'black', 'brown', 'pied'), heading=3.0, herder=False)
+    # two walkers (a man and a veiled woman) on the verge 4-6 m ahead of the shot-2 camera, walking WSW (az 250)
+    # a little faster than it moves, so they drift from 70 % of the frame width out of its left edge at ~6.5 s
+    for i, (x0, y0, cl) in enumerate(((173.3, -71.3, '#7A5A3A'), (173.8, -70.5, '#9A8462'))):
+        p = W.make_person('AveCross%d' % i, 1.72 - 0.08 * i, garment='chiton', cloth=cl, female=(i == 1), skin='#9A6A48',
+                          head_shawl=('#6E6250' if i else None), beard=(i == 0), hair='#241A12', sandals=True)
+        x1, y1 = x0 - 12.3, y0 - 4.5
+        W.walk(p, [(x0, y0, hz(x0, y0)), (x1, y1, hz(x1, y1))], speed=1.45, knee=True, arm_deg=19)
     # static crowds: precinct court, propylon stair, agora, quays
     stat = []
     for i in range(14):
@@ -1963,9 +2159,18 @@ def maquis_ground_mask(m, color='#4A4F32', z0=15.0, z1=35.0):
     ml = n.new('ShaderNodeMapRange'); ml.inputs['From Min'].default_value = WATER_Z + 1.5
     ml.inputs['From Max'].default_value = WATER_Z + 3.5
     L.new(sz.outputs['Z'], ml.inputs['Value'])
-    town = n.new('ShaderNodeMath'); town.operation = 'SUBTRACT'; town.use_clamp = True
-    L.new(ml.outputs['Result'], town.inputs[0]); L.new(mz.outputs['Result'], town.inputs[1])
-    tmul = n.new('ShaderNodeMath'); tmul.operation = 'MULTIPLY'; tmul.inputs[1].default_value = 0.85
+    # r5: the town is the city polygon (houses within R 1450 of the harbour centre, y scaled 1.1), not a z band,
+    # so the open ground between the upper-town houses is trampled earth too
+    dxy = n.new('ShaderNodeVectorMath'); dxy.operation = 'MULTIPLY_ADD'
+    L.new(tc.outputs['Object'], dxy.inputs[0])
+    dxy.inputs[1].default_value = (1.0, 1.1, 0.0); dxy.inputs[2].default_value = (-HCX, -HCY * 1.1, 0.0)
+    rl = n.new('ShaderNodeVectorMath'); rl.operation = 'LENGTH'; L.new(dxy.outputs[0], rl.inputs[0])
+    cr_ = n.new('ShaderNodeMapRange'); cr_.inputs['From Min'].default_value = 1300.0; cr_.inputs['From Max'].default_value = 1450.0
+    cr_.inputs['To Min'].default_value = 1.0; cr_.inputs['To Max'].default_value = 0.0
+    L.new(rl.outputs['Value'], cr_.inputs['Value'])
+    town = n.new('ShaderNodeMath'); town.operation = 'MULTIPLY'; town.use_clamp = True
+    L.new(ml.outputs['Result'], town.inputs[0]); L.new(cr_.outputs['Result'], town.inputs[1])
+    tmul = n.new('ShaderNodeMath'); tmul.operation = 'MULTIPLY'; tmul.inputs[1].default_value = 0.75
     L.new(town.outputs[0], tmul.inputs[0])
     mt = n.new('ShaderNodeMix'); mt.data_type = 'RGBA'
     L.new(tmul.outputs[0], mt.inputs['Factor']); L.new(col, mt.inputs['A'])
@@ -2071,37 +2276,42 @@ def build(quality):
 
     # ---------------- shots (60 s) ----------------
     # durations 8/9/8/11/7/9/8 = 60 s
-    c2a = (190, -62, float(hz(190, -62)) + 1.7); c2b = (189, -70, float(hz(189, -70)) + 2.6)
-    c7a, c7b = (-170, -148, 62), (-86, -76, 10)
+    c2a = (178, -75, float(hz(178, -75)) + 1.7); c2b = (166, -74, float(hz(166, -74)) + 1.7)
+    c7a, c7b = (-124, -78, 14.0), (-98, -110, 11.0)
     shots = [
-        W.Shot('harbour', 0, 8, [(0, (-420, -1450, 150), (-40, -120, 40), 50),
+        # target starts high (z 140) so the ridge and a sky band show from the first frame
+        W.Shot('harbour', 0, 8, [(0, (-420, -1450, 150), (-40, -120, 140), 50),
                                  (8, (-175, -580, 72), (0, 0, 80), 50)], setup=light('day', 0.0, fog=(5000, 0.65))),
-        # street level on the processional avenue east of the precinct: the camera trucks 8 m sideways (south)
-        # past walkers 8-16 m ahead, the tomb rising over the precinct wall on the right third
-        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 279, 2.0, 400), 30),
-                                (9, c2b, _aim(c2b, 284, 3.0, 400), 30)], setup=light('day', -0.35, fog=(9000, 0.5))),
+        # r5: street level on the south verge of the avenue, looking NW at the tomb: a 12 m truck west, about
+        # 60 deg off the line of sight, so the tomb slides from the left third toward the centre while the goat
+        # herd and two walkers crossing the verge 4-6 m from the lens give foreground parallax
+        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 295, 3.0, 400), 30),
+                                (9, c2b, _aim(c2b, 300, 3.5, 400), 30)], setup=light('day', -0.35, fog=(9000, 0.5))),
         # propylon -> court; rising-front lens (shift_y 0.15) with the camera kept nearly level, so the end frame
         # holds the whole tomb, crepis to quadriga, without keystoning
         W.Shot('propylon', 17, 8, [(0, (PRE_X1 + 9, PROP_Y, 2.0), (60, -11, -12), 24),
                                    (4, (PRE_X1 - 6, PROP_Y, 1.7), (20, 30, -12), 24),
-                                   (8, (60, -46, 1.7), (0, 0, 1.0), 20)],
-               setup=light('day', -1.0, fog=(7000, 0.6), shift=('propylon', 0.16)), shake=0.01),
+                                   (8, (62, -47.5, 1.7), (0, 0, 1.0), 20)],
+               setup=light('day', -1.0, fog=(7000, 0.6), shift=('propylon', 0.18)), shake=0.01),
         W.Shot('frieze', 25, 11, [(0, (-20, -40, 17.6), (-9, -13.1, 19.8), 85),
                                   (5.0, (-8, -41, 18.4), (1, -13.1, 20.4), 85),
                                   (11, (2, -43, 20.0), (9, -12.0, 21.4), 60)], fstop=5.6,
                setup=light('day', 0.0, fog=(8000, 0.5), frieze=True)),
-        # orbit S -> E at 95 m radius, 24 mm (whole tomb in frame); ends 15 deg further round than before so the east face turns into shade
-        W.Shot('orbit', 36, 7, [(0, _orb(-70.3, OR_R, OR_Z), (0, 0, OR_T), 24),
-                                (3.5, _orb(-24.0, OR_R, OR_Z + 1), (0, 0, OR_T), 24),
-                                (7, _orb(32.8, OR_R, OR_Z + 2), (0, 0, OR_T), 24)],
+        # orbit at 95 m radius, 24 mm (whole tomb in frame). r5: reversed, SSE -> SW (-55 -> -125 deg), so the
+        # camera turns away from the sun: the sunlit west face opens up against a blue sky instead of the
+        # tomb going grey against a washed sky (r4 ended ENE with both faces in shade)
+        W.Shot('orbit', 36, 7, [(0, _orb(-55.0, OR_R, OR_Z), (0, 0, OR_T), 24),
+                                (3.5, _orb(-90.0, OR_R, OR_Z + 1), (0, 0, OR_T), 24),
+                                (7, _orb(-125.0, OR_R, OR_Z + 2), (0, 0, OR_T), 24)],
                setup=light('day', -0.3, fog=(6000, 0.7))),
         # camera 2 m higher than r3 so the plinth edge no longer hides the hooves; soft fill from the camera side
         W.Shot('quadriga', 43, 9, [(0, (41, 7.2, 32.0), (0, 0, 43.2), 50),
                                    (9, (27.1, -3.8, 37.5), (0, 0, 43.0), 70)],
                setup=light('day', -2.3, fog=(7000, 0.6), sky_bg=0.06, sun_intensity=1.0, fill=QFILL)),
-        # crane down and in from the WSW hillside: ends low (z 10, 113 m out) so the quadriga stands
-        # above the ridge line against the dusk sky, whole tomb on the left third
-        W.Shot('sunset', 52, 8, [(0, c7a, _aim(c7a, 58, -6.0, 230), 28),
-                                 (8, c7b, _aim(c7b, 60, 7.0, 120), 28)], setup=light('dusk', 0.0)),
+        # r5: a lateral truck (not a crane-down: 04 keeps that close) 41 m SE across the WSW slope at 11-14 m,
+        # the aim held fixed, so the sunlit tomb slides from 56 % to the left third with the quadriga
+        # against the dusk sky
+        W.Shot('sunset', 52, 8, [(0, c7a, _aim(c7a, 53.5, 5.0, 150), 28),
+                                 (8, c7b, _aim(c7b, 53.5, 6.5, 150), 28)], setup=light('dusk', 0.0)),
     ]
     return shots
