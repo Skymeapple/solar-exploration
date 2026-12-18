@@ -28,14 +28,14 @@ Current contact sheets (r4, preview quality, stills at 8 / 50 / 92 % of each sho
   - No camels, no lateen sails, no domes.
 - **Ships:** the toolkit merchant hull is dressed in-scene with wales, a goose-neck (chenoskiskos) stern ornament, stem post, after-cabin, forestay, shrouds and brails over a seamed, warm square sail.
 
-## Shot list (60 s, r3 timing)
+## Shot list (60 s, r3 timing; unchanged in r5)
 | # | Name | Time | Camera | Light |
 |---|---|---|---|---|
-| 1 | shore | 0–9 s | 28 mm at ground level off the island's north shore: a 25 m diagonal truck inshore with a crane from 2.6 to 8.5 m over the surf and boulders; the merchantman running east; the tower on the right third ~300 m off | Sun 5°, 3500 K, sun behind camera |
-| 2 | aerial | 9–19 s | 400 m drone arc ~1.3 km north, 35 mm: tower foreground; Lochias palaces and palm parks left, harbour, Heptastadion right, city behind | Sun 3.5°, raking from the WNW |
+| 1 | shore | 0–9 s | 24 mm (r5) at ground level off the island's north shore: a 25 m diagonal truck inshore with a crane from 2.6 to 8.5 m over the surf and boulders, panning ~15° so the tower travels from near centre to the right third; lantern and smoke puff with headroom; the merchantman running east | Sun 5°, 3500 K, sun behind camera |
+| 2 | aerial | 9–19 s | 400 → 330 m drone arc ~1.3 → 1.15 km north (r5: end 15 % nearer the tower, view pitched 3.5° further down), 35 mm: tower foreground; Lochias palaces and palm parks left, harbour, Heptastadion right, city to the top edge | Sun 3.5°, raking from the WNW |
 | 3 | tiers | 19–28 s | 24 mm crane up the north face: incised inscription → NE-corner Triton at terrace level → lantern and Zeus over the city | Sun 1.5°, 2700 K |
 | 4 | ramp | 28–37 s | 50 mm on the ramp deck looking down-ramp (west) into the afterglow, dollying back 4.8 m up the ramp and rising 0.9 m ahead of the keepers who lead loaded donkeys up toward camera; groups at the ramp foot | Sunset +1.2° below, cool sky fill, door lamp |
-| 5 | ignite | 37–44 s | 35 → 30 mm: starts inside the colonnade as the hearth catches (flame appears at frame 14 = 0.58 s, full by frame 95 = 4 s), pulls out and up to frame the burning lantern, cap and Zeus | Blue hour (sun -4°), fire 0 → full; exposure +0.8 EV for frames 1–30 easing to 0 by frame 95; 400 W 8000 K camera-invisible sky fill |
+| 5 | ignite | 37–44 s | 35 → 28 mm (r5): starts inside the colonnade as the hearth catches (flame appears at frame 14 = 0.58 s, full by frame 95 = 4 s), pulls out and up to frame the burning lantern, cap and Zeus with the sceptre clear of the top edge | Blue hour (sun -4°), fire 0 → full; exposure +1.0 EV for frames 1–40 easing to 0 by frame 95; 1100 W 8000 K camera-invisible sky fill |
 | 6 | beacon (hero) | 44–51 s | 125 → 150 mm slow zoom from a ship 3 km north, wave bob plus a 25 m truck that slides the near merchantman's mast across the frame past the tower. Beacon and glitter path over the dark sea | Sun -5.5° |
 | 7 | night_arc | 51–60 s | 28 mm slow arc at ~420 m and z 150–152 (target z 108–110) round the burning tower from NE to E: harbour and Heptastadion lamp lines and city behind, night sky in the upper third | Night (sun -8°), deep blue-violet twilight |
 
@@ -131,3 +131,56 @@ Current contact sheets (r4, preview quality, stills at 8 / 50 / 92 % of each sho
 - **Ground cover:** the all-straw "dry" grass kind is removed. Halfa and tufts now use a green #7A8050 material (make_grass adds about 20 % straw blades) at ~0.9 m for halfa, scale 0.8–1.15.
 - **City parks:** garden and park ground tint is #4E5A32, parks are larger (160–220 m), and palm density inside them is doubled. They still barely read in the aerial, because the front rows of houses hide them at that grazing angle. The Lochias palace parks do read.
 - **Not done:** the `text.json` comma in the shot-5 quote (post/ is not mine). Audio is the coordinator's.
+
+## Round-5 changes (r4 reviews)
+Shot names and timing are unchanged (9/10/9/9/7/7/9 s, total 60), so `out/shots/07.json` was not re-dumped. Verification stills (preview): `/tmp/claude-0/s/435046331946/scratchpad/r5_07/a/` (shots 1, 2, 3, 5, 6), `.../r5_07/b/` (shots 1, 4, 7), `.../r5_07/c/` (shots 1 and 5 after the last fixes, including the last frame of each).
+
+**Light**
+- **Shot 5 flame gradient:** the flame material is rebuilt. Colour runs from #FFE4A6 to #FF7A1E, driven by height (pale in the lower 30 %, smoothstep 0.3–0.85), by the silhouette edge (Layer Weight facing) and by the rims of the noise gaps. The orange parts emit at 0.4× and the pale core at 1.0× (core strength kept), and the tips fade in alpha (z 0.6–1.0). Measured at preview 0084 (fire pixels): top quarter 214/113/30, middle 220/150/102, base 217/159/117, brightest 1 % 230/219/201, 0 pixels clipped. The flame now shows separate tongues, dark gaps and orange tips (`r5_07/s5fire.png`). The fire timing is unchanged (catches at frame 14, full at 95).
+- **Black cards (found while testing):** the toolkit's 8 transparent bounces rendered the smoke cards as an opaque dark square when they line up along the view (shot 1), and they also cut short the ~26 transparent layers of the fire. `mk_setup` now sets `transparent_max_bounces = 32` per shot.
+- **Shot 5 opening crush:** the exposure lift is now +1.0 EV held to frame 40 (was +0.8 to 30), and `BlueFill` is raised from 400 to 1100 W (700 W measured floor p50 19, short of the 25–35 target). Measured at 0014: crushed (<8) 12.4 % → 3.6 %, floor p50 11 → 29, near column p50 13 → 31. The hearth p50 is 11; those pixels are the charred logs, which are dark material.
+- **Shot 6 slope break:** the dusk-glow `low` MapRange now uses SMOOTHSTEP. The twilight colour ramp also had a linear kink at its mid stop (position 0.3 × span 0.16 ≈ 2.7°, which is where row 85 falls at 150 mm), so it is now B_SPLINE. Red channel at x 850–900 (rows 0–240): r4 was flat at 17–23 down to row 80 and then jumped to 34 by row 90; r5 rises smoothly 40 → 56 → 65 → 123. The peak 5-row-smoothed second difference fell from 0.6 to 0.2. Side effect: the zenith is a little more mauve (R 17 → 40 at the top of shot 6).
+
+**History**
+- **Shot 3:** north-face slit windows whose box or lintel would come within 0.6 m of the dedication panel band (T1_Z0 + 9.7 … 13.1) are skipped. No slit cuts the panel now (`r5_07/a/shot03/0018.png`); the level-0 slit sits below the lower ruled line, with its lintel top 0.67 m under the panel.
+
+**Cinema**
+- **Shot 1 headroom and STATIC:** after the motion_check update, the r4 move was also flagged STATIC (subject travel 2.9 %). The lens is now 24 mm (was 28), the view is pitched about 9°, and the aim pans 14.7° during the truck and crane, so the tower travels from near centre to the right third (subj 13.0 %, scale 1.11, no flags). The lantern now sits about 18 % below the top edge at 0108. `SUBJECTS['shore']` now includes ZeusSoter and Smoke0–5 for the HEAD check.
+  - Plume: I first tried a flat plume (34 m rise over 100 m drift), but seen end-on from shot 1 (the camera looks ESE, the same way the Etesian drift runs) it collapsed into one puff. It is now a 48 m rise over 80 m of drift. In shot 1 it still reads mostly as a puff above the lantern because it runs away from the camera; it streams sideways in shots 3, 6 and 7.
+- **Shot 2:** the view is pitched 3.5° further down, and the arc closes 15 % toward the tower (`_aerial_key`). The far city now meets the top edge, with the haze band at about 10 % (was 25 %), and the tower is about 20 % of the frame height at the end. The frame is now more water-heavy in its lower half.
+- **Shot 5:** ends at (52, 29.4, G+102) → G+107.6 at 28 mm, so the sceptre tip has about 6 % headroom at the last frame (`r5_07/c/shot05/0168.png`).
+
+**Structure**
+- **Shot 3 Triton:** the two seaward corner instances are turned an extra 0.44 rad (`TRITON_TURN`; +25° on the NE corner, mirrored on the NW). The conch no longer points at the crane camera. The NE Triton now shows torso, raised arms and conch (`r5_07/a/shot03/0108.png`).
+- **Shot 1 boulders:** the templates are icosphere level 5 (was 3, i.e. +2 subdivision levels). Each has 2–3 fracture planes with rounded arrises (a soft tanh clamp acting as a bevel) and Voronoi crack grooves (cell 0.4 m, depth 0.15 × 0.4 of the unit radius), baked into the shared mesh so the 780 instances stay instanced. The silhouettes are no longer faceted (`r5_07/rocks1.png`).
+
+**Nature**
+- **City parks:** each large park (Brucheion parks, Paneion grove) now has 16 tall date palms (scale 1.45–1.75, about 17–24 m, above the houses) and 4 sycomores (scale 1.1–1.3, crowns about 13–16 m). A row of date palms runs down the centre of the Canopic Way every 12 m. At preview size, darker tree clumps now show among the near city blocks (`r5_07/s2city.png`). The far Canopic row is near sub-pixel at preview and at final (1280 px, `r5_07/fin/shot02/0120.png`); there it adds texture along the avenue rather than reading as a row.
+- **Shot 4 skyline palms:** the 120 evenly scattered island palms are replaced by 72 (40 % fewer) in clumps of 1–6, each jittered ±15 m, at scale 0.7–1.2 with a slight lean. The village roofline no longer carries a regular row (`r5_07/b/shot04/0018.png`).
+
+**People**
+- **Zeus Soter himation:** the skin-modifier slab is replaced by `_zeus_himation`, a draped 2 cm shell that falls from the left shoulder round the left arm and side. Its width tapers to 50 % at the hem. It has three vertical fold ridges whose depth grows toward the hem, and a hem that dips 4 cm. The front fall is caught up over the forearm (a diagonal edge) and the back is shorter, so the hanging end points down at the side. A rolled upper edge runs from the left shoulder diagonally to the right hip. The free foot is 0.06 m further out, and the leg separation now reads in silhouette. Turntable check (0/50/90/180/250°): `r5_07/zeus_sheet.png`.
+- **Keepers:** the rope hand was a straight `carry` arm. The toolkit `walk()` does not swing it, because `hold()` has posed both arms. In-scene it now has a bent elbow (-0.55), the forearm slightly forward and a cyclic ±0.12 rad swing on a 36-frame (1.5 s) cycle, phase-shifted per keeper. The Stretch-To lead rope follows the hand.
+- **Toolkit body/waist/hair:** checked in shot 4 (r5 b/shot04). The new trapezius, deltoids and ears read on the near keeper, and the hair cap sits back off the face. No scene figure tilts its root, so no waist migration was needed.
+
+**Toolkit fog change:** checked shot 1 (camera 2.6–8.5 m over the sea, shore within 300 m) and shot 6 (3.6 m, sea horizon). Neither shows a horizon step or fog wall (`r5_07/c/shot01/*`, `r5_07/a/shot06/*`).
+
+**motion_check (r5 final):**
+```
+#   shot      dur  move%   pan  zoom  subj%  scale flags
+1   shore     9.0  13.1   14.7  1.00  13.0   1.11  crop 0/0/0
+2   aerial   10.0  27.9   17.1  1.00  32.4   1.08  crop 0/0/0
+3   tiers     9.0  41.5   30.6  1.00     -      -
+4   ramp      9.0  14.3    6.5  1.00     -      -
+5   ignite    7.0  36.4   25.3  0.80     -      -
+6   beacon    7.0   2.6    0.5  1.20   1.9   1.20  crop 0/0/0
+7   night_arc 9.0   9.4   29.4  1.00   7.7   0.96  crop 0/0/0
+```
+There are no STATIC, CROP or HEAD flags. Shot 5 declares no subject, because Zeus is outside the frame at the start (inside the colonnade); its end headroom was checked in the still.
+
+**Final-quality timing:** shot 5 frame 84 rendered in 50.3 s (build 98 s, load average 5.2 → 8.6 with other builders running). Shot 2 frame 120 rendered in 43.2 s (build 92 s, load 5.1 → 6.2). Sampled peak RSS was 2.4 GB. The 32 transparent bounces did not push shot 5 past budget.
+
+**Not done**
+- The [people] cross-cutting `walk()` free-arm fix is lib (not mine); it would not apply here in any case, since both keeper arms are posed. The scene-level arm swing is the workaround.
+- The Zeus head is still the skeleton-statue egg (no reference-coin check); at the shot distances (≥ 45 m) it is a few pixels.
+- Shot 1's plume reads only as a puff above the lantern, for the end-on wind reason given above.

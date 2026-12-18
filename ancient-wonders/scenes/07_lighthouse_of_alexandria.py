@@ -172,15 +172,16 @@ def make_zeus(mat, scale, name='ZeusSoter'):
          (-0.19, 0.01, 1.44), (-0.27, -0.04, 1.17), (-0.25, -0.16, 1.02),                        # 10-12 L arm forward
          (0.1, 0, 0.914), (0.11, -0.01, 0.5), (0.12, 0.02, 0.08), (0.12, -0.14, 0.03),           # 13-16 R leg (weight)
          # 17-20 L leg free: hip 4 deg lower, knee forward (bent ~0.25 rad), foot 0.1 m back on the toes
-         (-0.1, 0, 0.886), (-0.13, -0.08, 0.49), (-0.15, 0.1, 0.12), (-0.16, -0.02, 0.02),
-         (-0.17, 0.03, 1.42), (-0.25, 0.0, 1.0), (-0.25, -0.02, 0.5)]                            # 21-23 himation off the L shoulder
+         # r5: free foot a further 0.06 m out to the side so the leg separation reads in silhouette
+         (-0.1, 0, 0.886), (-0.16, -0.08, 0.49), (-0.21, 0.1, 0.12), (-0.22, -0.02, 0.02),
+         (-0.17, 0.03, 1.42), (-0.22, 0.0, 1.15), (-0.24, -0.02, 1.0)]                           # 21-23 arm under the cloak
     B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (4, 6), (3, 7), (7, 8), (8, 9), (3, 10), (10, 11), (11, 12),
          (0, 13), (13, 14), (14, 15), (15, 16), (0, 17), (17, 18), (18, 19), (19, 20), (10, 21), (21, 22), (22, 23)]
     R = [(0.15, 0.11), (0.13, 0.095), (0.17, 0.12), (0.07, 0.065), (0.09, 0.1), (0.08, 0.085), (0.06, 0.045),
          (0.065, 0.065), (0.05, 0.05), (0.045, 0.045), (0.07, 0.07), (0.055, 0.055), (0.05, 0.05),
          (0.085, 0.085), (0.055, 0.055), (0.04, 0.04), (0.045, 0.03),
          (0.085, 0.085), (0.055, 0.055), (0.04, 0.04), (0.045, 0.03),
-         (0.13, 0.1), (0.17, 0.11), (0.16, 0.1)]
+         (0.09, 0.08), (0.08, 0.07), (0.07, 0.06)]
     R[0] = (0.19, 0.14)     # himation wrapped round the hips
     J = [tuple(c * scale for c in j) for j in J]
     R = [(a * scale, b * scale) for a, b in R]
@@ -190,7 +191,48 @@ def make_zeus(mat, scale, name='ZeusSoter'):
     bmesh.ops.create_cone(bm, segments=8, radius1=0.05 * scale, radius2=0.0, depth=0.14 * scale,
                           matrix=Matrix.Translation((0.38 * scale, -0.02 * scale, 2.37 * scale)))
     sp = W.bm_to_obj(name + '_sceptre', bm, mat, smooth=True)
-    return W.join([body, sp], name)
+    return W.join([body, sp, _zeus_himation(mat, scale, name)], name)
+
+
+def _zeus_himation(mat, scale, name):
+    """r5: the himation as a draped shell instead of a skin-modifier slab. It falls from the left shoulder
+    round the left arm and side, narrows to 50 % of its width at the hem (the hanging end), carries three
+    vertical fold ridges whose depth grows toward the hem, a hem that dips 0.04 at the centre, 2 cm
+    thickness, and a rolled upper edge running from the left shoulder diagonally across the chest to the
+    right hip. Unit figure (height 1.78), front = -Y."""
+    bm = bmesh.new()
+    nu, nv = 25, 22
+    rows = []
+    for j in range(nv):
+        v = j / (nv - 1)
+        cx = -0.05
+        span = math.radians(100) * (1.0 - 0.5 * v)            # half-span round the side, 50 % at the hem
+        rx = 0.25 - 0.02 * v; ry = 0.165 + 0.02 * v           # wraps the left arm and the left half of the body
+        row = []
+        for i in range(nu):
+            u = i / (nu - 1)
+            ph = math.pi + (u - 0.5) * 2 * span                  # pi = the -X (left) side
+            fold = abs(math.sin(math.pi * 3 * u)) ** 0.7 * (0.015 + 0.055 * v)
+            top = 1.47 - 0.2 * abs(2 * u - 1) ** 1.5             # high on the shoulder, lower front and back
+            sm = min(1.0, max(0.0, (u - 0.45) / 0.55)); sm = sm * sm * (3 - 2 * sm)
+            sb = min(1.0, max(0.0, (0.4 - u) / 0.4)); sb = sb * sb * (3 - 2 * sb)
+            bot = 0.44 + 0.5 * sm + 0.32 * sb                    # front caught up over the forearm, back shorter:
+            #                                                      the hanging end points down at the side
+            z = top - (top - bot) * v - 0.04 * math.sin(math.pi * u) * v ** 4
+            row.append(bm.verts.new((cx + (rx + fold) * math.cos(ph), (ry + fold) * math.sin(ph), z)))
+        rows.append(row)
+    for j in range(nv - 1):
+        for i in range(nu - 1):
+            bm.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # rolled upper edge across the chest to the right hip
+    W._tube(bm, [(-0.17, -0.07, 1.47), (-0.06, -0.125, 1.31), (0.05, -0.14, 1.14), (0.14, -0.13, 0.98),
+                 (0.19, -0.06, 0.9)], [0.026, 0.028, 0.03, 0.028, 0.024], 8)
+    bmesh.ops.scale(bm, vec=(scale, scale, scale), verts=bm.verts)
+    ob = W.bm_to_obj(name + '_himation', bm, mat, smooth=True)
+    so = ob.modifiers.new('thick', 'SOLIDIFY'); so.thickness = 0.02 * scale; so.offset = 0.0
+    sd = ob.modifiers.new('sub', 'SUBSURF'); sd.levels = 1; sd.render_levels = 1
+    return ob
 
 
 def make_triton(mat, scale, name='Triton'):
@@ -261,6 +303,7 @@ def setup_twilight_world():
     mr.name = 'tw_map'
     L.new(sep.outputs['Z'], mr.inputs['Value'])
     ramp = n.new('ShaderNodeValToRGB'); ramp.name = 'tw_ramp'
+    ramp.color_ramp.interpolation = 'B_SPLINE'   # r5: no kink at the mid stop (a mauve band at long lenses)
     L.new(mr.outputs['Result'], ramp.inputs['Fac'])
     # directional afterglow toward the sunset azimuth
     dot = n.new('ShaderNodeVectorMath'); dot.operation = 'DOT_PRODUCT'
@@ -273,6 +316,7 @@ def setup_twilight_world():
     L.new(mr2.outputs['Result'], pw.inputs[0])
     low = n.new('ShaderNodeMapRange'); low.inputs['From Min'].default_value = 0.0; low.inputs['From Max'].default_value = 0.22
     low.inputs['To Min'].default_value = 1.0; low.inputs['To Max'].default_value = 0.0
+    low.interpolation_type = 'SMOOTHSTEP'     # r5: no slope break where the glow starts (shot 6 at 150 mm)
     L.new(sep.outputs['Z'], low.inputs['Value'])
     gm = n.new('ShaderNodeMath'); gm.operation = 'MULTIPLY'
     L.new(pw.outputs[0], gm.inputs[0]); L.new(low.outputs['Result'], gm.inputs[1])
@@ -332,8 +376,21 @@ def setup_compositor():
 # build
 # =============================================================================
 
+def _aerial_key(cam, tgt, near, dpitch=3.5, tower=(0.0, 0.0, 60.0)):
+    """r5 shot 2: move the camera `near` of the way from the tower (1 = unchanged) and pitch the
+    view down by dpitch degrees along the same heading."""
+    c = Vector(tower) + (Vector(cam) - Vector(tower)) * near
+    d = Vector((tgt[0] - cam[0], tgt[1] - cam[1], 0.0))
+    D = d.length; d.normalize()
+    p = math.atan2(cam[2] - tgt[2], D) + math.radians(dpitch)
+    D2 = (c.z - tgt[2]) / math.tan(p)
+    t = Vector((c.x, c.y, tgt[2])) + d * D2
+    return (tuple(round(v, 1) for v in c), tuple(round(v, 1) for v in t))
+
+
 # subjects for lib/motion_check.py crop checks
-SUBJECTS = {'shore': ['Tier1', 'LanternCap'], 'beacon': ['Tier1', 'LanternCap'],
+SUBJECTS = {'shore': ['Tier1', 'LanternCap', 'ZeusSoter'] + ['Smoke%d' % j for j in range(6)],
+            'aerial': ['Tier1', 'LanternCap'], 'beacon': ['Tier1', 'LanternCap'],
             'night_arc': ['LanternCap', 'ZeusSoter'], 'ignite': []}
 
 
@@ -412,16 +469,33 @@ def build(quality):
 
     # shore boulders round the tip
     rocks = []
+    # r5: close-range LOD for the shot-1 foreground: denser templates (icosphere level 5 ~ subdivision +2),
+    # 2-3 fractured planar faces with rounded (bevel-like) arrises, and Voronoi crack grooves
+    # (scale 0.4 m, depth 0.15) baked into the shared mesh so the instances stay instanced
+    from mathutils import noise as _nz
+    rk = random.Random(41)
     for i in range(5):
-        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
-        from mathutils import noise as _nz
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=5, radius=1.0)
         off = Vector((i * 7.1, i * 3.3, 0))
+        cuts = []
+        for c in range(rk.choice((2, 3, 3))):
+            nrm = Vector((rk.uniform(-1, 1), rk.uniform(-1, 1), rk.uniform(-0.2, 0.9))).normalized()
+            cuts.append((nrm, rk.uniform(0.62, 0.8)))
         for v in bm.verts:
-            v.co *= 1 + 0.35 * _nz.noise(v.co * 1.3 + off) + 0.08 * _nz.noise(v.co * 5 + off)
+            p0 = v.co.copy()
+            v.co *= 1 + 0.3 * _nz.noise(p0 * 1.3 + off) + 0.07 * _nz.noise(p0 * 5 + off)
+            for nrm, d in cuts:                 # soft-clamped fracture planes (rounded arris ~0.08)
+                k = v.co.dot(nrm) - d
+                if k > -0.08:
+                    kk = (k + 0.08)
+                    v.co -= nrm * (kk - 0.08 * math.tanh(kk / 0.08))
+            dist, _pts = _nz.voronoi(v.co / 0.4 + off, distance_metric='DISTANCE', exponent=2.5)
+            crack = max(0.0, 1.0 - (dist[1] - dist[0]) / 0.09)
+            v.co *= 1 - 0.15 * 0.4 * crack ** 2 - 0.015 * _nz.noise(v.co * 14 + off)
             v.co.z *= 0.65
             if v.co.z < -0.2:
                 v.co.z = -0.2 + (v.co.z + 0.2) * 0.3
-        r = W.bm_to_obj('RockT%d' % i, bm, rock_m); W.hide_template(r); rocks.append(r)
+        r = W.bm_to_obj('RockT%d' % i, bm, rock_m, smooth=True); W.hide_template(r); rocks.append(r)
     rc = W.coll('Rocks')
     rr = random.Random(3)
     k = 0
@@ -526,13 +600,19 @@ def build(quality):
         W.hide_template(o)
     veg = W.coll('Vegetation')
     rv = random.Random(11)
-    placed = 0
-    while placed < 120:
-        x = rv.uniform(-1500, -130); y = rv.uniform(-150, 300)
-        h = float(height_fn(np.array([x]), np.array([y]))[0])
-        if h > 2.4 and not (-720 < x < -480):
-            W.instance(rv.choice(palms + palms + tams), (x, y, h - 0.1), (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.15), veg)
-            placed += 1
+    # r5: island palms in irregular clumps (was 120 evenly scattered, which read as a regular row on the
+    # village roofline in shot 4): 40 % fewer, grouped 1-6 per clump, jittered +-15 m, scale 0.7-1.2
+    placed = 0; tries = 0
+    while placed < 72 and tries < 4000:
+        tries += 1
+        cx_ = rv.uniform(-1500, -130); cy_ = rv.uniform(-150, 300)
+        for j in range(rv.choice((1, 2, 3, 3, 4, 6))):
+            x = cx_ + rv.uniform(-15, 15); y = cy_ + rv.uniform(-15, 15)
+            h = float(height_fn(np.array([x]), np.array([y]))[0])
+            if h > 2.4 and not (-720 < x < -480) and placed < 72:
+                W.instance(rv.choice(palms + palms + tams), (x, y, h - 0.1), (rv.uniform(-0.05, 0.05), 0, rv.uniform(0, 6.3)),
+                           rv.uniform(0.7, 1.2), veg)
+                placed += 1
     # palm and tamarisk clumps on the island near the ramp foot (wind-shaped, in the lee of the courtyard wall)
     for (cx_, cy_, n_) in ((-150, 34, 4), (-162, -30, 3), (-138, -46, 3), (-185, 12, 3), (-128, 52, 2)):
         for j in range(n_):
@@ -549,6 +629,20 @@ def build(quality):
         for j in range(min(260, int(gs * gs / 100))):
             W.instance(rv.choice(palms + palms + [sycT]), (gx + rv.uniform(-gs / 2.3, gs / 2.3), gy + rv.uniform(-gs / 3, gs / 3), gh + 1.2),
                        (0, 0, rv.uniform(0, 6.3)), rv.uniform(0.8, 1.25), veg)
+    # r5: the big parks (Brucheion parks, Paneion grove) read by HEIGHT in the grazing aerial: 16 tall date
+    # palms (17-23 m, above the 2-3-storey houses) and 4 big sycomores (crown ~12 m) per park
+    for (gx, gy, gh, gs) in W.S['gardens']:
+        if gs < 150:
+            continue
+        for j in range(16):
+            W.instance(rv.choice(palms), (gx + rv.uniform(-gs / 2.4, gs / 2.4), gy + rv.uniform(-gs / 3.2, gs / 3.2), gh + 1.2),
+                       (rv.uniform(-0.06, 0.06), 0, rv.uniform(0, 6.3)), rv.uniform(1.45, 1.75), veg)
+        for j in range(4):
+            W.instance(sycT, (gx + rv.uniform(-gs / 3, gs / 3), gy + rv.uniform(-gs / 4, gs / 4), gh + 1.2),
+                       (0, 0, rv.uniform(0, 6.3)), rv.uniform(1.1, 1.3), veg)
+    # r5: a row of date palms down the middle of the Canopic Way every 12 m
+    for (x, y, h) in W.S.get('canopic_palms', []):
+        W.instance(rv.choice(palms), (x, y, h - 0.3), (0, 0, rv.uniform(0, 6.3)), rv.uniform(1.0, 1.3), veg)
     for i in range(300):   # gardens and courtyards in the city
         x = rv.uniform(-2500, 2500); y = rv.uniform(-3200, -1480)
         h = float(height_fn(np.array([x]), np.array([y]))[0])
@@ -605,14 +699,19 @@ def build(quality):
     shots = [
         # 1 golden hour at ground level on the island's north shore: surf on the boulders, a fisherman, the
         # merchantman running east, the tower a white shaft 300 m off with the sun behind camera
-        W.Shot('shore', 0, 9, [(0, (-306.0, 97.0, 2.6), (-46.8, 76.1, 42), 28),
-                               (9, (-292.0, 70.0, 8.5), (-32.1, 60.2, 52), 28)],
+        # r5: 24 mm (was 28) and a 9 deg pitch so the lantern and the (flatter) smoke plume have headroom;
+        # the aim pans ~10 deg left during the truck/crane so the tower travels from near centre to the
+        # right third (motion_check flagged the r4 move STATIC: subject travel 2.9 %)
+        W.Shot('shore', 0, 9, [(0, (-306.0, 97.0, 2.6), (-54.2, 32.3, 43.8), 24),
+                               (9, (-292.0, 70.0, 8.5), (-32.0, 72.3, 49.7), 24)],
                shake=0.015, setup=mk_setup('shore', elev=5.0, sun=4.4, kelvin=3500, sky=0.13, fog=(8000, 0.6, 400),
                                           exp=0.0, ocean=(-200, 300))),
         # 2 aerial reveal arc 400 m up, 1.5 km out to sea: island, Heptastadion, Great Harbour, city
-        W.Shot('aerial', 9, 10, [(0, (720, 1180, 400), (260, -1050, 0), 35),
-                                 (5, (330, 1330, 395), (200, -1080, 0), 35),
-                                 (10, (-120, 1350, 390), (130, -1100, 0), 35)],
+        # r5: pitched 3.5 deg further down (the far city meets the top edge, no flat haze band) and the
+        # arc closes in on the tower (end 15 % nearer) so the Pharos grows to ~20 % of the frame height
+        W.Shot('aerial', 9, 10, [(0,) + _aerial_key((720, 1180, 400), (260, -1050, 0), 1.0) + (35,),
+                                 (5,) + _aerial_key((330, 1330, 395), (200, -1080, 0), 0.925) + (35,),
+                                 (10,) + _aerial_key((-120, 1350, 390), (130, -1100, 0), 0.85) + (35,)],
                setup=mk_setup('aerial', elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(20000, 0.92, 400), exp=0.0,
                               ocean=(9000, 9000), far=(8000.0, 60000.0))),
         # 3 crane up the seaward (north) face: square -> octagon -> lantern; Tritons, inscription
@@ -628,10 +727,11 @@ def build(quality):
                               fog=(6000, 0.6, 300), exp=0.85, door_lamp=True, fog_col='#8A7E96')),
         # 5 lantern orbit: the fire is lit, embers rise, bronze Zeus lit from below
         W.Shot('ignite', 37, 7, [(0, (9.0, 12.0, G + 97.6), (0, 0, G + 96.6), 35),
-                                 (7, (46.0, 26.0, G + 101.5), (0, 0, G + 105.0), 30)],
+                                 # r5: ends a little further out and wider (28 mm) so the sceptre tip has headroom
+                                 (7, (52.0, 29.4, G + 102.0), (0, 0, G + 107.6), 28)],
                setup=mk_setup('ignite', elev=-4.0, sun=0.0, sky=0.45, tw=(0.8, '#C08060', '#4A5C92', '#1C2B4F', 0.7),
                               fog=(5000, 0.6, 300), fog_col='#4A5070', exp=0.0, fire=[(1, 0.0), (14, 0.0), (40, 0.3), (95, 1.0)],
-                              lamps=0.4, glare=0.5, gulls=False, smoke=0.35, exp_lift=(0.8, 30, 95), fill=400.0)),
+                              lamps=0.4, glare=0.5, gulls=False, smoke=0.35, exp_lift=(1.0, 40, 95), fill=1100.0)),
         # 6 HERO: from a ship far out at blue hour, the beacon over the dark sea; a 25 m truck slides the
         # near merchantman's mast past the tower
         W.Shot('beacon', 44, 7, [(0, (343.4, 3048.3, 3.6), (-95, 0, 52), 125),
@@ -664,6 +764,9 @@ def mk_setup(name, elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(6000, 0.7, 30
     default sky_mix), so only the far distance hazes into the horizon colour behind it."""
     def _setup():
         sc = bpy.context.scene
+        # r5: the smoke cards line up along the view in shot 1 (camera and Etesian drift both ESE) and the
+        # fire is ~26 transparent layers deep: the toolkit's 8 transparent bounces rendered black cards
+        sc.cycles.transparent_max_bounces = 32
         W.S['ocean'].location = (ocean[0] - 540, ocean[1] - 540, 0.0)
         W.set_sun(max(elev, -10), SUN_AZ, strength=sun, kelvin=kelvin)
         W.S['sky_bg'].inputs['Strength'].default_value = sky
@@ -718,7 +821,7 @@ def mk_setup(name, elev, sun, kelvin=3000, sky=0.12, tw=None, fog=(6000, 0.7, 30
     return _setup
 
 
-EXP_KEY_FRAMES = (1, 30, 95)
+EXP_KEY_FRAMES = (1, 30, 40, 95)
 
 
 def set_fire(env, nframes=300, gain=1.0):
@@ -954,6 +1057,9 @@ def build_inscription(tw):
     W.bm_to_obj('Inscription', bm, m, tw)
 
 
+TRITON_TURN = 0.44
+
+
 def t1_half(zrel):
     return T1_B0 / 2 - (T1_B0 - T1_B1) / 2 * (zrel - T1_Z0) / (T1_Z1 - T1_Z0)
 
@@ -1012,6 +1118,10 @@ def build_tower(lime, lime_plain, lime_weath, granite, bronze, paint_red, paint_
             for o in offs:
                 if face == 3 and li == 0 and abs(o) < 5:
                     continue
+                # r5: no slit through the dedication panel (north face, T1_Z0 + 9.7 .. + 13.1): keep the
+                # window box (+-0.7 m) and its lintel 0.6 m clear of the band
+                if face == 0 and (T1_Z0 + 9.7 - 0.6 - 0.9) < z < (T1_Z0 + 13.1 + 0.6 + 0.7) and abs(o) < 11.5:
+                    continue
                 tx, ty = -ny, nx
                 cx = nx * (hlf - 0.02) + tx * o; cy = ny * (hlf - 0.02) + ty * o
                 rot = math.atan2(ty, tx)
@@ -1038,7 +1148,12 @@ def build_tower(lime, lime_plain, lime_weath, granite, bronze, paint_red, paint_
     for sx in (-1, 1):
         for sy in (-1, 1):
             W.box('Acroterion', (2.3, 2.3, 1.65), (sx * 12.5, sy * 12.5, G + COR_Z1 + 0.825), lime_plain, tw)
-            W.instance(triton, (sx * 12.5, sy * 12.5, G + COR_Z1 + 1.65), face_rot(sx, sy), 1.0, tw)
+            # r5: the NE (north-seaward) corner instance was read in pure profile from the shot-3 crane;
+            # an extra 25 deg toward the camera side gives the torso and raised arms a three-quarter read
+            rz = face_rot(sx, sy)
+            if sy > 0:
+                rz = (0, 0, rz[2] + TRITON_TURN * sx)
+            W.instance(triton, (sx * 12.5, sy * 12.5, G + COR_Z1 + 1.65), rz, 1.0, tw)
     # inscription on the seaward (north) face: V-cut mono-line Hellenistic capitals with red paint in the
     # grooves, in a plaster skin flush with the battered wall (Lucian: cut in the stone, plastered over)
     try:
@@ -1164,16 +1279,43 @@ def build_fire(bronze, granite):
     Ln.new(nz.outputs['Fac'], sub.inputs[0]); Ln.new(hgt.outputs['Result'], sub.inputs[1])
     mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.1; mr.inputs['From Max'].default_value = 0.2
     Ln.new(sub.outputs[0], mr.inputs['Value'])
-    cr = n.new('ShaderNodeValToRGB')
-    # 1800-2000 K wood fire: #FF8A2A on the outer tongues, only the densest core towards #FFB060
-    cr.color_ramp.elements[0].color = W.hexc('#C8400E'); cr.color_ramp.elements[1].color = W.hexc('#FFA048')
-    e3 = cr.color_ramp.elements.new(0.45); e3.color = W.hexc('#FF8A2A')
-    Ln.new(mr.outputs['Result'], cr.inputs['Fac'])
+    # r5: height + edge gradient. #FFE4A6 in the lower 30 % and the centre of each tongue, #FF7A1E toward
+    # the tips, the silhouette edges and the rims of the noise gaps; the orange parts emit at 0.4x so the
+    # gradient survives AgX, and the tips fade out in alpha.
+    def _ss(inp, a, b, name=None):
+        r = n.new('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'
+        r.inputs['From Min'].default_value = a; r.inputs['From Max'].default_value = b
+        Ln.new(inp, r.inputs['Value'])
+        return r.outputs['Result']
+    h_t = _ss(sep.outputs['Z'], 0.3, 0.85)                       # height: pale below 30 %
+    lw = n.new('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.5
+    e_t = _ss(lw.outputs['Facing'], 0.35, 0.9)                   # silhouette edge of each tongue
+    d_t = _ss(sub.outputs[0], 0.12, 0.45)                        # 1 deep inside the noise body, 0 at a gap rim
+    def _m(op, a, b=None, v=None):
+        nd = n.new('ShaderNodeMath'); nd.operation = op
+        Ln.new(a, nd.inputs[0])
+        if b is not None:
+            Ln.new(b, nd.inputs[1])
+        else:
+            nd.inputs[1].default_value = v
+        return nd.outputs[0]
+    inv = lambda x: _m('SUBTRACT', _m('MULTIPLY', x, v=-1.0), v=-1.0)   # 1 - x
+    keep = _m('MULTIPLY', _m('MULTIPLY', inv(h_t), inv(e_t)), d_t)      # "hot" weight
+    t = inv(keep)
+    cmix = n.new('ShaderNodeMix'); cmix.data_type = 'RGBA'
+    Ln.new(t, cmix.inputs['Factor'])
+    cmix.inputs['A'].default_value = W.hexc('#FFE4A6'); cmix.inputs['B'].default_value = W.hexc('#FF7A1E')
+    gain = n.new('ShaderNodeMapRange'); gain.inputs['To Min'].default_value = 1.0; gain.inputs['To Max'].default_value = 0.4
+    Ln.new(t, gain.inputs['Value'])
+    sc_ = n.new('ShaderNodeVectorMath'); sc_.operation = 'SCALE'
+    Ln.new(cmix.outputs['Result'], sc_.inputs[0]); Ln.new(gain.outputs['Result'], sc_.inputs['Scale'])
     em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 0.0
-    Ln.new(cr.outputs['Color'], em.inputs['Color'])
+    Ln.new(sc_.outputs['Vector'], em.inputs['Color'])
+    tip = inv(_ss(sep.outputs['Z'], 0.6, 1.0))                  # alpha-faded tips
+    alpha = _m('MULTIPLY', mr.outputs['Result'], tip)
     tr = n.new('ShaderNodeBsdfTransparent')
     ms = n.new('ShaderNodeMixShader')
-    Ln.new(mr.outputs['Result'], ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
+    Ln.new(alpha, ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
     W._finish_material(m, ms.outputs[0], fog=False)
     W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 2.1
     objs = []
@@ -1362,9 +1504,12 @@ def build_smoke():
     cards = []
     for j in range(11):
         t = j / 10.0
-        off = Vector((0.95, -0.3, 0)) * (60.0 * t ** 1.5)
-        sz = 9.0 + 26.0 * t
-        loc = off + Vector((rr.uniform(-1, 1), rr.uniform(-1, 1), z0 + 6.0 + t * 62.0))
+        # r5: the plume bends further over in the Etesian wind (rise 62 -> 48 m, drift 60 -> 80 m), so with
+        # the 24 mm shot-1 framing it keeps ~8 % headroom (a 34 m rise was tried: seen end-on from the
+        # shot-1 camera, which also looks ESE, the plume collapsed into one puff)
+        off = Vector((0.95, -0.3, 0)) * (80.0 * t ** 1.3)
+        sz = 9.0 + 24.0 * t
+        loc = off + Vector((rr.uniform(-1, 1), rr.uniform(-1, 1), z0 + 6.0 + 48.0 * t ** 0.85))
         cards.append(_billboard('Smoke%d' % j, (sz * 1.3, sz), loc, sm, fc))
     W.S['smoke_cards'] = cards
     gm = _card_mat('BeaconGlow', '#FF9A40', 1.0, emit=1.0)
@@ -1462,6 +1607,8 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     AX, AY, AH = avenue(np.arange(-3500, 3500, 20.0), np.full(350, CW_V))
     boxes_mesh('CanopicPaving', list(zip(AX, AY, AH - 0.3)), [(20.5, 27, 0.9)] * len(AX), [th] * len(AX),
                W.mat('AvenuePaving', '#E2D6BA', 0.7, var=0.08, var_scale=0.05), collection=cc, bottom=False)
+    AX, AY, AH = avenue(np.arange(-3500, 3500, 12.0), np.full(len(np.arange(-3500, 3500, 12.0)), CW_V))
+    W.S['canopic_palms'] = list(zip(AX, AY, AH))
     # gardens / sacred groves inside the blocks (green patches, palms placed on them later)
     boxes_mesh('Gardens', np.stack([gx, gy, gh + 0.2], 1), np.stack([gs, gs * rnd.uniform(0.6, 1.0, len(gx)), np.full(len(gx), 1.2)], 1),
                np.full(len(gx), th), W.mat('GardenBedsCity', '#4E5A32', 0.95, var=0.5, var_scale=0.06, var_color='#6E5A3A', bump=0.3, bump_scale=2), collection=cc, bottom=False)
@@ -1778,6 +1925,17 @@ def build_people(firewood, rope_m):
                rot=(0, 0, math.pi / 2))
         W.hold(None, p, side='L', pose='carry')
         W.walk(p, path(x0, x0 + 11.0, y), speed=v, seed=i)
+        # r5 (people): the rope hand is no longer a dead-straight arm: forearm a little forward with a
+        # bent elbow, and a damped swing (+-0.12 rad, ~1.5 s gait cycle) so the arm moves with the walk
+        arm, el = W._arm_objs(p, 'L')
+        ph = 9 * i
+        for k, f in enumerate((1 - ph, 1 - ph + 18, 1 - ph + 36)):
+            arm.rotation_euler = (-0.26 + (0.12, -0.12, 0.12)[k], 0.06, 0.0)
+            arm.keyframe_insert('rotation_euler', frame=f)
+        for fcv in W.fcurves_of(arm):
+            fcv.modifiers.new('CYCLES')
+        if el is not None:
+            el.rotation_euler = (-0.55, 0.0, 0.0)
         d = W.make_donkey('Donkey%d' % i, height=RNG.uniform(1.02, 1.12),
                           coat=['#7A7066', '#8A7E70', '#6E655C', '#958877'][i], load=('sacks', 'panniers')[i % 2],
                           load_mat=firewood if i % 2 else None, collection=pc, seed=i)
