@@ -1,0 +1,37 @@
+[
+ {
+  "name": "valley",
+  "start": 0,
+  "dur": 8
+ },
+ {
+  "name": "east_front",
+  "start": 8,
+  "dur": 9
+ },
+ {
+  "name": "threshold",
+  "start": 17,
+  "dur": 6
+ },
+ {
+  "name": "pool",
+  "start": 23,
+  "dur": 9
+ },
+ {
+  "name": "reveal",
+  "start": 32,
+  "dur": 11
+ },
+ {
+  "name": "detail",
+  "start": 43,
+  "dur": 7
+ },
+ {
+  "name": "closing",
+  "start": 50,
+  "dur": 10
+ }
+]
