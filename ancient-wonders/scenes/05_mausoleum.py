@@ -605,6 +605,12 @@ def frieze_on_rect(name, lx, ly, z0, H, kind, seed, mats, ground, panel=5.4, cel
     for t in tpl:
         W.hide_template(t)
     k = 0
+    vr = random.Random(seed + 11); seq = []
+    while len(seq) < 200:
+        deck = list(range(len(tpl))); vr.shuffle(deck)
+        if seq and len(deck) > 1 and deck[0] == seq[-1]:
+            deck.append(deck.pop(0))
+        seq += deck
     for (L, rz, nrm) in [(lx, 0.0, (0, -1)), (lx, math.pi, (0, 1)), (ly, math.pi / 2, (1, 0)), (ly, -math.pi / 2, (-1, 0))]:
         n = max(1, round(L / panel))
         sc = L / (n * panel)
@@ -614,8 +620,9 @@ def frieze_on_rect(name, lx, ly, z0, H, kind, seed, mats, ground, panel=5.4, cel
             # u runs along the panel's +X, which after rotation rz is (cos rz, sin rz)
             x = math.cos(rz) * u + nrm[0] * half_depth
             y = math.sin(rz) * u + nrm[1] * half_depth
-            # break the repeat: shuffled variants, every other one mirrored
-            v = (k * 7 + (k // 3)) % len(tpl); mir = -1.0 if (k * 5 + 2) % 3 == 0 else 1.0
+            # break the repeat: r6: a shuffled deck of the variants (never the same panel twice in a row; r5's
+            # (7k + k//3) % n gave neighbours 2,2), mirrored at random
+            v = seq[k]; mir = -1.0 if vr.random() < 0.5 else 1.0
             W.instance(tpl[v], (x, y, z0), (0, 0, rz), (sc * mir, 1.0, 1.0))
             k += 1
 
@@ -630,9 +637,11 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
     r5: the neck runs forward at ~45 deg and the head is carried at ~45 deg (not hanging plumb); shoulder /
     upper-arm and hindquarter masses join the legs to the barrel; forearm and second thigh are thicker."""
     # spine: tail root, rump, barrel, chest, neck base, neck mid, poll, cheek, nose, muzzle
-    J = [(-0.86, 0, 1.36), (-0.62, 0, 1.33), (-0.15, 0, 1.24), (0.36, 0, 1.27), (0.6, 0, 1.52),
-         (0.82, 0, 1.78), (1.0, 0, 1.98), (1.1, 0, 1.9), (1.24, 0, 1.74), (1.36, 0, 1.6)]
-    R = [0.12, 0.33, 0.37, 0.34, 0.3, 0.19, 0.11, 0.12, 0.095, 0.085]
+    # r6: level barrel (belly and chest underside at z ~0.93), a thinner neck angled forward (mid joint at
+    # x 0.88, z 1.74) and a longer head (poll -> muzzle 0.65 m, cheek r 0.15)
+    J = [(-0.86, 0, 1.36), (-0.62, 0, 1.30), (-0.15, 0, 1.30), (0.36, 0, 1.29), (0.62, 0, 1.5),
+         (0.88, 0, 1.74), (1.0, 0, 1.98), (1.12, 0, 1.88), (1.3, 0, 1.68), (1.46, 0, 1.52)]
+    R = [0.12, 0.33, 0.37, 0.35, 0.26, 0.16, 0.11, 0.15, 0.1, 0.085]
     for i, f in ((5, 0.5), (6, 1.0), (7, 1.0), (8, 1.0), (9, 1.0)):
         J[i] = (J[i][0] - 0.25 * head_up * f, 0, J[i][2] + head_up * f)
     B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8), (8, 9)]
@@ -640,32 +649,37 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
         idx = parent
         for p, r in zip(pts, rr):
             J.append(p); R.append(r); B.append((idx, len(J) - 1)); idx = len(J) - 1
-    hooves = []
+    hooves, knobs = [], []
     for side in (-1, 1):
         y = side * 0.17
         lift = (pose == 1 and side == 1) or (pose == 2)
         if lift:   # raised foreleg (pawing): forearm forward, carpus flexed, cannon folds back under it
             pts = [(0.44, y, 1.0), (0.56, y, 0.86), (0.66, y, 0.72), (0.61, y, 0.56), (0.56, y, 0.44), (0.59, y, 0.37)]
-            chain(pts, [0.14, 0.095, 0.08, 0.036, 0.056, 0.036], 3)
+            chain(pts, [0.14, 0.09, 0.07, 0.045, 0.06, 0.04], 3)
             hooves.append(((0.62, y, 0.33), -2.2))
         else:      # forearm (thick root tapering to the knee), carpal knee bulge, slim cannon, fetlock, pastern
             st = step if side == 1 else 0.0
             pts = [(0.43, y, 1.0), (0.44 + st * 0.3, y, 0.78), (0.45 + st * 0.6, y, 0.53), (0.455 + st * 0.8, y, 0.34),
                    (0.46 + st, y, 0.16), (0.5 + st, y, 0.085)]
-            chain(pts, [0.14, 0.095, 0.08, 0.036, 0.056, 0.036], 3)
+            chain(pts, [0.14, 0.1, 0.07, 0.042, 0.06, 0.04], 3)       # r6: carpal 0.07 / cannon 0.045 / fetlock 0.06
             hooves.append(((0.53 + st, y, 0.045), 0.0))
+            knobs.append(((pts[2][0] + 0.01, y, pts[2][2]), (0.07, 0.075, 0.075)))    # carpus (flat-fronted knee)
+            knobs.append(((pts[4][0] + 0.01, y, pts[4][2]), (0.065, 0.06, 0.06)))     # fetlock joint
         back = 0.08 if pose == 2 else 0.0
         # hind: thigh, stifle (forward), gaskin, hock (backward angle), cannon raked forward, fetlock, pastern
         pts = [(-0.6, y, 1.1), (-0.5, y, 0.86), (-0.68 - back, y, 0.68), (-0.86 - back, y, 0.5), (-0.82 - back, y, 0.3),
                (-0.79 - back, y, 0.16), (-0.75 - back, y, 0.085)]
-        chain(pts, [0.2, 0.17, 0.11, 0.068, 0.036, 0.056, 0.036], 1)
+        chain(pts, [0.2, 0.17, 0.11, 0.07, 0.042, 0.06, 0.04], 1)
+        knobs.append(((pts[5][0] - 0.01, y, pts[5][2]), (0.065, 0.06, 0.06)))         # hind fetlock
         hock = len(J) - 4
         chain([(-0.93 - back, y, 0.55)], [0.04], hock)                                   # point of hock
         hooves.append(((-0.72 - back, y, 0.045), 0.0))
-    chain([(-0.98, 0, 1.25), (-1.06, 0, 0.95), (-1.06, 0, 0.62)], [0.1, 0.09, 0.07], 0)   # tail
+    # r6 tail: from the dock (-0.95, 1.38) arching out and falling to the hocks, r 0.08 -> 0.03
+    chain([(-0.94, 0, 1.34), (-1.03, 0, 1.18), (-1.08, 0, 0.95), (-1.09, 0, 0.72)], [0.09, 0.085, 0.07, 0.035], 0)
     for side in (-1, 1):
-        chain([(0.96 - 0.25 * head_up, side * 0.07, 2.16 + head_up)], [0.03], 6)                                   # ears
-    chain([(0.58, 0, 1.78), (0.82, 0, 1.96)], [0.11, 0.08], 4)                           # mane crest
+        chain([(0.99 - 0.25 * head_up, side * 0.06, 2.05 + head_up),
+               (0.95 - 0.25 * head_up, side * 0.08, 2.17 + head_up)], [0.04, 0.012], 6)                 # ears (r6: cones)
+    chain([(0.66, 0, 1.74), (0.9, 0, 1.94)], [0.1, 0.07], 4)                             # mane crest
     J2 = [tuple(c * scale for c in p) for p in J]
     R2 = [r * scale for r in R]
     body = W.skeleton_statue(name + '_b', J2, B, R2, mat, subdiv=subdiv)
@@ -673,13 +687,16 @@ def horse_statue(name, mat, pose=0, scale=1.0, subdiv=2, head_up=0.0, step=0.0):
     bm = bmesh.new()
     for (c, tilt) in hooves:
         m = Matrix.Translation(tuple(v * scale for v in c)) @ Matrix.Rotation(tilt * 0.5, 4, 'Y')
-        bmesh.ops.create_cone(bm, segments=12, radius1=0.08 * scale, radius2=0.058 * scale, depth=0.09 * scale,
+        bmesh.ops.create_cone(bm, segments=12, radius1=0.085 * scale, radius2=0.07 * scale, depth=0.09 * scale,
                               cap_ends=True, matrix=m)
     # masses the skin chain can't give: a round jowl (cheek/jaw) under the poll, the withers bump where the
     # neck meets the back, a shoulder / upper-arm mass over each forearm root (tilted -25 deg about Y, so the
     # leg grows out of the chest instead of plugging into the barrel) and a hindquarter mass over each thigh
     hu = head_up
-    for (c, r, ry) in (((1.05 - 0.25 * hu, 0.0, 1.82 + hu), (0.17, 0.09, 0.13), 0.0),
+    for (c, r) in knobs:
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(tuple(v * scale for v in c)) @
+                                   Matrix.Diagonal((r[0] * scale, r[1] * scale, r[2] * scale, 1)))
+    for (c, r, ry) in (((1.08 - 0.25 * hu, 0.0, 1.86 + hu), (0.17, 0.1, 0.13), -40.0),
                        ((0.28, 0.0, 1.5), (0.3, 0.15, 0.2), 0.0),
                        ((0.42, 0.19, 1.10), (0.30, 0.13, 0.17), -25.0), ((0.42, -0.19, 1.10), (0.30, 0.13, 0.17), -25.0),
                        ((0.38, 0.17, 1.33), (0.13, 0.12, 0.30), -29.0), ((0.38, -0.17, 1.33), (0.13, 0.12, 0.30), -29.0),
@@ -794,32 +811,154 @@ def _carve_face(p, name, s):
     if o is None:
         return
     bm = bmesh.new(); bm.from_mesh(o.data)
-    dead = [f for f in bm.faces if (lambda c: c.y < 0.0 * s and c.z < 1.665 * s and abs(c.x) < 0.08 * s)(f.calc_center_median())]
+    # r6: the cut is wider (every x) and higher (z 1.70): the r5 window left the dome's front walls standing 2 cm
+    # proud of the cheeks, so the face sat in a hood; a hair roll (_hair_roll) now closes the top edge
+    # and the long locks are stopped at the nape (z 1.48) so they no longer lie on the shoulders like a scarf
+    dead = [f for f in bm.faces if (lambda c: (c.y < -0.005 * s and c.z < 1.70 * s) or c.z < 1.48 * s)(f.calc_center_median())]
     bmesh.ops.delete(bm, geom=dead, context='FACES')
     bm.to_mesh(o.data); bm.free(); o.data.update()
 
 
+class _Face:
+    """r6: ray-casts the toolkit head (name_torso) so portrait add-ons sit ON the face, never in front of it
+    (the r5 cheek/chin masses stood 2-6 cm proud of the face and hid nose and mouth: the 'blindfold')."""
+    def __init__(self, name):
+        from mathutils.bvhtree import BVHTree
+        o = bpy.data.objects[name + '_torso']
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        self.o, self.mw = o, o.matrix_world.copy()
+        self.inv = self.mw.inverted()
+        self.t = BVHTree.FromObject(o, dg)
+
+    def y(self, x, z, s):
+        """face surface y (world, metres) at (x, z) given in s units; None if the ray misses."""
+        org = self.inv @ Vector((x * s, -1.0, z * s))
+        d = (self.inv.to_3x3() @ Vector((0, 1, 0))).normalized()
+        hit = self.t.ray_cast(org, d)
+        return (self.mw @ hit[0]).y if hit[0] is not None else None
+
+
+def _beard_shell(p, name, s, mats, full=True):
+    """Jaw-line beard carved on the face: the toolkit beard (a ball in front of the mouth) is removed, and the
+    head surface itself is copied where a Mausolus-type beard grows (chin and jaw below z 1.535, cheeks up to
+    1.575 only outside |x| 0.042) and pushed out 6-13 mm with a curly ripple. Lips, nose and upper cheeks stay
+    marble. A thin moustache follows the upper lip."""
+    ob = bpy.data.objects.get(name + '_beard')
+    if ob is not None:
+        bpy.data.objects.remove(ob, do_unlink=True)
+    o = bpy.data.objects[name + '_torso']
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = o.evaluated_get(dg).to_mesh()
+    bm = bmesh.new(); bm.from_mesh(me); o.evaluated_get(dg).to_mesh_clear()
+    bm.transform(o.matrix_world)
+    bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.z > 1.4 * s and v.co.y < 0.03 * s for v in e.verts)],
+                              cuts=1, use_grid_fill=True)
+    bm.normal_update()
+    def grows(c):
+        x, y, z = abs(c.x) / s, c.y / s, c.z / s
+        if y > 0.012 or z < 1.468 or z > 1.6 or x > 0.07:     # head only: not the neck or trapezius
+            return False
+        if z < 1.532:
+            return True
+        lim = 1.535 + 0.045 * min(1.0, max(0.0, (x - 0.03) / 0.025))     # cheek line rises toward the ears
+        return z < lim and (full or x > 0.045)
+    dead = [f for f in bm.faces if not grows(f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    rnd = random.Random(hash(name) & 0xffff)
+    ph = [rnd.uniform(0, 6.28) for _ in range(3)]
+    for v in bm.verts:
+        x, z = v.co.x / s, v.co.z / s
+        t = (0.007 + 0.006 * max(0.0, min(1.0, (1.53 - z) / 0.06))) * s           # thicker at the chin
+        t *= 1.0 + 0.35 * math.sin(90 * x + ph[0]) * math.sin(70 * z + ph[1])      # curls
+        v.co += v.normal * t
+    for _ in range(2):
+        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    if len(bm.faces):
+        bo = W.bm_to_obj(name + '_jawbeard', bm, mats['hair_tint'], smooth=True)
+        md = bo.modifiers.new('sol', 'SOLIDIFY'); md.thickness = 0.008 * s; md.offset = 1.0; md.use_rim = True
+        bo.parent = p; bo.matrix_parent_inverse = p.matrix_world.inverted()
+    else:
+        bm.free()
+    if full:   # moustache: a thin roll along the upper lip, drooping into the beard at the mouth corners
+        F = _Face(name)
+        pts, rr = [], []
+        for k in range(9):
+            u = -1 + 2 * k / 8.0
+            x = 0.03 * u; z = 1.558 - 0.005 * u * u
+            y = F.y(x, z, s)
+            if y is None:
+                continue
+            pts.append((x * s, y - 0.002 * s, z * s)); rr.append((0.006 - 0.002 * u * u) * s)
+        if len(pts) > 3:
+            bm = bmesh.new(); W._tube(bm, pts, rr, 6)
+            W.bm_to_obj(name + '_moust', bm, mats['hair_tint'], smooth=True).parent = p
+        y = F.y(0.0, 1.542, s)      # lower lip: a small marble swell under the moustache, so a mouth line shadows
+        if y is not None:
+            bm = bmesh.new()
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation((0, y + 0.001 * s, 1.542 * s))
+                                       @ Matrix.Diagonal((0.017 * s, 0.006 * s, 0.0055 * s, 1)))
+            W.bm_to_obj(name + '_lip', bm, mats['statue'], smooth=True).parent = p
+
+
+def _eyes_brow(p, name, s, mats, w=0.034, heavy=1.0):
+    """r6: a brow ridge carved in the face's own marble (flush, sunk ~60 % into the forehead) at z 1.645 and
+    two eyes below it: a lidded marble eyeball with a painted dark iris, so the faces read at 85 mm."""
+    F = _Face(name)
+    if 'eye' not in mats['mc']:
+        mats['mc']['eye'] = W.mat('EyePaint', '#3A281C', rough=0.4)
+    marble = mats['statue']
+    bm = bmesh.new(); be = bmesh.new()
+    for sd in (-1, 1):
+        # brow: an arc of three overlapping flattened ellipsoids following the forehead
+        for (dx, dz, rx) in ((0.012, 0.0, 0.018), (0.03, -0.002, 0.016), (0.046, -0.008, 0.012)):
+            x, z = sd * dx, 1.638 + dz
+            y = F.y(x, z, s)
+            if y is None:
+                continue
+            ry = 0.009 * heavy
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(
+                (x * s, y + 0.4 * ry * s, z * s)) @ Matrix.Diagonal((rx * s, ry * s, 0.007 * s, 1)))
+        # eye: lidded eyeball sunk in the socket, with a painted iris
+        x, z = sd * w, 1.615
+        y = F.y(x, z, s)
+        if y is None:
+            continue
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(
+            (x * s, y + 0.002 * s, z * s)) @ Matrix.Diagonal((0.014 * s, 0.006 * s, 0.0065 * s, 1)))
+        bmesh.ops.create_icosphere(be, subdivisions=2, radius=1.0, matrix=Matrix.Translation(
+            (x * s, y - 0.0035 * s, z * s)) @ Matrix.Diagonal((0.0054 * s, 0.002 * s, 0.0054 * s, 1)))
+    W.bm_to_obj(name + '_brow', bm, marble, smooth=True).parent = p
+    W.bm_to_obj(name + '_iris', be, mats['mc']['eye'], smooth=True).parent = p
+
+
 def _mausolus_head(p, name, s, mats):
-    """'Mausolus' portrait type (BM 1000): heavy brow, full short beard round the jaw with a moustache,
-    and long hair swept back from the forehead to the nape."""
-    bm = bmesh.new()
-    for (c, r) in (((0.05, -0.045, 1.535), (0.03, 0.036, 0.05)), ((-0.05, -0.045, 1.535), (0.03, 0.036, 0.05)),
-                   ((0.0, -0.068, 1.5), (0.05, 0.035, 0.05)), ((0.0, -0.08, 1.566), (0.032, 0.012, 0.009))):
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(tuple(v * s for v in c)) @
-                                   Matrix.Diagonal((r[0] * s, r[1] * s, r[2] * s, 1)))
-    # hair swept back: a roll above the forehead and fuller back mass falling to the nape
-    for (c, r, rx) in (((0.0, -0.035, 1.68), (0.085, 0.04, 0.03), -0.4), ((0.0, 0.07, 1.56), (0.1, 0.06, 0.13), 0.25)):
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(tuple(v * s for v in c)) @
-                                   Matrix.Rotation(rx, 4, 'X') @ Matrix.Diagonal((r[0] * s, r[1] * s, r[2] * s, 1)))
-    hb = W.bm_to_obj(name + '_portrait_hair', bm, mats['hair_tint'], smooth=True); hb.parent = p
-    _brow(p, name, s, mats, 0.055, 0.016)
+    """'Mausolus' portrait type (BM 1000): a short jaw-line beard with a moustache carved on the face (r6),
+    a brow ridge and eyes, and long hair swept back from the forehead to the nape."""
+    _beard_shell(p, name, s, mats, full=True)
+    _hair_roll(p, name, s, mats, back=True)
+    _eyes_brow(p, name, s, mats, heavy=1.2)
 
 
-def _brow(p, name, s, mats, w, h):
+def _hair_roll(p, name, s, mats, back=False):
+    """Hair swept back: a roll arched over the forehead from temple to temple (it closes the r6 carve of the
+    toolkit dome), and for the Mausolus type a fuller mass falling to the nape (r6: smaller, off the shoulders)."""
+    F = _Face(name)
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation((0, -0.07 * s, 1.626 * s)) @
-                               Matrix.Diagonal((w * s, 0.013 * s, h * s, 1)))
-    W.bm_to_obj(name + '_brow', bm, mats['statue'], smooth=True).parent = p
+    pts, rr = [], []
+    for k in range(11):
+        u = -1 + 2 * k / 10.0
+        a = u * 1.25
+        x = 0.075 * math.sin(a); z = 1.668 + 0.012 * math.cos(a) - 0.035 * u * u
+        y0 = F.y(x * 0.9, min(z, 1.655), s)
+        y = (y0 / s if y0 is not None else -0.06 * math.cos(a)) - 0.004
+        pts.append((x * s, y * s, z * s)); rr.append((0.022 - 0.006 * u * u) * s)
+    W._tube(bm, pts, rr, 8)
+    if back:
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation((0, 0.06 * s, 1.585 * s)) @
+                                   Matrix.Rotation(0.25, 4, 'X') @ Matrix.Diagonal((0.088 * s, 0.05 * s, 0.1 * s, 1)))
+    W.bm_to_obj(name + '_portrait_hair', bm, mats['hair_tint'], smooth=True).parent = p
 
 
 def _curve_mantle_hem(name, s, seed):
@@ -994,10 +1133,22 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
             sl = W.bm_to_obj(name + '_sling', bm, mm, smooth=True); sl.parent = p
     if kind in ('dynast_m', 'dynast_f', 'charioteer'):
         _carve_face(p, name, s)                       # r5: the faces were hidden inside the hair dome
+        if kind == 'charioteer':   # r6: the toolkit fillet (z 1.64, r 0.104) floated across the brow; lift it
+            hg = bpy.data.objects.get(name + '_hg')       # onto the hair above the forehead
+            if hg is not None:
+                for v in hg.data.vertices:
+                    v.co.x *= 0.95; v.co.y = 0.012 * s + (v.co.y - 0.012 * s) * 0.93; v.co.z += 0.036 * s
+                hg.data.update()
         if kind == 'dynast_m':
             _mausolus_head(p, name, s, mats)
-        elif kind == 'dynast_f':
-            _brow(p, name, s, mats, 0.045, 0.011)
+        elif kind == 'charioteer' and pose != 'artemisia':
+            _beard_shell(p, name, s, mats, full=True)
+            _hair_roll(p, name, s, mats)
+            _eyes_brow(p, name, s, mats)
+        else:
+            if pose != 'veiled':
+                _hair_roll(p, name, s, mats)
+            _eyes_brow(p, name, s, mats, heavy=0.8)
         _curve_mantle_hem(name, s, seed)
     ob = W.bake_person(p, name + '_baked')
     if pose in ('veiled', 'chest', 'down', 'scepter'):
@@ -1142,8 +1293,8 @@ def build_mausoleum(M):
     tier('PodiumD', dx, dy, 14.8, 19.15, mblock, inset=0.03)
     moulding('D_foot', dx, dy, 14.8, 0.22, mblock, 0.06)
     # Amazonomachy at the crown of the podium, directly below the pteron
-    frieze_on_rect('Amazonomachy', dx - 0.02, dy - 0.02, 18.2, 0.9, 'amazon', 200, M['relief_mats'], M['blue'], cell=0.01, variants=4,
-                   fig_h=0.8)
+    frieze_on_rect('Amazonomachy', dx - 0.02, dy - 0.02, 18.2, 0.9, 'amazon', 200, M['relief_mats'], M['blue'], cell=0.01, variants=7,
+                   fig_h=0.8, panel=3.6)     # r6: 7 shorter variants in a shuffled deck (r5: 4 x 5.4 m visibly tiled)
     moulding('Amaz_bot', dx, dy, 18.08, 0.12, red, 0.07)
     moulding('Crown_egg', dx, dy, 19.1, 0.14, blue, 0.1)
     moulding('Crown_cornice', dx, dy, 19.24, 0.36, marble, 0.3)
@@ -1223,7 +1374,7 @@ def build_mausoleum(M):
         # bronze bridle: noseband and browband/cheek ring along the head axis (horse's own frame)
         hu = (0.06, -0.05, 0.02, 0.1)[k] * 1.5
         bm = bmesh.new()
-        for (cx, cz, r) in ((1.95, 2.5, 0.16), (1.59, 2.9, 0.19)):
+        for (cx, cz, r) in ((2.08, 2.4, 0.165), (1.6, 2.9, 0.2)):      # r6: noseband moved onto the longer head
             bmesh.ops.create_cone(bm, segments=14, radius1=r, radius2=r, depth=0.05, cap_ends=False,
                                   matrix=Matrix.Translation((cx - 0.25 * hu, 0, cz + hu)) @ Matrix.Rotation(2.44, 4, 'Y'))
         hn = W.bm_to_obj('QBridle%d' % k, bm, M['bronze'])
@@ -1260,7 +1411,7 @@ def build_mausoleum(M):
     # charioteer reins (bronze), sagging slightly to each bit
     bm = bmesh.new()
     for y in QY:
-        p0 = (-1.45, -0.38 + y * 0.08, zq + 2.55); p1 = (0.6 + 1.95, y, zq + 2.5)
+        p0 = (-1.45, -0.38 + y * 0.08, zq + 2.55); p1 = (0.6 + 2.08, y, zq + 2.4)
         mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2 - 0.12)
         W._tube(bm, [p0, mid, p1], [0.018, 0.018, 0.018], 4)
     W.bm_to_obj('QReins', bm, M['bronze'])
@@ -1978,24 +2129,30 @@ def build_people(M):
     # shot 2 (avenue, shot-local frames 1-216): foreground walkers ahead of the camera, most heading west
     # toward the propylon with it, a few coming the other way; shot-local timing (walk starts at frame 1)
     for i in range(10):
-        west = i % 4 != 3
-        x0 = rnd.uniform(174, 182) if i < 6 else rnd.uniform(140, 170)   # six within 8-16 m of the camera
-        y0 = AVE_Y + rnd.uniform(-4.0, 3.0)
+        west = i % 4 != 3 or i < 6     # r6: no near walker comes toward (and through) the lens
+        x0 = rnd.uniform(184, 195) if i < 6 else rnd.uniform(140, 175)   # r6: six within 14-25 m of the moved camera
+        y0 = AVE_Y + (rnd.uniform(1.5, 4.0) if i < 6 else rnd.uniform(-4.0, 3.0))   # r6: north of the camera line
         x1 = x0 + (-22 if west else 22)
         p = person('AveFront%d' % i, 1300 + i)
         W.walk(p, [(x0, y0, float(hz(x0, y0))), (x1, y0, float(hz(x1, y0)))], speed=rnd.uniform(1.0, 1.3), knee=True,
                arm_deg=17)
     # a herd of black goats with a few fat-tailed sheep and a herder on the verge below the avenue (shot 2)
     # r5: moved onto the verge just ahead of the shot-2 camera, so the nearest animals are 3-6 m from the lens
-    W.make_flock('AveFlock', (168.0, -79.0), n_sheep=3, n_goats=8, radius=4.0, height_fn=height_fn, collection=people,
+    # r6: moved back to 12-18 m from the lens (at 3-6 m the toolkit goats read as toys)
+    W.make_flock('AveFlock', (186.0, -57.0), n_sheep=3, n_goats=8, radius=4.0, height_fn=height_fn, collection=people,
                  seed=22, frames=(1, 9 * 24), goat_coats=('black', 'black', 'black', 'brown', 'pied'), heading=3.0)
-    W.make_flock('AveFlock2', (146.0, -72.0), n_sheep=2, n_goats=6, radius=4.0, height_fn=height_fn, collection=people,
+    W.make_flock('AveFlock2', (138.0, -67.0), n_sheep=2, n_goats=6, radius=4.0, height_fn=height_fn, collection=people,
                  seed=21, frames=(1, 9 * 24), goat_coats=('black', 'black', 'brown', 'pied'), heading=3.0, herder=False)
     # two walkers (a man and a veiled woman) on the verge 4-6 m ahead of the shot-2 camera, walking WSW (az 250)
     # a little faster than it moves, so they drift from 70 % of the frame width out of its left edge at ~6.5 s
-    for i, (x0, y0, cl) in enumerate(((173.3, -71.3, '#7A5A3A'), (173.8, -70.5, '#9A8462'))):
-        p = W.make_person('AveCross%d' % i, 1.72 - 0.08 * i, garment='chiton', cloth=cl, female=(i == 1), skin='#9A6A48',
-                          head_shawl=('#6E6250' if i else None), beard=(i == 0), hair='#241A12', sandals=True)
+    for i, (x0, y0, cl) in enumerate(((204.3, -57.3, '#7A5A3A'), (204.8, -56.5, '#9A8462'))):
+        # r6: he wears a himation (cloth2) over the chiton; she a sleeved long dress (forearms covered to the
+        # wrist) with a mantle. The toolkit head_shawl is a bell with a hard cut at the shoulders (tested: it
+        # still read as a hooded tube at 5 m), so she goes bareheaded with her hair gathered at the back
+        p = W.make_person('AveCross%d' % i, 1.72 - 0.08 * i, garment=('robe' if i else 'chiton'),
+                          cloth=('#8C7A5E' if i else '#D8CCB0'), cloth2=('#6E6250' if i else cl), female=(i == 1),
+                          skin='#9A6A48', head_shawl=None, beard=(i == 0), hair='#241A12',
+                          sandals=True, seed=4100 + i)
         x1, y1 = x0 - 12.3, y0 - 4.5
         W.walk(p, [(x0, y0, hz(x0, y0)), (x1, y1, hz(x1, y1))], speed=1.45, knee=True, arm_deg=19)
     # static crowds: precinct court, propylon stair, agora, quays
@@ -2079,15 +2236,23 @@ def dusk_light(fog=None):
 
 
 _TOMB = ['Euthynteria', 'PyramidRoof', 'QuadrigaPlinth', 'QHorse0', 'QHorse1', 'QHorse2', 'QHorse3']
-SUBJECTS = {'avenue': _TOMB, 'propylon': _TOMB, 'orbit': _TOMB, 'sunset': _TOMB,
+SUBJECTS = {'avenue': _TOMB, 'propylon': _TOMB, 'orbit': _TOMB,
+            'sunset': ['PyramidRoof', 'QuadrigaPlinth', 'QHorse0', 'QHorse1', 'QHorse2', 'QHorse3', 'QChariot'],
             'quadriga': ['QHorse0', 'QHorse1', 'QHorse2', 'QHorse3', 'QChariot']}
 OR_R, OR_Z, OR_T = 95.0, 15.0, 20.0     # shot-5 orbit radius, camera height, target height (24 mm)
+OR_OFF = 19.0                           # r6: shot-5 target offset to the camera's right (tomb on the left third)
 QFILL = 2500.0                          # shot-6 fill light power (W)
 
 
 def _orb(ang, r, z):
     a = math.radians(ang)
     return (r * math.cos(a), r * math.sin(a), z)
+
+
+def _orb_t(ang, off=None):
+    """shot-5 orbit target: OR_OFF m to the right of the tomb axis as seen from the camera at angle ang."""
+    a = math.radians(ang); off = OR_OFF if off is None else off
+    return (-math.sin(a) * off, math.cos(a) * off, OR_T)
 
 
 def _aim(cam, az, pitch, dist=3000.0):
@@ -2170,20 +2335,20 @@ def maquis_ground_mask(m, color='#4A4F32', z0=15.0, z1=35.0):
     L.new(rl.outputs['Value'], cr_.inputs['Value'])
     town = n.new('ShaderNodeMath'); town.operation = 'MULTIPLY'; town.use_clamp = True
     L.new(ml.outputs['Result'], town.inputs[0]); L.new(cr_.outputs['Result'], town.inputs[1])
-    tmul = n.new('ShaderNodeMath'); tmul.operation = 'MULTIPLY'; tmul.inputs[1].default_value = 0.75
+    tmul = n.new('ShaderNodeMath'); tmul.operation = 'MULTIPLY'; tmul.inputs[1].default_value = 0.9   # r6: 0.75 -> 0.9
     L.new(town.outputs[0], tmul.inputs[0])
     mt = n.new('ShaderNodeMix'); mt.data_type = 'RGBA'
     L.new(tmul.outputs[0], mt.inputs['Factor']); L.new(col, mt.inputs['A'])
-    mt.inputs['B'].default_value = W.hexc('#A08A68')
+    mt.inputs['B'].default_value = W.hexc('#97825F')     # r6: a shade darker trampled earth (verge read as dune sand)
     nh = n.new('ShaderNodeTexNoise'); nh.inputs['Scale'].default_value = 0.15; nh.inputs['Detail'].default_value = 4
     L.new(tc.outputs['Object'], nh.inputs['Vector'])
-    mh = n.new('ShaderNodeMapRange'); mh.inputs['From Min'].default_value = 0.56; mh.inputs['From Max'].default_value = 0.6
+    mh = n.new('ShaderNodeMapRange'); mh.inputs['From Min'].default_value = 0.52; mh.inputs['From Max'].default_value = 0.6
     L.new(nh.outputs['Fac'], mh.inputs['Value'])
     hm = n.new('ShaderNodeMath'); hm.operation = 'MULTIPLY'
     L.new(mh.outputs['Result'], hm.inputs[0]); L.new(town.outputs[0], hm.inputs[1])
     mh2 = n.new('ShaderNodeMix'); mh2.data_type = 'RGBA'
     L.new(hm.outputs[0], mh2.inputs['Factor']); L.new(mt.outputs['Result'], mh2.inputs['A'])
-    mh2.inputs['B'].default_value = W.hexc('#7A7350')
+    mh2.inputs['B'].default_value = W.hexc('#8E8650')     # r6: dry-grass patches (~25 %), not only dark herbs
     for (tn, ts) in outs:
         L.new(mh2.outputs['Result'], ts)
 
@@ -2210,7 +2375,7 @@ def build(quality):
     M['gold'] = W.mat('Gilding', '#D4AF37', rough=0.25, metal=1.0)
     M['bronze'] = W.mat('Bronze', '#8C6A3C', rough=0.35, metal=1.0)
     M['lion_mane'] = W.mat('LionMane', '#D8B9A2', rough=0.45, var=0.1, var_scale=8)
-    M['hair_tint'] = W.mat('HairTint', '#A38B72', rough=0.45, var=0.1, var_scale=12, var_color='#A07C58')
+    M['hair_tint'] = W.mat('HairTint', '#6E4A32', rough=0.45, var=0.1, var_scale=12, var_color='#7A5238')   # r6: red-brown paint on marble
     M['relief_mats'] = relief_material()
     M['paints'] = {'#A8322A': W.mat('PaintRed', '#A8322A', 0.6), '#2E5A9A': W.mat('PaintBlue', '#2E5A9A', 0.6),
                    '#E6DFD2': M['statue'], '#EAE3D6': M['statue']}
@@ -2276,17 +2441,19 @@ def build(quality):
 
     # ---------------- shots (60 s) ----------------
     # durations 8/9/8/11/7/9/8 = 60 s
-    c2a = (178, -75, float(hz(178, -75)) + 1.7); c2b = (166, -74, float(hz(166, -74)) + 1.7)
-    c7a, c7b = (-124, -78, 14.0), (-98, -110, 11.0)
+    c2a = (209, -61, float(hz(209, -61)) + 1.7); c2b = (199, -64, float(hz(199, -64)) + 1.7)
+    c7a = (-128.0, -76.0, float(hz(-128, -76)) + 9.0); c7b = (-50.0, -31.0, 18.0)
     shots = [
         # target starts high (z 140) so the ridge and a sky band show from the first frame
         W.Shot('harbour', 0, 8, [(0, (-420, -1450, 150), (-40, -120, 140), 50),
-                                 (8, (-175, -580, 72), (0, 0, 80), 50)], setup=light('day', 0.0, fog=(5000, 0.65))),
+                                 (8, (-175, -580, 72), (0, 0, 80), 50)], setup=light('day', -0.3, fog=(12000, 0.5))),
         # r5: street level on the south verge of the avenue, looking NW at the tomb: a 12 m truck west, about
         # 60 deg off the line of sight, so the tomb slides from the left third toward the centre while the goat
         # herd and two walkers crossing the verge 4-6 m from the lens give foreground parallax
-        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 295, 3.0, 400), 30),
-                                (9, c2b, _aim(c2b, 300, 3.5, 400), 30)], setup=light('day', -0.35, fog=(9000, 0.5))),
+        # r6: the path moves 30 m east onto the avenue itself, so the precinct's south wall is a receding diagonal
+        # (not a facing slab) and the propylon porch stands right of the tomb; 38 mm, the tomb dominates
+        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 281, 3.0, 400), 38),
+                                (9, c2b, _aim(c2b, 288, 3.3, 400), 38)], setup=light('day', -0.35, fog=(9000, 0.5))),
         # propylon -> court; rising-front lens (shift_y 0.15) with the camera kept nearly level, so the end frame
         # holds the whole tomb, crepis to quadriga, without keystoning
         W.Shot('propylon', 17, 8, [(0, (PRE_X1 + 9, PROP_Y, 2.0), (60, -11, -12), 24),
@@ -2294,15 +2461,17 @@ def build(quality):
                                    (8, (62, -47.5, 1.7), (0, 0, 1.0), 20)],
                setup=light('day', -1.0, fog=(7000, 0.6), shift=('propylon', 0.18)), shake=0.01),
         W.Shot('frieze', 25, 11, [(0, (-20, -40, 17.6), (-9, -13.1, 19.8), 85),
-                                  (5.0, (-8, -41, 18.4), (1, -13.1, 20.4), 85),
+                                  (5.0, (-8, -41, 18.4), (1, -13.1, 20.75), 74),     # r6: wider + higher: no head cut
                                   (11, (2, -43, 20.0), (9, -12.0, 21.4), 60)], fstop=5.6,
                setup=light('day', 0.0, fog=(8000, 0.5), frieze=True)),
         # orbit at 95 m radius, 24 mm (whole tomb in frame). r5: reversed, SSE -> SW (-55 -> -125 deg), so the
         # camera turns away from the sun: the sunlit west face opens up against a blue sky instead of the
         # tomb going grey against a washed sky (r4 ended ENE with both faces in shade)
-        W.Shot('orbit', 36, 7, [(0, _orb(-55.0, OR_R, OR_Z), (0, 0, OR_T), 24),
-                                (3.5, _orb(-90.0, OR_R, OR_Z + 1), (0, 0, OR_T), 24),
-                                (7, _orb(-125.0, OR_R, OR_Z + 2), (0, 0, OR_T), 24)],
+        # r6: the target sits OR_OFF m to the camera's right of the tomb axis, so the tomb rides the left third
+        # and the city opens on the right (it was dead centre)
+        W.Shot('orbit', 36, 7, [(0, _orb(-55.0, OR_R, OR_Z), _orb_t(-55.0), 24),
+                                (3.5, _orb(-90.0, OR_R, OR_Z + 1), _orb_t(-90.0), 24),
+                                (7, _orb(-125.0, OR_R, OR_Z + 2), _orb_t(-125.0), 24)],
                setup=light('day', -0.3, fog=(6000, 0.7))),
         # camera 2 m higher than r3 so the plinth edge no longer hides the hooves; soft fill from the camera side
         W.Shot('quadriga', 43, 9, [(0, (41, 7.2, 32.0), (0, 0, 43.2), 50),
@@ -2311,7 +2480,10 @@ def build(quality):
         # r5: a lateral truck (not a crane-down: 04 keeps that close) 41 m SE across the WSW slope at 11-14 m,
         # the aim held fixed, so the sunlit tomb slides from 56 % to the left third with the quadriga
         # against the dusk sky
-        W.Shot('sunset', 52, 8, [(0, c7a, _aim(c7a, 53.5, 5.0, 150), 28),
-                                 (8, c7b, _aim(c7b, 53.5, 6.5, 150), 28)], setup=light('dusk', 0.0)),
+        # r6: a different close from 04's lateral truck: a slow rising push-in from the WSW slope, the camera
+        # climbing from z 1 to 18 while closing from ~150 m to ~59 m (28 -> 42 mm) and tilting up, so the frame
+        # ends on the pteron, the pyramid and the sunlit quadriga against the eastern dusk sky
+        W.Shot('sunset', 52, 8, [(0, c7a, (0, 0, 21.0), 28),
+                                 (8, c7b, (0, 0, 41.0), 42)], setup=light('dusk', 0.0)),
     ]
     return shots

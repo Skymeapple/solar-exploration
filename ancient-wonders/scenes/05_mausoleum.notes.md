@@ -37,18 +37,18 @@ Scene: `scenes/05_mausoleum.py`. It depicts c. 345 BCE, using Jeppesen's reconst
   - Shot 7 is a deliberate **time-compressed epilogue at sunset**: sun at 2.5° elevation, azimuth 266°, 2900 K, warm haze. The real September sunset azimuth is about 276°. The value was nudged so the sun, the sea horizon and the tomb share the frame.
 - **Build performance.** Build is about 25–30 s. Statues, people and joined templates are created before the thousands of instances, because every `bake_person`/`join` evaluates the depsgraph. City and flora sampling is vectorised with numpy. Peak memory is about 2.6 GB.
 
-## Shot list (60 s, r5)
-Names and times are unchanged since r3 (8/9/8/11/7/9/8 s), so `out/shots/05.json` was not re-dumped. Motion and crop figures come from `lib/motion_check.py` (r5 run). `SUBJECTS` lists the whole tomb (euthynteria to the quadriga) for shots 2, 3, 5 and 7, and the four horses plus the chariot for shot 6. No shot is flagged STATIC, CROP or HEAD.
+## Shot list (60 s, r6)
+Names and times are unchanged since r3 (8/9/8/11/7/9/8 s), so `out/shots/05.json` was not re-dumped. Motion and crop figures come from `lib/motion_check.py` (r6 run). `SUBJECTS` lists the whole tomb (euthynteria to the quadriga) for shots 2, 3 and 5, the four horses plus the chariot for shot 6, and (r6) the pyramid roof, plinth, horses and chariot for shot 7, which now ends on the top of the monument. No shot is flagged STATIC, CROP or HEAD.
 
 | # | Name | Time | Lens | Description |
 |---|---|---|---|---|
-| 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city: camera (−420,−1450,150) → (−175,−580,72). r5: the target starts at z 140 and eases to (0,0,80), so the ridge and a sky band are in frame from the first frame. A gull flock crosses close to the camera. Fog 5000 m, maxf 0.65. move 16 %. |
-| 2 | avenue | 8–17 s | 30 mm | r5: street level on the south verge of the avenue, looking NW at the tomb (az 295° → 300°). The camera moves 12 m west, (178,−75) → (166,−74), 1.7 m above the ground. A goat herd with its herder grazes on the verge 3–8 m ahead (lower left), and a man and a veiled woman walk WSW 4–6 m in front of the lens, drifting from about 70 % of the frame width out of its left edge at about 6.5 s. The tomb is on the left third over the long precinct wall, with the propylon at the right edge. Exposure −0.35, fog 9000 m / maxf 0.5. move 7.4 %, subj 5.6 %, pan 5°. |
-| 3 | propylon | 17–25 s | 24 → 20 mm, shift_y 0.18 | Starts outside the propylon at (PRE_X1+9, PROP_Y) with the tomb framed in the doorway, moves through into the court and ends at (62,−47.5,1.7). A rising-front lens (r5: shift_y 0.18, end camera 2.5 m further back) keeps the camera nearly level and leaves headroom over the quadriga. Exposure −1.0. move 30 %, pan 28°. |
-| 4 | frieze | 25–36 s | 85→60 mm, f/5.6 | Camera unchanged (render cost: 80 % samples, one diffuse/glossy bounce): the Amazonomachy in the lower half, a dolly east, then a crane up (camera z 17.6 → 20.0) to the portrait statues between the columns. |
-| 5 | orbit | 36–43 s | 24 mm | r5: orbit reversed to SSE → SW (−55° → −125°) at 95 m radius, camera z 15–17, target z 20. The camera turns away from the sun, so the sunlit west face opens up against a blue sky. The whole tomb stays in frame throughout. Swallows circle the tomb. Exposure −0.3. move 91 %, pan 70°. |
-| 6 | quadriga | 43–52 s | 50→70 mm | A rise on the line of the sun, camera z 32 → 37.5, end target z 43. A soft area fill (QuadFill, 2.5 kW, shot 6 only, invisible to camera) lifts the backlit horses. Exposure −2.3, sky_bg 0.06 (the toolkit's aureole compensation now keeps the glow round the sun). r5: the group is turned 22° further (rot −1.0 rad), so this camera sees the team in three-quarter view. |
-| 7 | sunset | 52–60 s | 28 mm | r5: a sunset epilogue as a lateral truck, not a crane-down (04 keeps the crane-down close). The camera moves 41 m SE across the WSW slope, (−124,−78,14) → (−98,−110,11), with the aim held at az 53.5°. The sunlit tomb slides from about 56 % to the left third, and the quadriga stands against the dusk sky. subj 22.5 %. |
+| 1 | harbour | 0–8 s | 50 mm | Aerial from the SSW over the harbour, pushing in toward the theatre-shaped city: camera (−420,−1450,150) → (−175,−580,72). The target starts at z 140 and eases to (0,0,80), so the ridge and a sky band are in frame from the first frame. A gull flock crosses close to the camera. r6: fog 12000 m / maxf 0.5 (was 5000 / 0.65) and exposure −0.3. move 17 %. |
+| 2 | avenue | 8–17 s | 38 mm | r6: street level on the avenue east of the precinct, (209,−61) → (199,−64), 1.7 m above the ground, aim az 281° → 288°. The precinct's south wall is a receding diagonal on the left of the tomb, and the propylon porch stands to its right; the tomb is the largest object in frame. A man in chiton and himation and a woman in a sleeved dress, mantle and head-mantle walk WSW 4–6 m ahead; six avenue walkers are 12–22 m ahead; the goat herd with its herder is on the avenue 15–24 m ahead (left). Exposure −0.35, fog 9000 m / maxf 0.5. move 12.6 %, subj 10.1 %. |
+| 3 | propylon | 17–25 s | 24 → 20 mm, shift_y 0.18 | Starts outside the propylon at (PRE_X1+9, PROP_Y) with the tomb framed in the doorway, moves through into the court and ends at (62,−47.5,1.7). A rising-front lens (shift_y 0.18) keeps the camera nearly level and leaves headroom over the quadriga. Exposure −1.0. move 30 %, pan 28°. |
+| 4 | frieze | 25–36 s | 85 → 74 → 60 mm, f/5.6 | 80 % samples, one diffuse/glossy bounce. The Amazonomachy in the lower half, a dolly east, then a crane up (camera z 17.6 → 20.0) to the portrait statues between the columns. r6: the middle key is 74 mm with the aim 0.35 m higher, so the nearest statue's head is no longer cut by the top of frame at 5.5 s. |
+| 5 | orbit | 36–43 s | 24 mm | Orbit SSE → SW (−55° → −125°) at 95 m radius, camera z 15–17. r6: the target is 19 m to the camera's right of the tomb axis (`_orb_t`, `OR_OFF`), so the tomb rides the left third and the city opens on the right. Swallows circle the tomb. Exposure −0.3. move 92 %, pan 70°. |
+| 6 | quadriga | 43–52 s | 50→70 mm | A rise on the line of the sun, camera z 32 → 37.5, end target z 43. A soft area fill (QuadFill, 2.5 kW, shot 6 only, invisible to camera) lifts the backlit horses. Exposure −2.3, sky_bg 0.06. The group is turned −1.0 rad so this camera sees the team in three-quarter view. r6: re-proportioned horses (see below). |
+| 7 | sunset | 52–60 s | 28 → 42 mm | r6: a rising push-in, not a lateral truck (04 ends on a lateral golden-hour move). The camera climbs from 9 m above the WSW slope, (−128,−76), to (−50,−31,18), closing from ~150 m to ~59 m and tilting up from the tomb's middle (z 21) to z 41, so the frame ends on the pteron, the pyramid and the sunlit quadriga against the eastern dusk sky. move 32.6 %, subj 13.4 %, scale 3.95. |
 
 ## r2 changes
 - **Quadriga** (director's decision):
@@ -276,6 +276,66 @@ Verification stills are in `/tmp/claude-0/s/435046331946/scratchpad/r5_05/` (`fi
 - The veil-edge shadow recess.
 - The quay opening (tested and rejected, see Cinema).
 - The tomb in shot 2 moves only 5.6 % of the frame width. A 12 m truck at 190 m cannot move it more, so the foreground carries the motion.
+
+## Round-6 changes (r5 reviews)
+Verification stills are in `/tmp/claude-0/s/435046331946/scratchpad/r6_05/`: `verify/` + `verify_sheet.jpg` are the current scene with the committed PASS 6 lib, all 21 stills (assembled from `final2/` shot 4, `final3/` shots 2 and 7, `final4/` shots 1, 3, 5 and 6); `final/` is an earlier full pass, plus the close-up test renders `head_before.png`, `head_e.png`, `head_e_crop.png`, `body_final.png` (dynast heads and bodies from `headtest.py`), `horse_r5.png` / `horse_r6b.png` (side view, old vs new horse) and `h6cmp_r6.png` (shot 6 end, r5 above / r6 below, 3x crop).
+
+**History / People: dynast faces (the "blindfold") [major]**
+- Root cause, measured by ray-casting the toolkit head (`probe.py`): the face surface is at y −0.07·s at eye level, but the toolkit chin beard is a ball whose front is at y −0.093·s (2.3 cm proud of the lips), the r5 cheek masses stood 6 cm proud of the cheeks, and the r5 brow sat on the eye line. Only a white strip at the eyes stayed visible between the tan beard and the hair.
+- New `_Face` helper ray-casts `<name>_torso`, so every add-on sits on the face:
+  - `_beard_shell`: the toolkit beard object is deleted; the head surface itself is copied where a Mausolus beard grows (chin and jaw below z 1.532·s, cheeks only outside |x| 0.03–0.055·s up to z 1.58·s, never the neck or trapezius) and pushed out 7–13 mm with a curl ripple, solidified 8 mm. A thin moustache follows the upper lip; a small marble lower-lip swell gives a mouth line.
+  - `_eyes_brow` (dynasts, charioteers, women): a brow ridge in the statue marble, three flattened ellipsoids per side following the forehead at z 1.63–1.64·s and sunk 60 %, and two lidded marble eyeballs with a painted dark iris (#3A281C, r 0.0054·s; painted eyes on marble are historical).
+  - `_carve_face` now removes the toolkit hair dome's front walls at every x below z 1.70·s (in r5 they stood 2 cm off the cheeks like a hood) and the long locks below z 1.48·s (they lay on the shoulders like a scarf). `_hair_roll` closes the top with a roll arched from temple to temple; the Mausolus nape mass is smaller.
+  - Hair and beard paint is red-brown #6E4A32 (was tan #A38B72).
+  - The charioteer's gold fillet floated 3.7 cm in front of the brow at z 1.64·s; it is lifted 0.036·s onto the hair and drawn in.
+- Check: 4x crop of shot 4 frame 132 (`f2_s4crop.png`, and `head_e_crop.png` close up): white faces with eyes, nose and a mouth line above a dark jaw-line beard; no band. At preview resolution (960 px) the eyes are 1 px dots; at final 1920 px they are 2–3 px.
+- Shot 4 head crop: the middle key is now 74 mm (was 85) with the aim 0.35 m higher, so at frame 132 the nearest statue's head sits ~20 px below the top of frame (it was cut).
+
+**Cinema**
+- **Shot 2 [major].** The reviewer's 10° swing alone (285/290, tested: `p1/shot02`) left the wall as a slab from x 0.37 to 0.97. Six camera positions were tested (`ct2_sheet.png`). The chosen path is on the avenue 30 m further east, (209,−61) → (199,−64), at 38 mm, aim 281° → 288°: the precinct's south wall is now a receding diagonal left of the tomb, the propylon porch stands to its right, and the tomb is the dominant object. The blank house that remained at the right edge of frame 18 was turned out with a further 2° at the start. The tomb moves 10.1 % of the frame (subj).
+- **Closing [cross-cutting].** Shot 7 is now a rising push-in (camera z 1 → 18 above the slope while closing from ~150 m to ~59 m, 28 → 42 mm, aim z 21 → 41), ending on the pteron top, the pyramid and the sunlit quadriga against the eastern dusk sky. 04 keeps its lateral golden-hour truck.
+- **Shot 5 [minor].** The orbit target is 19 m to the camera's right of the tomb axis (`_orb_t`): the tomb is on the left third at the start and end frames; at the middle frame it is at ~0.42 (the reviewer's 6 m moved it only 4 %).
+- **Opening** (cross-cutting, 85 mm hold then pull-out): not done, see below.
+
+**Structure**
+- **Quadriga horses [major]**, the reviewer's values: barrel spine level at z 1.30 (belly and chest underside ~0.93–0.95), neck radii 0.26/0.16 with the mid joint at (0.88, 1.74), head poll → muzzle 0.65 m (muzzle at (1.46, 1.52), cheek r 0.15, jowl turned −40°), cone ears (r 0.04 → 0.012, 0.14 long), carpal (0.07) and fetlock (0.06–0.065) knobs added as masses fused by the remesh, cannon r 0.042, flared hooves r 0.085 → 0.07, h 0.09. The reviewer's tail (to (−1.15, 0.75)) stuck out like a dog's tail in the side test (`horse_r6a.png`), so it hangs closer: (−0.94, 1.34) → (−1.09, 0.72), r 0.09 → 0.035. Bridle noseband and rein ends moved onto the longer head.
+- **Frieze tiling [minor].** The Amazonomachy uses 7 variants of 3.6 m panels (was 4 of 5.4 m) dealt from a shuffled deck that never repeats a panel next to itself (r5's `(7k + k//3) % n` put variant 2 twice in a row), mirrored at random. No per-slot jitter: the panels must join.
+
+**Nature**
+- **Goats [major]**: moved back. The near herd is on the avenue at (186,−57), 15–24 m from the lens over the shot (the r4 distance at which they read well); the second herd is at (138,−67).
+- **City ground [minor]**: the town tint is stronger (90 %, was 75 %) and darker (#97825F), and the herb patches are wider (~25 %) and dry-grass coloured (#8E8650). The verge and the open upper town are visibly earthier in shots 1 and 2; the ground's sand ripples (toolkit bump) remain.
+- **Stone pines (cross-cutting 4)**: toolkit item, not changed in PASS 6; nothing to do in the scene.
+
+**People**
+- **Shot 2 walkers [major]**: the man wears a chiton with a cloth2 himation (the PASS 6 draped mantle with the end over the left shoulder); the woman wears a sleeved long dress (forearms covered) with a mantle. The toolkit `head_shawl` is a bell with a hard cut at the shoulders and still read as a hooded tube at 5 m (`f_s2b.png`), so she goes bareheaded. The six nearest avenue walkers now all walk west and keep 1.5–4 m north of the camera line: in one test a walker coming the other way crossed 2 m in front of the lens as a cut-off blue hood (`f_s2b.png`, frame 108).
+- **Contrapposto [minor]**: the dynasts already have the scene's contrapposto (weight leg plumb, free knee bent, hip tilt via `contrapposto()`). The PASS 6 automatic 'rest' stance is cancelled for them because the scene poses their legs.
+
+**PASS 6 lib check.** The dynasts' cloth2 now builds the toolkit himation with its `_mantle_end` over the left shoulder; the scene's rolled sling also starts on the left shoulder, so the two agree. The scene fold tubes sit on top of the toolkit ridges, and `_curve_mantle_hem` adds its dip to the toolkit hem. `body_final.png` (all five statue types with the committed lib) shows no interpenetration or doubled edges, so no `tk_drape` skip was needed.
+
+**Light**
+- **Shot 1 [minor]**: fog 12000 m / maxf 0.5 and exposure −0.3 (the review asked for far0 x1.6 and −0.2 EV). Luma (mean / p5 / p95) at frames 16 / 96 / 177: 148/95/202, 146/86/201, 141/73/198 (r5: 161–173 with p5 108–138). No crushed or clipped pixels. The p5 ~70 target is reached only at the end of the shot; the rest is left to the grade (see the report).
+
+**motion_check (r6)**
+
+| # | shot | move % | pan | zoom | subj % | scale | flags |
+|---|---|---|---|---|---|---|---|
+| 1 | harbour | 17.1 | 1.4 | 1.00 | – | – | |
+| 2 | avenue | 12.6 | 7.0 | 1.00 | 10.1 | 1.04 | crop 0/0/0 |
+| 3 | propylon | 29.7 | 28.0 | 0.83 | 2.7 | 1.87 | crop 0/0/0 |
+| 4 | frieze | 31.4 | 9.7 | 0.71 | – | – | |
+| 5 | orbit | 91.7 | 69.9 | 1.00 | 1.1 | 1.01 | crop 0/0/0 |
+| 6 | quadriga | 9.2 | 17.8 | 1.40 | 1.4 | 2.27 | crop 0/0/0 |
+| 7 | sunset | 32.6 | 13.8 | 1.50 | 13.4 | 3.95 | crop 0/0/5 % (no flag: 5 % of the declared roof/quadriga bbox at the last frame, the lowest roof-terrace corners; the quadriga is whole) |
+
+**Cost (r6).** Build 131–148 s (the PASS 6 lib and other builders' load; r5 118–120 s). Full 21-still preview pass 837 s. Shot 4 final quality, last frame (0264): 107.2 s including the per-shot scene sync, at load average 6.9–9.1 on the shared 4 cores (r5: 53 s at load 3.3–4.0, so most of the increase is the load); peak RSS 3.58 GB. The new frieze panels (7 x 3.6 m, cell 0.01) and the beard shells add little.
+
+**Not done**
+- The cinema opening change (an 85 mm hold on the tomb from the harbour hill, then a pull-out to the aerial). It needs a new first camera move and was not in the coordinator's priority list; the aerial opening stays.
+- Goat near-LOD (hock angles, coat, beards): toolkit work. The herd was moved back to 15–24 m instead.
+- A head-mantle drawn over the woman's head that runs on into the body mantle: the toolkit has no such garment. She is bareheaded.
+- Per-slot jitter of the frieze groups (the panels must join).
+- Shot 1 p5 ~70 over the whole shot (reached only at the end; see the grade request).
+- The ground's sand-ripple bump inside the town.
 
 ## Known weaknesses
 - The statues are articulated toolkit figures, not sculpted. Faces are minimal (a nose wedge and a brow ridge; r5 freed them from the toolkit hair dome), hair and beard are painted masses, and a mantle reads as a slab from some angles. They hold up at mid distance and read as stiff in the 85 mm close-up.

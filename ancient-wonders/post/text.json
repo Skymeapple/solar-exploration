@@ -290,7 +290,17 @@
    "contrast": 1.14,
    "bloom": 0.18,
    "vignette": 0.25,
-   "grain": 0.012
+   "grain": 0.012,
+   "shots": {
+    "harbour": {
+     "exposure": -0.15,
+     "shadow_tint": [
+      -0.01,
+      0.0,
+      0.012
+     ]
+    }
+   }
   },
   "items": [
    {
