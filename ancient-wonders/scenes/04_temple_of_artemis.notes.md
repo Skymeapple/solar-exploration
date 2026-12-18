@@ -55,7 +55,7 @@
   - a gilded pectoral;
   - a sheath-like ependytes with framed gold panels of animal protomes and bees;
   - two small gilded deer, one on each side.
-- **Altar.** A U-shaped court 25 × 40 m, open to the west. The colonnade is made of the temple column scaled to (0.36, 0.36, 0.24), about 1:9 (r3). The altar table stands on a 6-step base with a fire (emissive cones plus a point light).
+- **Altar.** A U-shaped court 25 × 40 m, open to the west. The colonnade is made of the temple column scaled to (0.36, 0.36, 0.24), about 1:9 (r3). The altar table stands on a 6-step base with a fire (r5: curved, ragged-alpha emissive tongues with a hot base, plus two point lights).
 - **Landscape.**
   - Flat Cayster marsh with pools and reed beds, and a meandering river channel to the north.
   - The lagoon coast lies about 1.4–1.9 km west.
@@ -76,13 +76,13 @@
 ## Shot list (60 s total: 8 / 7 / 10 / 6 / 11 / 9 / 9)
 | # | Time | Name | Description |
 |---|---|---|---|
-| 1 | 0–8 s | lagoon | Starts 4 m over the open Kaystros lagoon, past a raft of mallards and a reed bed, with a skein of egrets crossing. Rises to 52 m and pushes ~200 m nearer (r4), ending on the temple (target z 10), Ayasoluk behind. 40 → 70 mm. |
-| 2 | 8–15 s | reeds | Opens sharp on a green reed clump (purple-brown plumes) 23° left of the temple, then pans right onto the sunlit west facade while racking focus (85 mm, f/2.8). Egrets wade in the hero pool, tame fallow deer (three grazing, two heads-up) stand ~55–60 m out, and a sheep-and-goat flock with its herder grazes at the right edge (~120 m). No reed clump reaches into the facade's view cone. The opening is +0.4 EV, easing to 0 by frame 80. |
-| 3 | 15–25 s | altar | Behind the crowd at the altar: the white bull with gilded horns, garland and halter is led in on two lead ropes by two attendants, with two aulos players (pipes at the lips) ahead of it, toward the Megabyzos and Melissai at the fire. Cranes up (16 m by t=3 s, 19.5 m by t=6.5 s, clearing the north stoa); the target settles on the facade by t=6.5 s. 28 mm. |
+| 1 | 0–8 s | lagoon | Starts 4 m over the open Kaystros lagoon, past a raft of mallards and a reed bed, with a skein of egrets crossing. Rises to 52 m and pushes ~200 m nearer (r4). r5: ends at 85 mm with the aim 75 m left of the temple, so the temple sits on the right third (screen x 0.58–0.69) and Ayasoluk is the counterweight left of centre. 40 → 85 mm. |
+| 2 | 8–15 s | reeds | Opens sharp on a green reed clump (purple-brown plumes) 23° left of the temple, then pans right onto the sunlit west facade while racking focus (80 mm since r5, f/2.8; at 85 mm the apex acroterion touched the top edge). Egrets wade in the hero pool, tame fallow deer (three grazing, two heads-up) stand ~55–60 m out, and a sheep-and-goat flock with its herder grazes at the right edge (~120 m). No reed clump reaches into the facade's view cone. The opening is +0.4 EV, easing to 0 by frame 80. |
+| 3 | 15–25 s | altar | Behind the crowd at the altar: the white bull with gilded horns, garland and halter is led in on two lead ropes by two attendants, with two aulos players (pipes at the lips) ahead of it, toward the Megabyzos and Melissai at the fire. Cranes up (16 m by t=3 s, 19.5 m by t=6.5 s, clearing the north stoa); the target settles on the facade by t=6.5 s, then (r5) the camera trucks 15 m north and back to (ALTAR_X-15, 38, 20), aim (-60, 0, 16.7), so the apex acroterion ends at 0.91 of the frame height. 28 mm. |
 | 4 | 25–31 s | drums | Lateral dolly along the sculpted pedestals and drums of the west front, with a slight push-in, rise and a ~21° pan (r4: the pure parallel dolly measured STATIC). 40 mm, f/5.6, lens shift 0.24, raking golden light. |
 | 5 | 31–42 s | forest | r4: walking into the forest of columns between the double front rows, looking UP from the first frame (16 mm, ~18° up), tilting to ~46° so it ends among the capitals and the cedar ceiling, with a pronaos capital right of centre. Deliberately converging verticals; no lens shift. +0.25 EV over the last 80 frames. |
 | 6 | 42–51 s | sekos | Dolly from the pronaos through the great bronze door (opened ~85°) into the daylit hypaethral court, ending at x=-9 (target Z0+5.6) on Artemis Ephesia in her naiskos, pediment and podium in frame. 40 mm constant. |
-| 7 | 51–60 s | dusk | Closing crane DOWN (not a pull-back) over the altar court at dusk: from 44 m high to 16 m (target z 13.5), the altar fire entering the foreground before the glowing facade. 35 mm constant. Exposure 0.6 and sky light 0.108 (r4: the plain band now measures a mean of 65–75, up from 56–66). |
+| 7 | 51–60 s | dusk | r5: lateral dolly (20 m, 14.5 → 13 m high, 35 mm) north-west of the altar court at dusk, from (-184, 50) to (-172, 66), panning 3°. The sunlit west front settles on the left (screen x 0.17–0.55, apex at 0.78), and the altar fire, seen through the court's open west side, slides out from in front of the facade's south corner to the right of centre (x 0.59–0.66). This replaces the crane-down onto a centred facade (05 also closed that way). Exposure 0.6 and sky light 0.108. |
 
 ## Known weaknesses
 - Columns converge slightly in perspective in shots 2, 3 and 7. These are tilted conventional shots, so the convergence is natural; only shots 4 and 5 use lens shift.
@@ -260,3 +260,45 @@ Verified in preview stills (paths in the r4 report); exposure was measured numer
   - Hair curls (toolkit).
   - Feathery reed plumes (toolkit `make_reeds`).
   - The subtitle date (post).
+
+## Round-5 changes (r4 reviews)
+Verified in preview stills under `/tmp/claude-0/s/435046331946/scratchpad/r5_04/` (`c/` full set, `d/` shots 1, 2 and 4 after the last fixes, `ft2/` the isolated fire and people test). Luma = Rec.709 on the 8-bit PNG; crush = % of pixels < 8, clip = % >= 250. Shot names and the 60 s timing are unchanged (no new shot JSON).
+- **Light.**
+  - Altar fire (3/0020): new `flame_mat`. One ragged "heat" field, `1 - 1.15·h + 0.9·(noise - 0.5)` (h = height in the tongue, 4D noise for flicker), drives everything:
+    - colour: dark red tip, then orange, then yellow-white;
+    - alpha: smoothstep 0.1 → 0.24, so tips and noise valleys fade to nothing instead of ending in a cone edge;
+    - a second emission, strength 20 (r4: 8; 12 at dusk), takes over where heat > ~0.7. That is the lowest ~35 % of each tongue, broken up by the noise rather than a hard band.
+  - The tongues are new geometry: curved, tapering, oval and twisting, 20 × 14 vertices with 0.05 m vertex noise, smooth shading and a subsurf (render level 2), instead of 12-sided lathe cones.
+  - Measured in the fire box of 3/0020: r4 had 0 px at luma >= 245 (max 236). r5 has 431 px >= 245, max 255, so the fire base is now the brightest thing in the sunlit court (court wall ~145).
+  - A 150 W, 2000 K point light now sits at the flame base (z 3.3), inside the tongues, in addition to the existing 5000 W / 1900 K fire light at z 4.2. I did not measure its lift on the robes separately.
+  - Shot 5 end (0243): a camera- and glossy-invisible 3500 K area light, 20 × 6 m, facing up under the west pteron. It fades in over local frames 184–264, with the same keys as the exposure ramp. The reviewer's 300 W only moved the top-band crush from 4.95 % to 4.30 %, so it is 1500 W. Top 15 % band: p5 8 → 14.5, crush 4.95 → 2.57 %; whole frame crush 2.87 → 1.12 %. 5/0022 and 5/0132 are unchanged (light off).
+- **Cinema** (motion_check table in the r5 report).
+  - Shot 1 ends at 85 mm with the aim 75 m left of the temple. The temple's screen x is 0.58–0.69 (right third), with Ayasoluk left of centre. The reviewer's 25 m offset would only have moved it about 5 % of the frame.
+  - Shot 3 end: the suggested "target z 13.5" tilts the camera down and pushes the apex further out. Tested, and the apex still touched the edge. The last key is now 15 m further back and 2 m higher at (ALTAR_X-15, 38, 20), aim (-60, 0, 16.7). Measured apex-acroterion top at the last frame: 0.91 of the frame height (3/0221 shows clear sky above the palmette).
+  - Shot 2 had the same fault: the apex acroterion touched the top edge in 2/0155. It now uses 80 mm (from 85) and the end aim z 17.4 (from 14.5).
+  - Shot 7 is no longer a crane-down. It is a 20 m lateral dolly north-west of the altar court at 35 mm, camera 14.5 → 13 m, panning 3°. The fire slides out from in front of the facade's south corner to the right of centre (screen x 0.59–0.66) while the sunlit west front settles on the left (x 0.17–0.55, apex at 0.78). The grove clearance (45 m) follows the new path. Luma mean 109, crush 0.8 %.
+  - `SUBJECTS` now covers lagoon, sekos and dusk. They use render-hidden proxy boxes of the west front (`WFApex`, `WFCornerN/S`), because the real pediment meshes' bounding boxes are 6 m-deep prisms that overstate the apex in oblique views. `reeds` and `altar` are reveals that open off the temple, so whole-shot subjects would flag CROP at the start. Their end-frame headroom was checked per frame with `r5_04/check.py` (motion_check plus a per-frame proxy bbox).
+- **Nature.**
+  - Planes: the toolkit fixes the broadleaf fork at 0.45 H. `lower_fork()` builds each template 1/0.85 tall, scales the trunk below the fork and drops the crown by 0.15 H, so the limbs fork at 0.3 H at the same final height. White poplars go from 0.3 H to 0.2 H.
+  - Plane/poplar groves: cluster sigma 32 → 18 m.
+  - New: 400 multistem lobed willows (#7E8A5A, 6.5–7.7 m) in sigma-10 clumps on the wet margins.
+  - Shot 1 end: the foreground crowns now read as merged masses. Some mid-ground white poplars still show a pale bare trunk under the crown, but fewer than in r4.
+  - Reeds: the plume is #7A5E58 at 0.6 alpha (the material is mixed with transparency). Only one of the four bed templates flowers. Toolkit quirk: `make_reeds` ignores `plume=False` when a `plume_mat` is passed, so the leaf-only beds get `plume_mat=None`. Shot-1 bed (1/0016, lower third): mean G-R went from -20 (r4) to -6, and 'green' pixels (G >= R-4) from 23 % to 43 %. Most of the visible mass is now leaf, with plume patches. The foreground panicles in shot 2 are now translucent rather than opaque flags. They are still single cards, not fronds (toolkit).
+  - Lagoon and reed shots at water level (1/0016, 2/0014): no fog wall or horizon step with the new near-ground clamp.
+- **People.**
+  - Himation (scene-side, `drape_mantle()`, applied in `worshipper()` to every figure with a mantle before baking or walking):
+    - the mantle mesh is subdivided;
+    - 7 fold ridges of random width and depth, slanting from the shoulder and deepening toward the hem;
+    - a 0.018·s rolled upper edge from the left shoulder diagonally under the right arm;
+    - a wavy hem that dips 0.04·s at the centre front.
+    In 3/0020 the closest mantles now show a rolled edge and an uneven hem. At preview size they are still broad smooth panels from behind, and the drape over the forearm is not done.
+  - Head shawls (`open_shawl()`): the face opening is widened (cos φ > 0.5 instead of 0.62) and raised 0.02·s, the front edge is pulled back 0.03·s, and a 0.01·s rolled hem runs round the opening. In 3/0020 the veiled women's faces read as skin, not a black slot.
+  - No figure in 04 leans, so the new waist pivot changes nothing here. The new toolkit body (trapezius, deltoids) shows on the shot-3 crowd without problems.
+- **History.** The hero ground-level drum of the shot-4 dolly is now `ColBhermes`, on the second front row at y = -4.82, right of centre at mid-dolly and about 15 m away. It carries the BM 1206 composition (Hermes with petasos and kerykeion, then Alcestis and Thanatos), with the drum turned on its axis so Hermes faces the mid-dolly camera. The hero column first tried was the outer-row pedestal column, but its drum is cut by the top edge at mid-dolly.
+- **Not done:**
+  - Himation over the left forearm (toolkit `cloth2`).
+  - Feathery multi-frond reed panicles (toolkit `make_reeds`).
+  - The seated drum figure.
+- **motion_check (r5)** (move % / pan °; subj % / scale where `SUBJECTS` are declared): 1 lagoon 13.6 / 4.0, 2.12× zoom, subj 13.8 / 2.94; 2 reeds 92.4 / 23.3; 3 altar 9.1 / 7.5; 4 drums 45.1 / 21.3; 5 forest 27.1 / 30.1; 6 sekos 5.2 / 2.6, subj 3.2 / 1.79; 7 dusk 5.2 / 3.1, subj 13.4 / 1.08. No STATIC, CROP or HEAD flags (crop 0 %/0 %/0 % on 1, 6 and 7). Last-frame apex top (proxy bbox, from the top as 1.0): shot 2 0.943, shot 3 0.933, shot 7 0.803.
+- **Cost.** Build 220–233 s at load 3–7 (r4: 400–500 s). One final-quality frame of shot 2 (the heaviest in preview) takes 177 s with the build excluded, while the 1-min load rose from 3.2 to 6.8. That is over the 90 s budget. r3 measured 61.5 s at load ~3 for the same shot. The shot-2 preview time is unchanged from before the r5 changes (151–175 s for 3 frames across runs), so this is mostly machine load. The 0.6-alpha reed plumes do add transparent hops in this shot. Peak RSS 4.41 GB.
+- **Seen, not fixed:** the stone pine behind the north stoa in shot 2 reads as stacked flat green pads at 80 mm (toolkit `stone_pine`).
