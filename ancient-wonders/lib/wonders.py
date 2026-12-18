@@ -3288,6 +3288,9 @@ def set_lean(root, deg, stance=None, side='L'):
     return wst
 
 
+HAIRLINE_Z = 1.665   # x s: hair in front of the head below this is cut away so the face shows
+
+
 def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8DA', cloth2=None,
                 hair='#1A1410', headgear=None, headgear_color=None, female=False, mats_cache=None,
                 collection=None, beard=None, seed=0, cloak_color=None, collar_color=None, belt_color=None,
@@ -3400,7 +3403,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         helmet_style = 'conical' if (hs == 'curled_babylonian' or garment == 'babylonian') else 'bowl'
     helm_conical = headgear == 'helmet' and helmet_style == 'conical'
     bmh = bmesh.new()
-    def dome(scl=1.0, dz=0.0):
+    def dome(scl=1.0, dz=0.0):   # trimmed in front of the face below HAIRLINE_Z (see below)
         bmesh.ops.create_uvsphere(bmh, u_segments=14, v_segments=8, radius=0.098 * s * scl,
                                   matrix=Matrix.Translation((0, 0.014 * s, (1.632 + dz) * s)) @ Matrix.Diagonal((0.98, 1.08, 0.9, 1)))
     if hs is None:
@@ -3463,6 +3466,22 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
                 _ell(bmh, c, (0.015 * s * hr.uniform(0.85, 1.15),) * 3, 6)
     elif hs != 'shaved':
         raise ValueError('unknown hair_style %r' % hs)
+    if len(bmh.verts):
+        # the dome (r 0.098*s round the head) reaches down over the face: below the hairline
+        # (HAIRLINE_Z) in front of the head, pull the hair inside the skull (to 0.07*s from the head
+        # centre) so the forehead, eyes and cheeks show and the cap ends cleanly at the hairline
+        hc = Vector((0.0, 0.02 * s, 1.615 * s))
+        for v in bmh.verts:
+            c = v.co
+            if c.y >= 0.0 or abs(c.x) > 0.085 * s:
+                continue
+            ramp = min(1.0, max(0.0, (HAIRLINE_Z * s - c.z) / (0.025 * s)))      # 0 at the hairline
+            ramp *= min(1.0, -c.y / (0.03 * s))                                # fade toward the temples
+            if ramp <= 0.0:
+                continue
+            d = c - hc
+            if d.length > 0.07 * s:
+                v.co = c.lerp(hc + d.normalized() * 0.07 * s, ramp)
     if len(bmh.verts):
         add(bmh, m_hair, '_hair')
     else:
