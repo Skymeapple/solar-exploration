@@ -282,8 +282,14 @@ def fog_group():
     sep0 = n.new('ShaderNodeSeparateXYZ'); L.new(geo0.outputs['Incoming'], sep0.inputs[0])
     band = val('fog_near_band', 0.006)                      # rad above the horizon over which it fades out
     wn = op('MINIMUM', op('MAXIMUM', op('DIVIDE', op('ADD', sep0.outputs['Z'], band), band), 0.0), 1.0)
-    ramp = op('ADD', ramp, op('MULTIPLY', op('SUBTRACT', rampn, ramp), wn))
-    amt = op('MAXIMUM', amt, op('MULTIPLY', op('MULTIPLY', ramp, ramp), 0.92))
+    ramp_m = op('ADD', ramp, op('MULTIPLY', op('SUBTRACT', rampn, ramp), wn))
+    sq = op('MULTIPLY', ramp_m, ramp_m)
+    # r5: low cameras (fog_near_on = 1, set by fog_near_ground) use a smoothstep of the near ramp on the
+    # ground band instead of its square, so ground at the visible horizon really reaches the sky colour
+    near_on = val('fog_near_on', 0.0)
+    ss = op('MULTIPLY', op('MULTIPLY', rampn, rampn), op('SUBTRACT', 3.0, op('MULTIPLY', rampn, 2.0)))
+    ssm = op('ADD', sq, op('MULTIPLY', op('SUBTRACT', ss, sq), op('MULTIPLY', wn, near_on)))
+    amt = op('MAXIMUM', amt, op('MULTIPLY', ssm, 0.92))
     gate = op('MINIMUM', op('ADD', iscam, lp.outputs['Is Glossy Ray']), 1.0)
     amt = op('MULTIPLY', amt, gate)
     # horizon sky colour by compass azimuth of the view ray (ramp filled by fog_sync from a probe render)
@@ -341,6 +347,8 @@ def set_fog(dist=6000.0, color='#D9CFB8', strength=1.0, maxf=0.85, start=0.0, sk
 
 FOG_SKY_MIX = 0.85
 NEAR_GROUND_H = 50.0       # m: cameras lower than this get the near-ground far ramp
+NEAR_GROUND_CLAMP = ((0.4, 1.0), (0.7, 1.6))   # (far0, far1) / D at camera heights NEAR_GROUND_CLAMP_H
+NEAR_GROUND_CLAMP_H = (2.0, 50.0)
 
 
 def ground_height(x, y):
@@ -356,11 +364,62 @@ def ground_height(x, y):
     return max(zs) if zs else None
 
 
+def _ground_heights(xs, ys):
+    """Vectorised ground_height: max height of the terrains / waters covering each point (nan: none)."""
+    xs = np.asarray(xs, dtype=float); ys = np.asarray(ys, dtype=float)
+    out = np.full(xs.shape, np.nan)
+    for fn, cx, cy, he in S.get('terrains', []):
+        m = (np.abs(xs - cx) <= he) & (np.abs(ys - cy) <= he)
+        if m.any():
+            z = np.asarray(fn(xs[m], ys[m]), dtype=float).ravel()
+            out[m] = np.fmax(out[m], z)
+    for z, cx, cy, he in S.get('waters', []):
+        m = (np.abs(xs - cx) <= he) & (np.abs(ys - cy) <= he)
+        out[m] = np.fmax(out[m], float(z))
+    return out
+
+
+NEAR_GROUND_VIS = (0.3, 0.65)  # (far0, far1) / visible-horizon distance for low cameras
+
+
+def _visible_horizon(cam, dmax):
+    """Distance of the visible ground horizon (dune crests, low ridges) for a low camera: along 9
+    azimuths across the camera's horizontal field of view, the distance at which the terrain's elevation
+    angle seen from the lens peaks (the farthest ground that still rises toward eye level). Median over
+    the azimuths; None if there is no analytic terrain."""
+    if not S.get('terrains') and not S.get('waters'):
+        return None
+    p = cam.matrix_world.translation
+    fwd = cam.matrix_world.to_3x3() @ Vector((0, 0, -1))
+    a0 = math.atan2(fwd.y, fwd.x)
+    try:
+        hf = cam.data.angle_x
+    except Exception:
+        hf = 1.0
+    d = np.geomspace(60.0, max(dmax, 200.0), 160)
+    res = []
+    for k in range(9):
+        a = a0 + hf * (k / 8.0 - 0.5)
+        xs = p.x + d * math.cos(a); ys = p.y + d * math.sin(a)
+        gz = _ground_heights(xs, ys)
+        ok = ~np.isnan(gz)
+        if ok.sum() < 8:
+            continue
+        el = np.where(ok, (gz - p.z) / d, -np.inf)
+        i = int(np.argmax(el + 1e-9 * d))
+        res.append(float(d[i]))
+    return float(np.median(res)) if res else None
+
+
 def fog_near_ground(cam=None, frame=None):
     """Near-ground far-fog ramp. For a camera lower than NEAR_GROUND_H (50 m) above the ground under
     it (at `frame`, default current), the terrain horizon lies inside the scene's far ramp, so the
     ground meets the sky as a hard step. Clamp the ramp for rays at / just below the horizon to
-    far0 = min(far0, 0.7*D), far1 = min(far1, 1.6*D) with D = 3570*sqrt(h) m (geometric horizon).
+    far0 = min(far0, a0*D), far1 = min(far1, a1*D) with D = 3570*sqrt(h) m (geometric horizon) and
+    (a0, a1) = (0.4, 1.0) for cameras at or below 2 m, easing (smoothstep in h) to (0.7, 1.6) at 50 m.
+    If the analytic terrain's visible horizon (_visible_horizon: dune crests, low ridges) is nearer than
+    far1, the ramp is pulled in further to NEAR_GROUND_VIS (0.3, 0.65) x that distance, and on the ground
+    band the near ramp is applied as a smoothstep instead of a square (fog_near_on).
     Higher cameras get the scene's ramp unchanged. render_shot() calls this per shot; returns h."""
     if 'Fog' not in S:
         return None
@@ -378,10 +437,25 @@ def fog_near_ground(cam=None, frame=None):
         h = p.z - (gz if gz is not None else 0.0)
         if h < NEAR_GROUND_H:
             D = 3570.0 * math.sqrt(max(h, 1.0))
-            n0 = min(f0, 0.7 * D)
-            n1 = max(n0 + 100.0, min(f1, 1.6 * D))
+            # r5: tighter for very low cameras, whose visible ground horizon (dunes, low relief) lies
+            # well inside the geometric horizon: 0.4*D / 1.0*D at <= 2 m, easing to 0.7*D / 1.6*D at 50 m
+            t = smoothstep(NEAR_GROUND_CLAMP_H[0], NEAR_GROUND_CLAMP_H[1], h)
+            a0 = NEAR_GROUND_CLAMP[0][0] + (NEAR_GROUND_CLAMP[1][0] - NEAR_GROUND_CLAMP[0][0]) * t
+            a1 = NEAR_GROUND_CLAMP[0][1] + (NEAR_GROUND_CLAMP[1][1] - NEAR_GROUND_CLAMP[0][1]) * t
+            n0 = min(f0, a0 * D)
+            n1 = min(f1, a1 * D)
+            # the visible ground horizon of a low camera (dunes, low relief) can be far inside D: make the
+            # ramp complete there, so that ground just under the horizon reaches the sky colour
+            dv = _visible_horizon(cam, f1)
+            if dv is not None and dv * NEAR_GROUND_VIS[1] < n1:
+                n1 = max(dv * NEAR_GROUND_VIS[1], 200.0)
+                n0 = min(n0, dv * NEAR_GROUND_VIS[0])
+            S['fog_near_vis'] = dv
+            n1 = max(n0 + 100.0, n1)
     nd['fog_far0n'].outputs[0].default_value = n0
     nd['fog_far1n'].outputs[0].default_value = n1
+    if 'fog_near_on' in nd:
+        nd['fog_near_on'].outputs[0].default_value = 1.0 if (n0, n1) != (f0, f1) else 0.0
     S['fog_near_h'] = h
     return h
 
@@ -480,6 +554,7 @@ def fog_sync():
     and the world's below-horizon fill. Call after any sky/sun change (render.py calls it per shot)."""
     if 'sky_node' not in S:
         return
+    _aureole_comp_update()
     key = tuple(round(getattr(S['sky_node'], a), 4) for a in ('sun_elevation', 'sun_rotation')) + \
         (round(S['sky_bg'].inputs['Strength'].default_value, 4), id(bpy.context.scene.world))
     if S.get('fog_key') == key:
@@ -903,8 +978,35 @@ def sky(elev=20.0, azim=250.0, sky_strength=0.35, sun_strength=4.5, air=1.0, aer
     sun.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
     S['sun'] = sun
     S['aureole'] = dict(k=float(aureole), aerosol=float(aerosol))
+    S['sky_bg_ref'] = float(sky_strength)
+    _aureole_comp_update()
     _aureole_update(elev, azim, sun_strength, ld.color)
     return w, sun
+
+
+AUREOLE_COMP_MAX = 5.0    # cap of the aureole compensation for a lowered sky_bg / raised sun_intensity
+
+
+def _aureole_comp_update():
+    """Aureole compensation for a scene that lowers sky_bg after sky() (dark-sky silhouettes) or raises
+    the sun disc: comp = clamp(sky()-strength / sky_bg, 1, AUREOLE_COMP_MAX) * sqrt(max(1, sun_intensity
+    / 0.25)), so the glow keeps its absolute brightness. Never below 1 (shots at or above the sky()
+    strength are unchanged). Called by fog_sync() (render.py: per shot, after the shot's setup) and
+    render_shot(); a node-tree driver would form a dependency cycle, so it is a per-shot value."""
+    cp = S.get('aureole_comp')
+    if cp is None or 'sky_bg' not in S:
+        return
+    bg = S['sky_bg'].inputs['Strength'].default_value
+    si = getattr(S.get('sky_node'), 'sun_intensity', 0.25)
+    ref = S.get('sky_bg_ref', bg)
+    cp.outputs[0].default_value = min(AUREOLE_COMP_MAX, max(1.0, ref / max(bg, 1e-4)) *
+                                      math.sqrt(max(1.0, si / 0.25)))
+
+
+def set_sky_bg(v):
+    """Set the sky background strength and update the aureole compensation at once."""
+    S['sky_bg'].inputs['Strength'].default_value = v
+    _aureole_comp_update()
 
 
 AUREOLE_K = 2.0           # sky radiance gain at the solar limb per unit aureole (sun_strength 4.5, aerosol 1.5)
@@ -932,6 +1034,11 @@ def _aureole_nodes(nt, out):
     L.new(lobe(math.radians(1.2), 0.65), ad.inputs[0]); L.new(lobe(math.radians(5.0), 0.35), ad.inputs[1])
     st = n.new('ShaderNodeValue'); st.name = 'aureole_str'; st.outputs[0].default_value = 0.0
     mm = n.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'; L.new(ad.outputs[0], mm.inputs[0]); L.new(st.outputs[0], mm.inputs[1])
+    # compensation for a sky background lowered after sky() (and a raised sun_intensity): _aureole_comp_update
+    cp = n.new('ShaderNodeValue'); cp.name = 'aureole_comp'; cp.outputs[0].default_value = 1.0
+    mq = n.new('ShaderNodeMath'); mq.operation = 'MULTIPLY'; L.new(mm.outputs[0], mq.inputs[0]); L.new(cp.outputs[0], mq.inputs[1])
+    mm = mq
+    S['aureole_comp'] = cp
     # camera rays only: the glow is seen, it does not relight the scene (lighting stays as before)
     lp = n.new('ShaderNodeLightPath')
     mc = n.new('ShaderNodeMath'); mc.operation = 'MULTIPLY'
@@ -1493,7 +1600,8 @@ _LOBED = [(-1.25, 0.55), (-0.95, 0.38), (-0.7, 0.85), (-0.35, 0.55), (0.0, 1.0),
 
 
 def leafify(obj, leaf_mat=None, n=None, size=0.15, seed=0, elong=0.55, out=0.04, only=False, lobed=False,
-            shape=None, droop=0.35, density=1.0, max_cards=12000, card_mat=None, spread=0.5, name=None):
+            shape=None, droop=0.35, density=1.0, max_cards=12000, card_mat=None, spread=0.5, name=None,
+            outer=0.0, outer_dist=None, inner=0.0, inner_dist=None):
     """Cover the leaf-material faces of obj with individual leaf cards (reads up close).
 
     Compatible with the scene-02 helper: leafify(ob, leaf_mat, n, size, seed, elong, out, only, lobed).
@@ -1506,6 +1614,10 @@ def leafify(obj, leaf_mat=None, n=None, size=0.15, seed=0, elong=0.55, out=0.04,
     droop: downward bias of the card direction (spray: strength of the hanging curve).
     card_mat: material for the new cards (default leaf_mat), e.g. flowers or plumes.
     only: drop the source surface and return the cards alone.
+    outer / inner: fractions of the cards pushed off the sampled surface: `outer` of them outward
+      (along the face normal) by up to outer_dist (default 4*size), so the silhouette is ragged
+      instead of a skin; `inner` of them inward by 0.2-1.0 * inner_dist (default 3*size), so holes
+      and lobe gaps show leaves behind them instead of an empty core.
     Returns the joined object (same name)."""
     rnd = random.Random(seed)
     rng = np.random.default_rng(seed)
@@ -1544,6 +1656,15 @@ def leafify(obj, leaf_mat=None, n=None, size=0.15, seed=0, elong=0.55, out=0.04,
     B = np.cross(N, T); B /= np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-9)
     Lc = size * rng.uniform(0.7, 1.3, n)[:, None]
     O = C + N * size * rng.uniform(-0.3, 1.0, n)[:, None] + rng.uniform(-1, 1, (n, 3)) * size * 0.5
+    if outer > 0 or inner > 0:
+        u = rng.random(n)
+        po = u < outer
+        pi_ = (u >= outer) & (u < outer + inner)
+        od = 4.0 * size if outer_dist is None else float(outer_dist)
+        idd = 3.0 * size if inner_dist is None else float(inner_dist)
+        # outliers: sqrt-biased toward the skin so the edge frays rather than floats
+        O[po] += N[po] * (od * np.sqrt(rng.uniform(0.02, 1.0, int(po.sum()))))[:, None]
+        O[pi_] -= N[pi_] * (idd * rng.uniform(0.2, 1.0, int(pi_.sum())))[:, None]
     polys = []      # list of (n, P, 3) arrays
     if shape in ('leaf', 'leaf6', 'round', 'blade'):
         outline = _CARD['leaf' if shape == 'blade' else shape]
@@ -1604,12 +1725,31 @@ TREE_KINDS = ('broadleaf', 'olive', 'cypress', 'acacia', 'poplar', 'pine', 'ston
               'multistem', 'sycomore_fig', 'white_poplar')
 
 
-def _crown(name, blobs, ml, disp=0.45, noise=0.6, sub=3):
-    """Smooth crown core: union of (centre, (rx, ry, rz)) ellipsoids, subdivided, cloud-displaced."""
+def _crown(name, blobs, ml, disp=0.45, noise=0.6, sub=3, cull=False):
+    """Smooth crown core: union of (centre, (rx, ry, rz)) ellipsoids, subdivided, cloud-displaced.
+    cull: drop the faces that lie inside another blob (overlapping lobes / tufts), so the core is
+    a single ragged shell and leaf cards are not wasted inside the crown."""
     bm = bmesh.new()
     for c, r in blobs:
         m = Matrix.Translation(c) @ Matrix.Diagonal((r[0], r[1], r[2], 1))
         bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0, matrix=m)
+    keep = None
+    if cull and len(blobs) > 1:
+        bm.faces.ensure_lookup_table()
+        nf = len(bm.faces); per = nf // len(blobs)
+        fc = np.array([f.calc_center_median() for f in bm.faces], dtype=np.float32)
+        C = np.array([c for c, _ in blobs], dtype=np.float32)
+        Rr = np.array([r for _, r in blobs], dtype=np.float32) * 0.93
+        own = np.arange(nf) // per
+        inside = np.zeros(nf, dtype=bool)
+        for k in range(len(blobs)):
+            q = ((fc - C[k]) / Rr[k]) ** 2
+            ins = q.sum(axis=1) < 1.0
+            ins &= own != k
+            inside |= ins
+        dead = [f for f, d_ in zip(bm.faces, inside) if d_]
+        if dead and len(dead) < nf:
+            bmesh.ops.delete(bm, geom=dead, context='FACES')
     cr = bm_to_obj(name + '_c', bm, ml, smooth=True)
     if disp > 0:
         d = cr.modifiers.new('d', 'DISPLACE')
@@ -1631,100 +1771,164 @@ def _blob_bounds(blobs):
 LOBED_KINDS = ('broadleaf', 'acacia', 'olive', 'sycomore_fig', 'white_poplar', 'multistem')
 
 # crown='lobed' profiles: (default lobe count range, lobe radius / R, lobe-centre height range as a
-# fraction of the crown depth above base_h, vertical flattening, limb radius / trunk radius, top lobe)
+# fraction of the crown depth above base_h, vertical flattening (mean; jittered per lobe), limb radius /
+# trunk radius, number of primary scaffold limbs)
 _LOBE_PROFILE = {
-    'broadleaf': ((5, 7), 0.42, (0.22, 0.6), 0.72, 0.55, True),
-    'acacia': ((5, 7), 0.4, (0.6, 0.85), 0.45, 0.5, True),
-    'olive': ((5, 7), 0.38, (0.4, 0.72), 0.6, 0.5, True),
-    'sycomore_fig': ((6, 8), 0.4, (0.3, 0.58), 0.6, 0.5, True),
-    'white_poplar': ((6, 8), 0.38, (0.25, 0.75), 0.9, 0.55, True),
-    'multistem': ((7, 9), 0.33, (0.42, 0.82), 0.85, 1.0, False),
+    'broadleaf': ((10, 13), 0.31, (0.3, 0.72), 0.72, 0.55, (3, 5)),
+    'acacia': ((9, 12), 0.3, (0.62, 0.88), 0.5, 0.5, (3, 4)),
+    'olive': ((9, 12), 0.29, (0.38, 0.75), 0.78, 0.5, (3, 4)),
+    'sycomore_fig': ((11, 14), 0.32, (0.3, 0.66), 0.66, 0.5, (4, 6)),
+    'white_poplar': ((10, 13), 0.3, (0.28, 0.78), 0.8, 0.55, (3, 4)),
+    'multistem': ((9, 12), 0.3, (0.42, 0.85), 0.8, 1.0, (3, 5)),
 }
+LOBE_OUTER = 0.25          # crown='lobed': fraction of the leaf cards scattered just outside the lobe skin
+LOBE_INNER = 0.10          # ... and inside the lobes (fills the gaps between them)
+
+
+def _bez(p0, c, p1, n, rnd, jit):
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        q = p0 * (1 - t) ** 2 + c * 2 * t * (1 - t) + p1 * t * t
+        q += Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.5, 0.5))) * jit * math.sin(math.pi * t)
+        pts.append(q)
+    return pts
 
 
 def _lobed_scaffold(bm, rnd, kind, top, H, R, base_h, trunk_r, crown_flat, n=None):
-    """Open lobed crown for make_tree(crown='lobed'): N foliage lobes on a shell at 0.6-0.9 R around
-    an empty core, each fed by a curved scaffold limb from the trunk top (multistem: from 3-5 stems
-    rising from the ground) plus a few twigs inside the lobe. Adds the wood to bm; returns
-    (blobs, lobes) with lobes = [(centre, radius, flat)] for _set_lobe_ao."""
-    (n0, n1), lrf, (z0, z1), fl, limb_f, top_lobe = _LOBE_PROFILE[kind]
-    N = int(n) if n else rnd.randint(n0, n1)
-    N = max(3, N)
+    """Lobed crown for make_tree(crown='lobed'): 9-14 overlapping foliage lobes (radius 0.25-0.35 R,
+    centres 0.35-0.8 R off the axis in a lower ring, an upper ring and 1-2 crown lobes), each lobe a
+    flattened mass (flattening jittered 0.55-0.9) with 2-4 sub-lobes (0.4x) on its surface. Wood: 3-6
+    primary scaffold limbs from the trunk top (multistem: 3-5 stems from the ground), each lobe fed by a
+    secondary limb that leaves its nearest primary limb inside the crown, plus twigs into the lobe.
+    Adds the wood to bm; returns (blobs, lobes) with lobes = [(centre, radius, flat)] for _set_lobe_ao
+    and the card scatter."""
+    (n0, n1), lrf, (z0, z1), fl, limb_f, (k0, k1) = _LOBE_PROFILE[kind]
+    if n:
+        N = int(n)
+        if N < 9:                 # r4 counts (5-8 separate lobes) -> the same crown in the overlapping scheme
+            N = int(round(N * 1.5))
+    else:
+        N = rnd.randint(n0, n1)
+    N = max(4, N)
     blobs = []; lobes = []
     if kind == 'multistem':
         sr = min(trunk_r, 0.025 * H + 0.02)
         ns = rnd.randint(3, 5)
-        anchors = []
+        prim = []          # (pts, radii, azimuth)
         for s in range(ns):
             a = 2 * math.pi * s / ns + rnd.uniform(-0.4, 0.4)
             base = Vector((math.cos(a) * sr * 1.5, math.sin(a) * sr * 1.5, 0))
-            tip = Vector((math.cos(a) * R * 0.2, math.sin(a) * R * 0.2, H * rnd.uniform(0.22, 0.34)))
-            _ptube(bm, [base, base.lerp(tip, 0.5) + Vector((rnd.uniform(-1, 1) * sr, rnd.uniform(-1, 1) * sr, 0)), tip],
-                   [sr * 1.1, sr * 0.95, sr * 0.8], 6)
-            anchors.append((tip, a, sr * 0.8))
-        limb_r = sr * 0.75
-        crown_lo, crown_hi = 0.0, H
+            tip = Vector((math.cos(a) * R * 0.42, math.sin(a) * R * 0.42, H * rnd.uniform(0.5, 0.62)))
+            ctrl = Vector((math.cos(a) * R * 0.1, math.sin(a) * R * 0.1, H * 0.3))
+            pts = _bez(base, ctrl, tip, 5, rnd, sr)
+            rs = [sr * (1.1 - 0.55 * k / 5) for k in range(6)]
+            _ptube(bm, pts, rs, 6)
+            prim.append((pts, rs, a))
+        limb_r = sr * 0.6
+        crown_lo, crown_hi = H * 0.3, H
     else:
-        anchors = [(Vector(top), None, trunk_r)]
         tr_ = max(trunk_r, 0.055 * H) if kind == 'sycomore_fig' else trunk_r
         limb_r = tr_ * limb_f
         crown_lo, crown_hi = base_h, H
+        depth_ = crown_hi - crown_lo
+        _lr = R * lrf * (12.0 / max(N, 6)) ** 0.3
+        _lz = _lr * 0.725 * fl / 0.72 * crown_flat / 0.7
+        _zt = crown_hi - _lz * 0.95
+        _zl = min(max(crown_lo + depth_ * z0, _zt - 2.6 * _lz), crown_lo + depth_ * z1)
+        z_tip = max(crown_lo + 0.2 * depth_, _zl - 0.45 * _lz)
+        nk = rnd.randint(k0, k1)
+        prim = []
+        a0p = rnd.uniform(0, 2 * math.pi)
+        for k in range(nk):
+            a = a0p + 2 * math.pi * k / nk + rnd.uniform(-0.3, 0.3)
+            p0 = Vector(top) - Vector((0, 0, rnd.uniform(0.0, 0.15) * max(base_h, 0.5)))
+            rr = R * rnd.uniform(0.38, 0.52) * (1.2 if kind == 'acacia' else 1.0)
+            tip = Vector((p0.x + math.cos(a) * rr, p0.y + math.sin(a) * rr,
+                          z_tip * rnd.uniform(0.95, 1.03)))
+            ctrl = Vector((p0.x + (tip.x - p0.x) * 0.3, p0.y + (tip.y - p0.y) * 0.3, p0.z + (tip.z - p0.z) * 0.7))
+            pts = _bez(p0, ctrl, tip, 5, rnd, 0.03 * R)
+            rs = [limb_r * (1.0 - 0.55 * j / 5) for j in range(6)]
+            _ptube(bm, pts, rs, 7)
+            prim.append((pts, rs, a))
     depth = crown_hi - crown_lo
-    a0 = rnd.uniform(0, 2 * math.pi)
-    n_ring = N - (1 if (top_lobe and N >= 6) else 0)
-    lr0 = R * lrf * (6.0 / max(N, 4)) ** 0.35
+    lr0 = R * lrf * (12.0 / max(N, 6)) ** 0.3
+    lz_m = lr0 * 0.725 * fl / 0.72 * crown_flat / 0.7
+    # tier heights: lower ring at zl, crown lobes at zt, upper ring between; the band is limited so
+    # that the tiers overlap vertically (no bare forks between stacked pads)
+    zt = crown_hi - lz_m * 0.95
+    zl = max(crown_lo + depth * z0, zt - 2.6 * lz_m)
+    zl = min(zl, crown_lo + depth * z1)
+    n_top = 1 if N < 12 else 2
+    n_up = max(2, int(round((N - n_top) * 0.38)))
+    n_low = N - n_top - n_up
+    a_low = rnd.uniform(0, 2 * math.pi); a_up = a_low + math.pi / max(n_up, 1)
+    golden = math.pi * (3 - math.sqrt(5))
     for i in range(N):
-        is_top = i >= n_ring
-        lr = lr0 * rnd.uniform(0.85, 1.12) * (0.9 if is_top else 1.0)
-        lz = lr * fl * crown_flat / 0.7
-        if is_top:
-            a = rnd.uniform(0, 2 * math.pi); rr = R * rnd.uniform(0.12, 0.3)
-            zc = crown_hi - lz * 0.95
+        flat_i = rnd.uniform(0.55, 0.9) * fl / 0.72 * crown_flat / 0.7
+        if i < n_low:
+            tier = 0
+            a = a_low + 2 * math.pi * i / n_low + rnd.uniform(-0.3, 0.3) * 2 * math.pi / n_low
+            rr = R * rnd.uniform(0.58, 0.8)
+            lr = lr0 * rnd.uniform(0.88, 1.12)
+            u = rnd.uniform(0.0, 0.2)
+        elif i < n_low + n_up:
+            tier = 1
+            j = i - n_low
+            a = a_up + 2 * math.pi * j / n_up + rnd.uniform(-0.3, 0.3) * 2 * math.pi / n_up
+            rr = R * rnd.uniform(0.35, 0.58)
+            lr = lr0 * rnd.uniform(0.9, 1.1)
+            u = rnd.uniform(0.42, 0.62)
         else:
-            a = a0 + 2 * math.pi * i / n_ring + rnd.uniform(-0.25, 0.25) * 2 * math.pi / n_ring
-            rr = R * rnd.uniform(0.6, 0.9) - lr * 0.15
-            zc = crown_lo + depth * rnd.uniform(z0, z1)
-            zc = min(zc, crown_hi - lz * 0.9)
-            if kind == 'multistem':
-                zc += rnd.uniform(-0.6, 0.6) * min(1.0, H / 4.0) * 0.5
-                zc = max(H * 0.36, min(zc, crown_hi - lz * 0.9))
+            tier = 2
+            a = rnd.uniform(0, 2 * math.pi) + golden * i
+            rr = R * rnd.uniform(0.05, 0.3)
+            lr = lr0 * rnd.uniform(0.85, 1.0)
+            u = 1.0
+        lz = lr * flat_i
+        zc = zl + (zt - zl) * u + rnd.uniform(-0.15, 0.15) * lz_m
+        if tier == 2:
+            zc = crown_hi - lz * 0.95
+        zc = min(zc, crown_hi - lz * 0.9)
+        if kind == 'multistem':
+            zc += rnd.uniform(-0.3, 0.3) * min(1.0, H / 4.0) * 0.5
+            zc = max(H * 0.4, min(zc, crown_hi - lz * 0.9))
         c = Vector((math.cos(a) * rr, math.sin(a) * rr, zc))
-        if anchors[0][1] is None:
-            p0 = anchors[0][0] - Vector((0, 0, rnd.uniform(0.0, 0.18) * max(base_h, 0.5)))
-            r0 = limb_r
-        else:   # nearest stem by azimuth
-            p0, _, r0 = min(anchors, key=lambda t: abs(math.atan2(math.sin(t[1] - a), math.cos(t[1] - a))))
-            r0 = limb_r
-        # curved scaffold limb: rises, then reaches out under the lobe to just inside it
-        end = c + Vector((0, 0, -lz * 0.35)) - Vector((c.x, c.y, 0)).normalized() * lr * 0.25 \
-            if (c.x or c.y) else c - Vector((0, 0, lz * 0.3))
-        ctrl = Vector((p0.x + (end.x - p0.x) * 0.3, p0.y + (end.y - p0.y) * 0.3, p0.z + (end.z - p0.z) * 0.75))
-        pts = []; rs = []
-        for k in range(6):
-            t = k / 5
-            q = p0 * (1 - t) ** 2 + ctrl * 2 * t * (1 - t) + end * t * t
-            q += Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.5, 0.5))) * 0.04 * R * math.sin(math.pi * t)
-            pts.append(q); rs.append(r0 * (1.0 - 0.6 * t))
-        _ptube(bm, pts, rs, 6 if kind != 'multistem' else 5)
-        # twigs into the lobe: visible through the gaps, carry the foliage
-        dd = (pts[-1] - pts[-2]).normalized()
+        if kind != 'multistem':
+            c += Vector((Vector(top).x, Vector(top).y, 0))
+        # secondary limb from the nearest primary (by azimuth), leaving it at 40-90 % of its length
+        pp, prs, _ = min(prim, key=lambda t: abs(math.atan2(math.sin(t[2] - a), math.cos(t[2] - a))))
+        ji = rnd.randint(2, len(pp) - 1)
+        p0 = pp[ji]; r0 = prs[ji] * 0.75
+        cxy = Vector((c.x, c.y, 0)); oxy = Vector((p0.x, p0.y, 0))
+        outv = (cxy - oxy).normalized() if (cxy - oxy).length > 1e-4 else Vector((math.cos(a), math.sin(a), 0))
+        end = c - Vector((0, 0, lz * 0.3)) - outv * lr * 0.2
+        if (end - p0).length > lr * 0.2:
+            ctrl = p0.lerp(end, 0.5) + Vector((0, 0, 0.15 * (end - p0).length))
+            pts = _bez(p0, ctrl, end, 3, rnd, 0.02 * R)
+            rs = [r0 * (1.0 - 0.5 * k / 3) for k in range(4)]
+            _ptube(bm, pts, rs, 5)
+            dd = (pts[-1] - pts[-2]).normalized()
+            rend = rs[-1]
+        else:
+            end = p0; dd = (end - pp[ji - 1]).normalized(); rend = r0
         tips = []
-        _grow(bm, pts[-1], (dd + Vector((0, 0, 0.25))).normalized(), lr * 0.5, rs[-1] * 0.8, 1, rnd, tips,
-              kids=(2, 3), spread=0.75, decay=0.6, wob=0.25, segs=4, nseg=3)
-        # the lobe itself: a flattened main mass with 3-5 offset sub-clouds (ragged, drooping
-        # outline rather than a ball); the outward sub-clouds hang a little lower
-        f_ = fl * crown_flat / 0.7
-        blobs.append((c, (lr * 0.78, lr * 0.78 * rnd.uniform(0.85, 1.1), lz * 0.8)))
-        out_ = Vector((c.x, c.y, 0)).normalized() if (c.x or c.y) else Vector((1, 0, 0))
-        ns_ = rnd.randint(3, 5)
+        _grow(bm, end, (dd + Vector((0, 0, 0.3))).normalized(), lr * 0.55, rend * 0.8, 1, rnd, tips,
+              kids=(2, 3), spread=0.8, decay=0.6, wob=0.25, segs=4, nseg=3)
+        # the lobe: a flattened main mass, 2-4 sub-lobes (0.4x) on its surface, outward ones hanging lower
+        blobs.append((c, (lr * 0.82, lr * 0.82 * rnd.uniform(0.85, 1.12), lz * 0.82)))
+        out_ = cxy.normalized() if cxy.length > 1e-4 else Vector((1, 0, 0))
+        ns_ = rnd.randint(2, 4)
         b0 = rnd.uniform(0, 2 * math.pi)
         for k in range(ns_):
-            ang = b0 + 2 * math.pi * k / ns_ + rnd.uniform(-0.5, 0.5)
-            o = Vector((math.cos(ang), math.sin(ang), 0)) * lr * rnd.uniform(0.38, 0.68)
-            o.z = lz * rnd.uniform(-0.35, 0.3) - 0.25 * lz * max(0.0, o.normalized().dot(out_))
-            sr_ = lr * rnd.uniform(0.42, 0.6)
-            blobs.append((c + o, (sr_, sr_ * rnd.uniform(0.85, 1.1), sr_ * f_ * rnd.uniform(0.8, 1.05))))
-        lobes.append((c, lr * 1.25, fl * crown_flat / 0.7))
+            ang = b0 + 2 * math.pi * k / ns_ + rnd.uniform(-0.6, 0.6)
+            el = rnd.uniform(-0.35, 0.75)
+            dvec = Vector((math.cos(ang) * math.cos(el), math.sin(ang) * math.cos(el), math.sin(el) * flat_i))
+            o = dvec * lr * rnd.uniform(0.62, 0.8)
+            o.z -= 0.2 * lz * max(0.0, Vector((dvec.x, dvec.y, 0)).normalized().dot(out_))
+            sr_ = lr * rnd.uniform(0.36, 0.46)
+            blobs.append((c + o, (sr_, sr_ * rnd.uniform(0.85, 1.12), sr_ * rnd.uniform(0.6, 0.95))))
+        lobes.append((c, lr * 1.2, flat_i))
     return blobs, lobes
 
 
@@ -1871,15 +2075,18 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     Crowns are smooth-shaded subdivision-3 cores; the old faceted low-poly crowns are gone.
 
     tuft_scale ('pine', 'stone_pine'): size of the needle tufts / umbrella pads relative to the
-      default (1.0 = unchanged look). ~1.6-1.8 gives full hero pines (pine tufts 0.17-0.29 R, a
-      fuller core and denser needle cards) instead of 'niwaki' pom-poms on bare twigs. The card
-      budget grows with it (max_cards default 8000*tuft_scale).
-    crown: None / 'solid' (default, unchanged) | 'lobed' -- open crown for 'broadleaf', 'acacia',
-      'olive', 'sycomore_fig', 'white_poplar' and 'multistem': `lobes` (default 5-8) separated
-      foliage masses on a shell at 0.6-0.9 R around an empty core, each reached by a visible
-      scaffold limb (multistem: 3-5 stems from the ground), with sky gaps between them and inner /
-      underside darkening per lobe. Plane trees, pomegranates, sycomores, oaks and figs stop reading
-      as topiary domes. Card count stays at or below the solid crown's (same card_density).
+      default. r5 default pines already have overlapping 0.22-0.32 R tufts on short (<= 0.55 R)
+      branches and stone pines a dense four-ring umbrella; tuft_scale now scales tufts by
+      tuft_scale**0.25 (1.7 -> +14 %) and needle density by sqrt. The card budget grows with it
+      (max_cards default 8000*tuft_scale).
+    crown: None / 'solid' (default, unchanged) | 'lobed' -- natural crown for 'broadleaf', 'acacia',
+      'olive', 'sycomore_fig', 'white_poplar' and 'multistem': `lobes` (default 9-14; r4 counts below
+      9 are read as 1.5x) OVERLAPPING foliage lobes (radius 0.25-0.35 R, centres 0.35-0.8 R in a lower
+      ring, an upper ring and 1-2 crown lobes, vertically overlapping), each with 2-4 sub-lobes and a
+      flattening jittered 0.55-0.9, fed by secondary limbs off 3-6 primary scaffold limbs (multistem:
+      3-5 stems from the ground); 25 % of the leaf cards scatter just outside the lobe skin, 10 %
+      inside it; inner / underside darkening per lobe. Plane trees, pomegranates, sycomores, oaks and
+      figs read as ragged merged masses with limbs visible beneath, not topiary balls on forks.
     leaf_shape: override the leaf-card shape ('leaf', 'leaf6', 'round', 'lobed', 'needle', 'spray',
       'blade'); e.g. leaf_shape='lobed' for plane / fig / vine leaves.
     far_lod: far-distance variant (see _far_tree): one solid, slightly irregular crown mass,
@@ -2003,7 +2210,15 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         for (p, dd, r) in tips:
             rad = R * rnd.uniform(0.26, 0.4)
             blobs.append((p + Vector((0, 0, rad * 0.25)), (rad, rad * rnd.uniform(0.8, 1.1), rad * crown_flat * 0.75)))
-        card.update(size=float(np.clip(0.05 * R, 0.1, 0.28)), elong=0.24, droop=0.2)
+            # r5: a second, lower mass back along the twig toward its fork, so neighbouring pads merge into
+            # a ragged crown instead of separate cushions on bare twigs
+            hd = Vector((dd.x, dd.y, 0))
+            hd = hd.normalized() if hd.length > 1e-4 else Vector((1, 0, 0))
+            r2 = rad * rnd.uniform(0.7, 0.85)
+            blobs.append((p - hd * rad * rnd.uniform(0.6, 0.85) + Vector((0, 0, -rad * 0.1)),
+                          (r2, r2 * rnd.uniform(0.85, 1.1), r2 * crown_flat * rnd.uniform(0.75, 1.0))))
+        card.update(size=float(np.clip(0.05 * R, 0.1, 0.28)), elong=0.24, droop=0.2, outer=0.22, inner=0.08,
+                    outer_dist=0.08 * R, inner_dist=0.08 * R)
         leaf_m = leaf_two_tone(ml, '#A9AF9A', 0.3) if ml is not None else ml
         dsp = 0.35 if disp is None else disp
 
@@ -2019,34 +2234,44 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
             trs.append(trunk_r * (1.15 - 0.85 * t))
         _ptube(bm, tpts, trs, 8)
         tips = []; nodes = []
-        nb = rnd.randint(7, 10)
+        nb = rnd.randint(8, 11)
         ga = rnd.uniform(0, 6.28)
         for b in range(nb):
-            hf = 0.38 + 0.55 * (b + rnd.uniform(-0.3, 0.3)) / nb
-            i0 = min(nt_, int(hf / 0.78 * nt_ + 0.5)) if hf < 0.78 else nt_
+            hf = 0.4 + 0.52 * (b + rnd.uniform(-0.3, 0.3)) / nb
             p0 = tpts[min(nt_, max(1, int(hf / 0.78 * nt_)))]
             a = ga + b * 2.4 + rnd.uniform(-0.3, 0.3)
-            elev = rnd.uniform(0.35, 0.85)
+            elev = rnd.uniform(0.3, 0.8)
             d = Vector((math.cos(a), math.sin(a), elev))
-            L = R * rnd.uniform(0.6, 0.95) * (1.1 - 0.4 * (hf - 0.4))
-            _grow(bm, p0, d, L, trunk_r * (0.42 - 0.2 * hf), 1, rnd, tips, kids=(2, 3), spread=0.5, decay=0.55,
-                  wob=0.22, rise=0.02, segs=5, nodes=nodes)
+            # short branches (<= 0.55 R overall): the tufts, not bare twigs, make the silhouette
+            L = R * rnd.uniform(0.34, 0.44) * (1.1 - 0.4 * (hf - 0.4))
+            _grow(bm, p0, d, L, trunk_r * (0.42 - 0.2 * hf), 1, rnd, tips, kids=(2, 3), spread=0.55, decay=0.55,
+                  wob=0.22, rise=0.03, segs=5, nodes=nodes)
         # leader fork at the top
         for k in range(2):
             a = rnd.uniform(0, 6.28)
-            _grow(bm, tpts[-1], Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 1.0)), H * 0.12, trunk_r * 0.3, 1, rnd,
+            _grow(bm, tpts[-1], Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 1.0)), H * 0.1, trunk_r * 0.3, 1, rnd,
                   tips, kids=(1, 2), spread=0.5, decay=0.6, wob=0.2, segs=5, nodes=nodes)
-        # needle tufts: on the outer part of each twig, in loose tiers
-        pts = [(p, dd) for p, dd, _ in tips] + [(p, dd) for p, dd, dep in nodes if dep == 0 and rnd.random() < 0.9]
-        for (p, dd) in pts:
-            rad = R * rnd.uniform(0.1, 0.17) * tuft_scale
-            off = Vector((dd.x, dd.y, 0)) * rad * 0.4
-            z = p.z + rad * 0.2
-            blobs.append((Vector((p.x, p.y, z)) + off, (rad, rad * rnd.uniform(0.8, 1.1), rad * 0.55 * crown_flat / 0.7)))
+        # needle tufts (0.22-0.32 R): one on each twig tip with 1-2 overlapping side tufts, so each
+        # branch ends in a merged ragged pad rather than a ball on a stick
+        ts_ = tuft_scale ** 0.25
+        for (p, dd, _) in tips:
+            rad = R * rnd.uniform(0.22, 0.32) * ts_
+            hd = Vector((dd.x, dd.y, 0))
+            hd = hd.normalized() if hd.length > 1e-4 else Vector((1, 0, 0))
+            c0 = Vector((p.x, p.y, p.z + rad * 0.15)) + hd * rad * 0.2
+            fz = 0.5 * crown_flat / 0.7
+            blobs.append((c0, (rad, rad * rnd.uniform(0.8, 1.1), rad * fz * rnd.uniform(0.85, 1.15))))
+            for k in range(rnd.randint(1, 2)):
+                side = Vector((-hd.y, hd.x, 0)) * rnd.choice((-1, 1))
+                o = (side * rnd.uniform(0.35, 0.6) - hd * rnd.uniform(0.2, 0.5)) * rad
+                o.z = rnd.uniform(-0.25, 0.1) * rad
+                r2 = rad * rnd.uniform(0.6, 0.8)
+                blobs.append((c0 + o, (r2, r2 * rnd.uniform(0.8, 1.1), r2 * fz * rnd.uniform(0.85, 1.2))))
         card.update(shape='needle', size=float(np.clip(0.12 * R, 0.28, 0.65)) * tuft_scale ** 0.5, elong=0.09,
-                    droop=0.05, spread=1.0, density=3.0 * tuft_scale ** 0.5)
-        dsp = 0.25 if disp is None else disp
-        noise = 0.4
+                    droop=0.05, spread=1.0, density=4.5 * tuft_scale ** 0.5, outer=0.2, inner=0.08,
+                    outer_dist=0.09 * R, inner_dist=0.08 * R)
+        dsp = max(0.25, 0.07 * R) if disp is None else disp
+        noise = max(0.4, 0.1 * R)
 
     elif kind == 'stone_pine':
         lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * rnd.uniform(0.03, 0.12)
@@ -2064,18 +2289,25 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         zc = top.z + (H - cb) * 0.7
         cx, cy = top.x, top.y
         rz = max(0.5, (H - cb) * 0.2) * crown_flat / 0.7
-        rings = [(0.0, 1, 0.45), (0.42, rnd.randint(6, 8), 0.36), (0.78, rnd.randint(10, 13), 0.3)]
-        for (rf, cnt, rs_) in rings:
+        # dense umbrella: four overlapping rings of flattened pads (centre, inner, outer, a lower ragged
+        # rim) so the canopy reads as one domed, frayed mat instead of a ring of balls
+        tsf = 1.0 + 0.25 * (tuft_scale - 1.0)
+        rings = [(0.0, 1, 0.36, 0.0), (0.36, rnd.randint(6, 8), 0.3, 0.05), (0.66, rnd.randint(11, 13), 0.26, 0.2),
+                 (0.88, rnd.randint(16, 19), 0.2, 0.3)]
+        for (rf, cnt, rs_, drop) in rings:
+            a0r = rnd.uniform(0, 2 * math.pi)
             for k in range(cnt):
-                a = 2 * math.pi * k / cnt + rnd.uniform(-0.2, 0.2)
-                rr = rf * R * rnd.uniform(0.9, 1.05)
-                rad = R * rs_ * rnd.uniform(0.85, 1.1) * (1.0 + 0.25 * (tuft_scale - 1.0))
-                blobs.append((Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, zc + rnd.uniform(-0.1, 0.15) * rz - 0.25 * rf * rz)),
-                              (rad, rad, rz * rnd.uniform(0.85, 1.1))))
+                a = a0r + 2 * math.pi * k / cnt + rnd.uniform(-0.25, 0.25) * 2 * math.pi / cnt
+                rr = rf * R * rnd.uniform(0.8, 1.08)
+                rad = R * rs_ * rnd.uniform(0.7, 1.3) * tsf
+                z = zc + rnd.uniform(-0.3, 0.25) * rz - drop * rz - 0.15 * rf * rf * rz
+                blobs.append((Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, z)),
+                              (rad, rad * rnd.uniform(0.85, 1.1), rz * rnd.uniform(0.8, 1.05) * (0.7 if rf > 0.8 else 1.0))))
         card.update(shape='needle', size=float(np.clip(0.08 * R, 0.25, 0.55)) * tuft_scale ** 0.25, elong=0.08,
-                    droop=0.0, spread=0.9, density=2.2 * tuft_scale ** 0.5)
-        dsp = 0.25 if disp is None else disp
-        noise = 0.5
+                    droop=0.0, spread=0.9, density=3.2 * tuft_scale ** 0.5, outer=0.25, inner=0.05,
+                    outer_dist=0.07 * R, inner_dist=0.05 * R)
+        dsp = max(0.25, 0.06 * R) if disp is None else disp
+        noise = max(0.5, 0.15 * R)
 
     elif kind == 'tamarisk':
         sr = min(trunk_r, 0.03 * H + 0.03)
@@ -2187,10 +2419,10 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     if lobed:
         blobs, lobes_info = _lobed_scaffold(bm, rnd, kind, top if kind != 'multistem' else None, H, R,
                                             base_h if kind != 'multistem' else 0.0, trunk_r, crown_flat, lobes)
-        lr_m = float(np.mean([l[1] for l in lobes_info])) / 1.25
+        lr_m = float(np.mean([l[1] for l in lobes_info])) / 1.2
         dsp = min(dsp, 0.22 * lr_m) if disp is None else disp
         noise = 0.45 * lr_m
-        card['density'] *= 1.35            # same leaf budget on less crown surface
+        card['density'] *= 1.6             # same leaf budget on the culled (union) crown surface
     tr = bm_to_obj(name + '_t', bm, mt, smooth=True)
     shrink = ({'multistem': 0.8, 'olive': 0.8, 'tamarisk': 0.8, 'pine': 0.55,
                'stone_pine': 0.78}.get(kind, 0.88)) if cards else 1.0
@@ -2200,12 +2432,22 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         shrink = 0.55 + 0.1 * min(1.0, (tuft_scale - 1.0) / 0.7)       # fuller tuft cores, kept under the needles
     if leaf_shape:
         card['shape'] = leaf_shape
-    cr = _crown(name, [(c, (r[0] * shrink, r[1] * shrink, r[2] * shrink)) for c, r in blobs], leaf_m, dsp * shrink, noise)
+    cull = lobed or kind in ('pine', 'stone_pine', 'olive')
+    cr = _crown(name, [(c, (r[0] * shrink, r[1] * shrink, r[2] * shrink)) for c, r in blobs], leaf_m, dsp * shrink,
+                noise, cull=cull)
     _set_const_ao(cr, core_ao)
     if cards:
         sz = leaf_size or card['size']
+        scat = {}
+        if lobed:
+            lr_m = float(np.mean([l[1] for l in lobes_info])) / 1.2
+            scat = dict(outer=LOBE_OUTER, outer_dist=0.3 * lr_m + (1 - shrink) * lr_m, inner=LOBE_INNER,
+                        inner_dist=0.45 * lr_m)
+        elif 'outer' in card:
+            scat = dict(outer=card['outer'], outer_dist=card['outer_dist'], inner=card.get('inner', 0.0),
+                        inner_dist=card.get('inner_dist'))
         cr = leafify(cr, leaf_m, None, sz, seed + 1, elong=card['elong'], shape=card['shape'], droop=card['droop'],
-                     density=card_density * card['density'], max_cards=max_cards, spread=card['spread'])
+                     density=card_density * card['density'], max_cards=max_cards, spread=card['spread'], **scat)
         if bloom_m is not None and bloom:
             if kind == 'tamarisk':
                 cr = leafify(cr, leaf_m, int(max_cards * 0.22 * card_density), sz * 0.8, seed + 2, elong=0.12,
@@ -2930,11 +3172,120 @@ def set_hand(root, side, shape='mitten', roll=0.0):
     return ob
 
 
+def _jaw_and_neck(torso, s):
+    """Post-shape the applied torso skin: widen the lower third of the head (jaw angle, x1.08 at
+    z 1.53-1.57, fading out above and below) without touching the chin point."""
+    me = torso.data
+    n = len(me.vertices)
+    co = np.empty(n * 3, dtype=np.float64); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    z = co[:, 2] / s
+    y = co[:, 1] / s
+    w = np.clip(1.0 - np.abs(z - 1.55) / 0.045, 0.0, 1.0) * np.clip((y + 0.04) / 0.03, 0.0, 1.0)
+    co[:, 0] *= 1.0 + 0.08 * w
+    me.vertices.foreach_set('co', co.ravel())
+    me.update()
+
+
+WAIST_Z = 1.0             # waist pivot height (x s): lean_deg / set_lean bend the figure here
+_WAIST_BLEND = (0.94, 1.1)  # torso and garments blend from the legs (below) to the waist pivot (above)
+
+
+def waist(root):
+    """The waist pivot empty of a make_person figure (None for figures from an older toolkit).
+    Its rotation_euler.x (+ = forward) bends torso, arms and head; the legs stay planted. Animate it
+    (e.g. a rower's stroke) after calling set_lean(root, deg) once so the body is hooked to it."""
+    nm = root.get('waist')
+    return bpy.data.objects.get(nm) if nm else None
+
+
+def _waist_hooks(root):
+    """Hook every mesh that spans the waist (torso, garments, belts, shawls) to the waist pivot:
+    vertex weights blend 0 -> 1 over _WAIST_BLEND (x s). Lazy and idempotent (figures that never lean
+    carry no hooks)."""
+    wst = waist(root)
+    if wst is None or root.get('tk_waist_hooked'):
+        return wst
+    s = root.get('s', 1.0)
+    z0, z1 = _WAIST_BLEND[0] * s, _WAIST_BLEND[1] * s
+    w_rest = Matrix.Translation(wst.location)
+    for ob in list(root.children):
+        if ob.type != 'MESH' or ob.get('tk_waist_hooked'):
+            continue
+        me = ob.data
+        n = len(me.vertices)
+        if n == 0:
+            continue
+        co = np.empty(n * 3, dtype=np.float64); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+        g_m = ob.matrix_basis.copy()
+        if g_m != Matrix.Identity(4):
+            co = (np.array(g_m) @ np.c_[co, np.ones(n)].T).T[:, :3]
+        z = co[:, 2]
+        if z.max() <= z0:
+            continue
+        t = np.clip((z - z0) / (z1 - z0), 0.0, 1.0)
+        w = t * t * (3 - 2 * t)
+        vg = ob.vertex_groups.new(name='waist')
+        for wv in np.unique(np.round(w, 3)):
+            if wv <= 0.001:
+                continue
+            idx = np.nonzero(np.round(w, 3) == wv)[0].tolist()
+            vg.add(idx, float(wv), 'REPLACE')
+        hm = ob.modifiers.new('waist', 'HOOK')
+        hm.object = wst; hm.vertex_group = vg.name; hm.falloff_type = 'NONE'
+        hm.matrix_inverse = w_rest.inverted() @ g_m
+        try:
+            ob.modifiers.move(len(ob.modifiers) - 1, 0)        # before solidify / hem hooks
+        except Exception:
+            pass
+        ob['tk_waist_hooked'] = 1
+    root['tk_waist_hooked'] = 1
+    return wst
+
+
+STANCES = ('square', 'brace', 'stride')
+
+
+def set_stance(root, stance='brace', side='L'):
+    """Static leg set-up for leaning figures. 'square' (both legs straight), 'brace' (front leg `side`
+    forward with the knee bent 0.3 rad, rear leg 0.25 rad back: hauling, pounding, pushing),
+    'stride' (a mid-step). Walkers get their legs from walk(), which overrides this."""
+    i = _side_idx(side)
+    hips = [bpy.data.objects[n] for n in root['limbs'][:2]]
+    kns = [bpy.data.objects[n] for n in root.get('knees', [])]
+    front, rear = (i, 1 - i)
+    val = {'square': ((0.0, 0.0), (0.0, 0.0)), 'brace': ((-0.3, 0.3), (0.25, 0.04)),
+           'stride': ((-0.32, 0.12), (0.28, 0.1))}
+    if stance not in val:
+        raise ValueError('stance must be one of %s, not %r' % (', '.join(STANCES), stance))
+    (hf, kf), (hr, kr) = val[stance]
+    for leg, (h_, k_) in ((front, (hf, kf)), (rear, (hr, kr))):
+        _clear_rot_anim(hips[leg]); hips[leg].rotation_euler.x = h_
+        if kns:
+            _clear_rot_anim(kns[leg]); kns[leg].rotation_euler.x = k_
+    return root
+
+
+def set_lean(root, deg, stance=None, side='L'):
+    """Bend a make_person figure forward by deg at the waist pivot (WAIST_Z = 1.0*s): torso, arms,
+    head and anything held follow; the legs stay planted. Negative leans back. stance: None (legs
+    unchanged) | 'square' | 'brace' | 'stride' (see set_stance). Returns the waist empty."""
+    wst = _waist_hooks(root)
+    if wst is None:              # old figure: fall back to tipping the whole figure
+        root['lean'] = math.radians(deg)
+        root.rotation_euler.x = math.radians(deg)
+        return None
+    wst.rotation_euler.x = math.radians(deg)
+    root['waist_lean'] = math.radians(deg)
+    if stance:
+        set_stance(root, stance, side)
+    return wst
+
+
 def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8DA', cloth2=None,
                 hair='#1A1410', headgear=None, headgear_color=None, female=False, mats_cache=None,
                 collection=None, beard=None, seed=0, cloak_color=None, collar_color=None, belt_color=None,
                 hair_style=None, sandals=False, pose=None, hands=True, head_shawl=None,
-                shawl_color=None, fringe_color=None, sandal_color='#3A2A1C'):
+                shawl_color=None, fringe_color=None, sandal_color='#3A2A1C', helmet_style=None):
     """Articulated figure (front = -Y). Returns a root empty; children: body meshes and limb pivots.
 
     Hierarchy: root -> hip pivots (name_hipPL/R; thigh) -> knee pivots (name_kneeL/R; shin, foot, sandal)
@@ -2953,6 +3304,11 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
               flat beret) | tiara_persian (tall soft cap with lappets) | babylonian_king (tall tapering
               cap, dome top, back ribbons) | fillet (headband) | wig | helmet |
               polos (tall cylindrical crown: for GODDESSES / cult images, not priests)
+    helmet_style (headgear='helmet'): 'conical' (Assyrian / Neo-Babylonian pointed bronze helmet: base
+              z 1.60*s, r 0.118*s, 0.21*s high, slightly ogival, 0.012*s brow rim; the hair is trimmed to
+              its nape curls) | 'bowl' (round bowl, the old helmet; Greek). Default: 'conical' for
+              curled_babylonian hair or the babylonian garment, else 'bowl'. Without headgear_color the
+              helmet is bronze (#8C6A3A, metallic).
     head_shawl: colour -> open head-shawl over crown and back, falling to the shoulders, face open.
     hair_style: None (default dome; women get a back mass) | shaved | cropped | long |
                 curled_babylonian (shoulder length, curled ends; men also get a long square beard
@@ -2964,6 +3320,8 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     Long garments (hem below 0.3*s: chiton, himation, robe, babylonian, long_kilt, sheath) record
     root['hem'] / root['skirts']; walk() then shortens the stride and hooks the lower skirt to the
     knees so legs do not poke through the cloth.
+    Waist: root['waist'] (W.waist(root)) is an empty at WAIST_Z*s carrying the shoulder pivots and the
+    head; set_lean(root, deg, stance) bends the figure there with the legs planted.
     pose: None/'arms_down' | 'arm_forward' | 'hand_on_hip' | 'raised' | 'greet' (static pose, set
           before bake_person, using the 'L' arm = anatomical right; set_pose(root, pose, side) for the
           other arm; walk() replaces these arm poses with its swing).
@@ -2991,25 +3349,39 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         o.parent = parent or root; parts.append(o)
         return o
     # --- torso graph (skin modifier, branching) ---
+    # r5 body: the neck base sits at 1.46, the trapezius slopes from it to the acromion (1.40) through
+    # trap nodes, the neck is thicker (~0.048 visible), the chest a little wider at the lats (no gap to
+    # the arm), and the jaw is widened below (jaw angle) after the skin is applied.
     J = {
-        'pelvis': (0, 0, 0.93), 'waist': (0, 0.005, 1.08), 'chest': (0, 0.0, 1.27), 'neckb': (0, 0.01, 1.44),
-        'neck': (0, 0.012, 1.5), 'head': (0, 0.0, 1.6), 'crown': (0, 0.01, 1.68), 'chin': (0, -0.05, 1.53),
-        'shL': (-0.175 * fw, 0.01, 1.42), 'shR': (0.175 * fw, 0.01, 1.42),
+        'pelvis': (0, 0, 0.93), 'waist': (0, 0.005, 1.08), 'chest': (0, 0.0, 1.27), 'neckb': (0, 0.014, 1.455),
+        'neck': (0, 0.02, 1.51), 'head': (0, 0.0, 1.6), 'crown': (0, 0.01, 1.68), 'chin': (0, -0.05, 1.53),
+        'trapL': (-0.095 * fw, 0.016, 1.445), 'trapR': (0.095 * fw, 0.016, 1.445),
+        'shL': (-0.17 * fw, 0.012, 1.405), 'shR': (0.17 * fw, 0.012, 1.405),
         'hipL': (-0.085 * hipw, 0, 0.9), 'hipR': (0.085 * hipw, 0, 0.9),
     }
     R = {
-        'pelvis': (0.13 * hipw, 0.095), 'waist': (0.115 * (1.0 if not female else 0.92), 0.085), 'chest': (0.14 * fw, 0.1),
-        'neckb': (0.07, 0.065), 'neck': (0.05, 0.05), 'head': (0.085, 0.1), 'crown': (0.075, 0.085), 'chin': (0.045, 0.04),
-        'shL': (0.06, 0.06), 'shR': (0.06, 0.06), 'hipL': (0.08, 0.08), 'hipR': (0.08, 0.08),
+        'pelvis': (0.13 * hipw, 0.095), 'waist': (0.115 * (1.0 if not female else 0.92), 0.085),
+        'chest': (0.15 * fw, 0.105), 'neckb': (0.072, 0.066), 'neck': (0.056, 0.054), 'head': (0.085, 0.1),
+        'crown': (0.075, 0.085), 'chin': (0.045, 0.04), 'trapL': (0.058, 0.052), 'trapR': (0.058, 0.052),
+        'shL': (0.058, 0.058), 'shR': (0.058, 0.058), 'hipL': (0.08, 0.08), 'hipR': (0.08, 0.08),
     }
     keys = list(J.keys())
     E = [('pelvis', 'waist'), ('waist', 'chest'), ('chest', 'neckb'), ('neckb', 'neck'), ('neck', 'head'),
-         ('head', 'crown'), ('head', 'chin'), ('neckb', 'shL'), ('neckb', 'shR'), ('pelvis', 'hipL'), ('pelvis', 'hipR')]
+         ('head', 'crown'), ('head', 'chin'), ('neckb', 'trapL'), ('neckb', 'trapR'), ('trapL', 'shL'),
+         ('trapR', 'shR'), ('pelvis', 'hipL'), ('pelvis', 'hipR')]
     verts = [tuple(c * s for c in J[k]) for k in keys]
     edges = [(keys.index(a), keys.index(b)) for a, b in E]
     radii = [(R[k][0] * s, R[k][1] * s) for k in keys]
     torso = _skin_obj(name + '_torso', verts, edges, radii, m_skin, 1, collection)
+    apply_modifiers(torso)
+    _jaw_and_neck(torso, s)
     torso.parent = root; parts.append(torso)
+    # ears: small flattened ellipsoids at the sides of the head, a little behind its centre
+    bme = bmesh.new()
+    for side in (-1, 1):
+        _ell(bme, (side * 0.067 * s, 0.016 * s, 1.588 * s), (0.011 * s, 0.019 * s, 0.028 * s), 8,
+             Matrix.Rotation(side * 0.35, 4, 'Z'))
+    add(bme, m_skin, '_ears')
     # nose (tiny wedge) for facial readability in close shots
     bmn = bmesh.new()
     bmesh.ops.create_cone(bmn, segments=4, radius1=0.016 * s, radius2=0.004 * s, depth=0.04 * s,
@@ -3017,6 +3389,9 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     add(bmn, m_skin, '_nose')
     # --- hair ---
     hs = hair_style
+    if headgear == 'helmet' and helmet_style is None:
+        helmet_style = 'conical' if (hs == 'curled_babylonian' or garment == 'babylonian') else 'bowl'
+    helm_conical = headgear == 'helmet' and helmet_style == 'conical'
     bmh = bmesh.new()
     def dome(scl=1.0, dz=0.0):
         bmesh.ops.create_uvsphere(bmh, u_segments=14, v_segments=8, radius=0.098 * s * scl,
@@ -3033,6 +3408,15 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         _ell(bmh, (0, 0.062 * s, 1.47 * s), (0.1 * s, 0.062 * s, 0.2 * s), 12)
         for side in (-1, 1):   # locks falling in front of the shoulders
             _ell(bmh, (side * 0.085 * s, 0.03 * s, 1.47 * s), (0.03 * s, 0.04 * s, 0.13 * s), 8)
+    elif hs == 'curled_babylonian' and helm_conical:
+        # under the conical helmet only the curled ends show: a short back mass and the nape rows
+        _ell(bmh, (0, 0.05 * s, 1.5 * s), (0.098 * s, 0.075 * s, 0.085 * s), 12)
+        for row, (zz, n_, rr) in enumerate(((1.43, 9, 0.083), (1.47, 8, 0.088))):
+            for k in range(n_):
+                a = math.pi * (0.1 + 0.8 * (k + 0.5 * row) / (n_ - 1 + 0.5 * row))
+                ca, sa = math.cos(a), math.sin(a)
+                _ell(bmh, (rr * ca * s, (0.05 + 0.07 * sa) * s, zz * s), (0.034 * s, 0.02 * s, 0.03 * s), 8,
+                     Matrix.Rotation(math.atan2(-ca, sa), 4, 'Z'))
     elif hs == 'curled_babylonian':
         dome()
         _ell(bmh, (0, 0.045 * s, 1.5 * s), (0.105 * s, 0.085 * s, 0.115 * s), 12)
@@ -3096,7 +3480,10 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         add(bmb, m_hair, '_beard')
     # --- headgear ---
     if headgear:
-        hc = M('hg', headgear_color or (hair if headgear == 'wig' else cloth), 0.75)
+        if headgear == 'helmet' and headgear_color is None:
+            hc = M('hg', '#8C6A3A', 0.35, metal=1.0)
+        else:
+            hc = M('hg', headgear_color or (hair if headgear == 'wig' else cloth), 0.75)
         bmg = bmesh.new()
         hz = 1.6 * s
         if headgear == 'cap':
@@ -3150,6 +3537,23 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         elif headgear == 'wig':   # Egyptian short wig: slightly bouffant, covers ears
             bmesh.ops.create_uvsphere(bmg, u_segments=14, v_segments=8, radius=0.112 * s,
                                       matrix=Matrix.Translation((0, 0.025 * s, hz + 0.02 * s)) @ Matrix.Diagonal((1.08, 1.05, 1.0, 1)))
+        elif headgear == 'helmet' and helmet_style == 'conical':
+            # pointed bronze helmet sitting ON the hair: base 1.60*s, r 0.118*s, 0.21*s high, ogival
+            prof = [(0.0, 0.118), (0.05, 0.113), (0.1, 0.098), (0.14, 0.076), (0.175, 0.048), (0.2, 0.018), (0.21, 0.0)]
+            rings = []
+            for zz, rr in prof:
+                rings.append([bmg.verts.new((rr * math.cos(2 * math.pi * k / 18) * s,
+                                             (0.012 + rr * 1.04 * math.sin(2 * math.pi * k / 18)) * s, (1.6 + zz) * s))
+                              for k in range(18)])
+            for a, b in zip(rings, rings[1:]):
+                for k in range(18):
+                    bmg.faces.new((a[k], a[(k + 1) % 18], b[(k + 1) % 18], b[k]))
+            bmesh.ops.remove_doubles(bmg, verts=bmg.verts, dist=1e-6)
+            bmg.faces.new(list(reversed(rings[0])))
+            # brow rim band
+            bmesh.ops.create_cone(bmg, segments=18, radius1=0.123 * s, radius2=0.121 * s, depth=0.012 * s,
+                                  matrix=Matrix.Translation((0, 0.012 * s, 1.606 * s)) @ Matrix.Diagonal((1, 1.04, 1, 1)),
+                                  cap_ends=False)
         elif headgear == 'helmet':
             bmesh.ops.create_uvsphere(bmg, u_segments=14, v_segments=8, radius=0.108 * s,
                                       matrix=Matrix.Translation((0, 0.01 * s, hz + 0.04 * s)) @ Matrix.Diagonal((1, 1.05, 1.15, 1)))
@@ -3335,11 +3739,12 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         th_.parent = piv
         kn = bpy.data.objects.new(name + '_knee' + sd, None); link(kn, collection)
         kn.parent = piv; kn.location = (0, -0.005 * s, -0.43 * s)
-        sv = [(0, 0, 0.045 * s), (0, 0.006 * s, -0.2 * s), (0, 0.015 * s, -0.4 * s), (0, -0.04 * s, -0.442 * s),
-              (0, -0.105 * s, -0.447 * s), (0, 0.032 * s, -0.44 * s)]
-        sh_ = _skin_obj(name + '_shin' + sd, sv, [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)],
-                        [(0.048 * s, 0.05 * s), (0.044 * s, 0.047 * s), (0.032 * s, 0.034 * s), (0.036 * s, 0.022 * s),
-                         (0.036 * s, 0.016 * s), (0.026 * s, 0.024 * s)], m_skin, 1, collection)
+        # shin with a calf swell (0.05*s, biased to the back) and a slim ankle
+        sv = [(0, 0, 0.045 * s), (0, 0.012 * s, -0.11 * s), (0, 0.008 * s, -0.24 * s), (0, 0.015 * s, -0.4 * s),
+              (0, -0.04 * s, -0.442 * s), (0, -0.105 * s, -0.447 * s), (0, 0.032 * s, -0.44 * s)]
+        sh_ = _skin_obj(name + '_shin' + sd, sv, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (3, 6)],
+                        [(0.047 * s, 0.049 * s), (0.05 * s, 0.056 * s), (0.04 * s, 0.042 * s), (0.031 * s, 0.033 * s),
+                         (0.036 * s, 0.022 * s), (0.036 * s, 0.016 * s), (0.026 * s, 0.024 * s)], m_skin, 1, collection)
         sh_.parent = kn
         if sandals:
             bms = bmesh.new()
@@ -3355,15 +3760,32 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         piv2 = bpy.data.objects.new(name + '_shP' + sd, None); link(piv2, collection)
         piv2.parent = root; piv2.location = (side * 0.185 * fw * s, 0.01 * s, 1.415 * s)
         sleeve = garment == 'robe'
-        ua = _skin_obj(name + '_arm' + sd, [(0, 0, 0), (side * 0.025 * s, 0.01 * s, -0.29 * s), (side * 0.028 * s, 0.011 * s, -0.33 * s)],
-                       [(0, 1), (1, 2)], [(0.05 * s, 0.05 * s), (0.037 * s, 0.037 * s), (0.034 * s, 0.034 * s)],
+        # upper arm tapers 0.045 -> 0.034 (biceps a little forward), hanging close to the torso
+        # the deltoid is the top of the arm's skin chain (a 0.055 swell just below the pivot, tucked into
+        # the torso's shoulder), so arm and trunk read as one mass without a ledge
+        ua = _skin_obj(name + '_arm' + sd, [(0, 0, -0.005 * s), (side * 0.004 * s, 0.003 * s, -0.06 * s),
+                                            (side * 0.012 * s, 0.002 * s, -0.14 * s),
+                                            (side * 0.025 * s, 0.01 * s, -0.29 * s), (side * 0.028 * s, 0.011 * s, -0.33 * s)],
+                       [(0, 1), (1, 2), (2, 3), (3, 4)],
+                       [(0.046 * s, 0.046 * s), (0.048 * s, 0.047 * s), (0.043 * s, 0.045 * s), (0.034 * s, 0.035 * s),
+                        (0.033 * s, 0.033 * s)],
                        m_cloth if sleeve else m_skin, 1, collection)
         ua.parent = piv2
+        # deltoid: a long tapered ellipsoid capping the shoulder joint, tucked ~30 % into the torso's
+        # shoulder and fading into the upper arm (cloth-coloured where the garment covers the shoulder)
+        dlt_cloth = sleeve or garment in ('chiton', 'tunic', 'himation', 'babylonian') or \
+            (garment == 'exomis' and side > 0)
+        bmd = bmesh.new()
+        _ell(bmd, (-side * 0.016 * s, 0.003 * s, -0.035 * s), (0.049 * s, 0.047 * s, 0.085 * s), 14,
+             Matrix.Rotation(side * 0.3, 4, 'Y'))
+        add(bmd, m_cloth if dlt_cloth else m_skin, '_delt' + sd, parent=piv2)
         el = bpy.data.objects.new(name + '_elbow' + sd, None); link(el, collection)
         el.parent = piv2; el.location = (side * 0.025 * s, 0.01 * s, -0.29 * s)
-        fa = _skin_obj(name + '_farm' + sd, [(-side * 0.003 * s, -0.001 * s, 0.04 * s), (-side * 0.005 * s, -0.05 * s, -0.24 * s),
-                                             (-side * 0.006 * s, -0.056 * s, -0.272 * s)],
-                       [(0, 1), (1, 2)], [(0.036 * s, 0.036 * s), (0.026 * s, 0.028 * s), (0.024 * s, 0.026 * s)],
+        # forearm: swell 0.04 just below the elbow, wrist 0.025
+        fa = _skin_obj(name + '_farm' + sd, [(-side * 0.003 * s, -0.001 * s, 0.04 * s), (-side * 0.002 * s, -0.012 * s, -0.06 * s),
+                                             (-side * 0.005 * s, -0.05 * s, -0.24 * s), (-side * 0.006 * s, -0.056 * s, -0.272 * s)],
+                       [(0, 1), (1, 2), (2, 3)],
+                       [(0.034 * s, 0.034 * s), (0.04 * s, 0.038 * s), (0.025 * s, 0.027 * s), (0.024 * s, 0.026 * s)],
                        m_cloth if sleeve else m_skin, 1, collection)
         fa.parent = el
         if garment == 'babylonian':      # short sleeves
@@ -3388,6 +3810,21 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     if hem < 0.3:
         root['hem'] = hem
         root['skirts'] = skirts
+    # waist pivot: shoulders and everything at head height ride on it; meshes spanning the waist are
+    # hooked to it only when the figure leans (set_lean), so upright figures carry no extra modifiers
+    wst = bpy.data.objects.new(name + '_waist', None); link(wst, collection)
+    wst.parent = root; wst.location = (0, 0, WAIST_Z * s); wst.empty_display_size = 0.1 * s
+    root['waist'] = wst.name
+    wz = Vector((0, 0, WAIST_Z * s))
+    for ob in list(root.children):
+        if ob is wst:
+            continue
+        if ob.type == 'EMPTY' and ob.name in (limbs['armL'].name, limbs['armR'].name):
+            ob.parent = wst; ob.location = ob.location - wz
+        elif ob.type == 'MESH' and ob.matrix_basis == Matrix.Identity(4) and len(ob.data.vertices):
+            zmin = min(v.co.z for v in ob.data.vertices)
+            if zmin >= 1.3 * s:
+                ob.parent = wst; ob.location = -wz
     if pose and pose != 'arms_down':
         set_pose(root, pose)
     return root
@@ -3503,13 +3940,15 @@ def hand_socket(person_root, side='L'):
     return so
 
 
-def hold(prop, person_root, side='L', pose='carry', offset=(0, 0, 0), rot=(0, 0, 0), lean_deg=12.0):
+def hold(prop, person_root, side='L', pose='carry', offset=(0, 0, 0), rot=(0, 0, 0), lean_deg=12.0, stance=None):
     """Put prop in the hand: parent it to hand_socket(person_root, side) and set a static arm pose on
     that arm (overriding walk()'s swing there, whether walk() ran before or after). side: 'L' (default,
     -X pivot, the figure's anatomical right hand) or 'R'.
     pose: carry (arm down, e.g. jug by the handle) | front (forearm forward: spear, shield, tray) |
           shoulder (hand up by the shoulder: bundle, pole) | raised (arm overhead) |
-          pull (BOTH arms forward-down and the root leans forward lean_deg: rope haulers).
+          pull (BOTH arms forward-down and the body bends forward lean_deg at the waist pivot, legs
+          planted -- set_lean(); r4 and older tipped the whole figure about the feet: rope haulers).
+    stance: optional leg set-up ('brace', 'stride', 'square'; see set_stance).
     For 'shoulder' the hand is just in front of the shoulder at ~1.49*s; offset=(0, 0.15, 0.05) puts a
     bundle's centre on the shoulder. The prop's origin is the grip point; it keeps its own orientation relative to the figure's
     (un-leaned) frame at the time of the call, then follows the hand. offset (root frame, m) and
@@ -3521,8 +3960,13 @@ def hold(prop, person_root, side='L', pose='carry', offset=(0, 0, 0), rot=(0, 0,
     for sd in sides:
         _arm_pose(person_root, sd, a, e, hold_tag=pose)
     if pose == 'pull':
-        person_root['lean'] = math.radians(lean_deg)
-        person_root.rotation_euler.x = math.radians(lean_deg)
+        if waist(person_root) is not None:
+            set_lean(person_root, lean_deg, stance=stance)
+        else:
+            person_root['lean'] = math.radians(lean_deg)
+            person_root.rotation_euler.x = math.radians(lean_deg)
+    elif stance:
+        set_stance(person_root, stance)
     sock = hand_socket(person_root, side)
     if prop is not None:
         bpy.context.view_layer.update()
@@ -3694,14 +4138,28 @@ def person_instance(template_root, loc, rot_z=0.0, collection=None):
     """Static copy of a person (linked data), e.g. for crowds standing still."""
     root = bpy.data.objects.new(template_root.name + '_i', None); link(root, collection)
     root.location = loc; root.rotation_euler = (0, 0, rot_z)
+    cmap = {}
     def copy_tree(src, parent):
         for ch in src.children:
             c = ch.copy(); link(c, collection); c.parent = parent
             c.matrix_parent_inverse = ch.matrix_parent_inverse.copy()
             if c.animation_data:
                 c.animation_data_clear()
+            cmap[ch.name] = c
             copy_tree(ch, c)
     copy_tree(template_root, root)
+    for c in cmap.values():          # hooks (waist lean, hem) must follow this copy's pivots
+        for md in c.modifiers:
+            if md.type == 'HOOK' and md.object is not None and md.object.name in cmap:
+                mi = md.matrix_inverse.copy()            # assigning .object resets the inverse
+                md.object = cmap[md.object.name]
+                md.matrix_inverse = mi
+    for k in ('waist', 'limbs', 'knees', 'elbows', 'sockets'):
+        if k in template_root:
+            v = template_root[k]
+            root[k] = cmap[v].name if isinstance(v, str) and v in cmap else [cmap[n].name if n in cmap else n for n in v] \
+                if not isinstance(v, str) else v
+    root['s'] = template_root.get('s', 1.0)
     return root
 
 
@@ -5065,6 +5523,136 @@ def merlons(name, length, axis, base_z, loc, mat, h=1.6, w=1.0, gap=1.0, depth=0
     return bm_to_obj(name, bm, mat, collection, loc=loc)
 
 
+# --- Etemenanki ------------------------------------------------------------------
+
+ETEMENANKI_STAGES = [(91.5, 33.0), (78.0, 18.0), (60.0, 6.0), (51.0, 6.0), (42.0, 6.0), (33.0, 6.0)]
+
+
+def etemenanki(origin=(0.0, 0.0), z0=0.0, scale=1.0, rot_z=0.0, mats=None, collection=None, name='Etemenanki',
+               buttresses='all', step=0.5, shrine=True, merlon_sides='NSEW'):
+    """The Babylon ziggurat (Etemenanki, Nebuchadnezzar II; Wetzel-Weissbach / Schmid), shared by films
+    02 and 08. Six square stages (91.5 m base, 33 + 18 + 4x6 m), the glazed temple on top (24 x 21 x 15 m
+    with stepped merlons) and the SOUTH triple stair (the -Y side at rot_z=0):
+      - the central flight, 9 m wide and perpendicular to the south face, projects 60 m and climbs
+        straight to the top of stage 2 (z 51), its upper part passing over the stage-1 terrace;
+      - two lateral flights, 9 m wide, run ALONG the south face (their north side against it): foot at
+        x = +-45 m, climbing toward the centre to the top of stage 1 (z 33) at x = +-4.5 m, beside the
+        central flight, where they step onto the stage-1 terrace. Their outer (south) side is a solid
+        9 m-thick stair wall.
+      Every flight is built of stacked `step`-high slabs, so each tread has a riser (no wedge ramps).
+    origin: (x, y) of the centre of the base; z0: ground level; scale: uniform size factor (all the
+    dimensions above are at scale 1); rot_z: rotation about the centre (rad).
+    mats: dict with 'lower' (stages 0-1, pilasters), 'upper' (stages 2-5), 'stair', 'shrine' (glazed
+    temple and merlons); missing keys fall back to 'lower' (shrine: a toolkit blue glaze) and missing
+    'lower' to toolkit baked brick. buttresses: 'all' (pilasters on every stage, film 02), 'base' (deep
+    buttresses on stage 0 only, film 08) or None. merlon_sides: which temple sides get merlons.
+    Objects: name+'0'..name+'5' (the stages; 08's SUBJECTS uses 'Etemenanki0'), name+'_Buttress',
+    name+'_Stairs', name+'_Shrine', name+'_Merlons'. Returns a dict of them ('stages' is a list)."""
+    mats = dict(mats or {})
+    lower = mats.get('lower') or _tk_mat('tk_ZigBrick', '#B8925E', rough=0.9, var=0.12, var_scale=0.05,
+                                         var_color='#9C7A4B')
+    upper = mats.get('upper') or lower
+    stair_m = mats.get('stair') or lower
+    shrine_m = mats.get('shrine') or _tk_mat('tk_GlazeBlue', '#1F4E96', rough=0.25, spec=0.6, var=0.12,
+                                             var_scale=2.0, var_color='#2A5FA8')
+    ox, oy = float(origin[0]), float(origin[1])
+    k_ = float(scale)
+    out = {'stages': []}
+
+    def finish(bm, nm, m):
+        ob = bm_to_obj(nm, bm, m, collection)
+        return ob
+
+    def cube(bm, x0, x1, y0, y1, z_0, z_1):
+        if x1 < x0: x0, x1 = x1, x0
+        if y1 < y0: y0, y1 = y1, y0
+        if x1 - x0 < 1e-4 or y1 - y0 < 1e-4 or z_1 - z_0 < 1e-4:
+            return
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(((x0 + x1) / 2, (y0 + y1) / 2, (z_0 + z_1) / 2)) @
+                              Matrix.Diagonal((x1 - x0, y1 - y0, z_1 - z_0, 1)))
+
+    # stages and pilasters (local frame: centre at 0, ground 0, south = -Y)
+    zs = 0.0
+    bmb = bmesh.new()
+    face0 = ETEMENANKI_STAGES[0][0] / 2           # 45.75: the stage-0 south face is at y = -45.75
+    face1 = ETEMENANKI_STAGES[1][0] / 2           # 39.0: stage-1 south face
+    for i, (b, hh) in enumerate(ETEMENANKI_STAGES):
+        bm = bmesh.new()
+        cube(bm, -b / 2, b / 2, -b / 2, b / 2, zs, zs + hh)
+        out['stages'].append(finish(bm, '%s%d' % (name, i), lower if i < 2 else upper))
+        if buttresses == 'all':
+            nb = int(b / 4.5)
+            for kk in range(nb):
+                u = -b / 2 + 2.25 + kk * 4.5
+                for sgn in (-1, 1):
+                    # no pilasters inside / through the stair flights on the south face
+                    if not (sgn < 0 and ((i == 0 and abs(u) < 46.5) or (i == 1 and abs(u) < 5.5))):
+                        cube(bmb, u - 0.8, u + 0.8, sgn * b / 2, sgn * (b / 2 + 0.6), zs, zs + hh - 0.3)
+                    cube(bmb, sgn * b / 2, sgn * (b / 2 + 0.6), u - 0.8, u + 0.8, zs, zs + hh - 0.3)
+        elif buttresses == 'base' and i == 0:
+            for kk in range(15):
+                c = -b / 2 + 3 + kk * (b - 6) / 14
+                cube(bmb, b / 2, b / 2 + 0.6, c - 1.4, c + 1.4, 0, hh)
+                cube(bmb, -b / 2, -b / 2 - 0.6, c - 1.4, c + 1.4, 0, hh)
+                cube(bmb, c - 1.4, c + 1.4, b / 2, b / 2 + 0.6, 0, hh)
+                if abs(c) > 46.5:
+                    cube(bmb, c - 1.4, c + 1.4, -b / 2, -b / 2 - 0.6, 0, hh)
+        zs += hh
+    out['buttress'] = finish(bmb, name + '_Buttress', lower) if len(bmb.verts) else None
+    if out['buttress'] is None:
+        bmb.free()
+    # stairs
+    bms = bmesh.new()
+    w2 = 4.5
+    top2 = ETEMENANKI_STAGES[0][1] + ETEMENANKI_STAGES[1][1]       # 51
+    top1 = ETEMENANKI_STAGES[0][1]                                 # 33
+    y_foot = -face0 - 60.0
+    n_ = int(round(top2 / step))
+    run = (-face1 - y_foot) / n_
+    for kk in range(n_):
+        z_a, z_b = kk * step, (kk + 1) * step
+        y_end = -face1 if z_b > top1 + 1e-6 else -face0 + 0.35
+        cube(bms, -w2, w2, y_foot + kk * run, y_end, z_a, z_b)
+    n1 = int(round(top1 / step))
+    x_foot, x_top = 45.0, w2
+    run1 = (x_foot - x_top) / n1
+    for sgn in (-1, 1):
+        for kk in range(n1):
+            z_a, z_b = kk * step, (kk + 1) * step
+            xa = sgn * (x_foot - kk * run1)
+            cube(bms, xa, sgn * x_top, -face0 - 9.0, -face0 + 0.35, z_a, z_b)
+    out['stairs'] = finish(bms, name + '_Stairs', stair_m)
+    # temple on top
+    if shrine:
+        bmt = bmesh.new()
+        cube(bmt, -12, 12, -10.5, 10.5, zs, zs + 15.0)
+        out['shrine'] = finish(bmt, name + '_Shrine', shrine_m)
+        mer = []
+        for side in merlon_sides:
+            if side in 'NS':
+                mer.append(merlons(name + '_M' + side, 24, 'X', zs + 15, (0, (10.1 if side == 'N' else -10.1), 0),
+                                   shrine_m, h=1.4, w=1.0, gap=0.8, depth=0.7, collection=collection))
+            else:
+                mer.append(merlons(name + '_M' + side, 19.6, 'Y', zs + 15, ((11.6 if side == 'E' else -11.6), 0, 0),
+                                   shrine_m, h=1.4, w=1.0, gap=0.8, depth=0.7, collection=collection))
+        if mer:
+            bpy.context.view_layer.update()
+            out['merlons'] = join(mer, name + '_Merlons') if len(mer) > 1 else mer[0]
+            if collection is not None and out['merlons'].users_collection and \
+                    collection not in out['merlons'].users_collection:
+                for c in list(out['merlons'].users_collection):
+                    c.objects.unlink(out['merlons'])
+                collection.objects.link(out['merlons'])
+    # place: scale about the base centre, rotate, move
+    T = Matrix.Translation((ox, oy, z0)) @ Matrix.Rotation(rot_z, 4, 'Z') @ Matrix.Diagonal((k_, k_, k_, 1))
+    objs = out['stages'] + [o for key in ('buttress', 'stairs', 'shrine', 'merlons') for o in [out.get(key)] if o]
+    for o in objs:
+        o.data.transform(T @ Matrix.Translation(o.location))
+        o.location = (0, 0, 0)
+    out['all'] = objs
+    return out
+
+
 # ----------------------------------------------------------------------------
 # sculpture: skin-modifier figures (seated/standing colossal statues)
 # ----------------------------------------------------------------------------
@@ -5117,6 +5705,7 @@ def render_shot(cam, f0, f1, outdir, step=1, frames=None):
     sc = bpy.context.scene
     sc.camera = cam
     fog_near_ground(cam, frames[0] if frames else f0)     # near-ground far ramp for this shot's camera
+    _aureole_comp_update()                                 # aureole vs. this shot's sky_bg / sun disc
     _cull_hem_hooks(cam, f0, f1)                           # knee hooks only where the hem can be seen
     sc.frame_start = f0
     sc.frame_end = f1
