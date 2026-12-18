@@ -4,10 +4,10 @@ Current contact sheets (r4, preview quality, stills at 8 / 50 / 92 % of each sho
 
 ## Key decisions
 - **Coordinates:** origin = tower axis at the podium foot; island rock G = 2 m above sea; +Y north. The faces of tier 1 point to the cardinal directions, per the brief's table. Total height is 117 m: podium 0–7, tier 1 7–64, cornice and terrace 64–66, octagon 66–94, lantern 94–104, cap 104–109, granite plinth, then a 7 m bronze Zeus Soter facing NE out to sea.
-- **Tier 1:** `battered_box` 30 → 26.5 m, coursed limestone #E9E1CF (courses mat, joint depth 0.3). Sparse slit windows (0.5 × 1.4 m) with granite lintels on 8 levels. Red/blue painted cornice band. Greek dedication on the seaward (north) face: ΣΩΣΤΡΑΤΟΣ ΔΕΞΙΦΑΝΟΥΣ ΚΝΙΔΙΟΣ / ΘΕΟΙΣ ΣΩΤΗΡΣΙΝ ΥΠΕΡ ΤΩΝ ΠΛΩΙΖΟΜΕΝΩΝ, as V-cut mono-line lapidary capitals with red paint in the grooves, in a plaster skin flush with the battered wall (`build_inscription`). Four bronze Tritons (~3.8 m: torso, hair and beard, both arms raised to a big ribbed conch, fish tail coiling down onto the plinth and rising outward to a forked fluke) on the corner acroteria.
+- **Tier 1:** `battered_box` 30 → 26.5 m, coursed limestone #E9E1CF (courses mat, joint depth 0.3). Sparse slit windows (0.5 × 1.4 m) with granite lintels on 8 levels. Red/blue painted cornice band. Greek dedication on the seaward (north) face: ΣΩΣΤΡΑΤΟΣ ΔΕΞΙΦΑΝΟΥΣ ΚΝΙΔΙΟΣ / ΘΕΟΙΣ ΣΩΤΗΡΣΙΝ ΥΠΕΡ ΤΩΝ ΠΛΩΙΖΟΜΕΝΩΝ, as V-cut mono-line lapidary capitals with red paint in the grooves, in a plaster skin flush with the battered wall (`build_inscription`). Four bronze Tritons (~3.8 m: broad-shouldered torso with a pectoral plate and a waist tapering to 0.6× the chest, a head with hair, beard and nose turned three-quarters toward the conch, both hands holding a big ribbed conch at the lips, fish tail coiling down onto the plinth and rising outward to a forked fluke) on the corner acroteria.
 - **Upper tiers:** octagon 18 → 16.5 m with windows. Lantern of 8 fluted red-granite columns on a 9 m stylobate. Conical cap 9 → 3 m.
-- **Fire, no beam:** open wood fire on a granite hearth with charred logs. Nine lathe flame bodies plus three tall thin tongues use an emission gradient #C8400E → #FF8A2A → #FFA048 (emission base 2.1), cut by a high-contrast animated 4D noise, around a hot yellow-white inner tongue (#FFE4A6, its own emission, base 9). A 1900 K point light (3000 W) sits at the core; weak spill lights (300 W) sit just outside the colonnade. Four narrow 1900 K spots light only the statue from below (justified as glow escaping round the cap). There are 12 small embers on cycling paths, and a thin smoke plume of 11 camera-facing transparent cards drifts ESE on the Etesian wind (visible by day). There are no volumes. There is no lens, mirror, beam or sweep.
-- **Fire animation:** `set_fire()`, called from each shot's `setup`, keys emission, light energy and flame scale every 2 frames. It uses an ignition envelope (shot 5: 0 → full over frames 14–95) times a 2.3/3.7/5.9/7.6 Hz flicker. Flames are hidden in day shots.
+- **Fire, no beam:** open wood fire on a granite hearth with charred logs. Since r6 the flames are the toolkit's `W.flame_tongues` (9 curved, twisting body tongues spread 1.35 m plus 3 tall thin licking tongues) in `W.flame_mat('Fire', 1.2, core_strength=30, core_from=0.82)`, around a hot inner lathe tongue in `W.flame_mat('FireCore', 2.0, core_strength=40)`: a ragged heat field drives the FLAME_RAMP colour (#A0280A → #FF8A30 orange tips → #FFF4DC), a body emission and a hot-core emission above the AgX clip, with alpha-faded tips and transparent noise valleys. A 1900 K point light (3000 W) sits at the core; weak spill lights (300 W) sit just outside the colonnade. Four narrow 1900 K spots light only the statue from below (justified as glow escaping round the cap). There are 12 small embers on cycling paths, and a thin smoke plume of 11 camera-facing transparent cards drifts ESE on the Etesian wind (visible by day). There are no volumes. There is no lens, mirror, beam or sweep.
+- **Fire animation:** `set_fire()`, called from each shot's `setup`, keys both emissions of each flame material (`emit_node`, `hot_node`), light energy and flame scale every 2 frames, and re-keys the flame noise W. It uses an ignition envelope (shot 5: 0 → full over frames 14–95) times a 2.3/3.7/5.9/7.6 Hz flicker. Flames are hidden in day shots.
 - **Lighting per shot (via `W.Shot(setup=...)`):** `W.set_sun`, sky strength, exposure, fog, harbour-lamp emission and a compositor Fog-Glow glare are set per shot. Below about -3° the physical sky is black, so a custom twilight gradient (horizon/mid/zenith plus an afterglow lobe toward the sunset azimuth of 296°) is blended into the world for blue hour and night.
 - **Site:**
   - Tower on the eastern tip of Pharos island inside a 140 m walled courtyard (corner towers, merlons, west gate).
@@ -28,15 +28,15 @@ Current contact sheets (r4, preview quality, stills at 8 / 50 / 92 % of each sho
   - No camels, no lateen sails, no domes.
 - **Ships:** the toolkit merchant hull is dressed in-scene with wales, a goose-neck (chenoskiskos) stern ornament, stem post, after-cabin, forestay, shrouds and brails over a seamed, warm square sail.
 
-## Shot list (60 s, r3 timing; unchanged in r5)
+## Shot list (60 s, r3 timing; unchanged in r5 and r6)
 | # | Name | Time | Camera | Light |
 |---|---|---|---|---|
 | 1 | shore | 0–9 s | 24 mm (r5) at ground level off the island's north shore: a 25 m diagonal truck inshore with a crane from 2.6 to 8.5 m over the surf and boulders, panning ~15° so the tower travels from near centre to the right third; lantern and smoke puff with headroom; the merchantman running east | Sun 5°, 3500 K, sun behind camera |
-| 2 | aerial | 9–19 s | 400 → 330 m drone arc ~1.3 → 1.15 km north (r5: end 15 % nearer the tower, view pitched 3.5° further down), 35 mm: tower foreground; Lochias palaces and palm parks left, harbour, Heptastadion right, city to the top edge | Sun 3.5°, raking from the WNW |
+| 2 | aerial | 9–19 s | 400 → 330 m drone arc ~1.3 → 1.15 km north (r5: end 15 % nearer the tower, view pitched 3.5° further down), 35 mm: tower foreground; Lochias palaces and palm parks left, harbour, Heptastadion right, city to the top edge; r6: two merchantmen under sail in the lower-left third, haze starting past the near city | Sun 3.5°, raking from the WNW |
 | 3 | tiers | 19–28 s | 24 mm crane up the north face: incised inscription → NE-corner Triton at terrace level → lantern and Zeus over the city | Sun 1.5°, 2700 K |
 | 4 | ramp | 28–37 s | 50 mm on the ramp deck looking down-ramp (west) into the afterglow, dollying back 4.8 m up the ramp and rising 0.9 m ahead of the keepers who lead loaded donkeys up toward camera; groups at the ramp foot | Sunset +1.2° below, cool sky fill, door lamp |
 | 5 | ignite | 37–44 s | 35 → 28 mm (r5): starts inside the colonnade as the hearth catches (flame appears at frame 14 = 0.58 s, full by frame 95 = 4 s), pulls out and up to frame the burning lantern, cap and Zeus with the sceptre clear of the top edge | Blue hour (sun -4°), fire 0 → full; exposure +1.0 EV for frames 1–40 easing to 0 by frame 95; 1100 W 8000 K camera-invisible sky fill |
-| 6 | beacon (hero) | 44–51 s | 125 → 150 mm slow zoom from a ship 3 km north, wave bob plus a 25 m truck that slides the near merchantman's mast across the frame past the tower. Beacon and glitter path over the dark sea | Sun -5.5° |
+| 6 | beacon (hero) | 44–51 s | 125 → 150 mm slow zoom from a ship 3 km north, wave bob plus a 25 m truck that slides the near merchantman's mast across the frame past the tower; r6: 1.0° pan west (target x −95 → −148) so the tower drifts from x 0.38 toward the left third. Beacon and glitter path over the dark sea | Sun -5.5° |
 | 7 | night_arc | 51–60 s | 28 mm slow arc at ~420 m and z 150–152 (target z 108–110) round the burning tower from NE to E: harbour and Heptastadion lamp lines and city behind, night sky in the upper third | Night (sun -8°), deep blue-violet twilight |
 
 ## Known weaknesses
@@ -184,3 +184,53 @@ There are no STATIC, CROP or HEAD flags. Shot 5 declares no subject, because Zeu
 - The [people] cross-cutting `walk()` free-arm fix is lib (not mine); it would not apply here in any case, since both keeper arms are posed. The scene-level arm swing is the workaround.
 - The Zeus head is still the skeleton-statue egg (no reference-coin check); at the shot distances (≥ 45 m) it is a few pixels.
 - Shot 1's plume reads only as a puff above the lantern, for the end-on wind reason given above.
+
+## Round-6 changes (r5 reviews)
+Shot names and timing are unchanged (9/10/9/9/7/7/9 s, total 60), so `out/shots/07.json` was not re-dumped. Verification stills (preview, stills at 8 / 50 / 92 %): `/tmp/claude-0/s/435046331946/scratchpad/r6_07/f/` (all shots; sheet `r6_07/f_sheet.jpg`). Shot 2 after the last fixes (ships turned, haze gain 1.9): `r6_07/g/s2/` (0020, 0120, 0221). Final-quality frames: `r6_07/fin/shot04/0100.png`, `r6_07/fin/shot05/0100.png`. Test renders of the new Triton and boulders: `r6_07/t/r2/sheet.png`, `r6_07/t/r1/sheet.png`. Fog and fire A/B tests: `r6_07/e1/`, `r6_07/e2/`.
+
+**Light**
+- **Beacon fire (hot core lost in r5):** the in-scene 'Fire' and 'FireCore' materials are replaced by the toolkit's PASS 6 `W.flame_mat`: `W.flame_mat('Fire', 1.2, core_strength=30, core_from=0.82)` for the body and `W.flame_mat('FireCore', 2.0, core_strength=40)` on the inner lathe tongue. The 9 straight lathe cones and 3 thin tongues are replaced by `W.flame_tongues` (9 curved, twisting tongues, h 2.0–3.8 m, r 0.45–1.0, spread 1.35 m; plus 3 tall thin ones, h 4.2–5.4 m). The orange FLAME_RAMP tips are kept. `set_fire()` now keys both emissions of each material (`emit_node`, `hot_node`) and re-keys the noise W (66 dummy draws keep the global random stream, so palms, logs and embers are where they were).
+  - Measured at preview 0084 (fire box): 534 px clipped (all channels ≥ 250), 14.5 % of the fire area (r5: 3 px). Brightest 1 % is 255/255/255 (r5: 230/219/201). The envelope is orange: top quarter 191/103/55, middle 205/122/61, base 231/201/176. At 0155 (smaller in frame): 163 px clipped, 6.3 % of the fire. Final quality 0100 (1280 px): 442 px clipped, and the core blooms through the compositor glare.
+  - Deviation from the review target (0.5–1 % of the fire area ≥ 250): with core_from 0.75 (toolkit default) the core was 17 % of the fire; 0.82 gives 13–14 %. I kept it there rather than cut the core to 1 %, which would bring back the "pale ghost" look the review complained about; the clipped area is the hearth bed and the lower centre, and the tongues stay orange.
+- **Shot 2 inverted aerial perspective:** fog for this shot is now `fog=(2000, 0.95, 2900)` with `sky_gain=1.9` (was dist 20000, start 400, gain 1.0); the far ramp (8–60 km) is unchanged. Fog starts just past the near city, so the near city and harbour are untouched, and beyond it the land converges quickly to 1.9× the horizon-sky colour. Column profile (mean of x 300–700, rows 0–84, 0120): r5 113 → 82 just behind the city (darker with nearness to the city) → now 155 (top) → 154 → 150 → 147 → 143 behind the city, then the city at 147–123. Distance now brightens and desaturates monotonically; the far city is softly hazed. The Hinterland plane is kept (it still prevents the sea band).
+
+**Structure**
+- **Boulders (doughy pillows):** new `make_rock_templates()` (6 templates, icosphere 5): a boxy, slightly anisotropic base with weak noise (0.1, was 0.3), a tilted top bed plus 4–6 steep joint planes clamped with a 0.032 arris (`ROCK_ARRIS`, r5 0.08 = ×0.4 as asked), 1–2 planar undercut planes facing down and out at the waterline, shallow Voronoi cracks, edges > 35° marked sharp so facets shade as planes. Instances get a non-uniform scale (`rock_scale`: x, y 0.7–1.4, z 0.5–0.9 of the size) from a separate random stream, so positions are unchanged, and tilt is halved. Shot 1 0018 now shows angular, fractured limestone blocks (`r6_07/f/shot01/0018.png`, compared with r5 in `r6_07/e1/s1cmp.png`).
+
+**Cinema**
+- **Shot 2 dead lower half:** two 1.6× merchantmen under sail (about 38 m, grain-ship size) run SSW for the harbour mouth at 2.5 m/s in the lower-left third (start (520, 150) and (330, 340)). I first headed them WSW, but the sails were then edge-on to the drone and read as slivers (`r6_07/ship_crop.png`). Headings of 205° and 215° put the sails square to the camera. I did not take the "end the arc 5° further round" option: the Heptastadion already enters at the right edge, and turning further moves the tower toward the frame edge.
+- **Shot 6 static tower:** the end target moves from x −93 to −148 (about 1.0° of pan west along with the truck). The tower drifts from x ≈ 0.38 to ≈ 0.30 (`f/shot06/0014 → 0155`); motion_check subject travel is 9.2 % (was 1.9 %). I tried 1.3° first (`e2/s6`): the near merchantman then left the frame early, with only rigging left at the edge.
+
+**Nature**
+- **City parks:** the garden and park ground is now #5E6A34 with a weaker brown variation (var 0.25, was 0.5), and every large park has 8 sycomores (was 4) at scale 1.15–1.35 (crowns about 14–16 m). In `g/s2/0120` the Brucheion parks and the Paneion grove now show as dark-green blots along the city front.
+- **Shot 1 domed shrubs:** the tamarisks use the PASS 6 split crown (`core_scale=0.7`: sprays on the full shell over a smaller, dark core of leaf clumps), `card_density=1.6`, at 3.2 m. In `f/shot01/0108` and `f/shot04/*` they read as ragged shrubs, not cushions.
+- **Palm trunks:** the scene material was already #6E5A44; the orange read comes from the 3500 K sun at 5°. It is now a greyer #5E5648.
+
+**People**
+- **Triton (frog/seahorse read):** `make_triton` is rebuilt. It has a shoulder girdle with deltoids, a flattened pectoral plate, and a waist at 0.6× the chest. The head is smaller and sculpted (skull, brow, nose, beard, curled hair cap), and it is turned 39° (three-quarter) toward the conch. The conch sits at the lips, held by both hands out along the shell, with the elbows raised clear of the face. The waist fin frill is 14 leaf fins laid down along the tail instead of spikes. Comparison with r5 at shot 3 0108: `r6_07/e1/tri_cmp.png`. From the shot-3 crane, the NE Triton is seen against the tower wall, not the sky, so its face profile shows against stone.
+- **Keeper rope arm:** the swing is ±0.3 rad (was 0.12) and the elbow −0.35 (was −0.55). The near keeper's arm is visibly in different phases across `f/shot04/0018, 0108, 0199`.
+
+**Toolkit PASS 6 adoption:** flame_mat / flame_tongues (above); tamarisk core_scale. The default drape, auto rest stance, gull wings and 32 transparent bounces are in effect unchanged (5 idle figures got contrapposto). The scene still sets `transparent_max_bounces = 32` per shot, which is now redundant but harmless.
+
+**motion_check (r6 final):**
+```
+#   shot      dur  move%   pan  zoom  subj%  scale flags
+1   shore     9.0  13.1   14.7  1.00  13.0   1.11  crop 0/0/0
+2   aerial   10.0  28.1   17.1  1.00  32.4   1.08  crop 0/0/0
+3   tiers     9.0  41.5   30.6  1.00     -      -
+4   ramp      9.0  14.2    6.5  1.00     -      -
+5   ignite    7.0  36.4   25.3  0.80     -      -
+6   beacon    7.0   6.4    0.5  1.20   9.2   1.20  crop 0/0/0
+7   night_arc 9.0   9.6   29.4  1.00   7.7   0.96  crop 0/0/0
+```
+There are no STATIC, CROP or HEAD flags. Shots 3, 4 and 5 declare no subject: 3 is a crane whose subject changes (inscription → Triton → lantern), 4 is a group of walkers with no single hero, and 5 starts inside the colonnade. Their headroom was checked in the stills.
+
+**Final-quality timing:** a single build covered shot 4 frame 100 (60.2 s) and shot 5 frame 100 (49.5 s). The build took 95 s, sampled peak RSS was 2.6 GB, and the load average was 5.3 → 5.7 with other builders running.
+
+**Measured luma (preview):** shot 5 0014: 2.8 % crushed (< 8), mean 67. Shot 6 0084: 0.5 % crushed, 0.29 % clipped (beacon and glitter path). Shot 7 0108: 1.7 % crushed. Shot 1 0018: 0 % clipped.
+
+**Not done**
+- The fire's clipped area (13–14 % of the fire at 0084) is above the light review's 0.5–1 % target, by choice (see above). If the grade wants it smaller, `core_from` 0.86–0.9 in `build_fire` is the knob.
+- Shot 2's haze top is a flat ~155 rather than rising to 160: the fog reaches its maximum, and the plain fog colour is uniform there. Pushing `sky_gain` higher washed out the far third of the city in the tests.
+- The Triton face profile is not against the sky in shot 3 (the wall is behind it at that angle); moving the crane would change the inscription framing, which history signed off.
+- The Zeus head is still the skeleton-statue egg (≥ 45 m in every shot).

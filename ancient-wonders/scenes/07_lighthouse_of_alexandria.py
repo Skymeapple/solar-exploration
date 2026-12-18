@@ -777,10 +777,10 @@ def build(quality):
                                  (5,) + _aerial_key((330, 1330, 395), (200, -1080, 0), 0.925) + (35,),
                                  (10,) + _aerial_key((-120, 1350, 390), (130, -1100, 0), 0.85) + (35,)],
                # r6 (light): the land behind the city read darker (96) than the city's far edge (140): the fog
-               # now starts at 2.9 km (just past the near city) with a 2 km scale and 1.75x the horizon-sky
+               # now starts at 2.9 km (just past the near city) with a 2 km scale and 1.9x the horizon-sky
                # colour, so distance brightens and desaturates (haze 145 behind the city -> ~155 at the top)
                setup=mk_setup('aerial', elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(2000, 0.95, 2900), exp=0.0,
-                              ocean=(9000, 9000), far=(8000.0, 60000.0), sky_gain=1.75)),
+                              ocean=(9000, 9000), far=(8000.0, 60000.0), sky_gain=1.9)),
         # 3 crane up the seaward (north) face: square -> octagon -> lantern; Tritons, inscription
         W.Shot('tiers', 19, 9, [(0, (17, 40, G + 1.8), (0, 14, G + 26), 24),
                                 (4.5, (27, 33, G + 66), (8, 9, G + 72), 24),
@@ -1809,9 +1809,10 @@ def build_ships(wood, sail, rope, lamp_m):
     s1 = put(merchT[0], 420, 520, 210)
     s2 = put(merchT[0], -900, 900, 120, scale=0.9)
     # r6 (cinema, shot 2): two merchantmen under sail in the lower-left third of the aerial as scale and
-    # depth markers on the otherwise unbroken harbour water, running WSW at ~2.5 m/s
-    for (x, y, az) in ((520, 150, 250), (330, 340, 235)):
-        o = put(merchT[0], x, y, az, lamp=False)
+    # depth markers on the otherwise unbroken harbour water, running SSW for the harbour mouth at ~2.5 m/s
+    # (sails square to the drone, so they read as sails, not edge-on slivers); big grain-ship size (x1.6)
+    for (x, y, az) in ((520, 150, 205), (330, 340, 215)):
+        o = put(merchT[0], x, y, az, lamp=False, scale=1.6)
         o.keyframe_insert('location', frame=1)
         o.location = (x + 25 * math.sin(math.radians(az)), y + 25 * math.cos(math.radians(az)), 0.3)
         o.keyframe_insert('location', frame=241)
