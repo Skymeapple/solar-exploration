@@ -1,5 +1,42 @@
 # 02 — Hanging Gardens of Babylon (c. 580 BCE): scene notes
 
+## Round-5 changes (r4 reviews)
+Shot names and timings are unchanged (out/shots/02.json not re-dumped). Verification stills: scratchpad r5_02/c (all shots), r5_02/d (shots 2, 3, 7 after the fog fix and the new dusk end), r5_02/e (shots 4-6 final state).
+- **Etemenanki (history; coordinator).** The scene's own ziggurat and stair code is gone; `W.etemenanki(origin=ZIG, mats={'lower': ZigBrick, 'shrine': GlazeBlue}, buttresses='all')` builds it, the same model as film 08. The lateral flights now run ALONG the south face (foot x = ±45 m, up to the top of stage 1 at x = ±4.5 m), all flights of 0.5 m step slabs. Objects are named Etemenanki0..5 / _Stairs / _Shrine (shot-6 SUBJECTS uses them).
+- **Toolkit fog regression fixed scene-side (light).** With the r5 toolkit, `_visible_horizon()` took the river bank 60-80 m from the river-level cameras as the "visible ground horizon" (the analytic terrain under the water is the river bed at −9 m), pulled the near-ground fog ramp in to about 20-200 m and laid a fog wall over the quay (2/0014-0155) and the whole lower garden in the reveal (3/0156, seen in r5_02/c). The scene now wraps `W._visible_horizon` and ignores a visible horizon nearer than 1.5 km; the toolkit's height-based clamp still applies. After the fix: 3/0156 luma 138.5, 0.23 % crushed, 0 % clipped; 2/0084 luma 151.0. (lib/ is untouched; the coordinator may want the same guard in the toolkit for cameras over water or beside embankments.)
+- **Plants (nature [major], structure).** Ray probes of 5/0011, 0096 and 0177 identified the problem objects: the left-foreground "faceted" tree is a cypress (Cyp2, 8-11 m), the cushions are Herb4 / Herb6, and the centre balls are Pom3 and Fig2.
+  - Cypress and juniper: leaf cards 9 cm (were 0.03·H = 0.24-0.39 m), card density ×2.6, crown displacement 0.16-0.2 (was 0.35, which made the stacked balls). The cypress at the left edge of shot 5 now reads as fine scale-leaf texture.
+  - Herb beds and low shrubs: a scene builder `bed_herb()` replaces `W.make_herb`: 6-10 small overlapping blobs of mixed heights plus 3-5 upright sprigs (irregular silhouette), core displaced (cloud 0.15 m) and culled inside the overlaps, 30 % of the cards up to 3 card-lengths outside the skin, 10 % inside. Herb4 (leeks / garlic) uses strap ('blade') cards. The blue-green cushions in 5/0016 now read as leafy clumps and leek beds.
+  - Pomegranates and Fig2 (toolkit lobed crowns): an extra pass of 5000 outlier cards per template (75 % pushed up to 0.45-0.6 m out, 20 % in), so the lobes merge into one ragged mass. Fig2 cards 0.2 → 0.12 m at double density. Figs 0/1: 0.2 m → 0.11 m cards, 5200 → 14000 cards. Myrtle and oleander now use `crown='lobed'`.
+  - Vine leaves (nature [major]): a new Vitis blade (`vitis_outline`): 5 lobes with the middle lobe longest, wider than long (w/l 1.09-1.18), a deep open petiolar sinus, 22-26 forward-pointing teeth (3-5 per lobe, ±40 % in size), 6 outline variants for drapes and 8 for the hero spray, each card folded 4-10 % along the midrib (a vein crease), and a pale underside (#A3B07A via `under_color`). The same outline replaces the r4 "clover" on the fig cards that used shape='lobed'.
+  - Shot 6: a shoot tip arches out of the spray with two coiled tendrils in silhouette against the sky (upper middle of 6/0011, on the 2.6 m focus plane).
+  - Quay reeds: culms/leaves #6C7A3A, lighter buff-purple panicles (#8E7462). The plume is already the top ~12 % of the culm in the toolkit. In 2/0014-0155 the fringe now reads green with pale tops, not maroon.
+  - In-city palms: clustered (70 groves, σ 9 m, about 6-7 m apart) instead of a uniform 1600-palm scatter at ~40 m, so they read as courtyard groves in 1/0108-0199.
+- **People.**
+  - The lady (people [major]): the back panel is rebuilt to follow the body: 0.085 m half-width behind the head and 0.14 m at the nape, sloping over the trapezius to 0.185-0.19 m at the shoulder blades (inside the deltoids, so the arms and shoulders show beside it), tapering toward the waist, the lower edge flaring 2 cm, the hem dipping 5 cm at the centre, 3 fold ridges. The toolkit head-shawl flared to a 0.49 m bell at z 1.36 (a lampshade over the shoulders); its lower rows are pulled in 26 % (x) and 14 % (y) so the hood follows the neck and meets the panel. Her veil colour can no longer equal her robe colour (the r4 "red bottle" was a red robe under a red hood); she now wears a linen veil.
+  - The gardener's hoe: `rot=(1.1, 0.7, 0)`; in 5/0177 the shaft crosses the shoulder diagonally and the blade reads as a hoe head.
+- **Cameras (cinema).**
+  - Shot 4 end: 1.5 m further out of the arch (−x) and panned 6° left; the relay landing and stair fill the frame and the brick jamb is a thin right-edge frame (4/0199).
+  - Shot 6: the last two keys aim 5° right of Etemenanki, so the pull ends with the ziggurat on the left third (x ≈ 0.29 in 6/0066 and 0122) and the vine owning the right. motion_check: pan 5.0°, subj 20.7 % (no longer STATIC).
+  - Shot 7 end: the reviewer's numbers (camera +6 m, target −3 m) were tried first (r5_02/c/shot07/0188): tilting down added roof, it did not remove it. The crane now ends LOWER, at z 16 just above the palace roofs, aimed at z 26: the garden parapet line sits at ~79 % of the frame height and the silhouette stands against the sky (r5_02/d/shot07/0188: luma 120.9, 2.38 % crushed, 1.28 % clipped, from 2.6 % crushed in r4).
+  - Opening (coordinator option): a river-level opening was built and rendered (a boat drift S along the Euphrates from 600 m N of the gardens, 70 mm; r5_02/b/shot01). Rejected: from the water the 12 m inner wall and the quay wall hide everything below the top tier, so only palm crowns show and the block does not read as the gardens; the geography (Etemenanki, river, palace) is lost; a 28 m drift at 600 m reads static; and it would make three river shots in a row before the gallery. The r4 descending aerial is kept.
+- **Gallery light (light).** A third set of camera-invisible 6500 K cards (1.2 × 4 m, 110 W) faces down under the vault crown of every bay. Tried at 500 W first (r5_02/e/shot04/0018: floor 243/227/210, the sun patches drowned, a flat white corridor); 110 W keeps them. Final (r5_02/f): frame mean 203/160/119 (B/R 0.59, r4 0.52), floor 231/206/182 (B/R 0.79-0.80, r4 0.75-0.77), luma 167 (r4 152), 0 % clipped. The floor is measurably cooler, the vault unchanged (B/R 0.64): a mild split, not a strong one.
+- **SUBJECTS**: plain / reveal / dusk use `GardenBlock` (a render-hidden 120 × 120 × 32 m box proxy of the terraced block), rack uses Etemenanki0 + Etemenanki_Shrine, terrace the walkers' upper bodies.
+- **Final-quality timing (shot 5, frame 96, r5_02/final/shot05/0096.png):** build 148 s, shot render 168 s for the one frame (including the per-shot fog probe and BVH build), peak RSS 4.05 GB. Load average 4.99 at the start and 8.80 at the end, with another builder's render (film 05) running at ~170 % CPU the whole time, so this is roughly half the machine. That is over the 90 s/frame budget as measured; an unloaded number was not taken. Preview cost of shot 5 is ~35 s/frame (r5_02/c, load ~5-7). The r5 foliage (finer cypress / juniper / fig cards, herb beds, outlier passes) adds geometry; if the final pass is over budget, the first lever is the 5000-card outlier passes on the pomegranate templates.
+- **motion_check (r5 final):**
+
+| # | shot | move% | pan | zoom | subj% | scale | flags |
+|---|---|---|---|---|---|---|---|
+| 1 | plain | 13.0 | 15.0 | 2.08 | 13.0 | 3.60 | crop 0 % |
+| 2 | quay | 7.8 | 4.0 | 1.00 | - | - | |
+| 3 | reveal | 27.9 | 24.9 | 1.00 | 36.4 | 0.82 | CROP 41 % (start) |
+| 4 | gallery | 26.9 | 19.0 | 1.00 | - | - | |
+| 5 | terrace | 8.8 | 5.2 | 1.00 | 24.7 | 0.62 | crop 0 % |
+| 6 | rack | 20.9 | 5.0 | 1.00 | 20.7 | 1.01 | crop 0 % (r4: STATIC) |
+| 7 | dusk | 5.2 | 5.6 | 1.00 | 5.6 | 1.33 | crop 0 % |
+
+  The shot-3 CROP flag is the design of the reveal: it starts at water level on the river wall and the terrace block rises into frame during the crane (41 % of its proxy box is outside the frame at the start, 0 % at the end). Quay and gallery have no single hero subject and declare none.
+
 ## r4 changes (round-4 revision, per reviews/r3 and the coordinator's priorities)
 - **Shot-5 crowns.** Pomegranates use the toolkit's open `crown='lobed'` (7–9 lobes, multistem): separate leaf masses on visible stems with sky gaps. Fig template 2 (the closed sphere at the centre-top of 5/0120, found by ray probe) now uses `crown='lobed'`, 6 lobes, `leaf_shape='lobed'`. Figs 0 and 1 keep the r3 recipe, which the nature reviewer approved.
 - **Date-palm trunks** (all garden and avenue palms): a local trunk builder, `fine_palm()` / `_palm_trunk_fine()`, swaps in for the toolkit trunk during template creation only.
@@ -150,7 +187,7 @@
   - About 4100 houses on the east bank and about 1700 in the western quarter.
 - **Light**: sun at 12° elevation, azimuth 280°, 3700 K, dusty aerosol sky. The dusk shot uses 5° and 2900 K.
 
-## Shot list (60 s, 1440 frames; r4 timings)
+## Shot list (60 s, 1440 frames; r4 timings, unchanged in r5)
 | # | Name | Start | Dur | Lens | Content |
 |---|---|---|---|---|---|
 | 1 | plain | 0 | 9 | 24→50 | High aerial from the SE, descending 170→95 m: Etemenanki with its triple stair passes on the left, ending at 50 mm with the garden block a quarter of the frame, the river and the western quarter beyond (title card) |
@@ -158,8 +195,8 @@
 | 3 | reveal | 16 | 13 | 28 | **Hero** crane from water level over the river wall: the 5 planted, draped tiers rise into frame in raking light, with the relay of shadufs climbing the W faces (Quote 1) |
 | 4 | gallery | 29 | 9 | 21 | Dolly N along the tier-0 W gallery (warm arch-shaped sun patches, cool skylight on both walls, oil-lamp niches, a passing water-carrier), turning into an arch mouth to look out at the tier-0 relay (Caption 2) |
 | 5 | terrace | 38 | 8 | 35 | Top-terrace walk at chest height: a courtier, a lady and a gardener with a hoe walk S and away from a camera that arcs E behind them; open-crowned pomegranates and figs, slim palms (Caption 1) |
-| 6 | rack | 46 | 5.5 | 85 | f/2 rack focus from palmate young vine leaves (tendrils, flower clusters) to Etemenanki in the haze (deliberate locked-off hold) |
-| 7 | dusk | 51.5 | 8.5 | 35 | Contre-jour crane down from the SE over the palace to z 21 so the terrace silhouette breaks into the sunset haze; the western quarter beyond (Caption 3, fade) |
+| 6 | rack | 46 | 5.5 | 85 | f/2 rack focus from young Vitis leaves (a shoot tip with its tendril against the sky) to Etemenanki in the haze, panning 5° right with the pull so the ziggurat lands on the left third |
+| 7 | dusk | 51.5 | 8.5 | 35 | Contre-jour crane down from the SE over the palace to z 16, just above the roofs, so the terrace silhouette stands against the sunset sky with its parapet at ~79 % of the frame height (Caption 3, fade) |
 
 ## Known weaknesses
 - The shadufs swing on sine curves and no water is actually transferred. The operators are tied to the pole grip by stretch ropes, so the rope length varies with the swing (on the relays it is 0.6–2.3 m between hands and grip); the arms are not IK-driven.
@@ -172,8 +209,10 @@
   - The bmesh accumulators now start a new chunk every 400 boxes: bmesh ops slow down as one bmesh grows, and this took the houses from 30 s to 2 s.
 - The opening shot now flies over the city to make the gardens legible, so the barley fields show only as a distant green-gold band on the west bank. They are clearer in earlier test angles.
 - The broad wrap and the lady's back veil are built in the scene file on top of the toolkit figure (the nape curls are now the toolkit's).
-- Shot 5: the near fig on the left edge (east avenue row, about 3.1 m from the end camera position) still shows flat card facets. The cypresses and some shrubs (right of frame) still read as clumped balls.
-- Shot 5: the gardener's hoe still stands fairly upright above his shoulder rather than lying at 35°.
+- Shot 5: the mid-distance pomegranate / lobed fig crowns (25-30 m) still show their lobes as soft lumps, though the r5 outlier pass merges them into ragged masses. The date-palm offshoots on the right show large chevron leaflet cards (toolkit palm). A curved bare multistem stem arcs over the left bed in 5/0016.
+- Shot 5: the hoe now crosses the gardener's shoulder diagonally, but the blade sits high behind his head rather than low behind the opposite shoulder.
+- The lady's head-shawl is the toolkit hood reshaped in the scene; it has no rolled front edge (the face opening is never seen in this film).
 - Shot 5: the walkers walk away from the camera, so no faces are seen in the film's only close figures.
-- Shot 6: the palmate outline and teeth read clearly in 6/0011; the tendrils on the focus plane are thin at preview size.
+- Shot 6: the shoot tip carrying the sky-silhouetted tendril is a bare 0.5 m cane; at preview size it can read as a wire.
+- The scene overrides `W._visible_horizon` (see r5 changes); if the toolkit fixes the river-bank case, the override can go.
 - The relay is small in the hero reveal. It reads clearly in the gallery shot's closing view and at final resolution, but not at thumb size.

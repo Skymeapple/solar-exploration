@@ -380,13 +380,15 @@ def _ground_heights(xs, ys):
 
 
 NEAR_GROUND_VIS = (0.3, 0.65)  # (far0, far1) / visible-horizon distance for low cameras
+VIS_HORIZON_MIN = 400.0        # m: a nearer 'horizon' is a local rise, not where ground meets sky
 
 
 def _visible_horizon(cam, dmax):
     """Distance of the visible ground horizon (dune crests, low ridges) for a low camera: along 9
     azimuths across the camera's horizontal field of view, the distance at which the terrain's elevation
     angle seen from the lens peaks (the farthest ground that still rises toward eye level). Median over
-    the azimuths; None if there is no analytic terrain."""
+    the azimuths; None if there is no analytic terrain, if the terrain rises above the lens (an
+    occluding bank or wall) or if the result is nearer than VIS_HORIZON_MIN."""
     if not S.get('terrains') and not S.get('waters'):
         return None
     p = cam.matrix_world.translation
@@ -407,8 +409,13 @@ def _visible_horizon(cam, dmax):
             continue
         el = np.where(ok, (gz - p.z) / d, -np.inf)
         i = int(np.argmax(el + 1e-9 * d))
+        # ground that rises to or above the lens is an occluder (a river bank, a wall, a quay seen
+        # from water level), not a horizon: the sky meets distant ground beyond it
+        if el[i] >= 0.0:
+            continue
         res.append(float(d[i]))
-    return float(np.median(res)) if res else None
+    dv = float(np.median(res)) if res else None
+    return dv if (dv is None or dv >= VIS_HORIZON_MIN) else None
 
 
 def fog_near_ground(cam=None, frame=None):
