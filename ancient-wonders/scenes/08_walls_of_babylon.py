@@ -1211,10 +1211,12 @@ def figure(name, role, mats, mc, coll, seed=0, height=None, pose=None):
         sp = shaft(name + '_sp', 0.016, -1.15, 1.25, mats['wood'])
         tip = cyl(name + '_spt', 0.03, 0.22, (0, 0, 1.25), mats['bronze'], 6, r2=0.002, coll=coll); tip.parent = sp
         held.append((sp, 'L', 'front', (0, 0, 0)))
-        # round shield (shallow dish) slung on the left forearm at the side, boss facing outward
+        # round shield (shallow dish) on the left forearm, held forward ('front' pose) with the grip in the
+        # hand and the boss turned outward ~30 deg from the side toward the front. r5: it was hung at the
+        # side of a hanging arm, 7 cm out, and read as a disc floating beside the man
         sh = dish_shield(name + '_sh', 0.38, mats['wicker'] if seed % 3 else mats['bronze'], depth=0.07)
-        sh.data.transform(Matrix.Rotation(math.radians(90), 4, 'Z'))
-        held.append((sh, 'R', 'carry', (0.07, 0.0, 0.1)))
+        sh.data.transform(Matrix.Rotation(math.radians(60), 4, 'Z'))
+        held.append((sh, 'R', 'front', (0.0, 0.0, 0.0)))
     elif role == 'priest':
         p = W.make_person(name, h, skin=skin, garment='robe', cloth='#F2EDE0', hair_style='shaved', beard=False,
                           belt_color='#E8DCC0', **common)
@@ -1530,7 +1532,7 @@ def build(quality):
             tpl = lionA if i % 2 == 0 else lionB
             # local +X of the template must point to -Y (south)
             facing = 1 if s < 0 else -1
-            relief(tpl, s * 10.0 - s * 0.02, yc, 1.25, face, facing, 1.0, snap=True)
+            relief(tpl, s * 10.0, yc, 1.25, face, facing, 1.0, snap=True)     # r5: flush with the wall face (was 2 cm proud)
         for k in range(19):
             yc = PW_Y0 + 5 + k * 10.0
             W.instance(ros10, (s * 10.0 - s * 0.02, yc, 0.6), (0, 0, {'+X': -math.pi / 2, '-X': math.pi / 2}[face]), (1, 1, 1), rel)
