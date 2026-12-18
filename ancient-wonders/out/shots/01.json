@@ -12,21 +12,21 @@
  {
   "name": "haulers",
   "start": 18,
-  "dur": 12
+  "dur": 10
  },
  {
   "name": "orbit",
-  "start": 30,
+  "start": 28,
   "dur": 10
  },
  {
   "name": "slope",
-  "start": 40,
+  "start": 38,
   "dur": 8
  },
  {
   "name": "silhouette",
-  "start": 48,
-  "dur": 12
+  "start": 46,
+  "dur": 14
  }
 ]

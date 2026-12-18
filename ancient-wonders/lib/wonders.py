@@ -467,6 +467,39 @@ def fog_near_ground(cam=None, frame=None):
     return h
 
 
+FOG_NEAR_KEYS = ('fog_far0n', 'fog_far1n', 'fog_near_on')
+
+
+def fog_near_ground_keyed(cam, f0, f1, step=4):
+    """fog_near_ground() evaluated every `step` frames over [f0, f1] and keyed (linear) on the fog
+    group, so a camera that cranes up or down gets the near-ground ramp for its own height on every
+    frame (a single evaluation froze the low-camera clamp over the whole move and washed out the high
+    frames). Clears earlier fog keys first; leaves the scene at f0. Returns h at f0."""
+    if 'Fog' not in S or cam is None:
+        return fog_near_ground(cam, f0)
+    sc = bpy.context.scene
+    g = S['Fog']
+    if g.animation_data and g.animation_data.action:
+        g.animation_data_clear()
+    f0, f1 = int(f0), int(f1)
+    frames = list(range(f0, f1 + 1, max(1, int(step))))
+    if frames[-1] != f1:
+        frames.append(f1)
+    h0 = None
+    for f in frames:
+        h = fog_near_ground(cam, f)
+        if h0 is None:
+            h0 = h
+        for nm in FOG_NEAR_KEYS:
+            if nm in g.nodes:
+                g.keyframe_insert('nodes["%s"].outputs[0].default_value' % nm, frame=f)
+    for fc in fcurves_of(g):
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'LINEAR'
+    sc.frame_set(f0)
+    return h0
+
+
 def _horizon_probe(n_az=24, elev_deg=0.15, half_deg=0.1):
     """Render the current world (no objects) on a thin equirectangular band and return the
     linear horizon radiance for n_az compass azimuths (list of RGB)."""
@@ -5730,7 +5763,7 @@ def _cull_hem_hooks(cam, f0, f1):
 def render_shot(cam, f0, f1, outdir, step=1, frames=None):
     sc = bpy.context.scene
     sc.camera = cam
-    fog_near_ground(cam, frames[0] if frames else f0)     # near-ground far ramp for this shot's camera
+    fog_near_ground_keyed(cam, f0, f1)                     # near-ground far ramp keyed to the camera height
     _aureole_comp_update()                                 # aureole vs. this shot's sky_bg / sun disc
     _cull_hem_hooks(cam, f0, f1)                           # knee hooks only where the hem can be seen
     sc.frame_start = f0

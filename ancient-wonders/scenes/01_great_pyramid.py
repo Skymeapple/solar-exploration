@@ -269,6 +269,90 @@ def build_statue(granite, nemes_mat, name='KingStatue'):
     return body, nem
 
 
+def _casing_courses(m, z_thin=60.0, h0=1.25, h1=0.9, groove=0.6):
+    """Tura casing joints (r5, history): the toolkit course mask in object Z gets courses of 1.25 m that
+    narrow to 0.9 m above z 60 (z' = z + max(z - 60, 0) * (1.25 / 0.9 - 1)), and the joint mask is also
+    fed into the bump as a shallow groove, so the fine joints catch the grazing sun on the lit west face
+    as well as reading as a darker line on the shaded north face."""
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+    div = next(nd for nd in n if nd.type == 'MATH' and nd.operation == 'DIVIDE'
+               and abs(nd.inputs[1].default_value - h0) < 1e-6 and nd.inputs[0].is_linked)
+    zsrc = div.inputs[0].links[0].from_socket
+
+    def op(o, a, b):
+        nd = n.new('ShaderNodeMath'); nd.operation = o
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)):
+                nd.inputs[i].default_value = v
+            else:
+                L.new(v, nd.inputs[i])
+        return nd.outputs[0]
+    zp = op('ADD', zsrc, op('MULTIPLY', op('MAXIMUM', op('SUBTRACT', zsrc, z_thin), 0.0), h0 / h1 - 1.0))
+    L.new(zp, div.inputs[0])
+    # the joint mask is the factor of the colour mix whose B is the dark joint colour (depth multiply)
+    jm = next(nd for nd in n if nd.type == 'MATH' and nd.operation == 'MULTIPLY'
+              and nd.inputs[0].is_linked and nd.inputs[0].links[0].from_node.type == 'MATH'
+              and nd.inputs[0].links[0].from_node.operation in ('MAXIMUM', 'LESS_THAN'))
+    joint = jm.inputs[0].links[0].from_socket
+    bp = next((nd for nd in n if nd.type == 'BUMP'), None)
+    if bp is not None and bp.inputs['Height'].is_linked:
+        hsrc = bp.inputs['Height'].links[0].from_socket
+        L.new(op('SUBTRACT', hsrc, op('MULTIPLY', joint, groove)), bp.inputs['Height'])
+
+
+def _grove_floor(m, centre=(1150.0, 60.0), radii=(125.0, 105.0), silt='#5C5446', litter='#2E2A1C'):
+    """r5 (nature): the floor of the irrigated grove on the harbour mound is silt and leaf litter, not pale
+    dune sand. Inside an elliptical mask round the grove (object = world XY; it fades out over the outer
+    quarter, and is zero everywhere else on the plateau-wide ground material, so the rest of the terrain
+    is unchanged) the ground colour is mixed with silt at 60-85 % through an 8 m noise, then with a
+    dark litter tint (0-85 %) through a finer (1.7 m) patchy noise. The review's #8A7A5E / #6E6444 are
+    lighter than the ground's existing low-land tint here (#55652E / #4A3F2A, which renders as the 'pale
+    sand' of r4 under the low sun) and measured lighter (floor patch 140/107/68 -> 162/127/92), so the
+    silt and litter are darker, greyer browns."""
+    nt = m.node_tree; n = nt.nodes; L = nt.links
+    p = next(nd for nd in n if nd.type == 'BSDF_PRINCIPLED')
+    src = p.inputs['Base Color'].links[0].from_socket
+    tc = next(nd for nd in n if nd.type == 'TEX_COORD')
+
+    def op(o, a, b=None):
+        nd = n.new('ShaderNodeMath'); nd.operation = o
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                nd.inputs[i].default_value = v
+            else:
+                L.new(v, nd.inputs[i])
+        return nd.outputs[0]
+    sep = n.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sep.inputs[0])
+    dx = op('DIVIDE', op('SUBTRACT', sep.outputs['X'], centre[0]), radii[0])
+    dy = op('DIVIDE', op('SUBTRACT', sep.outputs['Y'], centre[1]), radii[1])
+    d = op('SQRT', op('ADD', op('MULTIPLY', dx, dx), op('MULTIPLY', dy, dy)))
+    mr = n.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHSTEP'
+    mr.inputs['From Min'].default_value = 0.75; mr.inputs['From Max'].default_value = 1.0   # (Cycles' smoothstep
+    mr.inputs['To Min'].default_value = 1.0; mr.inputs['To Max'].default_value = 0.0         # needs min < max)
+    L.new(d, mr.inputs['Value'])
+    mask = mr.outputs['Result']
+    out = src
+    # (noise Fac clusters round 0.5, so the ranges are narrow: silt 60-85 %, litter 0-85 % in 1.7 m patches)
+    for col, scale, lo, hi, a0, amt in ((silt, 1.0 / 8.0, 0.4, 0.6, 0.6, 0.85), (litter, 0.6, 0.42, 0.58, 0.0, 0.85)):
+        nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = scale
+        nz.inputs['Detail'].default_value = 4
+        L.new(tc.outputs['Object'], nz.inputs['Vector'])
+        nm = n.new('ShaderNodeMapRange'); nm.inputs['From Min'].default_value = lo
+        nm.inputs['From Max'].default_value = hi; nm.inputs['To Min'].default_value = a0
+        nm.inputs['To Max'].default_value = amt
+        L.new(nz.outputs['Fac'], nm.inputs['Value'])
+        mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'
+        L.new(op('MULTIPLY', nm.outputs['Result'], mask), mx.inputs['Factor'])
+        L.new(out, mx.inputs['A']); mx.inputs['B'].default_value = W.hexc(col)
+        out = mx.outputs['Result']
+    L.new(out, p.inputs['Base Color'])
+    # damp, matted silt has almost no sheen: the r4 'pale sand' look is mostly the grazing specular of
+    # the plateau sand toward the low sun (contre-jour), so the grove floor drops it (0.3 -> 0.04)
+    L.new(op('SUBTRACT', 0.3, op('MULTIPLY', mask, 0.26)), p.inputs['Specular IOR Level'])
+
+
 def build(quality):
     W.reset(seed=11)
     W.sky(elev=SUN_ELEV, azim=SUN_AZ, sky_strength=0.075, sun_strength=6.8, aerosol=2.0, air=1.1,
@@ -277,7 +361,8 @@ def build(quality):
 
     # ---------------- materials ----------------
     casing = W.mat('TuraCasing', '#EDE4D0', rough=0.3, spec=0.45, var=0.04, var_scale=0.08,
-                   courses=dict(h=1.25, w=0.03, depth=0.15, vjoint=2.6, block_var=0.05), bump=0.15, bump_scale=3)
+                   courses=dict(h=1.25, w=0.025, depth=0.3, vjoint=2.1, block_var=0.05), bump=0.15, bump_scale=3)
+    _casing_courses(casing)
     tip = W.mat('Pyramidion', '#F0E6CE', rough=0.12, spec=0.7, metal=0.0)
     queen_casing = W.mat('QueenCasing', '#E9E0CB', rough=0.35, var=0.04, var_scale=0.1,
                          courses=dict(h=1.0, w=0.025, depth=0.14, vjoint=2.0, block_var=0.05), bump=0.1)
@@ -296,6 +381,7 @@ def build(quality):
     ground = W.mat_ground('Plateau', ['#D2B286', '#BC9C6E', '#A48860'], scale=0.006, detail_scale=0.12,
                           slope_rock='#B08E64', bump=0.25, bump_scale=0.8,
                           low=(-35.5, -33.0, '#55652E', '#4A3F2A'))
+    _grove_floor(ground)
     # inundation water carried red-brown silt
     water = W.mat_water('NileFlood', color='#4E3A28', rough=0.09, wave_scale=0.35, wave_strength=0.45,
                         anim_speed=0.01)
@@ -433,13 +519,37 @@ def build(quality):
                 W.box('QBench%d' % kq, (ox_ + 0.5 - inner, y1 - y0 + 0.02, hgt),
                       (QX + sgn * (inner + ox_ + 0.5) / 2, (y0 + y1) / 2, top - hgt / 2), qface)
     fx, fy = QAX - 3 * QW, QAY - 3 * QW
-    W.box('QFloor', (2 * fx, 2 * fy, 4.6), (QX, QY, -QSTEP * 3 - 2.3), qface)
     # channel-cut block grids across the floor at different stages: half-cut (0.55 m, channels 0.7 m),
     # channels only (1.1 m, still in the bed), and gaps where blocks have been levered out
     QFZ = -QSTEP * 3
     QGRID_A = (QX - fx + 4, QY - fy + 4, 10, 4)               # near the camera of shot 4 (workers)
     QGRIDS = [QGRID_A, (-5.0, -336.0, 8, 4), (14.0, -325.0, 6, 4), (28.0, -346.0, 6, 4), (84.0, -350.0, 6, 4),
               (100.0, -330.0, 6, 4), (40.0, -326.0, 6, 4)]
+    # r5 (structure): the channels are trenched 0.1 m below the open floor, with a rough pecked bottom
+    # (+-0.05 m noise); the floor is a 0.5 m grid mesh (QFloorTop) on a box sunk under it
+    foots = [(gx_ - 1.3, gx_ + (ni - 1) * 2.6 + 1.3, gy_ - 1.0, gy_ + (nj - 1) * 2.0 + 1.0)
+             for (gx_, gy_, ni, nj) in QGRIDS]
+
+    def qfloor_z(X, Y):
+        X = np.asarray(X, dtype=float); Y = np.asarray(Y, dtype=float)
+        m = np.zeros_like(X)
+        for (x0, x1, y0, y1) in foots:
+            mx_ = np.clip(np.minimum(X - x0, x1 - X) / 0.15, 0, 1)
+            my_ = np.clip(np.minimum(Y - y0, y1 - Y) / 0.15, 0, 1)
+            m = np.maximum(m, mx_ * my_)
+        rough = 0.05 * W.fbm(X, Y, 1.6, 3, seed=23)
+        return QFZ + m * (-0.1 + rough)
+    W.box('QFloor', (2 * fx, 2 * fy, 4.4), (QX, QY, QFZ - 0.2 - 2.2), qface)
+    nfx, nfy = int(2 * fx / 0.5), int(2 * fy / 0.5)
+    gxs = np.linspace(QX - fx, QX + fx, nfx + 1); gys = np.linspace(QY - fy, QY + fy, nfy + 1)
+    GX, GY = np.meshgrid(gxs, gys)
+    GZ = qfloor_z(GX, GY)
+    verts = np.stack([GX.ravel() - QX, GY.ravel() - QY, GZ.ravel() - QFZ], 1)
+    idx = np.arange(GX.size).reshape(GX.shape)
+    faces = np.stack([idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, 1:].ravel(), idx[1:, :-1].ravel()], 1)
+    W.obj_from_mesh('QFloorTop', [tuple(v) for v in verts], [tuple(f) for f in faces], qface, loc=(QX, QY, QFZ))
+    # half-cut blocks: sizes vary +-12 %, edges bevelled 3 cm, each runs 0.12 m down into the trench floor
+    qv = random.Random(78)
     q_blocks = []
     for gi, (gx_, gy_, ni, nj) in enumerate(QGRIDS):
         for i in range(ni):
@@ -449,8 +559,17 @@ def build(quality):
                     continue                                    # already extracted
                 hb = 0.55 if (gi == 0 or r_ < 0.7) else 1.1
                 bx_, by_ = gx_ + i * 2.6, gy_ + j * 2.0
-                W.box('QCut', (1.9, 1.3, hb), (bx_, by_, QFZ + hb / 2), blk_m)
+                sx_ = 1.9 * (1 + qv.uniform(-0.12, 0.12)); sy_ = 1.3 * (1 + qv.uniform(-0.12, 0.12))
+                W.box('QCut', (sx_, sy_, hb + 0.12), (bx_, by_, QFZ + (hb - 0.12) / 2), blk_m, bevel=0.03)
                 q_blocks.append((gi, bx_, by_, hb))
+                # a few corner blocks are channelled on two sides only: still joined to the uncut bed on
+                # their outer (+x, +y) sides
+                if (gi, i, j) in ((0, ni - 1, nj - 1), (1, ni - 1, nj - 1), (6, ni - 1, 0)):
+                    sgy = 1 if j == nj - 1 else -1
+                    W.box('QBed', (2.6, sy_ + 0.75, hb + 0.12), (bx_ + sx_ / 2 + 1.25, by_ + sgy * 0.37, QFZ + (hb - 0.12) / 2),
+                          blk_m, bevel=0.03)
+                    W.box('QBed', (sx_ + 3.3, 2.0, hb + 0.12), (bx_ + 1.3, by_ + sgy * (sy_ / 2 + 0.95), QFZ + (hb - 0.12) / 2),
+                          blk_m, bevel=0.03)
     for _ in range(40):
         rnd.random()                                            # keep the old random stream for what follows
     # warm bounce from the sunlit west-facing faces into the shaded floor (camera-invisible fill)
@@ -510,10 +629,28 @@ def build(quality):
     aca = [W.make_tree('Acacia%d' % i, height=7, crown_r=4.5, kind='acacia', seed=30 + i, mats=(tree_bark, acacia_leaf),
                        card_density=1.0, disp=0.6, crown='lobed') for i in range(2)]
     # far versions (solid irregular crown masses) for the scatter beyond ~450 m of any camera
+    # r5 (nature): the far crowns read as glossy green balls (shot 1 far bank). A matte dark leaf
+    # (#3E4A26, roughness 0.8, no cards so no translucency), a ragged 0.25 R displacement and a
+    # flattened umbrella crown (x0.6 in height, bole lengthened) for the sycomores
+    far_leaf = W.mat('FarLeaf', '#3E4A26', rough=0.8, spec=0.2, var=0.35, var_scale=0.4, var_color='#56602F')
+    far_leaf_a = W.mat('FarLeafAcacia', '#4E5A2C', rough=0.8, spec=0.2, var=0.35, var_scale=0.4, var_color='#66703A')
     syc_far = [W.make_tree('SycomoreFar%d' % i, height=10, crown_r=6.0, kind='sycomore_fig', seed=20 + i, trunk_r=0.7,
-                           mats=(tree_bark, syc_leaf), far_lod=True) for i in range(2)]
+                           mats=(tree_bark, far_leaf), far_lod=True) for i in range(2)]
     aca_far = [W.make_tree('AcaciaFar%d' % i, height=7, crown_r=4.5, kind='acacia', seed=30 + i,
-                           mats=(tree_bark, acacia_leaf), far_lod=True) for i in range(2)]
+                           mats=(tree_bark, far_leaf_a), far_lod=True) for i in range(2)]
+    for k, o in enumerate(syc_far + aca_far):
+        R_, H_ = (6.0, 10.0) if k < 2 else (4.5, 7.0)
+        if k < 2:
+            zt = max(v.co.z for v in o.data.vertices)
+            zcut = 0.3 * H_
+            for v in o.data.vertices:
+                if v.co.z > zcut:
+                    v.co.z = zt - (zt - v.co.z) * 0.6
+        tex = bpy.data.textures.new(o.name + '_rag', 'CLOUDS'); tex.noise_scale = 0.25 * R_
+        tex.noise_depth = 3
+        sub = o.modifiers.new('sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
+        dm = o.modifiers.new('rag', 'DISPLACE'); dm.texture = tex; dm.strength = 1.2; dm.mid_level = 0.5
+        W.apply_modifiers(o)
     pap = [W.make_reeds('Papyrus%d' % i, n=70, radius=2.0, height=3.2, mat=papyrus, seed=40 + i, kind='papyrus', rays=120)
            for i in range(2)]
     reed_plume = W.mat_leaf('ReedPlume', '#B49A6A', 0.6, var_color='#9C8258')
@@ -640,10 +777,22 @@ def build(quality):
     wet_oar = W.mat('WetOar', '#4A3422', rough=0.18, spec=0.7)
     foam = W.mat('Splash', '#D9D2C2', rough=0.4, translucent=0.3)
     oar_x = [9.4, 7.9, 6.4, -8.6]
+    # r5 (structure): each oar pivots over the rail on a thole block (0.15 m cube on the gunwale); the
+    # loom sits on the block, 0.22 m above the gunwale line, so it passes over the rail instead of
+    # coming out of the planking. The loom angle is 0.26 rad so the blade still dips (~0.25 m).
+    THOLE = 0.15
+    piv_z = gun_z + THOLE + 0.07
+    thole_bm = bmesh.new()
+    for i, ox in enumerate(oar_x):
+        for sd in (-1, 1):
+            bmesh.ops.create_cube(thole_bm, size=THOLE, matrix=W.Matrix.Translation(
+                (ox, sd * beam * 0.44, gun_z + THOLE / 2)))
+    thole = W.bm_to_obj('Tholes', thole_bm, wood, boats)
+    thole.parent = barge
     for i, ox in enumerate(oar_x):
         for sd in (-1, 1):
             bm = bmesh.new()
-            a = 0.22
+            a = 0.26
             inb = Vector((0, -sd * 1.25 * math.cos(0.2), 1.25 * math.sin(0.2)))
             outb = Vector((0, sd * 4.9 * math.cos(a), -4.9 * math.sin(a)))
             W._tube(bm, [inb, outb], [0.075, 0.065], 8)
@@ -652,7 +801,7 @@ def build(quality):
                                   W.Matrix.Rotation(-sd * a, 4, 'X') @ W.Matrix.Diagonal((0.42, 1.2, 0.06, 1)))
             oar = W.bm_to_obj('Oar%d_%d' % (i, sd), bm, wet_oar, boats, smooth=False)
             oar.parent = barge
-            oar.location = (ox, sd * beam * 0.44, gun_z)
+            oar.location = (ox, sd * beam * 0.44, piv_z)
             oar.rotation_euler = (0, 0, 0)
             oar.keyframe_insert('rotation_euler', frame=1)
             ph = i * 0.35
@@ -663,7 +812,8 @@ def build(quality):
             bmesh.ops.create_circle(bm, cap_ends=True, segments=14, radius=0.7)
             for v in bm.verts:
                 v.co.x *= 0.8
-            spl = W.bm_to_obj('Splash%d_%d' % (i, sd), bm, foam, boats, loc=(0, sd * 4.4, -gun_z + 0.03))
+            spl = W.bm_to_obj('Splash%d_%d' % (i, sd), bm, foam, boats,
+                              loc=(0, sd * piv_z / math.tan(a), -piv_z + 0.03))
             spl.parent = oar
             spl.scale = (1, 1, 1)
             for ax in (0, 1):
@@ -675,12 +825,15 @@ def build(quality):
             rw = person('Rower%d_%d' % (i, sd), random.uniform(1.62, 1.72), skin=random.choice(skins),
                                garment='kilt', cloth=random.choice(whites), hair_style=random.choice(['cropped', 'shaved']),
                                mats_cache=mc, collection=boats, seed=600 + i * 2 + sd)
-            W.hold(None, rw, pose='pull', lean_deg=14)
+            # r5: the stroke bends the rower at the waist pivot (legs braced on the deck), not the
+            # whole figure about the feet: waist 14 +- 11 deg on the oar's phase
+            W.hold(None, rw, pose='pull', lean_deg=14, stance='brace')
             rw.parent = barge
             rw.location = (ox + 0.6, sd * (beam * 0.44 - 1.22), deck_z)
-            rw.rotation_euler = (math.radians(14), 0, -math.pi / 2)
-            rw.keyframe_insert('rotation_euler', index=0, frame=1)
-            _sine_mod(rw, 'rotation_euler', 0, math.radians(11), STROKE, phase=ph + math.pi)
+            rw.rotation_euler = (0, 0, -math.pi / 2)
+            wst = W.waist(rw)
+            wst.keyframe_insert('rotation_euler', index=0, frame=1)
+            _sine_mod(wst, 'rotation_euler', 0, math.radians(11), STROKE, phase=ph + math.pi)
     sm = person('Steersman', 1.7, skin='#6E4428', garment='kilt', hair_style='cropped', mats_cache=mc,
                        collection=boats, seed=640, pose='arm_forward')
     sm.parent = barge; sm.location = (-11.6, 0.6, deck_z + 0.35); sm.rotation_euler = (0, 0, math.pi / 2)
@@ -794,6 +947,27 @@ def build(quality):
         W.walk(p, [tuple(base), tuple(base + hd * (D3 + 0.5))], speed=speed, stride_deg=stride, arm_deg=10)
         return base
 
+    # r5: the haulers' gait and heave are locked to the score's chant, a 2.0 s pull cycle on the 60 bpm
+    # grid that starts at the shot-2 cut (film 8 s); shot 3 starts at film 18 s = 5 whole cycles later,
+    # so shot-local frame 1 is on the grid. One short step per foot per cycle (0.42 m at 0.42 m/s), and
+    # the body heaves forward at the waist (+3 deg) with the maximum on frames 1, 49, 97, ...
+    PULL_T = 48
+    PULL_W = 2 * math.pi / PULL_T
+
+    def lock_pull(p, heave_deg=3.0):
+        for nm in list(p['limbs'][:2]) + list(p.get('knees', [])):
+            ob = bpy.data.objects[nm]
+            for fc in W.fcurves_of(ob):
+                for md in fc.modifiers:
+                    if md.type == 'FNGENERATOR':
+                        # walk() uses w and 2w (knee harmonic); keep the ratio, set w to the 2 s cycle
+                        md.phase_multiplier = PULL_W * (2 if md.phase_multiplier > 1.5 * min(
+                            m.phase_multiplier for m in fc.modifiers if m.type == 'FNGENERATOR') else 1)
+        wst = W.waist(p)
+        if wst is not None:
+            wst.keyframe_insert('rotation_euler', index=0, frame=1)
+            _sine_mod(wst, 'rotation_euler', 0, math.radians(heave_deg), PULL_T, phase=math.pi / 2 - PULL_W)
+
     # 4 ropes x 12 men for a ~6 t seated statue on wet sand (a generous crew: it must not stop on the slope);
     # men alternate sides of their rope, gripping hand on it
     ROPES = (-2.5, -0.85, 0.85, 2.5)
@@ -813,7 +987,8 @@ def build(quality):
             p.rotation_euler.z = heading
             bpy.context.view_layer.update()
             so_z = W.hand_socket(p, side).matrix_world.translation.z
-            place_walker(p, gx, ry, side, stride=random.uniform(21, 24))
+            place_walker(p, gx, ry, side, stride=random.uniform(21, 24) * 0.65)    # 0.42 m steps
+            lock_pull(p)
             grips[ry].append((gx, so_z))
             k += 1
     for ry in ROPES:
@@ -846,16 +1021,19 @@ def build(quality):
     st_o = W.bm_to_obj('PourStream', bm, water_pour, people, smooth=True)
     st_o.parent = sled_root
     st_o.matrix_parent_inverse = sled_root.matrix_world.inverted()
-    # time-caller standing on the deck before the statue's feet, facing the crew, clapping the rhythm
-    # (forearms up, hands meeting and parting once per stroke of the chant, 1 s)
+    # time-caller standing on the statue's knees (as in the Djehutihotep scene), facing down the track to
+    # the crew, clapping the rhythm (forearms up, hands meeting and parting once per beat, 1 s).
+    # Statue at sledge z 0.56: thigh tops at the knee ~1.21, the hands on the knees ~1.27-1.36 above the
+    # plinth, so his soles are at sledge z 1.84 over the knees (x 0.6).
     tc = person('TimeCaller', 1.7, skin='#8D5A3B', garment='kilt', cloth='#F4F0E4', hair_style='cropped',
                        mats_cache=mc, collection=people, seed=93)
-    tc.parent = sled_root; tc.location = (1.7, 0.45, 0.6); tc.rotation_euler = (0, 0, math.pi / 2)
+    tc.parent = sled_root; tc.location = (0.6, 0.0, 1.84); tc.rotation_euler = (0, 0, math.pi / 2)
     for sd_, sg in (('L', -1), ('R', 1)):
         W._arm_pose(tc, sd_, (-1.25, -0.45, 0.0), (-0.95, 0.0, 0.0), hold_tag='clap')
         arm_, _el = W._arm_objs(tc, sd_)
         arm_.keyframe_insert('rotation_euler', index=1, frame=1)
-        _sine_mod(arm_, 'rotation_euler', 1, 0.28 * sg, 24, phase=0.0)
+        # hands meet (arms nearest the midline) at shot-local frames 1, 25, 49, ...: on the score's beats
+        _sine_mod(arm_, 'rotation_euler', 1, 0.28 * sg, 24, phase=math.pi / 2 - 2 * math.pi / 24)
     # overseer with staff on the near side, ahead
     ov = person('Overseer', 1.72, skin='#8D5A3B', garment='long_kilt', cloth='#F2EEE2', headgear='wig',
                        headgear_color='#14100C', collar_color='#3D8C8A', sandals=True, mats_cache=mc, collection=people, seed=92)
@@ -864,6 +1042,10 @@ def build(quality):
     W.hold(staff, ov, side='L', pose='front', offset=(0, 0, 0.35))
     obase = L3(12.0, -4.4)
     W.walk(ov, [tuple(obase), tuple(obase + hd * (D3 + 0.5))], speed=HAUL_SPEED, stride_deg=22)
+    # r5 (people): not bolt upright: free hand on the hip, staff planted forward, and turned 30 deg
+    # toward the crew (+lt, to his left) as he walks beside them
+    W._arm_pose(ov, 'R', (0.25, -0.85, 0.0), (0.0, 1.75, 0.0), hold_tag='hip')
+    ov.rotation_euler.z += math.radians(30)
     # laden donkeys beside the crew on the camera (east) side, walking a little faster
     for i in range(3):
         dk = W.make_donkey('Donkey%d' % i, height=1.05 + 0.05 * i, load='panniers' if i != 1 else 'sacks',
@@ -958,7 +1140,7 @@ def build(quality):
             else:
                 x = QX + random.uniform(-1, 1) * (QAX - QW * kq - 3)
                 y = QY + random.choice([-1, 1]) * (QAY - QW * kq - random.uniform(2, QW - 2))
-            z = -QSTEP * kq
+            z = -QSTEP * kq if kq != 3 else float(qfloor_z([x], [y])[0])
         W.instance(random.choice(baked), (x, y, z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
     # quarrymen (Rekhmire / Saqqara reliefs): bent over the block, wooden mallet swung from the shoulder
     # onto a copper chisel set on the stone, or a dolerite pounder held two-handed over the block.
@@ -968,9 +1150,14 @@ def build(quality):
     maul_wood = W.mat('MalletWood', '#7A5634', 0.75, var=0.2, var_scale=8)
     dolerite = W.mat('Dolerite', '#3C3A36', 0.6, var=0.2, var_scale=10)
     copper = W.mat('Copper', '#9A5A36', 0.4, metal=0.8)
-    STRIKE_UP, STRIKE_DOWN = -1.9, -1.2                          # mallet-arm pivot x at the top / at impact
+    # r5 (people): top of the swing = shoulder -2.3 with the elbow -1.3, so the mallet head sits above and
+    # just behind the head (a mason's short overhead stroke, not a hammer-thrower's reach); impact at
+    # shoulder -1.2 with the elbow opened to -0.4. The lean is a waist bend (W.set_lean) with the legs
+    # braced and both feet planted, not a tilt of the whole figure about the feet.
+    STRIKE_UP, STRIKE_DOWN = -2.3, -1.2                          # mallet-arm pivot x at the top / at impact
+    ELB_UP, ELB_DOWN = -1.3, -0.4
 
-    def quarryman(name, seed, skin, cloth, hair, kind, arm_x=STRIKE_UP):
+    def quarryman(name, seed, skin, cloth, hair, kind, arm_x=STRIKE_UP, elb_x=ELB_UP):
         qp = person(name, random.uniform(1.6, 1.7), skin=skin, garment='kilt', cloth=cloth, hair_style=hair,
                     mats_cache=mc, collection=people, seed=seed)
         bm = bmesh.new()
@@ -979,7 +1166,7 @@ def build(quality):
             W._tube(bm, [(0, 0, 0.26), (0, 0, 0.5)], [0.075, 0.065], 10)              # club head
             mal = W.bm_to_obj(name + '_mallet', bm, maul_wood, people, smooth=True)
             W.hold(mal, qp, side='L', pose='front', rot=(2.2, 0, 0))                    # head forward-down
-            W._arm_pose(qp, 'L', (arm_x, -0.25, 0.0), (-1.2, 0.0, 0.0), hold_tag='strike')
+            W._arm_pose(qp, 'L', (arm_x, -0.25, 0.0), (elb_x, 0.0, 0.0), hold_tag='strike')
             bm = bmesh.new()
             W._tube(bm, [(0, 0, 0.06), (0, 0, -0.24)], [0.012, 0.009], 5)
             ch_ = W.bm_to_obj(name + '_chisel', bm, copper, people)
@@ -992,18 +1179,17 @@ def build(quality):
             W.hold(pnd, qp, side='L', pose='front', offset=(0.17, -0.05, 0.0))
             W.hold(None, qp, side='R', pose='front')
             lean = 25
-        qp['lean'] = math.radians(lean)
-        qp.rotation_euler = (math.radians(lean), 0, 0)
+        W.set_lean(qp, lean, stance='brace')
         return qp
-    for i, (kind, ax_) in enumerate([('mallet', STRIKE_UP), ('mallet', -1.45), ('pounder', 0)]):
-        qp = quarryman('Quarryman%d' % i, 500 + i, skins[i * 2], whites[i], 'cropped' if i else 'shaved', kind, ax_)
+    for i, (kind, ax_, ex_) in enumerate([('mallet', STRIKE_UP, ELB_UP), ('mallet', -1.75, -0.85), ('pounder', 0, 0)]):
+        qp = quarryman('Quarryman%d' % i, 500 + i, skins[i * 2], whites[i], 'cropped' if i else 'shaved', kind, ax_, ex_)
         qm.append(W.bake_person(qp, 'QuarrymanBaked%d' % i))
 
     def face_to(x, y, tx_, ty_):          # root yaw that turns a figure's front (-Y) toward (tx_, ty_)
         return math.atan2(-(tx_ - x), ty_ - y) + math.pi
     qp = person('QHauler', 1.66, skin=skins[1], garment='kilt', cloth=whites[2], hair_style='cropped',
                        mats_cache=mc, collection=people, seed=510)
-    W.hold(None, qp, pose='pull', lean_deg=18)
+    W.hold(None, qp, pose='pull', lean_deg=18, stance='brace')
     qh = W.bake_person(qp, 'QHaulerBaked')
     for o in qm + [qh]:
         W.hide_template(o)
@@ -1019,7 +1205,8 @@ def build(quality):
             px_, py_, pz_ = bx_ + 0.5 * qrnd.choice([-1, 1]), by_, QFZ + hb         # on the block top
             fx_, fy_ = bx_ + (bx_ - px_), by_ + qrnd.uniform(-0.3, 0.3)
         else:
-            px_, py_, pz_ = bx_ + 1.3, by_ + 1.0, QFZ                                # channel crossing
+            px_, py_ = bx_ + 1.3, by_ + 1.0                                          # channel crossing
+            pz_ = float(qfloor_z([px_], [py_])[0])
             fx_, fy_ = bx_, by_
         if gi == 0 and (Vector((px_, py_)) - QCAM4).length < 15.0 and len(live) < 6:
             live.append((px_, py_, pz_, face_to(px_, py_, fx_, fy_)))
@@ -1027,13 +1214,20 @@ def build(quality):
         W.instance(qrnd.choice(qm), (px_, py_, pz_), (0, 0, face_to(px_, py_, fx_, fy_) + qrnd.uniform(-0.3, 0.3)),
                    1.0, people)
     for k, (px_, py_, pz_, yaw_) in enumerate(live):
+        a_mid, a_amp = (STRIKE_UP + STRIKE_DOWN) / 2, (STRIKE_DOWN - STRIKE_UP) / 2
+        e_mid, e_amp = (ELB_UP + ELB_DOWN) / 2, (ELB_DOWN - ELB_UP) / 2
         qp = quarryman('QLive%d' % k, 520 + k, skins[(k * 3) % len(skins)], whites[k % len(whites)],
-                       ['cropped', 'shaved'][k % 2], 'mallet', -1.55)
+                       ['cropped', 'shaved'][k % 2], 'mallet', a_mid, e_mid)
         qp.location = (px_, py_, pz_)
-        qp.rotation_euler = (qp['lean'], 0, yaw_)
-        arm_, _el = W._arm_objs(qp, 'L')
+        qp.rotation_euler = (0, 0, yaw_)
+        # shoulder and elbow swing together on a 14-frame stroke: raised and cocked (-2.3 / -1.3) at the
+        # sine's minimum, arm down and elbow opened (-1.2 / -0.4) at impact
+        ph_ = qrnd.uniform(0, 2 * math.pi)
+        arm_, el_ = W._arm_objs(qp, 'L')
         arm_.keyframe_insert('rotation_euler', index=0, frame=1)
-        _sine_mod(arm_, 'rotation_euler', 0, 0.35, 14, phase=qrnd.uniform(0, 2 * math.pi))
+        _sine_mod(arm_, 'rotation_euler', 0, a_amp, 14, phase=ph_)
+        el_.keyframe_insert('rotation_euler', index=0, frame=1)
+        _sine_mod(el_, 'rotation_euler', 0, e_amp, 14, phase=ph_)
     for i in range(24):
         kq = qrnd.randrange(0, 3)
         x = QX + qrnd.uniform(-1, 1) * (QAX - QW * kq - 6)
@@ -1104,13 +1298,28 @@ def build(quality):
     cm = ((C1a[0] + C1b[0]) / 2, (C1a[1] + C1b[1]) / 2)
     W.flock('ibis', 9, (cm[0] + 50 * math.cos(math.radians(171)), cm[1] + 50 * math.sin(math.radians(171)), Z + 11.5),
             heading=80, mode='v', frames=8 * 24, seed=3, name='Ibis')
+    # r5 (nature): the skein is seen from below against the low sun and read mid-grey; the white plumage
+    # gets a self-glow (emission 0.4; 0.1 as on the 02 egrets made no visible change) so it reads white with black head,
+    # neck and wing tips
+    for o in bpy.data.objects:
+        if o.name.startswith('Ibis') and o.type == 'MESH':
+            for ms in o.material_slots:
+                m_ = ms.material
+                if m_ is None or m_.get('r5_glow'):
+                    continue
+                bs = next((nd for nd in m_.node_tree.nodes if nd.type == 'BSDF_PRINCIPLED'), None)
+                if bs is not None and min(bs.inputs['Base Color'].default_value[:3]) > 0.6:
+                    bs.inputs['Emission Color'].default_value = (1.0, 0.98, 0.94, 1.0)
+                    bs.inputs['Emission Strength'].default_value = 0.4
+                    m_['r5_glow'] = 1
     W.flock('goose', 7, (C1a[0] + 80 * math.cos(math.radians(178)), C1a[1] + 80 * math.sin(math.radians(178)), Z),
             mode='raft', seed=4, name='Goose')
     # closing shot: two officials and a donkey with its keeper walking toward the pyramid, backlit
     u6 = Vector((-math.sin(math.radians(SUN_AZ + 180)), -math.cos(math.radians(SUN_AZ + 180)), 0))
     p6 = Vector((-u6.y, u6.x, 0))
     c6 = Vector((CLOSE_CAM1[0], CLOSE_CAM1[1], 0))
-    for i, (fwd, lat, kind) in enumerate([(38, -3.2, 'off'), (39.5, -2.2, 'off'), (41, 2.6, 'keeper')]):
+    # r5 (cinema): 30 m nearer than r4, so they end ~26-29 m ahead of the end camera (14 s at 1.05 m/s)
+    for i, (fwd, lat, kind) in enumerate([(11, -3.2, 'off'), (12.5, -2.2, 'off'), (14, 2.6, 'keeper')]):
         a6 = c6 + u6 * fwd + p6 * lat; a6.z = hz(a6.x, a6.y)
         b6 = a6 + u6 * 18; b6.z = hz(b6.x, b6.y)
         if kind == 'off':
@@ -1121,22 +1330,32 @@ def build(quality):
                                mats_cache=mc, collection=people, seed=700 + i)
         W.walk(f6, [tuple(a6), tuple(b6)], speed=1.05, stride_deg=22)
     dk6 = W.make_donkey('Donkey6', height=1.08, load='sacks', collection=people, seed=77)
-    a6 = c6 + u6 * 43 + p6 * 3.6
+    a6 = c6 + u6 * 16 + p6 * 3.6
     W.walk_quadruped(dk6, [(a6.x, a6.y), ((a6 + u6 * 18).x, (a6 + u6 * 18).y)], speed=1.05, height_fn=height_fn,
-                     end_frame=12 * 24 + 5)
-    # shot 3: from the east side, ~60 deg off the sledge's rear axis, 2.3 m up, 24 mm: the statue large on
-    # the left third (rim-lit by the low sun ahead-left), the ropes and crew running up the track to the
-    # pyramid on the right third. The camera dollies 4 m up the track (the sledge moves ~5 m) and pans
-    # 5 deg left with the statue.
+                     end_frame=14 * 24 + 5)
+    # shot 3 (r5, cinema): 10 s, 22 mm. From the east side, a push-in that gains on the sledge: the camera
+    # starts 6 m behind and 7.5 m east of the statue's start (2.2 m up) and closes to 1 m behind / 5.5 m
+    # east while the sledge drags 4.2 m on, so the statue grows from ~54 % to ~67 % of the frame height
+    # and travels across the frame against the static pyramid (projected: statue box x 0.15-0.30 ->
+    # 0.19-0.37; motion_check subj 5.5 %, scale 1.22). The aim keeps the queens' pyramids whole
+    # (x <= 0.95, the r4 frame cut one at the right edge) and the apex ~0.1 below the top edge
+    # (r4 left ~45 % empty sky). The reviewer's camera (5 m nearer, then 8 m across the track) was
+    # projected first: the statue's head leaves the top of the 2.39:1 frame and the statue exits right.
     hd3 = Vector((math.cos(HAUL_HEAD), math.sin(HAUL_HEAD), 0))
     S3 = Vector((HAUL_S0[0], HAUL_S0[1], HAUL_Z))
     lt3 = Vector((-hd3.y, hd3.x, 0))
-    C3a = S3 - hd3 * 5.0 - lt3 * 8.6 + Vector((0, 0, 2.3))
-    C3b = S3 - hd3 * 1.0 - lt3 * 8.0 + Vector((0, 0, 2.2))
-    y3 = math.radians(141.0)
-    A3a = C3a + Vector((100 * math.cos(y3), 100 * math.sin(y3), 100 * math.tan(math.radians(1.0))))
-    y3b = math.radians(146.0)                 # 5 deg pan left keeps the statue on the left third
-    A3b = C3b + Vector((100 * math.cos(y3b), 100 * math.sin(y3b), 100 * math.tan(math.radians(1.0))))
+    C3a = S3 - hd3 * 6.0 - lt3 * 7.5 + Vector((0, 0, 2.2))
+    C3b = S3 - hd3 * 1.0 - lt3 * 5.5 + Vector((0, 0, 2.2))
+
+    def yaw_pitch(c, yaw, pitch):
+        return c + Vector((100 * math.cos(math.radians(yaw)), 100 * math.sin(math.radians(yaw)),
+                           100 * math.tan(math.radians(pitch))))
+    A3a = yaw_pitch(C3a, 131.5, 1.5)
+    A3b = yaw_pitch(C3b, 131.2, 1.5)
+    # shot 6 end (r5, cinema): aim 25 m right of the apex line (pyramid left of centre, its shadow running
+    # out toward the lower right of frame); end lens 27 mm keeps the queens' pyramids whole
+    r6 = Vector((-CLOSE_CAM1[1], CLOSE_CAM1[0], 0)).normalized()        # camera-right at the end position
+    A6b = Vector((0, 0, 42)) + r6 * 25.0
 
     shots = [
         # 1: low over the flood: the stone barge rows downstream, sail struck, and crosses the frame
@@ -1147,25 +1366,27 @@ def build(quality):
         W.Shot('harbour', 8, 10, [(0, (1205, 95, Z + 3.0), (900, -30, Z + 18), 50),
                                   (4.5, (1214, 78, Z + 13), (700, -30, Z + 24), 46),
                                   (10, (1250, 40, Z + 62), (0, 0, 52), 40)],
-               setup=light(-0.75)),
+               # r5 (light): +0.3 EV while the camera is down among the backlit crowns (frames 1-60),
+               # easing back to the contre-jour -0.75 EV as it rises clear of the grove
+               setup=light(-0.75, expo_keys=[(1, -0.45), (60, -0.45), (130, -0.75)])),
         # 3: the statue transport: statue large on the left third, the crew pulling up the track to the
         #    pyramid on the right third
-        W.Shot('haulers', 18, 12, [(0, C3a, A3a, 24), (12, C3b, A3b, 24)], fstop=11.0, shake=0.008,
+        W.Shot('haulers', 18, 10, [(0, C3a, A3a, 22), (10, C3b, A3b, 22)], fstop=11.0, shake=0.008,
                setup=light(-0.6)),
         # 4: from a bench in the quarry over the quarrymen at the half-cut blocks, craning up and back
         #    out of the pit to the pyramid beyond the north rim
-        W.Shot('orbit', 30, 10, [(0, (8, -359.8, -6.8), (4, -338, -13.5), 24),
+        W.Shot('orbit', 28, 10, [(0, (8, -359.8, -6.8), (4, -338, -13.5), 24),
                                  (4.5, (9, -378, 2.0), (-12, -260, 8), 24),
                                  (10, (15, -410, 22), (42, -220, 26), 24)],
                setup=light(-0.6)),
         # 5: ground level at the north face, looking up the 51.8 deg slope; priests for scale
-        W.Shot('slope', 40, 8, [(0, (-HALF - 19, HALF + 19, 1.1), (-HALF + 15, HALF - 15, 9), 20),
+        W.Shot('slope', 38, 8, [(0, (-HALF - 19, HALF + 19, 1.1), (-HALF + 15, HALF - 15, 9), 20),
                                 (8, (-HALF - 17.5, HALF + 17.5, 1.2), (-88, 62, 22), 20)], shake=0.006,
                setup=light(-0.55)),
         # 6: closing: slow push and crane-down from the east into the pyramid's silhouette; the sun
         #    slips behind the pyramidion (contre-jour), causeway and temple in the foreground
-        W.Shot('silhouette', 48, 12, [(0, CLOSE_CAM0, (0, 0, 78), 30),
-                                      (12, CLOSE_CAM1, (0, 0, 42), 28)],
+        W.Shot('silhouette', 46, 14, [(0, CLOSE_CAM0, (0, 0, 78), 30),
+                                      (14, CLOSE_CAM1, A6b, 27)],
                setup=light(-1.1, sun_int=1.0, fog=dict(FOG_DAY, maxf=0.6))),
     ]
     return shots
@@ -1184,10 +1405,24 @@ CLOSE_CAM0 = _close_cam(800, 50)
 CLOSE_CAM1 = _close_cam(500, 4.5)
 
 
-def light(expo, sun_int=0.25, fog=None):
+def light(expo, sun_int=0.25, fog=None, expo_keys=None):
+    """Shot setup. expo_keys: optional [(shot-local frame, EV)] keyed on the view exposure (linear);
+    every other shot clears that animation so a keyed exposure never leaks into the next shot."""
     def setup():
         sc = bpy.context.scene
+        ad = sc.animation_data
+        if ad and ad.action:
+            for fc in [fc for fc in W.fcurves_of(sc) if fc.data_path == 'view_settings.exposure']:
+                W.fcurves_of(sc).remove(fc)
         sc.view_settings.exposure = expo
+        for f_, ev_ in (expo_keys or []):
+            sc.view_settings.exposure = ev_
+            sc.view_settings.keyframe_insert('exposure', frame=f_)
+        if expo_keys:
+            for fc in W.fcurves_of(sc):
+                if fc.data_path == 'view_settings.exposure':
+                    for kp in fc.keyframe_points:
+                        kp.interpolation = 'LINEAR'
         try:
             sc.view_settings.use_white_balance = True
             sc.view_settings.white_balance_temperature = WB_TEMP
@@ -1200,6 +1435,13 @@ def light(expo, sun_int=0.25, fog=None):
 
 WB_TEMP = 7200.0
 
+
+# r5: the near-ground fog is keyed per frame by the toolkit (W.fog_near_ground_keyed, called from
+# render_shot), so the crane shots get the ramp for their own camera height on every frame.
+
 # subjects for lib/motion_check.py (crop check)
-SUBJECTS = {'flood': ['Pyramidion'], 'haulers': ['KingStatue', 'Pyramidion'], 'slope': ['Priest0_g', 'Priest1_g'],
-            'silhouette': ['Pyramidion', 'Walker6_0_g']}
+# r5: the hero of each shot (shot 1: the stern rowers, who stay in frame while the bow leaves it; shot 3:
+# the statue alone, so subj% measures it and not the pyramid). Shot 4 has no single hero (quarrymen at
+# the start, the pyramid at the end) and is checked on move/pan.
+SUBJECTS = {'flood': ['Rower3_1_g', 'Rower3_-1_g'], 'harbour': ['Pyramidion'], 'haulers': ['KingStatue'],
+            'slope': ['Priest0_g', 'Priest1_g'], 'silhouette': ['Pyramidion', 'Walker6_0_g']}
