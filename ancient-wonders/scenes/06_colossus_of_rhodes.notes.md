@@ -321,25 +321,143 @@ region, so the rest of the film is unchanged.
   - The mane locks are still fairly regular strands, and their jaw-level curls read as small hooks at 85 mm.
   - The eye whites are large at 25 m.
 
-## Shot list (60 s, r5)
+## Round-6 changes (r5 reviews)
+Verification (all under `/tmp/claude-0/s/435046331946/scratchpad/r6_06/`): preview stills of every shot at 0.08/0.5/0.92 in
+`final/` (sheet `final_sheet.jpg`); head comparison with the coin type at 0/45/90 deg in `head_coin_compare.jpg`
+(r5 head, r6 head, r6 clay render); shot-5 crops `p1_s5.jpg`; head-only harness `hd.py` (HD_MODE=cmp | sil | s5).
+Shot names and lengths are unchanged (8/7/8/11/8/10/8 s), so `out/shots/06.json` was not re-dumped.
+
+**Hero head, shot 5 (history, people, structure [major])**
+- Hair rebuilt as ONE sculpted mass (`make_hair`, `_lock_strokes`, `_lock_relief`). r5's separate ribbon shell
+  (round lens-section locks with end curls hanging free round the face) is gone, and so are the two anastole
+  "horn" locks and every end curl. A level-7 icosphere (164k verts) is mapped onto the hair surface (`hair_lift`)
+  and displaced by ~180 lock strokes, evaluated with numpy:
+  - each lock is a tapered, flattened S-curve (half-width 0.085-0.14 rad on the head sphere, ~4x as long as
+    wide, lens section, broadest at 0.3 of its length, tapering to a point; the tip stays proud and casts a
+    small shadow; a fine incised strand line along it);
+  - the relief is the MAX over the locks, so the locks lie on one another (shingled, ~40 % overlap), with a
+    -0.06 groove between them that holds the shadow; nothing stands free of the mass;
+  - a frame of locks rooted on the hairline streams outward from the face like flames (the coin Helios): up
+    and back off the forehead, parting to both sides (the anastole), back and up over the temples, back over
+    the cheeks to the jaw; three staggered rows with uneven starts (an even row read as a ruff); behind the
+    frame, rows flow away from the parting over the crown and down to the nape;
+  - the base mass is wilder: anastole crest 0.12 -> 0.26, side 0.10 -> 0.17, and a new temple flare (+0.22 at
+    the temples) that lifts the outer silhouette round the face;
+  - the fillet presses the hair: the relief is flattened in a band under it, so the fillet lies IN the hair
+    (FL 0.020 -> 0); the ray roots are sunk 0.014 into it (r5: the ring floated over the locks).
+- Face (`_head_point`, `_head_disp`): the jaw tapers 10 % from cheekbone to chin; the face front turns back
+  round the cheeks (y scale -10 % away from the midline) instead of a flat plane with a 90 deg turn; mid-face
+  widening 0.12 -> 0.07; jaw corners rounded (0.035 -> 0.012) and a round cheek mass (+0.035); outer eye corners
+  deeper (orbit -0.025 -> -0.040); lips 15 % fuller; eyeballs 7 % larger (EYE_R 0.105 -> 0.112); the copper lip
+  area is an ellipse on a finer 240 x 180 head (r5's tapered box showed square corners).
+- Pose of the head (history): tilted back 6 deg and turned 8 deg toward the raised hand (`HEAD_M`, about a pivot
+  at the top of the neck), applied to head, eyes, hair and crown. Irises turned 0.09 toward the figure's right
+  (the salute / camera side). The upward turn comes from the head tilt: raising the iris itself (0.27 -> 0.31)
+  hid it under the lid again (tested, the r5b failure), so the iris elevation stays 0.27.
+- Bug found and fixed on the way: with the rounder face the hair shell's inside (0.94 of the scalp) lay in
+  front of the eyeballs and hid them (blank sockets in the first test); the shell now sinks to 0.70 well below
+  the hairline.
+- Rays (history minor): the cone axis leans 45 deg back (r5b: 25), so the front rays lean forward and out and
+  the rays fan round the head; root width 0.060 -> 0.045. Still 10 rays over the front 220 deg.
+- Reference check (cross-cutting, requested since r3): `head_coin_compare.jpg` puts the r5 and r6 heads at 0, 45
+  and 90 deg (flat light, plus an untextured clay render) next to a schematic of the Rhodian tetradrachm Helios
+  (facing head, flame-like locks streaming outward round a full oval face, rays radiating round the head). The
+  schematic is drawn from the type description (`coin.py`), not from a photograph: no image source was
+  reachable from this machine. Against it the r6 head has the facing-type frame of outward-streaming locks and
+  the halo of rays; the face is a fuller oval. Remaining differences: the coin's locks are longer and wilder
+  at the sides (ours stop at the jaw), and our face is still a little broad across the cheekbones.
+
+**Cinema**
+- [minor] Shot 4 scale cue: the reviewer's exact fix (shift_y 0.185 -> 0.10, aim +1 m) cropped the statue
+  (motion_check CROP 26 %/23 %/18 %): with a 15 mm lens on a 2.39:1 frame, the 48 m to the crown top and a
+  0.6 m eye cannot also take in the ground 6 m away. Instead: shift_y 0.14 with the aim 2.2 m higher (tilt
+  ~10.5 deg), which lowers the frame ~2 deg and keeps the crown, and the near pilgrim group moved in to
+  4.2-5.3 m from the lens (r5: 5.8-7 m), so it shows to the waist and its size against the statue reads. A new
+  bearded pilgrim (`Pil8`, `point_up`: the toolkit point pose with the arm raised ~50 deg) stands at x ~0.25 of
+  the frame, pointing up at the statue; the woman next to him points toward it too (r5: she pointed sideways
+  at a companion). Measured in `final/shot04/`: crown top at 0.077/0.095/0.124 of the frame height (r5:
+  0.090/0.104/0.137), the pointing pilgrim at x ~0.28, the near group cut at about the waist.
+- Shot 5 now declares a subject (`HeliosHeadProxy`, an unrendered vertex box round the head) for motion_check.
+
+**Nature**
+- [major] Hill trees behind the statue (shot 2): the hinterland scatter is `W.scatter_clustered` (toolkit pass
+  6): Poisson-disc groves of radius 15-70 m separated by gaps, denser in the middle and smaller at the edge,
+  10 % singles, crowns x0.6-1.6, min spacing 6 m, plus a low-frequency gap field (5 random waves of 260-760 m)
+  that leaves ~40 % of the hills open. The grey-green lobed olives that read as the round balls are no longer
+  on the hills (pines and a few cypresses only); olives stay in a few groves on the lower slopes, and Monte
+  Smith's wood lost its olives too (scale 0.6-1.6). Maquis: shrub patches are clustered, and the ground
+  material gets ~30 % dark maquis patches (#6A6A3E, ~100 m noise, only above 38-50 m so the town is untouched,
+  `_maquis_patches`). In shot 2 the band now reads as clumps on open ground (`p2/shot02/`, crop `s2cmp.png`,
+  r6 above r5). 3377 hill pines (r5: ~4400 trees incl. olives).
+- Gull underwings: the toolkit pass-6 gull (narrow two-tone wing) applies automatically.
+
+**Light**
+- [minor] Shot 1 crushed hulls: a camera- and reflection-invisible 2 x 12 m, 4500 K, 80 W card (`QuayFill`) low
+  over the water facing the moored hulls, shot 1 only (`light(quay_fill=True)`). Crushed (<8) at the end frame
+  9.6 % -> 6.4 % (preview, same frames 3.6/5.8/9.6 -> 1.9/3.4/6.4 %); the planking and the oar-port row now
+  read. The rest is the hull silhouettes against the dawn; the coordinator's grade can lift it further.
+- [minor] Coda shade: left to the coordinator's grade (shadow_tint), as agreed.
+
+**History**
+- [minor] Coda head colour: crust #4F8C80 -> #3F7A70 and patina_min 0.70 -> 0.80 (`BronzeWeathered`): the
+  fallen head is teal like the body in the dusk sun (`final/shot07/`), no lime-yellow.
+
+**Checks (final lib, toolkit pass 6 committed; stills re-rendered after it)**
+- motion_check:
+
+| # | shot | move% | pan | zoom | subj% | scale | flags |
+|---|------|------|-----|------|-------|-------|-------|
+| 1 | predawn | 7.6 | 6.5 | 1.00 | 5.1 | 0.84 | crop 0/0/0 |
+| 2 | sunrise | 8.2 | 0.9 | 1.33 | 3.2 | 1.35 | crop 0/0/0 |
+| 3 | harbour | 2.8 | 1.1 | 1.14 | 2.3 | 1.14 | crop 0/0/0 |
+| 4 | scale | 28.3 | 20.2 | 1.00 | 2.1 | 0.95 | HEAD, crop 8/6/0 % |
+| 5 | crown | 0.0 | 28.7 | 1.00 | 2.3 | 1.10 | crop 0/0/0 (new subject HeliosHeadProxy) |
+| 6 | reveal | 28.7 | 16.4 | 1.00 | 27.1 | 0.53 | crop 0/0/0 |
+| 7 | coda | 13.2 | 16.9 | 0.94 | 9.2 | 1.29 | crop 0/0/0 |
+
+  Shot 4 HEAD/crop is the statue bounding box (its near top corners project above the crown, as in r5); in the
+  stills the crown top is 0.077-0.124 below the frame top (measured on the bronze pixels).
+- Exposure (preview, final/): shot 1 luma 128/122/117, crushed 1.9/3.4/6.4 %; shot 5 clipped 0.24-0.39 %
+  (r5 1.3-1.9 %); shot 7 luma 64/72/93, crushed 1.5-1.9 %; no other shot over 0.6 % crushed or 0.12 % clipped.
+- Final-quality timing: shot 7 (the slowest in preview) frame 96 in 84.4 s, load average 4.9 -> 8.1 (other
+  builders running); build 319 s. Peak RSS of the full preview run 2.6 GB.
+
+**Structure**
+- [minor] Galley hulls (shot 1): bow sheer rise 0.03 L (2t-1)^3 on the strake; a row of dark 0.12 m oar ports
+  at 0.95 m pitch in each outrigger face; a raised central catwalk (0.6 x 0.3 m) and a stern deck.
+
+**People**
+- [minor] Rectus: 3 rows (the top row runs up under the pectoral plate), half the block relief (0.0075 ->
+  0.0040) over a soft 0.0022 underlying swell, so it no longer reads as tiles on a cuirass.
+
+**Not done**
+- People minor, legs (0.1 rad free-knee bend, 3 deg hip tilt): the free knee already bends forward ~0.4 rad in
+  depth and the left hip is 0.047 lower; changing the leg chain would move the knee breaks, cores and armature of
+  the coda ruin and the himation, so I left it. The toolkit 'rest' stance applies to make_person, not to this
+  custom statue skeleton.
+- No photograph of the coin could be fetched (no network to image hosts); the comparison uses a schematic.
+- The face is still a little broad across the cheekbones from the front; the side locks stop at the jaw.
+- Shot 1 still has 6.4 % crushed in the end frame (hull silhouettes); the grade can lift it further.
+- Coda cool shade: the coordinator's grade (shadow_tint).
+
+## Shot list (60 s, r6)
 | # | Name | Time | Lens | Content |
 |---|------|------|------|---------|
 | 1 | predawn | 0–8 s | 28 mm | Pre-dawn on the Mandraki west quay: a 14 m truck among galleys moored stern-to, their aphlasta against the dawn, sailors at the stern; the towers and the trihemiolia beyond; gulls cross. |
 | 2 | sunrise | 8–15 s | 135→180 mm | Across Mandraki: a crane up and a zoom drift onto the statue (right third) as first light catches it. |
 | 3 | harbour | 15–23 s | 200→228 mm | Deck level: the boat drifts and the statue emerges from behind a galley's rigging, above a band of rooftops. |
-| 4 | scale | 23–34 s | 15 mm, shift 0.185 | Low (0.6→2.2 m) on the terrace 43–45 m out, a 20° arc: a pilgrim group close to the lens, the 15 m pedestal and the full statue at ~55 % of the frame height. |
-| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face: the two upswept anastole locks, ribbon locks and the mane to the jaw, 10 pointed rays on a backward-tilted cone over the front (r5b). |
+| 4 | scale | 23–34 s | 15 mm, shift 0.14 | Low (0.6→2.2 m) on the terrace 43–45 m out, a 20° arc: a pilgrim group 4–5 m from the lens (to the waist), one pointing up at the statue at x ~0.25; the 15 m pedestal and the full statue. |
+| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face (head tilted back 6°, turned 8° to the hand): one sculpted mass of flame-like locks streaming up and back from the face (anastole), the fillet pressed into the hair, 10 pointed rays fanning round the head on a cone tilted back 45° (r6). |
 | 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
 | 7 | coda | 52–60 s | 32→30 mm | Dusk, after c. 226 BCE: a crane down from ZS+17 to ZS+3.2 onto the fallen, patinated body; the head rises against the town; the pedestal at the right edge. |
 
 ## Known weaknesses
 - In shot 3 the pedestal is not visible, and no galley hull is in frame; the mast reads against the rooftops. At deck level the town rises between the harbour and the temenos.
-- From the front, the fan of long rays still recalls a radiate crown (r5: 10 rays over the front 220 deg only). In shot 5 the lip line still reads slightly dark at preview size.
+- From the front, the fan of long rays still recalls a radiate crown (10 rays over the front 220 deg). The face is still a little broad across the cheekbones; the coin's locks hang longer at the sides.
 - In the coda, the leg stumps are only at the right edge of the frame.
 - Houses are plain boxes with simple openings, and the town is uniform and very dense in the wide shots.
 - Ships have simplified hulls and no crew, and the oars are static.
 - The fallen body is placed by hand, and a few iron bars may pass through the shell near the rims.
 - The pedestal height (15 m) departs from the brief's 12 m, on coordinator review.
-- Toolkit request: a contrapposto stance for `make_person`.
-- In shot 4 the pilgrims sit low in the frame: holding the 81 m crown and the ground in one 2.39:1 frame puts the horizon near the bottom edge, so the near group shows from the chest up.
+- In shot 4, holding the 81 m crown and the ground in one 2.39:1 frame puts the horizon near the bottom edge; the near group (4–5 m) shows to the waist only because it stands close to the lens.
 - `motion_check` flags shot 4 HEAD from the statue's bounding box; the crown has 0.09+ headroom in the stills.
