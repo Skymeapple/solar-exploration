@@ -85,8 +85,9 @@ HEAD_C = Vector((0, -0.002, 1.690))
 HEAD_R = Vector((0.086, 0.100, 0.1125))
 
 
-EYE_N = (0.330, 0.085)            # normalised (|x|, z) of the eye centres on the head sphere
+EYE_N = (0.330, 0.070)            # normalised (|x|, z) of the eye centres (r5: 0.015 lower)
 EYE_R = 0.105                     # eyeball radius, in units of HEAD_R.y
+EYE_W = 1.30                      # r5: eye opening 1.3x wider (lids, orbit and the eyeball's width)
 
 
 def _head_disp(x, y, z):
@@ -98,11 +99,11 @@ def _head_disp(x, y, z):
         g = _gauss
         disp += 0.060 * g(ax, z, 0.28, 0.235, 0.30, 0.060)          # heavy brow ridge
         disp += 0.020 * g(ax, z, 0.12, 0.360, 0.20, 0.10)           # rounded frontal eminences
-        disp += -0.125 * g(ax, z, EYE_N[0], EYE_N[1], 0.165, 0.085) # deep-set orbits (r4: deeper)
+        disp += -0.140 * g(ax, z, EYE_N[0], EYE_N[1], 0.165 * 1.2, 0.085) # deep-set orbits (r5: deeper, wider)
         disp += -0.030 * g(ax, z, 0.20, 0.10, 0.05, 0.06)           # inner corner hollow by the nose
         # upper lid: a fold over the top of the eyeball; lower lid: a softer rim
-        disp += 0.040 * g(ax, z, EYE_N[0], EYE_N[1] + 0.058, 0.105, 0.022)
-        disp += 0.022 * g(ax, z, EYE_N[0] + 0.01, EYE_N[1] - 0.060, 0.10, 0.020)
+        disp += 0.040 * g(ax, z, EYE_N[0], EYE_N[1] + 0.058, 0.105 * EYE_W, 0.022)
+        disp += 0.022 * g(ax, z, EYE_N[0] + 0.01, EYE_N[1] - 0.060, 0.10 * EYE_W, 0.020)
         # strong straight nose continuing the brow (no dip at the root)
         if -0.36 < z < 0.32:
             prof = (0.32 - z) / 0.60 if z > -0.28 else max(0.0, 1 - (-0.28 - z) / 0.08)
@@ -115,7 +116,8 @@ def _head_disp(x, y, z):
         disp += 0.048 * g(x, z, 0.0, -0.475, 0.22, 0.040)            # full upper lip (bow)
         disp += -0.030 * g(ax, z, 0.07, -0.445, 0.04, 0.02)          # cupid's bow dip
         disp += -0.045 * g(x, z, 0.0, -0.522, 0.17, 0.014)           # lips slightly parted (~0.004 gap)
-        disp += -0.040 * g(ax, z, 0.235, -0.530, 0.035, 0.035)       # soft mouth corners
+        disp += -0.032 * g(ax, z, 0.230, -0.512, 0.035, 0.028)       # mouth corners, r5: level (were drooping)
+        disp += 0.018 * g(ax, z, 0.250, -0.585, 0.060, 0.045)        # fullness under the corners (no droop)
         disp += 0.052 * g(x, z, 0.0, -0.575, 0.20, 0.045)            # full lower lip
         disp += -0.040 * g(x, z, 0.0, -0.665, 0.20, 0.030)           # labiomental groove
         disp += 0.070 * g(x, z, 0.0, -0.820, 0.38, 0.14)             # broad, soft rounded chin (r4: -30 %)
@@ -146,6 +148,8 @@ def _head_point(d):
         sy *= 1 - 0.08 * max(0.0, -y) ** 3
         # r4: mid-face ~12 % wider at the cheeks (full-cheeked youth of the Rhodian tetradrachms)
         sx *= 1 + 0.12 * math.exp(-((z + 0.20) / 0.32) ** 2) * min(1.0, -y * 2.0)
+        # r5: lower face (mouth to chin) 6 % narrower, so the face is an oval, not a broad mask
+        sx *= 1 - 0.06 * _smooth(-0.30, -0.62, z) * min(1.0, -y * 2.0)
     p = Vector((x * sx, y * sy, z))
     p = p + p.normalized() * _head_disp(x, y, z)
     return Vector((HEAD_C.x + p.x * HEAD_R.x, HEAD_C.y + p.y * HEAD_R.y, HEAD_C.z + p.z * HEAD_R.z))
@@ -185,7 +189,10 @@ def make_head(bronze):
         surf = _head_point(_ndir(EYE_N[0], EYE_N[1], s).normalized())
         out = (surf - HEAD_C).normalized()
         c = surf - out * rr.x * 0.45
-        ell(bme, c, tuple(rr), u=20, v=14)
+        tg = Vector((-out.y, out.x, 0)).normalized()                 # horizontal tangent of the face
+        Mb = Matrix.Translation(c) @ Matrix((tg, out.cross(tg).normalized(), out)).transposed().to_4x4() @ \
+            Matrix.Diagonal((rr.x * EYE_W, rr.x, rr.x, 1))
+        bmesh.ops.create_uvsphere(bme, u_segments=24, v_segments=14, radius=1.0, matrix=Mb)
         gaze = Vector((-s * 0.06, -1.0, 0.20)).normalized()           # slightly up and converging
         q = gaze.to_track_quat('Z', 'Y')
         M = Matrix.Translation(c + gaze * rr.x * 0.92) @ q.to_matrix().to_4x4() @ \
@@ -208,12 +215,13 @@ def _hdir(phi, th):
 
 
 def _hairline(phi):
-    """Elevation (rad) of the hairline at head azimuth phi."""
+    """Elevation (rad) of the hairline at head azimuth phi. r5: the mane comes down over the ears to the
+    jaw line at the sides and to the nape behind (Rhodes Helios head; tetradrachm Helios)."""
     a = abs(math.degrees(phi)) % 360
     if a > 180:
         a = 360 - a
-    xs = (0, 40, 75, 100, 140, 180)
-    ys = (0.60, 0.48, 0.16, -0.22, -0.62, -0.78)
+    xs = (0, 40, 70, 90, 120, 150, 180)
+    ys = (0.60, 0.48, 0.16, -0.30, -0.78, -0.95, -1.00)
     for (x0, y0), (x1, y1) in zip(zip(xs[:-1], ys[:-1]), zip(xs[1:], ys[1:])):
         if a <= x1:
             t = (a - x0) / (x1 - x0)
@@ -249,24 +257,24 @@ def hair_lift(d, relief=True):
     t = d - S * ca
     psi = math.atan2(t.dot(e2), t.dot(e1))
     front = max(0.0, -d.y) ** 0.7
-    # the anastole: a tall tousled mane rising off the forehead (two upswept tufts either side of a
-    # shallow central parting), ~0.18 head-heights above the skull
-    lobe = (1 - 0.30 * math.exp(-(d.x / 0.07) ** 2)) * (1 + 0.12 * math.sin(psi * 5.0 + 1.0))
-    crest = 0.40 * math.exp(-((al - 0.36) / 0.26) ** 2) * front * max(0.0, 1 - abs(d.x) * 1.35) ** 1.2 * lobe
-    side = 0.30 * math.exp(-((d.z + 0.10) / 0.50) ** 2) * min(1.0, abs(d.x) * 1.3)
-    back = 0.28 * max(0.0, d.y) * math.exp(-((d.z + 0.3) / 0.55) ** 2)     # r4: fuller mane behind the ears
-    base = 1.15 + crest + side + back
+    # r5: a rounder, closer mass (the r4 cap flared out at the sides like a beret): a low anastole
+    # swell above the forehead (the two rolled forelocks are tubes, see make_hair), a mane that
+    # thickens downward over the ears and the nape instead of standing off at the temples
+    lobe = (1 - 0.30 * math.exp(-(d.x / 0.07) ** 2))
+    crest = 0.22 * math.exp(-((al - 0.36) / 0.26) ** 2) * front * max(0.0, 1 - abs(d.x) * 1.35) ** 1.2 * lobe
+    side = 0.10 * _smooth(0.5, -0.6, d.z) * min(1.0, abs(d.x) * 1.3)
+    back = 0.10 * max(0.0, d.y) * _smooth(0.6, -0.4, d.z)
+    base = 1.10 + crest + side + back
     rel = 0.0
     if relief:
         fade = 1.0 - _smooth(2.3, 2.9, al)                 # ridges converge at the nape whorl
         wig = 0.55 * math.sin(3.0 * al + 1.3 * psi) + 0.25 * math.sin(7.0 * al)
-        q = 19 * psi / math.pi + wig * 1.3                  # 38 locks around the parting
+        q = 14 * psi / math.pi + wig * 1.0                  # 28 broad wavy locks around the parting
         ridge = 0.5 + 0.5 * math.cos(2 * math.pi * q)
-        ridge = 0.8 * ridge ** 0.45 + 0.2 * (0.5 + 0.5 * math.cos(4 * math.pi * q + 1.0))
+        ridge = ridge ** 0.6
         k = math.floor(q + 0.5)
-        saw = ((al + 0.15 * (k % 2) + 0.06 * (k % 3)) / 0.32) % 1.0
-        tous = 1.0 + 0.35 * math.sin(k * 2.39) * math.sin(al * 4.0 + k)        # tousled: uneven locks
-        rel = (0.058 * ridge + 0.065 * ridge * saw ** 1.4 - 0.026) * tous * fade * (0.6 + 0.4 * min(1.0, al / 0.4))
+        tous = 1.0 + 0.25 * math.sin(k * 2.39) * math.sin(al * 3.0 + k)
+        rel = (0.050 * ridge - 0.018) * tous * fade * (0.6 + 0.4 * min(1.0, al / 0.4))
     return 0.94 + m * (base + rel - 0.94)
 
 
@@ -280,23 +288,55 @@ def make_hair(bronze):
     for v in bm.verts:
         d = v.co.normalized()
         v.co = _scalp(d, hair_lift(d))
-    # r4: the anastole as 4 thick forelocks springing from the parting, rising ~0.2 head-heights
-    # above the hairline and falling outward and back onto the mane (Rhodian tetradrachm Helios)
     def on_hair(phi, th, h):
         dd = _hdir(phi, th)
         q = _scalp(dd, hair_lift(dd, relief=False))
         return q + (q - HEAD_C).normalized() * h
     th0 = _hairline(0.0)
-    for phi0 in (-0.40, -0.13, 0.13, 0.40):
-        sg = 1 if phi0 > 0 else -1
-        pts = [on_hair(phi0 * 0.6, th0 + 0.02, -0.006), on_hair(phi0 * 0.7, th0 + 0.10, 0.020),
-               on_hair(phi0 * 0.9, th0 + 0.24, 0.034), on_hair(phi0 * 1.4 + sg * 0.22, th0 + 0.40, 0.026),
-               on_hair(phi0 * 1.9 + sg * 0.48, th0 + 0.50, 0.004)]
-        r = 0.016 if abs(phi0) < 0.2 else 0.014
-        W._tube(bm, pts, [r * 0.8, r * 1.1, r * 1.15, r * 0.9, r * 0.45], 10)
+    # r5: the anastole as TWO broad locks that rise from the parting and roll outward and back
+    # (r4 had four thin tubes): each lifts ~0.1 head-heights off the brow, arcs outward and
+    # curls down onto the mane at the temple
+    for sg in (-1, 1):
+        pts = [on_hair(sg * 0.03, th0 - 0.04, -0.012), on_hair(sg * 0.07, th0 + 0.04, 0.004),
+               on_hair(sg * 0.16, th0 + 0.11, 0.014), on_hair(sg * 0.30, th0 + 0.15, 0.018),
+               on_hair(sg * 0.46, th0 + 0.13, 0.014), on_hair(sg * 0.60, th0 + 0.07, 0.010),
+               on_hair(sg * 0.70, th0 + 0.00, 0.008), on_hair(sg * 0.72, th0 - 0.05, 0.012),
+               on_hair(sg * 0.66, th0 - 0.04, 0.016)]
+        W._ptube(bm, pts, [0.012, 0.017, 0.019, 0.019, 0.018, 0.016, 0.013, 0.010, 0.007], 12, cap=True)
+    # r5: the mane: thick wavy locks fall from under the crown over the ears to the jaw line at the
+    # sides and to the nape behind (+0.25 head-heights below the r4 cap), 7 a side plus 4 behind,
+    # each ending in a curl turned outward
+    rl = random.Random(17)
+    for sg in (-1, 1):
+        for i in range(9):
+            ph = sg * (1.40 + i * 0.215 + rl.uniform(-0.04, 0.04))      # ~80 deg (behind the temple) .. ~180 deg
+            if i == 8 and sg > 0:
+                continue
+            back_t = min(1.0, max(0.0, (abs(ph) - 1.4) / 1.6))          # 0 at the ear, 1 at the nape
+            th_a = _hairline(ph) + 0.55 + rl.uniform(-0.05, 0.05)
+            z_end = HEAD_C.z - HEAD_R.z * (0.80 + 0.35 * back_t) - rl.uniform(0, 0.012)
+            pts = []
+            n_ = 8
+            for k in range(n_):
+                t = k / (n_ - 1)
+                th = th_a + (_hairline(ph) - 0.15 - th_a) * t
+                wav = 0.06 * math.sin(t * 5.5 + i * 1.7) * (0.3 + t)
+                dd = _hdir(ph + wav, th)
+                q = _scalp(dd, max(1.10, hair_lift(dd, relief=False)))
+                q = q + (q - HEAD_C).normalized() * (-0.012 + 0.030 * t)
+                pts.append(q)
+            # continue below the scalp sphere: straight down to the jaw line / nape, then curl outward
+            last = pts[-1]
+            outv = Vector((last.x - HEAD_C.x, last.y - HEAD_C.y, 0)).normalized()
+            for k, f in enumerate((0.45, 0.85)):
+                pts.append(Vector((last.x, last.y, last.z + (z_end - last.z) * f)) + outv * (0.004 + 0.006 * k))
+            pts.append(Vector((last.x, last.y, z_end)) + outv * 0.020 + Vector((0, 0, 0.010)))
+            r0 = rl.uniform(0.022, 0.026)
+            rad = [r0 * (0.75 + 0.35 * math.sin(math.pi * min(1.0, k / 7))) for k in range(len(pts) - 3)]
+            rad += [r0 * 0.9, r0 * 0.75, r0 * 0.45]
+            W._ptube(bm, pts, rad, 10, cap=True)
     ob = W.bm_to_obj('ColossusHair', bm, bronze, smooth=True)
-    sm = ob.modifiers.new('smooth', 'SMOOTH'); sm.iterations = 2; sm.factor = 0.5
-    W.apply_modifiers(ob)
+    _remesh_smooth(ob, 0.0028, 6, 0.5, simple=True)        # r5: fuse the locks into one cast mass
     return ob
 
 
@@ -325,13 +365,16 @@ def make_hand_R(bronze):
     seg_ell(bm, wr, knuck, 0.55, (0, 0, -0.002), 0.036, 0.052, 0.014, u=20, v=12)
     across = Vector((0.12, 0.98, 0.0)).normalized()       # across the knuckles (index -> little)
     fdir = (knuck - wr).normalized()
-    for i, (off, L) in enumerate(((-0.024, 0.072), (-0.008, 0.080), (0.008, 0.076), (0.023, 0.062))):
+    # r5 (people): four SEPARATE fingers (gaps ~0.15-0.25 of a finger's width, slightly fanned), not a paddle
+    for i, (off, L, fan) in enumerate(((-0.026, 0.072, -0.10), (-0.0088, 0.080, -0.03), (0.0088, 0.076, 0.03),
+                                       (0.0255, 0.062, 0.10))):
         p0 = knuck + across * off
-        pts = [p0, p0 + fdir * L * 0.45 + Vector((0, 0, -0.005)), p0 + fdir * L * 0.8 + Vector((0, 0, -0.014)),
-               p0 + fdir * L + Vector((0, 0, -0.025))]
-        W._tube(bm, pts, [0.0105, 0.0095, 0.0085, 0.006], 8)
-        ell(bm, pts[0], (0.0105, 0.0105, 0.0105), u=8, v=6)
-        ell(bm, pts[-1], (0.006, 0.006, 0.006), u=8, v=6)
+        fd = (fdir + across * fan).normalized()
+        pts = [p0, p0 + fd * L * 0.45 + Vector((0, 0, -0.005)), p0 + fd * L * 0.8 + Vector((0, 0, -0.014)),
+               p0 + fd * L + Vector((0, 0, -0.025))]
+        W._tube(bm, pts, [0.0074, 0.0070, 0.0064, 0.0050], 8)
+        ell(bm, pts[0], (0.0080, 0.0080, 0.0080), u=8, v=6)
+        ell(bm, pts[-1], (0.0050, 0.0050, 0.0050), u=8, v=6)
     tp = [wr + Vector((0.020, -0.018, -0.010)), wr + Vector((0.050, -0.030, -0.016)), wr + Vector((0.080, -0.034, -0.014))]
     W._tube(bm, tp, [0.013, 0.011, 0.008], 8)
     ell(bm, tp[0], (0.013, 0.013, 0.013), u=10, v=8)
@@ -339,6 +382,43 @@ def make_hand_R(bronze):
     ob = W.bm_to_obj('ColossusHandR', bm, bronze, smooth=True)
     sd = ob.modifiers.new('sub', 'SUBSURF'); sd.levels = 1; sd.render_levels = 1
     return ob
+
+
+def _chest_relief(ob):
+    """r5 (people major): sculpt the chest and abdomen by displacing the fused torso along its normals.
+    Pectorals: ONE broad flat plate each side of a shallow sternal furrow, ~7 mm proud with a crisp lower
+    border that rises toward the armpit and a soft upper edge into the clavicles. Rectus abdominis: a
+    shallow 3 x 2 grid of rounded-rectangular blocks (~0.006 of the figure height) in a continuous linea
+    alba groove from the sternum to the navel, the tendinous lines as soft transverse grooves."""
+    me = ob.data
+    me.update()
+    sst = lambda e0, e1, x: _smooth(e0, e1, x)
+    for v in me.vertices:
+        x, y, z = v.co
+        n = v.normal
+        if y > -0.02 or n.y > -0.25 or z < 0.98 or z > 1.50 or abs(x) > 0.19:
+            continue
+        ax = abs(x)
+        d = 0.0
+        # pectoral plate: lower border z_lo rises laterally (0.020 per 0.1 of x), upper edge fades out
+        z_lo = 1.318 + 0.20 * max(0.0, ax - 0.03) ** 1.0
+        plate = sst(z_lo - 0.006, z_lo + 0.022, z) * (1 - sst(1.385, 1.470, z))
+        plate *= sst(0.002, 0.030, ax) * (1 - sst(0.120, 0.185, ax))
+        d += 0.0100 * plate
+        # rectus: blocks x 0.010..0.068, rows separated by soft tendinous grooves
+        if z < 1.30:
+            col = sst(0.003, 0.020, ax) * (1 - sst(0.048, 0.082, ax))
+            rows = 0.0
+            for zc, h in ((1.238, 0.030), (1.172, 0.028), (1.106, 0.030)):
+                rows = max(rows, sst(zc - h - 0.014, zc - h + 0.010, z) * (1 - sst(zc + h - 0.010, zc + h + 0.014, z)))
+            d += 0.0075 * col * rows
+            d -= 0.004 * math.exp(-(x / 0.006) ** 2) * sst(1.00, 1.06, z)      # linea alba below the navel
+        d -= 0.003 * math.exp(-(x / 0.008) ** 2) * sst(1.26, 1.30, z) * (1 - sst(1.43, 1.47, z))   # sternal furrow
+        if d:
+            v.co = v.co + Vector((x * 1.2, -1.0, 0.0)).normalized() * d    # (the voxel normals are noisy)
+    me.update()
+    sm = ob.modifiers.new('smooth', 'SMOOTH'); sm.iterations = 4; sm.factor = 0.5
+    W.apply_modifiers(ob)
 
 
 def statue_parts(bronze):
@@ -414,23 +494,27 @@ def statue_parts(bronze):
     # --- anatomy: muscle masses fused to the body by voxel remesh + light smoothing
     bm = bmesh.new()
     for s in (-1, 1):
-        ell(bm, (s * 0.080, -0.066, 1.366), (0.100, 0.030, 0.060), rot=(-12, s * 10, s * 12))  # pectorals
-        ell(bm, (s * 0.214, 0.010, 1.432), (0.060, 0.064, 0.080), rot=(0, s * -18, 0))       # deltoids
+        # r5 (people major): the pectorals and the rectus are now a DISPLACEMENT of the fused torso surface
+        # (_chest_relief below), not ellipsoids: r4's pec ellipsoids were yawed forward and stood ~3 cm
+        # proud as two round mounds. Deltoid: a flatter cap set into the shoulder, its top merging into
+        # the trapezius slope (r4: a ball standing 2 cm proud of the arm)
+        if s > 0:                                                                            # deltoid (lowered arm)
+            ell(bm, (0.198, 0.012, 1.446), (0.056, 0.058, 0.084), rot=(0, -28, 0))
+        else:                                                                                # raised arm: along the arm
+            seg_ell(bm, (-0.206, 0.014, 1.458), (-0.306, -0.240, 1.612), 0.06, (0, 0.006, 0.0), 0.054, 0.080, 0.052)
+        ell(bm, (s * 0.165, 0.024, 1.482), (0.066, 0.046, 0.030), rot=(0, s * 20, 0))        # trapezius -> acromion
         ell(bm, (s * 0.110, 0.030, 1.255), (0.050, 0.074, 0.100), rot=(0, s * 8, 0))         # lats
-        ell(bm, (s * 0.110, -0.004, 1.045 - s * 0.012), (0.046, 0.072, 0.062), rot=(0, s * -15, s * 7))  # iliac crest, higher; pelvis tilted ~7 deg
+        ell(bm, (s * 0.106, 0.018, 1.045 - s * 0.012), (0.040, 0.048, 0.056), rot=(0, s * -15, s * 7))  # iliac crest (r5: set back, ~1 cm proud)
         ell(bm, (s * 0.062, 0.050, 0.895 - s * 0.012), (0.068, 0.058, 0.080))                 # glutes
-        ell(bm, (s * 0.068, 0.034, 1.518), (0.090, 0.050, 0.052), rot=(0, s * 26, 0))        # trapezius
+        ell(bm, (s * 0.080, 0.034, 1.512), (0.100, 0.052, 0.050), rot=(0, s * 24, 0))        # trapezius (r5: wider)
         ell(bm, (s * 0.050, 0.040, 1.580), (0.040, 0.040, 0.060), rot=(0, s * 18, 0))        # trapezius onto the neck
         # r4: serratus and external oblique as ONE smooth flank mass (no stacked bulges)
-        ell(bm, (s * 0.128, -0.040, 1.190), (0.030, 0.038, 0.130), rot=(0, s * -10, 0))      # flank: serratus + oblique
+        ell(bm, (s * 0.120, -0.012, 1.190), (0.026, 0.022, 0.115), rot=(0, s * -10, 0))      # flank: serratus + oblique (r5: set back)
         # inguinal ridge ('Greek girdle') from the iliac crest to the pubis
         seg_ell(bm, (s * 0.120, -0.040, 1.045), (s * 0.030, -0.082, 0.935), 0.5, (0, 0, 0), 0.016, 0.075)
         # sternocleidomastoids: behind the ear to the sternum
         seg_ell(bm, (s * 0.055, 0.020, 1.640), (s * 0.016, -0.050, 1.500), 0.5, (0, 0, 0), 0.018, 0.075)
-    for row, z in enumerate((1.236, 1.172, 1.108)):
-        for s in (-1, 1):
-            ell(bm, (s * 0.034, -0.077 + 0.003 * row, z), (0.044, 0.009, 0.040))               # rectus abdominis (3 rows)
-    ell(bm, (0, -0.072, 1.045), (0.070, 0.022, 0.065))                                     # soft lower belly
+    ell(bm, (0, -0.066, 1.045), (0.068, 0.022, 0.062))                                     # soft lower belly (r5: ~4 mm proud)
     for s, kx, ky in ((-1, -0.073, -0.014), (1, 0.082, -0.075)):
         hx = s * 0.086
         ell(bm, ((hx + kx) / 2, ky - 0.024, 0.705), (0.062, 0.056, 0.168), rot=(-3, s * 2, 0))  # quadriceps
@@ -458,6 +542,7 @@ def statue_parts(bronze):
     muscles = W.bm_to_obj('ColossusMuscles', bm, bronze, smooth=True)
     torso = W.join([body, muscles], 'ColossusTorso')
     _remesh_smooth(torso, 0.0036, 10, 0.5, simple=True)
+    _chest_relief(torso)
     return [torso] + make_head(bronze) + [make_hair(bronze), make_hand_R(bronze)]
 
 
@@ -474,8 +559,8 @@ def _fillet_point(phi, z, lift):
 
 
 def crown_parts(bronze):
-    """Radiate crown of the Rhodian coin type: a fillet buried in the locks and N_RAYS tapering rays of
-    diamond section springing from the hair ALL ROUND the head (360 deg), leaning outward and upward."""
+    """Radiate crown of the Rhodian coin type: a fillet buried in the locks and 10 long, broad, slightly
+    tapering flat rays springing from the hair over the front 220 deg of the head, fanning upward."""
     bm = bmesh.new()
     zf = lambda ph: 1.763 + 0.016 * math.cos(ph)          # fillet tilts: higher at the front
     def fp(ph, dl):
@@ -485,25 +570,35 @@ def crown_parts(bronze):
         return _scalp(d, hair_lift(d, relief=False) + dl)
     ring = [fp(2 * math.pi * k / 40, -0.02) for k in range(40)]
     W._tube(bm, ring + [ring[0]], [0.0085] * 41, 6)
-    n_rays = 13
-    L = 0.0675                         # visible length ~0.3 head-heights (2*HEAD_R.z = 0.225), r3 review
-    w0 = 0.050                         # base width
+    # r5 (history major): the tetradrachm Helios wears a FEW LONG, BROAD rays over the front of the head,
+    # not a ring of short thorns: 10 rays over the front 220 deg, 0.65 head-heights beyond the mane,
+    # 0.07 wide at the root with a slight taper, fanning upward and outward; an even count leaves the
+    # front centre open, so the anastole shows between the two central rays
+    n_rays = 10
+    span = math.radians(220.0)
+    L = 0.65 * 2 * HEAD_R.z           # visible length beyond the mane (0.146)
+    w0 = 0.070                         # base width
+    w1 = 0.026                         # tip width (slight taper, blunt tip)
     th = 0.0020                        # half-thickness: a flat prism 0.004 thick
     hand_pts = [WR_HAND, KNUCK_HAND, KNUCK_HAND + (KNUCK_HAND - WR_HAND).normalized() * 0.08]
     for i in range(n_rays):
-        ph = 2 * math.pi * (i + 0.5) / n_rays
+        ph = -span / 2 + span * i / (n_rays - 1)
         surf = fp(ph, 0.0)                                       # outer surface of the mane at the fillet
         hor = Vector((math.sin(ph), -math.cos(ph), 0))
-        up = 0.42 if math.cos(ph) > 0.5 else 0.55      # frontal rays inclined forward and outward
-        d = (hor + Vector((0, 0, up))).normalized()
+        fr = max(0.0, math.cos(ph))
+        el = math.radians(24.0 + 14.0 * fr)                      # radial, ~normal to the head at the fillet
+        d = (hor * math.cos(el) + Vector((0, 0, math.sin(el)))).normalized()
         tip = surf + d * L
         if min(min((surf + d * L * t - h).length for t in (0.3, 0.6, 1.0)) for h in hand_pts) < 0.03:
-            continue
-        # r4: the blade plane is TANGENT to the head's silhouette circle (width along the horizontal
-        # tangent), so the flat faces look outward and catch the light instead of showing an edge
-        tang = d.cross(Vector((0, 0, 1))).normalized()
+            # the saluting hand is in the way: lean this ray back past the hand rather than dropping it
+            d = (hor * 0.55 + Vector((0, 0.25, 0.85))).normalized()
+            tip = surf + d * L
+        tang = d.cross(Vector((0, 0, 1)))
+        if tang.length < 1e-3:
+            tang = Vector((math.cos(ph), math.sin(ph), 0))
+        tang.normalize()
         nrm = tang.cross(d).normalized()                          # blade normal: outward / up
-        wv = tang * (w0 / 2); tn = nrm * th; wt = tang * 0.003
+        wv = tang * (w0 / 2); tn = nrm * th; wt = tang * (w1 / 2)
         rb = surf - d * 0.018                                     # root at about mid-depth of the mane
         v = [bm.verts.new(p) for p in (rb + wv + tn, rb - wv + tn, rb - wv - tn, rb + wv - tn,
                                         tip + wt + tn, tip - wt + tn, tip - wt - tn, tip + wt - tn)]
@@ -620,7 +715,7 @@ def make_pedestal(marble, marble_dark):
 # ---------------------------------------------------------------------------
 
 def mat_bronze(name='Bronze', base='#D0A26C', hi='#E2BA88', recess='#7A5232', green='#4F7A5E',
-               green_amt=0.0, patina=0.0, rough=0.25, seam_h=1.5 / SCALE, seam_w=0.08 / SCALE, ao_dist=0.9):
+               green_amt=0.0, patina=0.0, patina_min=0.0, rough=0.25, seam_h=1.5 / SCALE, seam_w=0.08 / SCALE, ao_dist=0.9):
     """Polished warm bronze with: tonal variation, darkened recesses (ambient-occlusion driven, as oil
     and polishing residue collect in the folds), faint plate seams on a ~1.5 m grid and very slight
     verdigris streaks confined to recesses (green_amt: 0 for the newly finished statue -- director's
@@ -671,6 +766,9 @@ def mat_bronze(name='Bronze', base='#D0A26C', hi='#E2BA88', recess='#7A5232', gr
         L.new(bl.outputs['Result'], pm.inputs[0]); L.new(up.outputs['Result'], pm.inputs[1])
         pm2 = n.new('ShaderNodeMath'); pm2.operation = 'MULTIPLY'; pm2.inputs[1].default_value = patina
         L.new(pm.outputs[0], pm2.inputs[0])
+        if patina_min > 0:          # r5: a floor, so no low-noise patch (the fallen head) stays bright gold
+            pfl = n.new('ShaderNodeMath'); pfl.operation = 'MAXIMUM'; pfl.inputs[1].default_value = patina_min
+            L.new(pm2.outputs[0], pfl.inputs[0]); pm2 = pfl
         gmx = n.new('ShaderNodeMath'); gmx.operation = 'MAXIMUM'; gmx.use_clamp = True
         L.new(gm2.outputs[0], gmx.inputs[0]); L.new(pm2.outputs[0], gmx.inputs[1])
         gf = gmx.outputs[0]
@@ -1235,7 +1333,8 @@ def make_ruin(statue, ruin_mat):
     return pieces
 
 
-def make_ship(name, kind, length, mats, sail=True, oars=0, cargo=None, brace_deg=25.0, collection=None):
+def make_ship(name, kind, length, mats, sail=True, oars=0, cargo=None, brace_deg=25.0, collection=None,
+              oars_out=True):
     """Hellenistic ship (bow +X, waterline z=0) built on W.make_boat's hull: adds a bronze ram and a
     curving aphlaston (galley) or a swan-neck sternpost (merchantman), mast and yard with forestay and
     backstay, and either a billowing square linen sail with vertical brailing lines (set at an angle
@@ -1248,34 +1347,69 @@ def make_ship(name, kind, length, mats, sail=True, oars=0, cargo=None, brace_deg
     depth = length * 0.07
     top = depth * 0.70                          # gunwale height above the waterline (approx.)
     bm = bmesh.new()
+    # r5 (structure major): the hull surface of W.hull, so the posts, strakes and outriggers are rooted
+    # in it (r4: the aphlaston started 2.5 m above the stern gunwale and floated over the water)
+    sheer = 0.06 if kind == 'galley' else 0.08
+
+    def hull_w(t):
+        return beam / 2 * (math.sin(math.pi * t) ** 0.55) + 0.02
+
+    def hull_gw(t):                              # gunwale height above the waterline at station t
+        if kind == 'galley':
+            rise = sheer * length * 0.25 * (max(0.0, 1 - 2 * t) ** 3)
+        else:
+            rise = sheer * length * 0.2 * ((2 * t - 1) ** 2)
+        return rise + depth * (0.3 + 0.7 * math.sin(math.pi * t) ** 0.4) - depth * 0.55
     if kind == 'galley':
-        # stern ornament (aphlaston): rises from the stern and curls forward
-        pts = []
-        for i in range(10):
-            t = i / 9
-            a = t * 2.4
-            pts.append((-length * 0.50 - 0.6 * math.sin(a) * (1 - 0.3 * t), 0, top + 1.0 + 2.6 * (1 - math.cos(a)) * 0.6))
-        W._tube(bm, pts, [0.32 - 0.24 * i / 9 for i in range(10)], 8)
+        # stern ornament (aphlaston): the sternpost grows out of the hull's run, rises past the stern
+        # and curls forward over the steersman (its root is buried in the hull)
+        root = [(-length * 0.40, 0, hull_gw(0.10) - 0.9), (-length * 0.455, 0, hull_gw(0.045) - 0.35),
+                (-length * 0.495, 0, hull_gw(0.0) + 0.45)]
+        cx0, cz0 = -length * 0.505, hull_gw(0.0) + 1.0
+        # the aphlaston is a FAN of three curved timbers that spread a little as they rise and curl
+        # forward (~3.5 m above the stern), the curl clearly open against the sky
+        for fy in (-1, 0, 1):
+            pts = [Vector(p_) for p_ in root]
+            for i in range(12):
+                t = i / 11
+                a = t * 2.55
+                pts.append(Vector((cx0 - 1.05 * math.sin(a) * (1 - 0.35 * t), fy * (0.10 + 0.45 * t),
+                                   cz0 + 1.9 * (1 - math.cos(a)))))
+            W._ptube(bm, pts, [0.42, 0.40, 0.34] + [0.24 - 0.16 * i / 11 for i in range(12)], 8, cap=True)
         # bow: stem post rising over the ram, proembolion
-        W._tube(bm, [(length * 0.47, 0, -0.2), (length * 0.52, 0, top + 0.6), (length * 0.50, 0, top + 1.6)], [0.25, 0.22, 0.14], 8)
-        # painted wale band along the side
-        for s in (-1, 1):
-            W._tube(bm, [(-length * 0.42, s * beam * 0.47, top - 0.15), (0, s * beam * 0.50, top - 0.1),
-                         (length * 0.42, s * beam * 0.40, top - 0.05)], [0.12, 0.12, 0.12], 6)
+        W._tube(bm, [(length * 0.44, 0, hull_gw(0.94) - 0.8), (length * 0.50, 0, hull_gw(1.0) + 0.6),
+                     (length * 0.52, 0, top + 0.6), (length * 0.50, 0, top + 1.6)], [0.30, 0.27, 0.22, 0.14], 8)
+        # raised bulwark strakes following the hull's planform and sheer (r5: r4's straight boxes stood
+        # clear of the tapering hull at both ends), with the painted wale band along them
+        bmo = bmesh.new()
+        ts = [0.05 + 0.90 * k / 24 for k in range(25)]
+        for s_ in (-1, 1):
+            rings = []
+            for t in ts:
+                x = (t - 0.5) * length
+                w = hull_w(t); g = hull_gw(t)
+                hi = g + 0.62 * math.sin(math.pi * t) ** 0.35
+                rings.append([bmo.verts.new(c) for c in ((x, s_ * (w + 0.07), g - 0.30), (x, s_ * (w + 0.07), hi),
+                                                          (x, s_ * (w - 0.08), hi), (x, s_ * (w - 0.08), g - 0.30))])
+            for r0, r1 in zip(rings[:-1], rings[1:]):
+                for k in range(4):
+                    bmo.faces.new((r0[k], r0[(k + 1) % 4], r1[(k + 1) % 4], r1[k]))
+            bmo.faces.new(rings[0][::-1]); bmo.faces.new(rings[-1])
+            W._tube(bm, [((t - 0.5) * length, s_ * (hull_w(t) + 0.10), hull_gw(t) + 0.20) for t in ts[::3]],
+                    [0.12] * len(ts[::3]), 6)
+            # outrigger (parexeiresia) box carrying the upper oars, on the strake amidships
+            bmesh.ops.create_cube(bmo, size=1.0, matrix=Matrix.Translation((length * 0.02, s_ * (beam * 0.47 + 0.2), top + 0.05)) @
+                                  Matrix.Diagonal((length * 0.62, 0.45, 0.7, 1)))
+            for xs_ in (-0.28, 0.32):          # its end brackets down onto the strake
+                bmesh.ops.create_cube(bmo, size=1.0, matrix=Matrix.Translation((length * xs_, s_ * (beam * 0.47 - 0.15), top - 0.15)) @
+                                      Matrix.Diagonal((0.5, 0.9, 0.7, 1)))
         hp = W.bm_to_obj(name + '_post', bm, paint, smooth=True)
         parts.append(hp)
-        # raised bulwark strakes and the outrigger (parexeiresia) boxes carrying the upper oars
-        bmo = bmesh.new()
-        for s in (-1, 1):
-            bmesh.ops.create_cube(bmo, size=1.0, matrix=Matrix.Translation((0, s * beam * 0.46, top - 0.35)) @
-                                  Matrix.Diagonal((length * 0.80, 0.25, 1.1, 1)))
-            bmesh.ops.create_cube(bmo, size=1.0, matrix=Matrix.Translation((length * 0.02, s * (beam * 0.47 + 0.2), top + 0.05)) @
-                                  Matrix.Diagonal((length * 0.62, 0.45, 0.7, 1)))
         # oars run out from the outrigger, each with a little individual stagger
         rr_ = random.Random(len(name) * 7 + int(length))
         n_o = max(6, oars)
         for s in (-1, 1):
-            for i in range(n_o):
+            for i in range(n_o if oars_out else 0):      # moored at the quay: oars shipped (r5)
                 x = -length * 0.28 + length * 0.58 * i / (n_o - 1)
                 p0 = Vector((x, s * (beam * 0.47 + 0.4), top + 0.05))
                 sw = math.radians(rr_.uniform(-8, 8) - 6)
@@ -1292,14 +1426,18 @@ def make_ship(name, kind, length, mats, sail=True, oars=0, cargo=None, brace_deg
                               matrix=Matrix.Translation((length * 0.53 + 1.0, 0, -0.15)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
         parts.append(W.bm_to_obj(name + '_ram', bmr, bronze_ram, smooth=True))
     else:
-        # swan-neck sternpost (cheniskos) and a rounded stem
-        pts = []
+        # swan-neck sternpost (cheniskos) growing out of the stern (r5: rooted in the hull) and a rounded stem
+        root = [(-length * 0.40, 0, hull_gw(0.10) - 0.8), (-length * 0.46, 0, hull_gw(0.04) - 0.2),
+                (-length * 0.50, 0, hull_gw(0.0) + 0.35)]
+        cx0, cz0 = -length * 0.505, hull_gw(0.0) + 0.7
+        pts = list(root)
         for i in range(10):
             t = i / 9
             a = t * 2.8
-            pts.append((-length * 0.50 - 0.9 * math.sin(a), 0, top + 0.6 + 2.2 * (1 - math.cos(a)) * 0.55))
-        W._tube(bm, pts, [0.30 - 0.2 * i / 9 for i in range(10)], 8)
-        W._tube(bm, [(length * 0.47, 0, -0.1), (length * 0.53, 0, top + 0.5), (length * 0.55, 0, top + 1.4)], [0.25, 0.2, 0.14], 8)
+            pts.append((cx0 - 0.9 * math.sin(a), 0, cz0 + 2.2 * (1 - math.cos(a)) * 0.55))
+        W._ptube(bm, pts, [0.36, 0.34, 0.32] + [0.30 - 0.2 * i / 9 for i in range(10)], 8, cap=True)
+        W._tube(bm, [(length * 0.42, 0, hull_gw(0.92) - 0.6), (length * 0.50, 0, hull_gw(1.0) + 0.3),
+                     (length * 0.53, 0, top + 0.5), (length * 0.55, 0, top + 1.4)], [0.28, 0.25, 0.2, 0.14], 8)
         parts.append(W.bm_to_obj(name + '_post', bm, wood, smooth=True))
     # mast, yard, stays
     mast_h = length * 0.55
@@ -1363,7 +1501,7 @@ def make_ship(name, kind, length, mats, sail=True, oars=0, cargo=None, brace_deg
 # ---------------------------------------------------------------------------
 
 def light(elev, az=SUN_AZ, strength=5.0, kelvin=3400, sky=0.14, exposure=0.0, fog=None, occluder=False,
-          elev_end=None, frames=240, show_ruin=False):
+          elev_end=None, frames=240, show_ruin=False, shift=None):
     def setup():
         sun = W.S['sun']
         sc = bpy.context.scene
@@ -1388,6 +1526,13 @@ def light(elev, az=SUN_AZ, strength=5.0, kelvin=3400, sky=0.14, exposure=0.0, fo
         for o in bpy.data.objects:
             if o.name.startswith('Ruin'):
                 o.hide_render = not show_ruin
+        cfo = bpy.data.objects.get('CodaSkyFill')
+        if cfo:
+            cfo.hide_render = not show_ruin
+        if shift:                     # (shot name, shift_y): a rising front instead of tilting the camera up
+            cam = bpy.data.objects.get('Cam_' + shift[0])
+            if cam is not None:
+                cam.data.shift_y = shift[1]
     return setup
 
 
@@ -1465,19 +1610,32 @@ def build(quality):
     # ---------------- the Colossus on its pedestal ----------------
     statue = make_colossus(bronze)
     make_pedestal(marble, marble_dark)
-    ruin_m = mat_bronze('BronzeWeathered', base='#8A6A48', hi='#A27C54', recess='#3A2A1C', green='#6FA58E',
-                        green_amt=1.0, patina=0.85, rough=0.45)
+    ruin_m = mat_bronze('BronzeWeathered', base='#6E5A44', hi='#86704F', recess='#2E241A', green='#4F8C80',
+                        green_amt=1.0, patina=0.85, patina_min=0.70, rough=0.45)   # r5: cooler, darker crust everywhere (the sunlit head read gold)
     make_ruin(statue, ruin_m)
     # low warm rim light on the fallen body (coda only; toggled in light())
     # light-linked to the bronze pieces only, so it leaves no footprint on the paving or the people
-    ld = bpy.data.lights.new('RuinRim', 'AREA'); ld.size = 16.0; ld.energy = 5000.0
-    ld.spread = math.radians(90)
-    ld.color = (1.0, 0.72, 0.48)
+    ld = bpy.data.lights.new('RuinRim', 'AREA'); ld.size = 16.0; ld.energy = 2600.0   # r5: 5000 -> 2600
+    ld.spread = math.radians(60)        # r5: narrower, aimed at the torso, not the fallen head
+    ld.color = (1.0, 0.80, 0.62)                        # r5: less orange (lit verdigris read mustard-yellow)
     rim = bpy.data.objects.new('RuinRimLight', ld); W.link(rim)
     rim.location = local_dir(34, 40, ZS + 3.5)
-    tgt = Vector(local_dir(0, 24, ZS + 1.5))
+    tgt = Vector(local_dir(-2, 19, ZS + 1.5))
     rim.rotation_euler = (tgt - rim.location).to_track_quat('-Z', 'Y').to_euler()
     rim.hide_render = True
+    # r5 (light): cool skylight in the coda's shade (target #8FA2C8 on the paving), a large camera-invisible card
+    # high over the temenos; on in the coda only (light())
+    cf = bpy.data.lights.new('CodaSkyFill', 'AREA'); cf.size = 70.0; cf.energy = 7000.0
+    cf.color = tuple(W.hexc('#7890C8')[:3])     # bluer than the #8FA2C8 target: the paving albedo is warm
+    cfo = bpy.data.objects.new('CodaSkyFill', cf); W.link(cfo)
+    cfo.location = local_dir(-10, 30, ZS + 40)
+    cfo.rotation_euler = (0, 0, 0)
+    for attr in ('visible_camera', 'visible_glossy'):
+        try:
+            setattr(cfo, attr, False)
+        except Exception:
+            pass
+    cfo.hide_render = True
     recv = bpy.data.collections.new('RuinRimReceivers')
     for o in list(bpy.data.objects):
         if o.type == 'MESH' and o.name.startswith('Ruin') and 'Block' not in o.name and 'Fill' not in o.name:
@@ -1500,9 +1658,10 @@ def build(quality):
     shipm = dict(galley=dict(wood=wood_g, sail=linen, rope=rope, ram=ram_m, paint=paint_m),
                  merchant=dict(wood=wood, sail=linen, rope=rope, ram=ram_m, paint=paint_m))
 
-    def ship(name, kind, length, pos, heading_deg, speed=0.0, sail=True, oars=0, cargo=None, brace=25.0):
+    def ship(name, kind, length, pos, heading_deg, speed=0.0, sail=True, oars=0, cargo=None, brace=25.0,
+             oars_out=True):
         b = make_ship(name, kind, length, shipm[kind], sail=sail, oars=oars, cargo=cargo, brace_deg=brace,
-                      collection=ships)
+                      collection=ships, oars_out=oars_out)
         hd = math.radians(heading_deg)          # compass heading
         b.rotation_euler = (0, 0, math.pi / 2 - hd)
         x, y = pos
@@ -1523,6 +1682,10 @@ def build(quality):
                                     (410, 445, 250)]):
         ship('Galley%d' % k, 'galley', rnd.uniform(26, 32), (x, y), hd, speed=0.8 if k == 3 else 0.0,
              sail=k in (3, 8), oars=22)
+    # r5: the opening is on the west quay of Mandraki among galleys moored stern-to (oars shipped, sails
+    #     furled), their aphlasta against the dawn; the camera trucks along the quay (shot 1)
+    for k, (y, L, hd) in enumerate(((452.0, 28.0, 91.0), (462.5, 27.0, 88.5), (473.0, 29.0, 90.5), (483.5, 26.5, 89.0))):
+        ship('GalleyQ%d' % k, 'galley', L, (308.6 + 0.9 + L / 2, y), hd, sail=False, oars=22, oars_out=False)
     # merchantmen with square sails (no lateen!) arriving in the Great Harbour and at sea
     for k, (x, y, hd, spd) in enumerate([(820, 120, 215, 2.0), (1100, 700, 230, 2.5), (1500, -300, 260, 2.0),
                                          (2400, 1500, 240, 2.5), (950, -600, 300, 1.5), (3200, 600, 250, 2.5),
@@ -1617,30 +1780,42 @@ def build(quality):
         W.hide_template(t)
     T = lambda k: fgb[k]
     # (template index, az offset, distance, yaw: None = face the statue, or 'face:<j>' = face member j)
+    # r5 (cinema): the shot-4 camera is 12 m nearer (41-44 m from the axis, 20 mm), so the groups moved
+    # in by ~11 m and a group stands 5-7 m from the lens at the start of the arc (the size ratio reads)
     groups = [
-        [(1, -27.0, 44.0, None), (3, -26.2, 43.2, None), (2, -27.8, 43.6, None), (4, -28.6, 45.0, None),
-         (0, -25.6, 45.4, None)],
-        [(5, -16.6, 30.0, 'face:1'), (7, -14.6, 30.8, 'face:0'), (6, -18.2, 31.6, None), (0, -12.8, 29.4, None),
-         (3, -17.2, 31.0, None)],
-        [(2, -35.0, 38.0, 'face:1'), (4, -34.0, 38.8, 'face:0'), (1, -36.2, 39.0, None)],
+        [(1, -27.0, 33.0, None), (3, -26.2, 32.2, None), (2, -27.8, 32.6, None), (4, -28.6, 34.0, None),
+         (0, -25.6, 34.4, None)],
+        [(5, -16.6, 23.0, 'face:1'), (7, -14.6, 23.8, 'face:0'), (6, -18.2, 24.6, None), (0, -12.8, 22.4, None),
+         (3, -17.2, 24.0, None)],
+        [(2, -45.0, 29.0, 'face:1'), (4, -44.0, 29.8, 'face:0'), (1, -46.2, 30.0, None)],
     ]
-    for grp in groups:
+    # the near group: 5.5-7 m in front of the shot-4 start camera (local_dir(-38, 41)), left of its line of sight
+    _c4 = Vector(local_dir(-38, 43, 0)); _f4 = -_c4.normalized(); _l4 = Vector((-_f4.y, _f4.x, 0))
+    near4 = []
+    for ti, d_, l_, yaw in ((7, 5.8, 2.6, None), (2, 6.4, 1.8, 'face:0'), (4, 7.0, 3.4, None), (6, 6.1, 3.9, 'face:2')):
+        q = _c4 + _f4 * d_ + _l4 * l_
+        near4.append((ti, math.degrees(math.atan2(q.x, q.y)) - FACE_AZ, q.length, yaw))
+    groups.append(near4)
+    for gi, grp in enumerate(groups):
+        # (the r5 near group draws from its own generator, so the scene's main random sequence -- and
+        #  with it the town layout that keeps the shot-3 sightline open -- is unchanged)
+        rg = rnd if gi < 3 else random.Random(77)
         pos = [local_dir(az_, rr_, 0) for _, az_, rr_, _ in grp]
         for m_, ((ti, az_, rr_, yaw), (x, y, _)) in enumerate(zip(grp, pos)):
             if yaw is None:
-                rz = face_statue(x, y) + rnd.uniform(-0.6, 0.6)
+                rz = face_statue(x, y) + rg.uniform(-0.6, 0.6)
             else:
                 ox, oy, _ = pos[int(yaw.split(':')[1])]
-                rz = math.atan2(ox - x, -(oy - y)) + math.pi + rnd.uniform(-0.15, 0.15)
+                rz = math.atan2(ox - x, -(oy - y)) + math.pi + rg.uniform(-0.15, 0.15)
             t, sc = fgb[ti]
-            W.instance(t, (x, y, ZS), (0, 0, rz), sc * rnd.uniform(0.96, 1.04), people)
+            W.instance(t, (x, y, ZS), (0, 0, rz), sc * rg.uniform(0.96, 1.04), people)
     # two pilgrims walking across the foreground of shot 4 toward the statue
     for k in range(2):
         p = W.make_person('PilW%d' % k, 1.70 + 0.06 * k, skin=rnd.choice(skins), garment='chiton',
                           cloth=['#D9CDB3', '#B9A98A'][k], cloth2=['#9A5E4C', None][k], hair=rnd.choice(hairs),
                           hair_style='greek_short', headgear=[None, 'petasos'][k], headgear_color='#8C7350',
                           sandals=True, mats_cache=mc, collection=people, seed=150 + k)
-        a_, b_ = (local_dir(-41, 47.5 - 3 * k, ZS), local_dir(-13, 41 - 3 * k, ZS))
+        a_, b_ = (local_dir(-44, 31 - 2 * k, ZS), local_dir(-14, 27 - 2 * k, ZS))      # r5: in front of the nearer camera
         W.walk(p, [a_, b_], speed=1.05 + 0.1 * k, knee=True, turn=True, start_frame=1 - 40 * k)
         for fc in W.fcurves_of(p):
             if fc.data_path == 'location' and fc.array_index == 2:
@@ -1667,8 +1842,14 @@ def build(quality):
     # dockworkers and sailors on the Mandraki quay (exomis, pilos) among a few citizens
     quay = [figs[3], figs[8], figs[3], figs[8], figs[1], figs[2]]
     for k in range(70):
-        x = rnd.uniform(303, 312); y = rnd.uniform(200, 600)
-        W.instance(rnd.choice(quay), (x, y, 1.9), (0, 0, rnd.uniform(0, 6.3)), 1.0, people)
+        x = rnd.uniform(300.5, 307.5); y = rnd.uniform(200, 600)        # r5: on the quay (it ends at x 308)
+        t_, rz_ = rnd.choice(quay), rnd.uniform(0, 6.3)
+        if 418 < y < 446:                                                # r5: clear of the shot-1 camera path
+            continue
+        W.instance(t_, (x, y, 1.9), (0, 0, rz_), 1.0, people)
+    # r5: two sailors at the stern of the nearest moored galley, silhouettes in the shot-1 opening
+    W.instance(figs[3], (307.3, 441.5, 1.9), (0, 0, math.radians(95)), 1.0, people)     # faces the moored ship
+    W.instance(figs[8], (306.2, 445.0, 1.9), (0, 0, math.radians(143)), 1.0, people)    # looks out to the mouth
     for k in range(30):
         x = rnd.uniform(-60, 60); y = rnd.uniform(-60, 60)
         if abs(x) < 12 and abs(y) < 12:
@@ -1682,8 +1863,8 @@ def build(quality):
     W.flock('gull', 6, (470, 520, 14), mode='circle', radius=45, frames=264, total_frames=360, seed=2,
             collection=people, name='GullHarbour')
     # dawn gulls cross the shot-1 frame ~27 m from the camera mid-shot (right to left), against the dawn sky
-    W.flock('gull', 6, (470, 472, 7.5), heading=138, mode='loose', frames=192, speed=6.0, seed=3,
-            collection=people, name='GullDawn')
+    W.flock('gull', 6, (322, 452, 8.5), heading=138, mode='loose', frames=192, speed=6.0, seed=3,
+            collection=people, name='GullDawn')      # r5: re-placed ~25 m from the quay camera
 
     _t('Helios sanctua')
     # ---------------- Helios sanctuary (temenos) ----------------
@@ -1855,19 +2036,25 @@ def build(quality):
     cyp = [W.make_tree('Cypress%d' % i, height=rnd.uniform(12, 17), crown_r=1.6, kind='cypress', seed=i,
                        mats=(bark, cyp_leaf), card_density=0.5) for i in range(3)]
     oli = [W.make_tree('Olive%d' % i, height=rnd.uniform(5, 7), crown_r=3.4, kind='olive', seed=10 + i,
-                       mats=(bark, olive_leaf), card_density=0.6) for i in range(3)]
+                       mats=(bark, olive_leaf), card_density=0.6, crown='lobed') for i in range(3)]   # r5: lobed crowns
+    # r5 (nature): the temenos grove seen close in the coda: lobed olive crowns with leaf cards and one
+    # crown leaf (#4F5E34) shared with the hero pines, so no tree in the coda glows yellow-olive
+    grove_leaf = W.mat_leaf('GroveLeaf', '#4F5E34', 0.10, var_color='#5E6B40')
+    oli_grove = [W.make_tree('OliveGrove%d' % i, height=6.0 + i * 0.6, crown_r=3.6, kind='olive', seed=60 + i,
+                             mats=(bark, grove_leaf), card_density=0.9, crown='lobed') for i in range(3)]
     # Pinus brutia (Rhodes' ship-timber forest): far templates without leaf cards, two hero pines with cards
     pin = [W.make_tree('Pine%d' % i, height=rnd.uniform(11, 16), crown_r=4.5, kind='pine', seed=20 + i,
-                       mats=(bark, pine_leaf), far_lod=True, lod_scale=1.3) for i in range(4)]   # r4: solid far LOD
+                       mats=(bark, pine_leaf), far_lod=True, lod_scale=1.3, crown_flat=0.5) for i in range(4)]   # r4: solid far LOD; r5: flatter
     # hero pines (seen close in shots 6-7): wider crown, more needle tufts and cards (r3: they read thin)
     pin_hero = [W.make_tree('PineHero%d' % i, height=rnd.uniform(14, 17), crown_r=6.0, kind='pine', seed=26 + i,
-                            mats=(bark, pine_leaf), clumps=26, card_density=1.8, max_cards=12000,
+                            mats=(bark, grove_leaf), clumps=26, card_density=1.8, max_cards=12000,
                             crown_flat=0.6, tuft_scale=1.7) for i in range(2)]      # r4: toolkit tuft_scale
     figt = [W.make_tree('Fig%d' % i, height=rnd.uniform(4.5, 6), crown_r=3.2, kind='broadleaf', seed=40 + i,
-                        mats=(bark, fig_leaf), cards=False) for i in range(2)]
+                        mats=(bark, fig_leaf), crown='lobed', leaf_shape='lobed', card_density=0.7)
+            for i in range(2)]                                    # r5: lobed crowns with fig-leaf cards
     shr = [W.make_tree('Shrub%d' % i, height=1.4, crown_r=1.2, kind='multistem', seed=30 + i, mats=(bark, shrub_leaf),
                        cards=False) for i in range(2)]
-    for o in cyp + oli + pin + pin_hero + figt + shr:
+    for o in cyp + oli + oli_grove + pin + pin_hero + figt + shr:
         W.hide_template(o)
 
     def fast_scatter(tmpls, xs, ys, seed, scale, coll, keep=None):
@@ -1927,15 +2114,16 @@ def build(quality):
     def monte(r_):
         a = r_.uniform(0, 6.283); rr = math.sqrt(r_.random()) * 650
         return MONTE[0] + math.cos(a) * rr * 0.8, MONTE[1] + math.sin(a) * rr
-    W.scatter(pin * 3 + cyp + oli, 1500, monte, height_fn, seed=5, scale=(0.8, 1.2), collection=veg,
-              mode='cluster', cluster_n=120, cluster_sigma=28.0, exclude_bboxes=acro_boxes, exclude_margin=6.0)
+    # r5 (nature): +-40 % size jitter and tighter clusters, so the acropolis wood is not an even lattice
+    W.scatter(pin * 3 + cyp + oli, 1500, monte, height_fn, seed=5, scale=(0.6, 1.4), collection=veg,
+              mode='cluster', cluster_n=120, cluster_sigma=15.0, exclude_bboxes=acro_boxes, exclude_margin=6.0)
     # sacred grove in the temenos: cypresses along the stoas, olives near the altar, two big pines
     for k in range(9):
         W.instance(cyp[k % 3], (-56, -50 + k * 12.5, ZS), (0, 0, k), rnd.uniform(0.85, 1.05), veg)
         W.instance(cyp[(k + 1) % 3], (-50 + k * 12.5, -56, ZS), (0, 0, k), rnd.uniform(0.85, 1.05), veg)
     for k in range(6):
         a = math.radians(FACE_AZ + 50 + k * 16)
-        W.instance(oli[k % 3], (math.sin(a) * 52, math.cos(a) * 52, ZS), (0, 0, k), rnd.uniform(0.9, 1.1), veg)
+        W.instance(oli_grove[k % 3], (math.sin(a) * 52, math.cos(a) * 52, ZS), (0, 0, k), rnd.uniform(0.9, 1.1), veg)
     for k, off in enumerate((-125, -145)):
         x, y, _ = local_dir(off, 50, 0)
         W.instance(pin_hero[k], (x, y, ZS), (0, 0, k * 2.0), 1.0, veg)
@@ -1952,8 +2140,8 @@ def build(quality):
     return make_shots()
 
 
-SUBJECTS = {'sunrise': ['Colossus'], 'harbour': ['Colossus'], 'scale': ['Colossus'],
-            'coda': ['RuinTorso']}
+SUBJECTS = {'predawn': ['Trihemiolia1'], 'sunrise': ['Colossus'], 'harbour': ['Colossus'], 'scale': ['Colossus'],
+            'reveal': ['Colossus'], 'coda': ['RuinThighs']}
 
 
 def make_shots():
@@ -1974,18 +2162,19 @@ def make_shots():
     c3b = c3 + Vector((-12, 8, 0.4)); f3b = (Vector((0, 0, 0)) - c3b); f3b.z = 0; f3b.normalize()
     t3b = Vector((f3b.y, -f3b.x, 0)) * 21 + Vector((0, 0, 70.5))
     # scale shot: low and back (53-56 m), a 20 deg arc; statue right of centre, pilgrims in the foreground
-    c4a = local_dir(-38, 53, ZS + 1.8); c4b = local_dir(-18, 56, ZS + 3.4)
+    # r5 (cinema): 20 mm, 12 m nearer and 0.5 m lower (r4: 15 mm at 53-56 m left the statue ~40 % of the frame)
+    c4a = local_dir(-38, 43, ZS + 0.6); c4b = local_dir(-18, 45, ZS + 2.2)
 
     def aim4(c, z):
         f = Vector((-c[0], -c[1], 0)).normalized()
-        return Vector((0, 0, z)) + Vector((-f.y, f.x, 0)) * 19.0
+        return Vector((0, 0, z)) + Vector((-f.y, f.x, 0)) * 9.0
     shots = [
-        # 1: pre-dawn from inside the Mandraki: a 22 m truck to the RIGHT (following the trihemiolia,
-        #    which keeps between the towers while the mole towers slide left against it), toward the
-        #    dawn glow over Caria; gulls cross the frame ~27 m from the lens mid-shot
-        W.Shot('predawn', 0, 8, [(0, (440, 464, 4.0), (700, 760, 14), 30),
-                                 (8, (456, 449, 5.0), (706, 752, 15), 30)],
-               setup=light(-1.2, strength=0.0, sky=0.55, exposure=0.1,
+        # 1: pre-dawn on the west quay of Mandraki (r5: no longer a ship on open water): a 7 m truck along
+        #    the quay among galleys moored stern-to, their aphlasta curling against the dawn glow over
+        #    Caria; beyond, the harbour mouth towers and the trihemiolia rowing out; gulls cross
+        W.Shot('predawn', 0, 8, [(0, (304.2, 423.0, 2.8), (476, 672, 26), 28),
+                                 (8, (305.6, 437.0, 3.2), (500, 660, 26.5), 28)],
+               setup=light(-1.2, strength=0.0, sky=0.55, exposure=0.35,
                            fog=dict(dist=6000, color='#5F6A7C', strength=1.0, maxf=0.6, start=400))),
         # 2: sunrise across Mandraki: a slow crane up (+10 m) with a zoom drift 135 -> 180 mm onto the
         #    statue (right third) as the first ray catches it; the town below stays in shadow
@@ -1999,11 +2188,13 @@ def make_shots():
         W.Shot('harbour', 15, 8, [(0, tuple(c3b), tuple(t3b), 200),
                                   (8, tuple(c3), tuple(t3), 228)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
-        # 4: scale: low and back on the terrace, 15 mm; a 20 deg arc and a small lift: the pilgrim
-        #    groups slide past in the foreground, the 15 m pedestal and the crown stay in frame
-        W.Shot('scale', 23, 11, [(0, c4a, tuple(aim4(c4a, ZS + 19.0)), 15),
-                                 (11, c4b, tuple(aim4(c4b, ZS + 20.0)), 15)],
-               setup=light(4.5, strength=5.5, kelvin=3400, sky=0.2, exposure=0.0, fog=FOG_DAY)),
+        # 4: scale (r5): 43-45 m from the axis (r4: 53-56), 15 mm tilted up only 8 deg plus a rising front
+        #    (shift_y 0.185), so the verticals barely converge; a 20 deg arc and a lift from a low (0.6 m)
+        #    eye; a pilgrim group 5.5-7 m from the lens rises into the bottom of the frame at the start
+        W.Shot('scale', 23, 11, [(0, c4a, tuple(aim4(c4a, c4a[2] + 6.0)), 15),
+                                 (11, c4b, tuple(aim4(c4b, c4b[2] + 6.0)), 15)],
+               setup=light(4.5, strength=5.5, kelvin=3400, sky=0.2, exposure=0.0, fog=FOG_DAY,
+                           shift=('scale', 0.185))),
         # 5: 85 mm three-quarter orbit (statue's right side, slightly below), 30 deg with a push-in
         #    from 60 to 45 m and a small rise:
         #    face profile, the anastole and the rays, hand clear above the eyes
@@ -2015,10 +2206,11 @@ def make_shots():
                                   (10, local_dir(6, 185, ZS + 58), (-170, -100, 46), 35)],
                setup=light(6.0, strength=5.5, kelvin=3600, sky=0.2, exposure=0.2, fog=FOG_DAY)),
         # 7: coda -- after the earthquake of c. 226 BCE: broken at the knees, lying where it fell. Dusk;
-        #    35 mm crane down to ZS+8 onto the fallen body (rim-lit), the pedestal and stumps at the right edge
-        W.Shot('coda', 52, 8, [(0, local_dir(-56, 60, ZS + 18), tuple(ruin_c + Vector((0, 0, 1.0))), 32),
-                               (8, local_dir(-50, 52, ZS + 8), tuple(ruin_c), 30)],
-               setup=light(2.5, az=295, strength=4.0, kelvin=2600, sky=0.12, exposure=0.6, show_ruin=True,
+        #    a crane down from ZS+17 to ZS+3.2 (r5: 6 m lower than r4) onto the fallen body (rim-lit), ending
+        #    low so the fallen head rises against the town; the pedestal and stumps at the right edge
+        W.Shot('coda', 52, 8, [(0, local_dir(-56, 60, ZS + 17), tuple(ruin_c + Vector((0, 0, 1.0))), 32),
+                               (8, local_dir(-49, 49, ZS + 3.2), tuple(ruin_c + Vector((0, 0, 2.4))), 30)],
+               setup=light(2.5, az=295, strength=4.0, kelvin=2600, sky=0.07, exposure=0.6, show_ruin=True,
                            fog=dict(dist=5000, color='#8C7A78', strength=1.0, maxf=0.6, start=300))),
     ]
     return shots

@@ -8,7 +8,7 @@ Scene: `scenes/06_colossus_of_rhodes.py`. Final check sheet (thumb, stills at 0.
 - **Statue (the hero).** It is 33 m to the crown and stands on a white marble pedestal. The plan changed from the brief's 12 m to **15 m** on coordinator review; the brief allows 6–18 m. The pedestal has stepped krepis, plinth, mouldings, a 10 × 10 m die and a cornice.
   - **Body.** Built with `W.skeleton_statue`: a dense skin graph for pelvis, abdomen, ribs, chest, clavicles, shoulders, arms, wrists, neck, thighs, knees, calves, heels, balls and toes. Muscle masses are added as ellipsoids aligned to the limb segments (pecs, deltoids, trapezius, lats, serratus, obliques, inguinal ridge, rectus abdominis, glutes, quads, vastus, hamstrings, calves, biceps, triceps, brachioradialis, sternocleidomastoid). Everything is fused by voxel remesh plus light smoothing, so there are no seams.
   - **Head.** A separate, dense sculpted ellipsoid: straight "Greek" nose continuing the forehead, deep-set eyes, level mouth, strong chin, square jaw. Hair (r2): Rhodian-coin anastole, see "r2 changes". The right hand has separate fingers and a thumb.
-  - **Pose and crown.** Legs close together with light contrapposto. The right hand shades the eyes. The himation lies over the left forearm and falls in |sin| pipe folds to the plinth as the third support. The crown (r2): a fillet buried in anastole hair, with 13 rays all round (360°) of about 0.47 head height.
+  - **Pose and crown.** Legs close together with light contrapposto. The right hand shades the eyes. The himation lies over the left forearm and falls in |sin| pipe folds to the plinth as the third support. The crown (r5): a fillet buried in the hair, with 10 long broad rays (0.65 head-heights) over the front 220° only.
 - **Bronze.** A custom material: #C08A4E to #E2B27A, metallic 1.0, roughness 0.25. It adds AO-driven dark recesses, faint plate seams on a 1.5 m grid, and very faint verdigris streaks in recesses only. The green was requested on review; the brief calls green an anachronism on a new statue, so it is kept very subtle. The ruin uses a darker, greener version.
 - **Light.** June sunrise at azimuth 60°.
   - Shot 1 is pre-dawn (sun at −1.2°).
@@ -170,25 +170,129 @@ Final r2 sheet (thumb, stills at 0.1/0.5/0.9): `/tmp/claude-0/s/435046331946/scr
   - Gull spacing and underwing: toolkit flock and gull model.
   - Hairline voxel-remesh blend (structure minor).
 
-## Shot list (60 s, r4)
+## Round-5 changes (r4 reviews)
+Verification: preview stills of every shot at 0.08/0.5/0.92 in `/tmp/claude-0/s/435046331946/scratchpad/r5_06/final/` (sheet `/tmp/claude-0/s/435046331946/scratchpad/r5_06/final_sheet.jpg`;
+shot 1 re-rendered after the exposure change). Statue test renders (flat-ish light, 0/45/90 deg and torso views) in
+`/tmp/claude-0/s/435046331946/scratchpad/r5_06/h0.jpg` (r4 head, before), `/tmp/claude-0/s/435046331946/scratchpad/r5_06/h2.jpg`, `/tmp/claude-0/s/435046331946/scratchpad/r5_06/b1.jpg` (after); torso before/after `/tmp/claude-0/s/435046331946/scratchpad/r5_06/t0/`, `/tmp/claude-0/s/435046331946/scratchpad/r5_06/t3.jpg`.
+Shot names and lengths are unchanged (8/7/8/11/8/10/8 s), so `out/shots/06.json` was not re-dumped.
+
+**Structure**
+- [major] Floating aphlaston / cheniskos: `make_ship` now evaluates the `W.hull` surface (`hull_w`, `hull_gw`). Both
+  sternposts start 0.9 m (galley) / 0.8 m (merchant) under the gunwale inside the hull's run at x = -0.40 L, pass the
+  stern end at gunwale height, then curl. The galley aphlaston is a fan of three curved timbers ~3.5 m tall that spread
+  as they rise (r4: one tube starting 2.5 m above the stern gunwale). The bow stem also starts inside the hull.
+  Checked from the new shot-1 camera on the quay, where four moored galleys are 10-40 m away (crop
+  `/tmp/claude-0/s/435046331946/scratchpad/r5_06/crop1.png`): the posts grow out of the hulls.
+- [minor] Hull sliver / freeboard: r4's straight bulwark boxes stood clear of the tapering hull at both ends. They are
+  replaced by lofted strakes that follow the hull planform and sheer (gunwale -0.3 to +0.62 m, 0.15 m thick). The
+  wale band follows the strake, and the outrigger sits on brackets on it. The strake top stands ~1.55 m above the water amidships (r4 gunwale: 0.95 m).
+  Moored galleys carry `oars_out=False` (oars shipped).
+- [minor] Hairline / deltoid: the hair is one voxel-remeshed mass (0.0028, 6 smoothing passes), with locks fused into
+  it. The deltoid is no longer a ball standing 2 cm proud: on the lowered arm it is a flatter cap set into the
+  shoulder, on the raised arm an ellipsoid along the arm, and a trapezius-to-acromion mass bridges it.
+
+**History**
+- [major] Rays: 10 rays over the front 220 deg (an even count, so the anastole shows between the two centre rays).
+  They are flat blades 0.004 thick, 0.07 wide at the root tapering to 0.026, and 0.65 head-heights (0.146) beyond
+  the mane. Each points radially out of the fillet (elevation 24-38 deg). The ray that would cross the saluting hand
+  is leaned back past it rather than dropped. There are no rays behind the ears.
+- [major] Hair: the hairline drops to the jaw at the sides and to the nape behind (`_hairline`). The cap is rounder
+  and closer (base 1.10, side and back terms only thicken downward), which removes r4's flat-topped beret. 15 thick
+  wavy locks (7 + 8 round the back) fall from under the crown over the ears to the jaw line / nape (+0.25
+  head-heights) and end in outward curls. The four forelock tubes are merged into two broad locks that rise from the
+  parting and roll outward onto the temples.
+- [major] Eyes: 0.015 lower (EYE_N z 0.085 -> 0.070). The opening is 1.3x wider (lids, orbit and an elliptical
+  eyeball), and the sockets are deeper (-0.125 -> -0.140).
+- [minor] Coda head: there is no separate `RuinHead`: the head, hair and rays are part of `RuinTorso`, and every face
+  already had `BronzeWeathered`. The gold came from two things: a low-noise patch of the patina mask on the head, and
+  the 2600 K sun on an olive-green crust. Fixes: a `patina_min` floor (0.70) in `mat_bronze`; a cooler, darker crust
+  (#4F8C80 over #6E5A44); the coda rim light cut to 2600 W, narrowed to 60 deg, de-oranged and aimed at the torso.
+  The head now reads green like the body (`/tmp/claude-0/s/435046331946/scratchpad/r5_06/final/shot07/`).
+
+**People**
+- [major] Torso: the pec and rectus ellipsoids are gone. r4's pec ellipsoids were yawed forward and stood about 3 cm
+  proud, which made two round mounds. The new `_chest_relief` displaces the fused torso surface (measured against the
+  body's actual skin by ray-casting). It gives one broad, flat pectoral plate per side, 1 cm proud, with a crisp lower
+  border rising 0.02 per 0.1 toward the armpit and a soft upper edge. The rectus is a shallow 3 x 2 grid of
+  rounded-rectangular blocks (7.5 mm, ~0.004 H) either side of a continuous linea alba groove, with a sternal furrow.
+  The flank and iliac masses are set back (r4: sausages ~1.5-4 cm proud). Torso check `/tmp/claude-0/s/435046331946/scratchpad/r5_06/t3.jpg`, `/tmp/claude-0/s/435046331946/scratchpad/r5_06/b1.jpg`.
+- [minor] Face: lower face 6 % narrower, mouth corners level (shallower corner dip, fullness under the corners),
+  deeper sockets.
+- [minor] Saluting hand: four separate fingers (r 0.0074, centre spacing 0.017, slightly fanned), not a paddle.
+- Shot 4 pilgrims: a fourth group stands 5.8-7 m in front of the start camera. It draws from its own random generator,
+  so the town layout (and the shot-3 sightline) is unchanged.
+
+**Cinema**
+- Opening (coordinator, cinema cross-cutting): shot 1 no longer opens on a ship on open water. It is now on the west
+  quay of Mandraki at 2.8-3.2 m eye height, at 28 mm. The camera trucks 14 m along the quay with a 6.5 deg pan,
+  among four galleys moored stern-to with oars shipped. Their aphlasta, masts and furled yards stand against the dawn
+  glow, two sailors stand at the stern (one passes 6 m from the lens), and the harbour-mouth towers and the
+  trihemiolia rowing out are beyond. The gulls are re-placed ~25 m from the lens. The horizon sits at ~60 % of the
+  height (aim 4.4 deg up). Exposure 0.1 -> 0.35, because the end frame had 12 % of pixels under luma 8. After the change, shot 1 has luma 130/124/118, crushed (<8) 2.6/4.3/7.4 % (the hull silhouettes) and clipped 0.
+- [minor] Shot 4: 12 m nearer (43-45 m from the axis), with the lens kept at 15 mm. **The 20 mm in the review fails**:
+  at 20 mm and 41 m, the 2.39:1 frame (15 mm sensor height) cannot hold both the 81 m crown and the ground (still
+  `/tmp/claude-0/s/435046331946/scratchpad/r5_06/s2/shot04/`: crown cropped, verticals keystoned, pilgrims below the frame). The fix is 15 mm tilted only
+  8 deg, plus a rising front (shift_y 0.185) set in `light(shift=...)`, from a 0.6 -> 2.2 m eye. The statue is now
+  ~55 % of the frame height (r4: ~40 %), the crown top is 0.09-0.14 below the frame top, and the verticals barely
+  converge. The near group's heads and raised arms rise into the bottom edge at the start.
+- [minor] Shot 7: the crane now ends 6 m lower (ZS+8 -> ZS+3.2, aim raised 2.4 m), so the fallen head rises against
+  the town and the dusk sky and the film ends on the move.
+
+**Light**
+- [minor] Coda cool shade: a 70 m camera-invisible area light (`CodaSkyFill`, #7890C8, 7000 W, 40 m up, coda only).
+  The coda's sky_bg is 0.12 -> 0.07, to cut the warm ambient. #7890C8 is bluer than the #8FA2C8 target because the
+  paving albedo is warm. Shaded paving (darkest 40 % of the lower-left quarter, 0096) went from 76/70/63 (r4
+  method) to 50/48/47: neutral-cool, not yet the 46/50/58 target. A harness test with paving albedo gives 51/57/62,
+  so the scene's warm bounce light still neutralises it.
+
+**Nature**
+- [major] Pines: the toolkit pass-5 pine (overlapping 0.22-0.32 R tufts, branches <= 0.55 R) applies automatically
+  to the hero pines (`tuft_scale` 1.7 is now a mild +14 %). In shot 4 (right edge) they read as a merged, flat-topped
+  canopy, not pom-poms.
+- [major] Coda trees: the temenos olives are new `OliveGrove` templates (`crown='lobed'`, leaf cards, card_density
+  0.9). The figs are `crown='lobed'` with `leaf_shape='lobed'` cards (r4: card-less). The generic olives are lobed
+  too. The grove olives and the hero pines share one crown leaf, #4F5E34 (`GroveLeaf`), so no coda tree is lit
+  yellow-olive.
+- [minor] Acropolis lattice (shot 2): far pine templates `crown_flat=0.5`, Monte Smith scatter scale 0.6-1.4 (+-40 %),
+  `cluster_sigma` 28 -> 15.
+
+**Checks**
+- motion_check: see the table below. Shot 4 HEAD (crop 4 %/1 %/0 %) is a bounding-box artefact: the bbox's
+  near top corners project above the crown. Measured in the stills, the crown top is at 0.090/0.104/0.137 of the
+  frame height. Subjects: shot 1 `Trihemiolia1` (the moored galleys are foreground, cropped on purpose), shot 6
+  `Colossus`, shot 7 `RuinThighs` (r4 used `RuinTorso`, whose bbox includes the buried arm; no CROP now).
+- Final-quality timing: shot 6 (reveal, the heaviest in preview) frame 120 rendered in 69.1 s at load average
+  7.5-8.6 (other builders running). The build took 258 s under that load. Peak RSS 2.47 GB.
+- Exposure stats (preview): shot 7 luma 66-96, crushed (<8) 1.0-1.3 %, clipped 0; shot 5 clipped (>=250) 1.3-1.9 %
+  (polished bronze highlights, unchanged in kind from r4).
+
+**Not done**
+- Gull underwing albedo (nature minor): the gull model is in the toolkit `flock()`.
+- The face still reads somewhat broad and mask-like at 85 mm. The requested changes (narrower lower face, level
+  corners, wider and lower eyes, deeper sockets) are in, but no reference overlay against the tetradrachm was done.
+- Coda shade is neutral-cool (50/48/47), not the requested blue 46/50/58.
+- Shot 3's mast-in-the-town (structure, accepted in r4) is unchanged.
+- The rays, even front-only and long, still recall a radiate crown seen from the front. That is the brief's coin type.
+
+## Shot list (60 s, r5)
 | # | Name | Time | Lens | Content |
 |---|------|------|------|---------|
-| 1 | predawn | 0–8 s | 30 mm | Mandraki at dawn: a truck right; the towers slide against the trihemiolia, a moored galley enters the right foreground, gulls cross mid-shot. |
+| 1 | predawn | 0–8 s | 28 mm | Pre-dawn on the Mandraki west quay: a 14 m truck among galleys moored stern-to, their aphlasta against the dawn, sailors at the stern; the towers and the trihemiolia beyond; gulls cross. |
 | 2 | sunrise | 8–15 s | 135→180 mm | Across Mandraki: a crane up and a zoom drift onto the statue (right third) as first light catches it. |
 | 3 | harbour | 15–23 s | 200→228 mm | Deck level: the boat drifts and the statue emerges from behind a galley's rigging, above a band of rooftops. |
-| 4 | scale | 23–34 s | 15 mm | Low on the terrace, a 20° arc: varied pilgrim groups in the foreground, the 15 m pedestal and the full statue. |
-| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face, the anastole forelocks and the rays. |
+| 4 | scale | 23–34 s | 15 mm, shift 0.185 | Low (0.6→2.2 m) on the terrace 43–45 m out, a 20° arc: a pilgrim group close to the lens, the 15 m pedestal and the full statue at ~55 % of the frame height. |
+| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face: the two rolled forelocks, the mane to the jaw, 10 long rays over the front. |
 | 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
-| 7 | coda | 52–60 s | 32→30 mm | Dusk, after c. 226 BCE: a crane down to ZS+8 onto the fallen, patinated, torn-open body, the pedestal at the right edge. |
+| 7 | coda | 52–60 s | 32→30 mm | Dusk, after c. 226 BCE: a crane down from ZS+17 to ZS+3.2 onto the fallen, patinated body; the head rises against the town; the pedestal at the right edge. |
 
 ## Known weaknesses
 - In shot 3 the pedestal is not visible, and no galley hull is in frame; the mast reads against the rooftops. At deck level the town rises between the harbour and the temenos.
-- From the front, a ring of rays still recalls the Statue of Liberty. In shot 5 the lip line still reads slightly dark at preview size.
+- From the front, the fan of long rays still recalls a radiate crown (r5: 10 rays over the front 220 deg only). In shot 5 the lip line still reads slightly dark at preview size.
 - In the coda, the leg stumps are only at the right edge of the frame.
 - Houses are plain boxes with simple openings, and the town is uniform and very dense in the wide shots.
 - Ships have simplified hulls and no crew, and the oars are static.
 - The fallen body is placed by hand, and a few iron bars may pass through the shell near the rims.
 - The pedestal height (15 m) departs from the brief's 12 m, on coordinator review.
 - Toolkit request: a contrapposto stance for `make_person`.
-- `motion_check` flags shot 7 CROP (about 12 %) on `RuinTorso`. Its bounding box includes the raised right arm, which in the face-down pose points into the ground below the paving. The visible body is fully in frame in the stills.
-- In shot 4 the far end of the arc leaves the second pilgrim group small (about 26 m away at 15 mm); the strong foreground group is in the first half.
+- In shot 4 the pilgrims sit low in the frame: holding the 81 m crown and the ground in one 2.39:1 frame puts the horizon near the bottom edge, so the near group shows from the chest up.
+- `motion_check` flags shot 4 HEAD from the statue's bounding box; the crown has 0.09+ headroom in the stills.
