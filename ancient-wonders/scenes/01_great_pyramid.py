@@ -662,7 +662,7 @@ def build(quality):
             for k in range(n_):                                  # y-running sides
                 # (r6: run 1.6 m past the corners, so no slit opens where an x side's face wanders back)
                 y0, y1 = QY - iy_ - 1.6 + (2 * iy_ + 3.2) * k / n_, QY - iy_ - 1.6 + (2 * iy_ + 3.2) * (k + 1) / n_
-                inner = ix_ + qj.uniform(-0.6, 0.6)
+                inner = ix_ + qj.uniform(-0.3, 0.3)          # r6: +-0.3 (the deeper offsets left black shaded slots in shot 4)
                 W.box('QBench%d' % kq, (ox_ + 0.5 - inner, y1 - y0 + 0.02, hgt),
                       (QX + sgn * (inner + ox_ + 0.5) / 2, (y0 + y1) / 2, top - hgt / 2), qface)
                 for (h_, d_) in lifts(top):
@@ -871,9 +871,9 @@ def build(quality):
     # r6 (light): a camera-invisible front fill from behind the shot-2 crane start, aimed WSW along the
     # view, so the backlit sycomore and acacia crowns and boles of the opening frames do not crush (r5:
     # 6.2 / 6.7 % of pixels < 8). Exposure cannot do it: the hazy sky beside the crowns already sits at
-    # ~245. ~4 kW over 24 x 12 m gives ~0.4 W/m2 at 50 m (sun 6.8), i.e. a skylight-level lift.
+    # ~245. ~7 kW over 24 x 12 m gives ~0.6-0.9 W/m2 at 40-50 m (sun 6.8), i.e. a skylight-level lift.
     gf = bpy.data.lights.new('GroveFill', 'AREA')
-    gf.shape = 'RECTANGLE'; gf.size = 24.0; gf.size_y = 12.0; gf.energy = 4000.0
+    gf.shape = 'RECTANGLE'; gf.size = 24.0; gf.size_y = 12.0; gf.energy = 7000.0
     gf.color = (1.0, 0.93, 0.84)
     gfo = bpy.data.objects.new('GroveFill', gf); W.link(gfo, W.coll('Lights'))
     gfo.location = (1222.0, 104.0, WATER_Z + 9.0)

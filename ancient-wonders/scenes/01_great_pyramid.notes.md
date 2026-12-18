@@ -11,11 +11,11 @@
 | # | Name | Start | Dur | Lens | Content |
 |---|---|---|---|---|---|
 | 1 | flood | 0 | 8 | 50 | Low over the flood. The Tura stone barge rows downstream (NW, with the current), mast and sail struck and stowed on a crutch, 8 oars on thole blocks over the rail, rowers bending at the waist with the stroke. Near-locked camera 45 m off the barge with a fixed aim (a 3 m truck along its course for water parallax): the barge crosses the frame left to right, stern from ~0.25 to ~0.5 of the width, its bow leaving frame right by the end. Pyramid on the left third of the horizon; an ibis skein crosses close; Egyptian geese raft in the foreground. |
-| 2 | harbour | 8 | 10 | 50→40 | Crane up through the date/doum-palm grove on the harbour mound (silt-and-litter grove floor), holding the palm layer (mid key at 4.5 s), to reveal the valley temple, the causeway on its embankment, and the pyramid. Cattle graze on the mound; egrets stand on its shore. Exposure −0.45 EV while among the backlit crowns (frames 1–60), easing to −0.75 EV (contre-jour) by frame 130. |
-| 3 | haulers | 18 | 10 | 22 | **Hero action**: a seated red-granite king (Khafre type, 2.75 m) on a sledge, hauled NNW up a prepared track (mud strip with timber sleepers) toward the pyramid by 48 men on 4 ropes, the time-caller standing on the statue's knees clapping the beat (Djehutihotep). Camera on the east side, 2.2 m up, pushing in from 6 m behind / 7.5 m east of the statue to 1 m behind / 5.5 m east while the sledge drags 4.2 m: the statue (rear three-quarter, left third) grows from ~54 % to ~67 % of the frame height; the crew and ropes run up the track to the pyramid and the whole queens' group on the right. Haulers step and heave on a 2.0 s cycle locked to the score's chant. Pourer on the front of the sledge; overseer with staff and hand on hip, turned to the crew; donkeys, keeper and water-carriers on the camera side; relief gang on the far side. |
-| 4 | orbit | 28 | 10 | 24 | Starts on a bench edge inside the quarry, looking down on quarrymen at a grid of half-cut blocks (sizes ±12 %, bevelled edges, trenched channel floors, a few blocks still joined to the bed on two sides): bent at the waist with braced legs, mallets swung from above and just behind the head onto copper chisels (the six nearest men swing shoulder and elbow on a 14-frame cycle at staggered phases), dolerite pounders held two-handed. More channel-cut grids at different stages across the floor; a part-cut stepped face; bench edges wander. Cranes up and back out of the pit to the pyramid (left of centre at the end) and the queens' pyramids. |
-| 5 | slope | 38 | 8 | 20 | Low and close at the NW corner, on the arris diagonal. The shadowed north face and the sunlit west face split the frame; the casing shows its fine course joints (1.25 m courses narrowing to 0.9 m above z 60, staggered vertical joints). Officials and a lector priest (calf-length kilt, diagonal white sash, shaven head, papyrus roll) walk away from the camera toward the corner; a slow tilt ends at z 22 with the arris left of centre (~0.4) and the priests still in frame. |
-| 6 | silhouette | 46 | 14 | 30→27 | **Closing**: a slow push and crane-down from the ENE, straight down-sun (800 m/50 m → 500 m/4.5 m), into the pyramid's shadowed east face. The pyramid's long shadow runs toward the camera. At 500 m the apex stands 15.8° up, above the 15° sun, so the sun disc, visible early in the move, is behind the pyramid at the end. The end aim is 25 m right of the apex line (pyramid left of centre). Two officials, a keeper and a laden donkey walk toward the pyramid in the lower frame, ending ~26–29 m ahead of the camera. |
+| 2 | harbour | 8 | 10 | 50→40 | Crane up through the date/doum-palm grove on the harbour mound (silt-and-litter grove floor), holding the palm layer (mid key at 4.5 s), to reveal the valley temple, the causeway on its embankment, and the pyramid. Cattle graze on the mound; egrets stand on its shore. Exposure −0.45 EV while among the backlit crowns (frames 1–130), easing to −0.75 EV (contre-jour) by frame 200; a camera-invisible front fill (GroveFill) lifts the backlit crowns. At the top of the crane a block of date and doum palms stands on the bank strip at the lower right. |
+| 3 | haulers | 18 | 10 | 22 | **Hero action**: a seated red-granite king (Khafre type, 2.75 m) on a sledge, hauled NNW up a prepared track (mud strip with timber sleepers) toward the pyramid by 48 men on 4 ropes, the time-caller standing on the statue's knees clapping the beat (Djehutihotep). Camera on the east side, 2.2 m up, pushing in from 6 m behind / 7.5 m east of the statue to 1 m behind / 7.5 m east (r6: no longer closing laterally) while the sledge drags 4.2 m: the statue (rear three-quarter, left third) grows ~1.12× (motion_check); the crew and ropes run up the track to the pyramid and the whole queens' group on the right. Haulers step and heave on a 2.0 s cycle locked to the score's chant. Pourer on the front of the sledge; overseer with staff and hand on hip, turned to the crew; donkeys, keeper and water-carriers on the camera side; relief gang on the far side. |
+| 4 | orbit | 28 | 10 | 24 | Starts on a bench edge inside the quarry, looking down on quarrymen at a grid of half-cut blocks cut into a raised uncut bench whose top is flush with the block tops (0.6–0.7 m channels, sizes ±12 %, bevelled edges, trenched channel floors, empty sockets where blocks were levered out, a few blocks still joined to the bench on two sides); the floor men stand in the channels square to the block they are cutting: bent at the waist with braced legs, mallets swung from above and just behind the head onto copper chisels (the six nearest men swing shoulder and elbow on a 14-frame cycle at staggered phases), dolerite pounders held two-handed. More channel-cut grids at different stages across the floor; a part-cut stepped face; bench faces cut back in ~1.1 m lifts with 0.3 m set-backs. Cranes up and back out of the pit to the pyramid (left of centre at the end) and the queens' pyramids. |
+| 5 | slope | 38 | 8 | 20 | Low and close at the NW corner, on the arris diagonal. The shadowed north face and the sunlit west face split the frame; the casing shows its fine course joints (1.25 m courses narrowing to 0.9 m above z 60, staggered vertical joints). Officials and a lector priest (calf-length kilt, diagonal white sash, shaven head, papyrus roll) walk away from the camera toward the corner (arms rolled in with bent elbows, kilts over a hip mass with a pleated shendyt front panel; one attendant carries a wooden chest on his shoulder); a slow tilt ends at z 22 with the arris left of centre (~0.4) and the priests still in frame. |
+| 6 | silhouette | 46 | 14 | 30→25 | **Closing**: a slow push and crane-down from the ENE, straight down-sun (800 m/50 m → 500 m/4.5 m), into the pyramid's shadowed east face. The pyramid's long shadow runs toward the camera. At 500 m the apex stands 15.8° up, above the 15° sun, so the sun disc, visible early in the move, is behind the pyramid at the end. The end aim is 40 m left of the apex line (pyramid right of centre, apex x ≈ 0.55; the queens' row whole on the left). Two officials (left, x ≈ 0.35) and a keeper with a laden donkey (right, x ≈ 0.62) walk toward the pyramid in the lower frame, ending ~26–31 m ahead of the camera. |
 
 ## r2 changes
 - **Director's decision**: the casing block is gone. The haulers now drag a royal statue on a sledge (Djehutihotep model): water is poured before the runners, onto a wet patch on the sand, and a time-caller stands on the sledge. The haulers use `hold(..., pose='pull')`, and each man's gripping hand socket sits exactly on his rope.
@@ -181,6 +181,70 @@ Timing changed (cinema): shot 3 is cut from 12 s to 10 s and shot 6 grows from 1
 - Shot 6 does not put the pyramid on the left 40 %, because doing so cuts the queens.
 - The haulers' rope is a static tube: hands rise and fall about ±0.08 m about it with the 3° heave.
 - Rowers' hands still do not track the oar handle exactly.
+
+## Round-6 changes (r5 reviews)
+No timing or shot-name change; `out/shots/01.json` (8/10/10/10/8/14 s) still matches. Toolkit PASS 6 is used as is (garment drape on the long kilts, `stance='auto'` for idle figures). Verification stills: scratchpad `r6_01/v2` (shots 2–6) and `r6_01/v3` (shots 2 and 4, final state); contact sheet `r6_01/v2_sheet.jpg`.
+
+**Structure (shot 4 quarry)**
+- Blocks are no longer loose boxes on a plaza. Every grid is cut into a raised, still-uncut bench (`QBench_*`, bedrock slabs in the block stone) whose top is flush with the block tops. The bench is a 2.8 m frame round each grid footprint, clipped to the pit floor and never laid over another grid's channels or an earlier frame (rectangle subtraction, so no coplanar overlaps). The only openings are the channels: 0.7 m between blocks and 0.65 m round the outer blocks. The low floor is left only where whole grids have already been extracted (where the sledges, crowd and spoil stand).
+- One depth per grid (0.55 m half-cut, or 1.1 m deep-channelled for three of the seven grids), not mixed heights.
+- Empty sockets: four blocks are levered out (`QSOCKETS`: three in the near grid, one in the second). Each leaves a 2.6 × 2.0 m pit 0.65 m deep in the bench. The other grids keep their random ~20 % gaps.
+- The three part-channelled corner blocks are now joined to the bench by filling only their uncut outer channels (`QBed`), flush with the top.
+- Quarry walls: every bench face is cut back in three ~1.1 m lifts with 0.3 m (±0.08) set-backs, so the lowest lift stands 0.9 m proud (`QLift*`, ~450 boxes). The y-running faces wander ±0.3 m (it was ±0.6 m), because the deeper offsets left black shaded slots in shot 4. The y-running segments also run 1.6 m past the corners. A noise displacement was not added; the lifts carry the read.
+- Floor men are snapped to the channels. Each stands at mid-channel, square to the side face of the block he is cutting. The mallet template was measured: at impact the head is 0.87–0.96 m ahead, 0.68 m up and 0.24 m to the side, so it comes down on the block top 0.4–0.6 m in from the arris. The frozen men are now 60 % at impact (new template `QuarrymanBaked3`) and 40 % at the top of the stroke. The mid-swing "horizontal sweep" template and the pounder are no longer used on the floor. The bench-face men were found to be standing inside the bench (r5 bug). They now stand 0.9 m out from the lowest lift of the segment they face, and the impact head lands on that lift.
+- Check (`r6_01/qcheck2.log`), using the evaluated lowest mallet-head vertex against block / bench / lift boxes:
+  - the six live strikers at their impact frame: 0.001–0.071 m;
+  - all 38 frozen impact men: median 0.026 m, max 0.057 m, none above 0.15 m.
+  
+  `W.assert_near(mallet, block)` prints TOOL FAR 0.4–0.7 m for the live men. That number is not a real gap: it measures vertex to vertex, the box has vertices only at its corners and bevels, and the head lands mid-face.
+- The strikers' poses (round 5) are unchanged. The people minor (sagittal stroke) is not done, at the coordinator's request.
+
+**People**
+- Shot 5 walkers (major), together with the shot-6 walkers and the shot-3 donkey keeper, through the new `walker_fix()` after `walk()`. Free arms roll in 0.06 rad and the elbows bend −0.25 rad, so the hands come to the side of the kilt with no lit gap. `walk()` keys only rotation x, so the swing is kept. Arms posed by `hold()` are left alone.
+- Kilts (all kilt and long-kilt figures, in `person()` → `_kilt_hips`): the frustum is reshaped over a hip and gluteal mass centred at 0.9·s, +18 % in width and +32 % at the back. It eases out quickly toward the belt (narrow waist) and slowly toward the hem.
+- Shendyt front panel (`shendyt_panel`, walkers only): a trapezoid of 11 knife pleats, 0.006·s deep, 4 mm proud of the kilt front, from the belt to 0.55·s. It stops above the knee, so the swinging thigh never meets it.
+- These were checked in a standalone walker rig (`r6_01/walk0.jpg` → `walk2.jpg`, back, side and front) and in shot 5 (v2/shot05: arms closed, hips, panel).
+- A carrier: the second figure in shot 5 carries a wooden chest on his right shoulder, steadied by the raised hand (v2/shot05/0016–0177).
+- The shot-3 figure that "stands bolt upright with a straight arm" at the right of 0120 is the donkey keeper, not the overseer. His stick is now held forward in a bent arm (`hold 'front'`), and his free arm gets `walker_fix`. The overseer itself is unchanged: hand on hip and staff forward, from r5.
+
+**Nature**
+- Grove floor (why r5 did not show): the r5 claim was wrong. v9 and the review pack show the same pale floor. A red test albedo inside the mask rendered 203/108/73, against 181/23/0 with the specular at 0. The floor at 3–10° grazing was a Fresnel sheen of the bright sky. Principled v2 keeps the grazing rise for any IOR level above 0, so r5's drop from 0.3 to 0.04 did nothing visible. The grove mask now takes the level to 0.
+  - Silt is now #6E604A and litter #4A3C28. The litter noise has a 5 m scale with a hard 0.45–0.55 ramp, giving 2–4 m blotches.
+  - The floor patch now measures 57/37/11 (dark brown silt), against ~200/150/110 sand before.
+- Litter (`_grove_litter`): 300 fallen dry palm fronds (2–3.2 m, curved, tapering) and 600 leaf-litter cards (#6E5A3A) within 1.2 × 5 m of the harbour-grove palms, as one merged mesh. At the shot-2 distance they read as texture in the floor, not as single objects.
+- From the top of the crane (0221), the "trees standing in water" are on the dry bank strip at the escarpment foot (x 775–815). The grove the crane rose through is below the frame. 88 date and doum palms at ~7 m spacing now stand on that strip.
+
+**Light**
+- Shot-2 crush: the exposure is held at −0.45 EV to frame 130, easing to −0.75 EV by frame 200. Exposure alone cannot reach the target, because the hazy sky beside the crowns is already at ~245.
+- A camera-invisible (and glossy-invisible) 24 × 12 m area fill, `GroveFill` (7 kW, warm), sits behind the crane start and is aimed WSW along the view.
+- Crushed (<8): 0020 is 3.85 % (r5 6.2 %, p5 10.1) and 0120 is 3.20 % (r5 6.7 %). 0221 is unchanged at 0 %. Nothing clips.
+- Shot 6 shade colour: left to the grade (`shadow_tint`), as instructed.
+
+**Cinema**
+- Shot 6 end: the reviewer's fix (end camera 12 m south) was projected first (`r6_01/tools/proj6.py`). It moves the queens' row by less than 0.01 of the width, and it takes the camera 1.4° off the sun line. The upper slope is only ~1.1° wide at the sun's height, so the sun would show beside it.
+  - Instead the end aim swings 40 m left of the apex line, and the end lens opens from 27 to 25 mm. Projected: queens' row x 0.10–0.40 (none cut), apex x 0.55, pyramid base 0.32–0.74. The pyramid now sits right of centre with the queens' mass on the left.
+  - The walkers are two groups: the officials on the left (end x ≈ 0.35) and the keeper with his donkey on the right (≈ 0.62). This is seen in v2/shot06/0309.
+- Shot 3: C3b keeps the camera 7.5 m east (+2 m lateral travel against r5's closing move), so the statue drifts across the static pyramid. motion_check: subj 5.7 %, scale 1.12 (r5: 1.22), no flag.
+
+**Measured**
+- motion_check (`r6_01/mc.log`):
+
+| # | shot | dur | move% | pan | zoom | subj% | scale | flags |
+|---|---|---|---|---|---|---|---|---|
+| 1 | flood | 8 | 0.3 | 0.0 | 1.00 | 27.7 | 1.02 | – |
+| 2 | harbour | 10 | 36.1 | 20.5 | 0.80 | 44.8 | 0.66 | – |
+| 3 | haulers | 10 | 1.3 | 0.3 | 1.00 | 5.7 | 1.12 | – |
+| 4 | orbit | 10 | 36.9 | 25.6 | 1.00 | – | – | – |
+| 5 | slope | 8 | 14.3 | 13.3 | 1.00 | 16.7 | 0.57 | – |
+| 6 | silhouette | 14 | 3.6 | 5.1 | 0.83 | 5.5 | 1.60 | – |
+
+- Final-frame timing (`r6_01/final.log`; 4-core box shared with other builders, load average 3.3 → 4.5): shot 2 frame 20 took 51.2 s and shot 4 frame 20 took 53.0 s. The whole run (build ~4 min plus both frames) was 349 s, with peak RSS 2.46 GB.
+
+**Not done**
+- Strikers' mid-swing arc in the sagittal plane (people minor): kept as fixed in r5, as the coordinator asked.
+- Quarry-face noise displacement (0.04 m): only the lifts were added.
+- The overseer's head yaw and staff stride (people minor): the figure the review described was the keeper, and he was fixed instead.
+- From r5, still open: the shot-3 horizon step (accepted by the light review), no face on the statue in shot 3, solid far-LOD crowns, rowers' hands not tracking the oar.
 
 ## Known weaknesses
 - The statue's face is only blocked in (brow, nose, lips, beard); there are no eyes or ears. Shot 3 sees it from the rear three-quarter at 7–10 m, where the throne back and nemes read more than the face.
