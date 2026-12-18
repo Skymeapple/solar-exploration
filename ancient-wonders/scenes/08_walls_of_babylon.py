@@ -29,7 +29,8 @@ from wonders import Vector, Matrix
 SUN_ELEV, SUN_AZ = 30.0, 105.0   # ~08:30 local, early April (Nisannu)
 GATE_DEG = 8.0                    # the gate / lion street axis is skewed 8 deg (clockwise) from the city grid
 RENDER = dict(exposure=0.0)
-SUBJECTS = {'closing_crane': ['ForwardGate', 'Etemenanki0']}
+SUBJECTS = {'gate_reveal': ['ForwardGate'], 'glaze_macro': ['MushhushshuHead'], 'through_arch': ['Etemenanki0'],
+            'closing_crane': ['ForwardGate', 'Etemenanki0']}
 
 RIVER_X = -380.0
 MOAT_Y0, MOAT_Y1 = 18.0, 68.0
@@ -431,6 +432,9 @@ def build_mats(ref=None):
     M['bitumen'] = W.mat('Bitumen', '#1A1612', rough=0.4)
     M['cedar'] = W.mat('Cedar', '#8A5532', rough=0.6, var=0.25, var_scale=8, var_color='#5E3820', bump=0.2, bump_scale=30)
     M['bronze'] = W.mat('Bronze', '#A07A42', rough=0.3, metal=1.0)
+    M['leather'] = W.mat('QuiverLeather', '#6A4A2E', rough=0.6, var=0.2, var_scale=12, var_color='#58391F', bump=0.3, bump_scale=40)
+    M['leather_d'] = W.mat('LeatherDark', '#4A3220', rough=0.6)
+    M['fletch'] = W.mat('Fletching', '#D8CDB4', rough=0.8)
     M['gold'] = W.mat('Gold', '#D9AE52', rough=0.22, metal=1.0)
     M['paving'] = mat_paving()
     M['breccia'] = W.mat('Breccia', '#9A5A48', rough=0.45, var=0.5, var_scale=6, var_color='#D8C2B0')
@@ -751,6 +755,9 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
         de = np.hypot(PX - ex * sc, PZ - ez * sc)
         h = np.where(inside & (de < er * sc * 1.6), h + 0.006 * np.exp(-(de / (er * sc)) ** 2), h)
         line = np.minimum(line, de - 0.55 * er * sc)
+    for (la, lb, lw) in spec.get('lines', []):          # r5: dark incised lines (the mušḫuššu's mouth)
+        dl, _ = _seg(PX, PZ, (la[0] * sc, la[1] * sc, 0), (lb[0] * sc, lb[1] * sc, 0))
+        line = np.where(inside, np.minimum(line, dl - lw * sc), line)
     # joints of the wall's brick bond cut into the relief (moulded bricks)
     row = np.floor((PZ + 1e-6) / CH)
     hj = (np.mod(PZ + 1e-6, CH) <= JW + 2e-6)
@@ -805,86 +812,126 @@ def moulded_relief(name, spec, sc, mats, H=0.11, coll=None, step_x=0.012, step_z
     return ob
 
 
-def _talons(fx, fz):
-    """Raptor foot gripping the ground line: three long forward toes fanned out, each ending in a
-    hooked claw that curls down and back into the ground; the hind toe raised off the ground (ochre).
-    fz is the ankle height; ground at fz - 0.085."""
-    g = fz - 0.085
-    return [[(fx, fz, 0.026), (fx + 0.07, g + 0.05, 0.015), (fx + 0.14, g + 0.032, 0.011), (fx + 0.195, g + 0.03, 0.009),
-             (fx + 0.225, g + 0.02, 0.007), (fx + 0.232, g + 0.006, 0.005), (fx + 0.222, g - 0.002, 0.003)],
-            [(fx, fz, 0.024), (fx + 0.05, g + 0.03, 0.013), (fx + 0.1, g + 0.014, 0.01), (fx + 0.128, g + 0.012, 0.008),
-             (fx + 0.15, g + 0.004, 0.006), (fx + 0.152, g - 0.006, 0.0045), (fx + 0.142, g - 0.012, 0.003)],
-            [(fx, fz, 0.022), (fx + 0.018, g + 0.03, 0.012), (fx + 0.04, g + 0.008, 0.009), (fx + 0.058, g - 0.002, 0.006),
-             (fx + 0.06, g - 0.012, 0.0045), (fx + 0.05, g - 0.018, 0.003)],
-            [(fx, fz, 0.02), (fx - 0.05, fz - 0.025, 0.012), (fx - 0.09, fz - 0.03, 0.008), (fx - 0.112, fz - 0.045, 0.005),
-             (fx - 0.108, fz - 0.058, 0.003)]]     # hind toe, tip ~2.5 cm off the ground
+def _talons(fx, fz, s=1.0):
+    """Raptor foot gripping the ground line (Ishtar Gate type): three long forward toes and a raised hind
+    toe in the cream scale glaze, each ending in a long hooked claw that curls down over the ground line.
+    Returns (toe chains, claw chains); only the claws take the ochre detail glaze. fz = ankle height,
+    ground at 0. s scales the spread (far foot slightly shorter)."""
+    toes, claws = [], []
+    for (L, zk, r0) in ((0.19, 0.022, 0.016), (0.13, 0.02, 0.014), (0.07, 0.018, 0.013)):
+        tx = fx + L * s
+        toes.append([(fx, fz, 0.03), (fx + 0.35 * L * s, 0.045, 0.019), (fx + 0.7 * L * s, zk + 0.004, r0),
+                     (tx, zk, 0.75 * r0)])
+        claws.append([(tx - 0.004, zk + 0.002, 0.0085), (tx + 0.028 * s, zk + 0.004, 0.0072),
+                      (tx + 0.05 * s, zk - 0.006, 0.0055), (tx + 0.058 * s, zk - 0.022, 0.004),
+                      (tx + 0.052 * s, zk - 0.034, 0.0026)])
+    hx = fx - 0.085 * s                              # hind toe, raised ~2.5 cm off the ground
+    toes.append([(fx, fz, 0.026), (fx - 0.045 * s, fz - 0.02, 0.015), (hx, fz - 0.03, 0.011)])
+    claws.append([(hx + 0.004, fz - 0.03, 0.008), (hx - 0.022 * s, fz - 0.04, 0.006), (hx - 0.032 * s, fz - 0.058, 0.0042),
+                  (hx - 0.026 * s, fz - 0.072, 0.0028)])
+    return toes, claws
 
 
 def _forepaw(wx, wz, gx):
-    """Lion forepaw seen in profile: a flat-bottomed oval pad (0.09 x 0.05) set forward of the wrist,
-    three toe lobes along its front and three ochre claw tips. Returns (paw chains, toe bumps,
-    toe creases, claw chains)."""
-    paw = [[(wx, wz, 0.042), (wx + 0.02, 0.075, 0.05), (gx, 0.054, 0.054), (gx + 0.065, 0.05, 0.05)]]
-    toes = [(gx + 0.075, 0.052, 0.026, 0.012), (gx + 0.105, 0.04, 0.022, 0.011), (gx + 0.125, 0.028, 0.018, 0.01)]
-    creases = [((gx + 0.088, 0.0), (gx + 0.072, 0.09), 0.012, 0.005), ((gx + 0.117, 0.0), (gx + 0.103, 0.07), 0.012, 0.005)]
-    claws = [[(gx + 0.105, 0.03, 0.008), (gx + 0.122, 0.014, 0.006), (gx + 0.126, 0.002, 0.003)],
-             [(gx + 0.128, 0.024, 0.007), (gx + 0.143, 0.011, 0.005), (gx + 0.146, 0.001, 0.003)],
-             [(gx + 0.142, 0.03, 0.006), (gx + 0.158, 0.018, 0.0045), (gx + 0.162, 0.007, 0.0025)]]
+    """Broad lion forepaw seen in profile: a flat-bottomed pad about 1.6x the wrist width set forward of
+    the wrist, three toe lobes along its front and three ochre claw tips. Returns (paw chains, toe
+    bumps, toe creases, claw chains)."""
+    paw = [[(wx, wz, 0.042), (wx + 0.022, 0.08, 0.055), (gx, 0.058, 0.06), (gx + 0.07, 0.052, 0.054)]]
+    toes = [(gx + 0.085, 0.056, 0.028, 0.013), (gx + 0.115, 0.042, 0.024, 0.012), (gx + 0.135, 0.028, 0.019, 0.01)]
+    creases = [((gx + 0.098, 0.0), (gx + 0.08, 0.10), 0.012, 0.005), ((gx + 0.127, 0.0), (gx + 0.112, 0.075), 0.012, 0.005)]
+    claws = [[(gx + 0.115, 0.032, 0.008), (gx + 0.133, 0.015, 0.006), (gx + 0.137, 0.002, 0.003)],
+             [(gx + 0.138, 0.026, 0.007), (gx + 0.153, 0.012, 0.005), (gx + 0.156, 0.001, 0.003)],
+             [(gx + 0.152, 0.032, 0.006), (gx + 0.168, 0.019, 0.0045), (gx + 0.172, 0.007, 0.0025)]]
     return paw, toes, creases, claws
 
 
-_FP_N = _forepaw(0.365, 0.13, 0.40)     # near forepaw
-_FP_F = _forepaw(0.105, 0.12, 0.14)     # far forepaw
+def _spiral(cx, cz, r0, turns, t0, t1, a0=0.0, sgn=1, n=12):
+    """Moulded spiral lock (crest curl): radius r0 shrinking inward over `turns`, thickness t0 -> t1."""
+    out = []
+    for i in range(n):
+        f = i / (n - 1)
+        a = a0 + sgn * 2 * math.pi * turns * f
+        rr = r0 * (1 - 0.72 * f)
+        out.append((cx + rr * math.cos(a), cz + rr * math.sin(a), t0 + (t1 - t0) * f))
+    return out
 
-DRAGON_SPEC = dict(   # mushhushshu after the Ishtar Gate panels (Pergamon Museum, Berlin), r4 proportions:
-    groups=[          # legs ~1.2x chest depth, deep torso, heavy feline forearms, gripping talons
+
+# striding gait (r5): near and far legs form an inverted V on each side -- near foreleg advanced, far
+# foreleg back and partly hidden behind it at the shoulder; far hind leg set back ~0.1 body-length
+_FP_N = _forepaw(0.50, 0.13, 0.535)     # near forepaw (advanced)
+_FP_F = _forepaw(0.25, 0.12, 0.28)      # far forepaw
+_TN = _talons(-0.355, 0.095)             # near hind foot
+_TF = _talons(-0.59, 0.09, 0.92)         # far hind foot (set back)
+_NECK = [(0.46, 0.80, 0.13), (0.51, 0.90, 0.108), (0.555, 1.0, 0.094), (0.59, 1.09, 0.086), (0.62, 1.17, 0.081),
+         (0.655, 1.235, 0.079), (0.70, 1.28, 0.08)]
+
+
+def _crest():
+    """Spiral locks down the back of the neck, sitting on its back contour (cream glaze)."""
+    out = []
+    for i, (k, r0) in enumerate(((5, 0.046), (4, 0.043), (3, 0.04), (2, 0.034))):
+        (ax, az, ar), (bx, bz, _) = _NECK[k], _NECK[k + 1]
+        tx, tz = bx - ax, bz - az; n = math.hypot(tx, tz); tx, tz = tx / n, tz / n
+        nx, nz = -tz, tx                               # back normal (up-and-back side of the neck)
+        cx, cz = ax + nx * (ar + 0.4 * r0), az + nz * (ar + 0.4 * r0)
+        out.append(_spiral(cx, cz, r0, 1.25, 0.011, 0.0055, a0=math.atan2(-nz, -nx), sgn=-1, n=14))
+    return out
+
+
+DRAGON_SPEC = dict(   # mushhushshu after the Ishtar Gate panels (Pergamon Museum, Berlin), r5 rebuild:
+    groups=[          # slender scaled body narrowing to the hips, serpent neck rising from the chest,
+                      # flat serpent head held level, one long straight horn swept back, striding legs
         dict(body=True, mat=0, texture=(0.04, 0.032, 0.008), chains=[
-            # scorpion tail held low, rising at ~35 deg, the tip curling forward
-            [(-0.95, 1.155, 0.012), (-0.99, 1.17, 0.017), (-1.04, 1.15, 0.023), (-1.06, 1.10, 0.03), (-1.03, 1.03, 0.038),
-             (-0.95, 0.95, 0.05), (-0.84, 0.87, 0.066), (-0.72, 0.78, 0.085), (-0.60, 0.70, 0.11),
-             # deep, muscular torso with a belly curve: haunch, loins, barrel, deep chest, shoulder
-             (-0.43, 0.66, 0.175), (-0.20, 0.67, 0.135), (0.05, 0.655, 0.15), (0.26, 0.63, 0.19), (0.37, 0.68, 0.185),
-             # neck: thick base (0.14) tapering in an S
-             (0.46, 0.80, 0.14), (0.54, 0.90, 0.115), (0.585, 1.0, 0.095), (0.625, 1.07, 0.08), (0.675, 1.11, 0.07),
-             # long, flat snake head held level (1.4x the r3 head), closed mouth
-             (0.73, 1.13, 0.066), (0.82, 1.14, 0.058), (0.93, 1.13, 0.046), (1.02, 1.115, 0.032), (1.085, 1.105, 0.019)]]),
-        dict(mat=1, lift=0.004, chains=[[(-0.955, 1.157, 0.013), (-0.925, 1.135, 0.008), (-0.915, 1.11, 0.004)]]),  # sting
-        dict(mat=1, ride=True, chains=[                                                     # two curls behind the head
-            [(0.71, 1.165, 0.013), (0.665, 1.2, 0.011), (0.62, 1.205, 0.01), (0.59, 1.185, 0.009), (0.59, 1.155, 0.008),
-             (0.61, 1.14, 0.007), (0.632, 1.152, 0.006)],
-            [(0.67, 1.09, 0.013), (0.625, 1.115, 0.011), (0.58, 1.11, 0.01), (0.555, 1.085, 0.009), (0.56, 1.055, 0.008),
-             (0.582, 1.045, 0.007), (0.60, 1.06, 0.006)]]),
-        dict(mat=1, ride=True, lift=0.004, chains=[[(0.79, 1.17, 0.024), (0.76, 1.23, 0.019), (0.73, 1.285, 0.016),   # horn swept
-                                                    (0.705, 1.33, 0.013), (0.70, 1.365, 0.011), (0.72, 1.385, 0.008),  # back 30 deg,
-                                                    (0.745, 1.38, 0.006)]]),                                            # tip forward
-        dict(mat=1, chains=[[(1.10, 1.105, 0.0065), (1.125, 1.105, 0.0055), (1.145, 1.113, 0.0045)],     # forked tongue,
-                            [(1.125, 1.105, 0.0055), (1.145, 1.097, 0.0045)]]),                      # ~4 cm, fork 1.5 cm
-        # far foreleg (feline), set back
-        dict(mat=0, layer=0.7, chains=[[(0.21, 0.58, 0.11), (0.17, 0.42, 0.09), (0.15, 0.32, 0.075), (0.125, 0.22, 0.055),
-                                        (0.105, 0.13, 0.04)]] + _FP_F[0],
-             bumps=[(0.165, 0.36, 0.045, 0.016)] + _FP_F[1], creases=_FP_F[2]),
-        dict(mat=1, layer=0.7, lift=0.012, chains=_FP_F[3]),
-        # far hind leg (raptor)
-        dict(mat=0, layer=0.7, texture=(0.02, 0.016, 0.003), chains=[[(-0.56, 0.58, 0.115), (-0.50, 0.44, 0.08),
-                                                                      (-0.54, 0.31, 0.052), (-0.60, 0.17, 0.038), (-0.62, 0.085, 0.034)]]),
-        dict(mat=1, layer=0.7, chains=_talons(-0.62, 0.085)),
-        # near foreleg: 0.13 at the shoulder, forearm swell 0.10 at 35 %, wrist 0.06, forearm 9 deg back
-        dict(mat=0, ride=True, leg=True, chains=[[(0.38, 0.62, 0.13), (0.405, 0.45, 0.10), (0.395, 0.33, 0.08),
-                                                  (0.38, 0.22, 0.058), (0.365, 0.14, 0.042)]] + _FP_N[0],
-             bumps=[(0.425, 0.37, 0.05, 0.026), (0.335, 0.46, 0.035, 0.016)] + _FP_N[1],      # forearm muscle, elbow
-             creases=_FP_N[2] + [((0.33, 0.135), (0.40, 0.135), 0.006, 0.01)]),               # wrist
-        dict(mat=1, lift=0.015, chains=_FP_N[3]),                                             # claw tips 1.5 cm proud
-        # near hind leg: heavy thigh, knee, hock, scaled shank
-        dict(mat=0, ride=True, leg=True, texture=(0.02, 0.016, 0.003), chains=[[(-0.38, 0.60, 0.14), (-0.30, 0.44, 0.095),
-                                                  (-0.33, 0.31, 0.06), (-0.39, 0.17, 0.042), (-0.41, 0.085, 0.036)]],
-             bumps=[(-0.35, 0.54, 0.06, 0.02), (-0.29, 0.42, 0.03, 0.008)]),
-        dict(mat=1, chains=_talons(-0.41, 0.085)),
+            # scorpion tail: rises from the rump and curls forward at the top to the sting
+            [(-0.70, 1.205, 0.014), (-0.735, 1.235, 0.017), (-0.775, 1.24, 0.021), (-0.81, 1.215, 0.025),
+             (-0.83, 1.16, 0.03), (-0.83, 1.08, 0.034), (-0.81, 0.99, 0.04), (-0.77, 0.90, 0.05),
+             (-0.71, 0.82, 0.065), (-0.63, 0.76, 0.085),
+             # body: haunch, tucked loins (back sags behind the shoulder), barrel, deep chest, shoulder
+             (-0.47, 0.70, 0.125), (-0.30, 0.70, 0.10), (-0.10, 0.68, 0.125), (0.12, 0.655, 0.16),
+             (0.30, 0.645, 0.19), (0.40, 0.70, 0.16)] + _NECK +
+            # long flat serpent head held level; blunt rounded snout (no taper to a point)
+            [(0.78, 1.30, 0.08), (0.88, 1.30, 0.072), (0.98, 1.29, 0.061), (1.07, 1.28, 0.052), (1.12, 1.275, 0.049)]]),
+        # crest: spiral locks down the back of the neck
+        dict(mat=0, ride=True, lift=0.004, chains=_crest()),
+        # one long straight horn from the back of the skull, swept back ~60 deg from vertical, tip curling up
+        dict(mat=0, ride=True, lift=0.008, chains=[[(0.80, 1.35, 0.024), (0.75, 1.379, 0.02), (0.69, 1.414, 0.017),
+                                                    (0.63, 1.449, 0.014), (0.575, 1.481, 0.012), (0.54, 1.505, 0.01),
+                                                    (0.525, 1.527, 0.0085), (0.532, 1.547, 0.0075), (0.55, 1.551, 0.006)]]),
+        # thin forked tongue (ochre), ~0.25 of the head length
+        dict(mat=1, chains=[[(1.155, 1.272, 0.007), (1.195, 1.272, 0.006), (1.228, 1.286, 0.0048)],
+                            [(1.195, 1.272, 0.006), (1.228, 1.258, 0.0048)]]),
+        # far foreleg (feline): set back, lower in relief
+        dict(mat=0, layer=0.68, chains=[[(0.32, 0.62, 0.10), (0.275, 0.45, 0.072), (0.27, 0.35, 0.062),
+                                         (0.258, 0.24, 0.05), (0.25, 0.125, 0.04)]] + _FP_F[0],
+             bumps=[(0.28, 0.34, 0.04, 0.012)] + _FP_F[1], creases=_FP_F[2]),
+        dict(mat=1, layer=0.68, lift=0.01, chains=_FP_F[3]),
+        # far hind leg (raptor), set back ~0.1 body-length
+        dict(mat=0, layer=0.68, texture=(0.02, 0.016, 0.003), chains=[[(-0.50, 0.62, 0.11), (-0.47, 0.47, 0.075),
+                                                                       (-0.52, 0.35, 0.052), (-0.57, 0.21, 0.038), (-0.59, 0.09, 0.032)]]),
+        dict(mat=0, layer=0.68, texture=(0.02, 0.016, 0.003), chains=_TF[0]),
+        dict(mat=1, layer=0.68, lift=0.006, chains=_TF[1]),
+        # near foreleg: heavy upper arm angled back to a marked elbow, forearm angled forward, slim
+        # wrist, broad paw (advanced ~0.12 body-lengths)
+        dict(mat=0, ride=True, leg=True, chains=[[(0.39, 0.64, 0.12), (0.345, 0.45, 0.08), (0.38, 0.36, 0.068),
+                                                  (0.44, 0.23, 0.05), (0.50, 0.135, 0.04)]] + _FP_N[0],
+             bumps=[(0.41, 0.33, 0.04, 0.02), (0.325, 0.46, 0.03, 0.02)] + _FP_N[1],     # forearm muscle, elbow point
+             creases=_FP_N[2] + [((0.47, 0.14), (0.54, 0.125), 0.006, 0.01)]),              # wrist
+        dict(mat=1, lift=0.015, chains=_FP_N[3]),                                           # claw tips
+        # near hind leg: muscled thigh forward to the knee, shank back to the hock, scaled tarsus
+        dict(mat=0, ride=True, leg=True, texture=(0.02, 0.016, 0.003), chains=[[(-0.40, 0.63, 0.135), (-0.32, 0.48, 0.09),
+                                                  (-0.33, 0.37, 0.062), (-0.35, 0.23, 0.044), (-0.355, 0.095, 0.036)]],
+             bumps=[(-0.37, 0.56, 0.06, 0.02), (-0.315, 0.47, 0.03, 0.008)]),
+        dict(mat=0, ride=True, texture=(0.02, 0.016, 0.003), chains=_TN[0]),
+        dict(mat=1, lift=0.008, chains=_TN[1]),
     ],
-    bumps=[(0.37, 0.68, 0.10, 0.03), (-0.43, 0.67, 0.11, 0.032), (0.25, 0.55, 0.09, 0.018), (0.50, 0.86, 0.07, 0.01),
-           (-0.08, 0.70, 0.12, -0.008), (0.84, 1.10, 0.035, 0.008)],
-    creases=[((0.20, 0.47), (-0.36, 0.52), 0.005, 0.012), ((0.86, 1.103), (1.085, 1.097), 0.006, 0.006),
-             ((0.34, 0.78), (0.30, 0.56), 0.004, 0.012)],
-    eyes=[(0.84, 1.15, 0.014)])
+    bumps=[(0.38, 0.70, 0.10, 0.03), (-0.47, 0.70, 0.10, 0.03), (0.28, 0.56, 0.09, 0.018), (0.48, 0.84, 0.07, 0.012),
+           (-0.20, 0.69, 0.12, -0.008), (0.84, 1.30, 0.04, 0.01), (0.80, 1.335, 0.035, 0.008)],
+    creases=[((0.22, 0.50), (-0.36, 0.57), 0.005, 0.012),       # belly line
+             ((0.85, 1.25), (1.15, 1.268), 0.014, 0.012),        # jaw groove from the snout to below the eye
+             ((0.36, 0.82), (0.31, 0.56), 0.004, 0.012)],         # shoulder
+    lines=[((0.88, 1.247), (1.16, 1.268), 0.0032), ((0.845, 1.262), (0.88, 1.247), 0.0028)],   # closed mouth
+    eyes=[(0.87, 1.315, 0.015)])
+
 
 LION_SPEC = dict(    # striding lion of the Processional Way, mouth open, mane in moulded locks
     groups=[
@@ -1113,6 +1160,38 @@ def ring_torus(name, R, r, mat, segs=20):
     return W.lathe(name, prof, segs=segs, mat=mat)
 
 
+def quiver(name, p, s, mats, coll):
+    """r5: leather quiver slung diagonally across the back (top over the right shoulder, +X), six fletched
+    arrow ends standing out of its mouth, and a carrying strap from the right shoulder across the chest to
+    the left hip. Parented to the waist pivot so it follows a lean."""
+    wa = W.waist(p) or p
+    q = bpy.data.objects.new(name + '_qvR', None); W.link(q, coll)
+    q.parent = wa
+    w0 = wa.location if wa is not p else Vector((0, 0, 0))      # waist pivot: root-local, unrotated
+    q.location = Vector((0.035 * s, 0.155 * s, 1.08 * s)) - w0
+    q.rotation_euler = (math.radians(-10), math.radians(20), 0)
+    parts = [cyl(name + '_qv', 0.052 * s, 0.6 * s, (0, 0, -0.30 * s), mats['leather'], 10, r2=0.046 * s, coll=coll),
+             cyl(name + '_qvb', 0.056 * s, 0.03 * s, (0, 0, 0.27 * s), mats['leather_d'], 10, coll=coll),
+             cyl(name + '_qvc', 0.05 * s, 0.025 * s, (0, 0, -0.31 * s), mats['leather_d'], 10, coll=coll)]
+    for k in range(6):          # arrow ends: shaft + two fletching vanes
+        a = 2 * math.pi * k / 6 + 0.3
+        ox, oy = 0.026 * s * math.cos(a), 0.026 * s * math.sin(a)
+        parts.append(cyl(name + '_ar%d' % k, 0.005, 0.16 * s, (ox, oy, 0.25 * s), mats['wood'], 5, coll=coll))
+        for v in (0, 1):
+            fb = W.box(name + '_fl%d%d' % (k, v), (0.01, 0.002, 0.06), (ox, oy, 0.37 * s), mats['fletch'],
+                       rot=(0, 0, a + v * math.pi / 2))
+            _move_to(fb, coll); parts.append(fb)
+    for o in parts:
+        o.parent = q
+    # strap: right shoulder over the chest to the left hip (front = -Y)
+    st = W.box(name + '_qvs', (0.034 * s, 0.007 * s, 0.50 * s), (0.005 * s, -0.112 * s, 1.18 * s), mats['leather_d'],
+               rot=(0, math.radians(-30), 0))
+    _move_to(st, coll)
+    st.parent = wa
+    st.location = st.location - w0
+    return q
+
+
 def figure(name, role, mats, mc, coll, seed=0, height=None, pose=None):
     """Neo-Babylonian figures from the toolkit: fringed 'babylonian' robe + shawl, curled hair and square
     beard; soldiers with pointed helmet, spear in the right hand and a shallow dish shield on the left arm."""
@@ -1123,13 +1202,12 @@ def figure(name, role, mats, mc, coll, seed=0, height=None, pose=None):
     held = []    # (prop, side, pose, offset)
     common = dict(mats_cache=mc, collection=coll, seed=seed, sandals=True, hair='#2E2018')
     if role == 'soldier':
+        # r5: the toolkit's conical bronze helmet (Assyrian / Neo-Babylonian type) sits ON the hair, which
+        # is trimmed to its nape curls (the scene's own cone was swallowed by the curled hair mass)
         p = W.make_person(name, h, skin=skin, garment='tunic', cloth=rnd.choice(['#9A3B2E', '#B98A3E', '#E8DCC0']),
-                          headgear=None, beard=True, hair_style='curled_babylonian', belt_color='#3A2A1A', **common)
-        # conical bronze infantry helmet (Assyrian / Neo-Babylonian type), not a round bowl
-        pt = cyl(name + '_helm', 0.105 * s, 0.2 * s, (0, 0.005 * s, 1.575 * s), mats['bronze'], 14, r2=0.02 * s, coll=coll)
-        pt.parent = p
-        qv = cyl(name + '_qv', 0.06, 0.65, (0.08, 0.16, 0.95 * s), mats['wood'], 8, rot=(math.radians(-15), 0, 0), coll=coll)
-        qv.parent = p
+                          headgear='helmet', helmet_style='conical', beard=True, hair_style='curled_babylonian',
+                          belt_color='#3A2A1A', **common)
+        quiver(name, p, s, mats, coll)
         sp = shaft(name + '_sp', 0.016, -1.15, 1.25, mats['wood'])
         tip = cyl(name + '_spt', 0.03, 0.22, (0, 0, 1.25), mats['bronze'], 6, r2=0.002, coll=coll); tip.parent = sp
         held.append((sp, 'L', 'front', (0, 0, 0)))
@@ -1309,9 +1387,11 @@ def build(quality):
             facing = -s       # west side faces east (+X), east side faces west
             # central block between tower and arch
             if zb + 1.2 < 7.3:
-                relief(tpl, s * 4.7, 4.02, zb, '+Y', facing, 1.0, snap=True)
+                relief(tpl, s * 4.7, 4.0, zb, '+Y', facing, 1.0, snap=True)
             for xc in (9.0, 12.9):
-                o = relief(tpl, s * xc, 6.52, zb, '+Y', facing, 1.0, snap=True)
+                # r5: on the wall face itself (was 2 cm proud, which exposed the relief's sloping skirt:
+                # the ochre halo round the thin tongue read as a 'duck bill')
+                o = relief(tpl, s * xc, 6.5, zb, '+Y', facing, 1.0, snap=True)
                 if tpl is dragon:
                     gate_dragons.append((o.location.x, o.location.y, o.location.z, facing, 1.0))
         # rosette bands
@@ -1355,7 +1435,7 @@ def build(quality):
             if zb > 13.5:
                 xs = [14.0, 17.0, 20.0, 1.5, 4.5, 7.5, 10.5]
             for xc in xs:
-                yf = -7.48 if xc > 12 else -8.98
+                yf = -7.5 if xc > 12 else -9.0
                 relief(tpl, s * xc, yf, zb, '+Y', -s, sc, snap=True)
     for s in (-1, 1):
         for zz in (0.55, 20.6):
@@ -1545,35 +1625,12 @@ def build(quality):
                        (rnd.uniform(0.85, 1.1), rnd.uniform(0.85, 1.1), rnd.uniform(0.85, 1.25)), hc)
 
     # ---------------- Etemenanki & Esagila ----------------
+    # r5: the shared toolkit ziggurat (same model as film 02): six stages 91.5 m base, the glazed temple
+    # on top, deep buttresses on stage 0 and the southern triple stair built of 0.5 m step slabs, the
+    # lateral flights running ALONG the south face. Stages are named Etemenanki0..5 (SUBJECTS).
     zx, zy = ZIG
-    stages = [(91.5, 33.0), (78.0, 18.0), (60.0, 6.0), (51.0, 6.0), (42.0, 6.0), (33.0, 6.0)]
-    z = 0.0
-    for i, (b, hh) in enumerate(stages):
-        bbox('Etemenanki%d' % i, zx - b / 2, zx + b / 2, zy - b / 2, zy + b / 2, z, z + hh, M['baked'] if i < 2 else M['mud'], arch)
-        if i == 0:   # buttresses
-            for k in range(15):
-                c = -b / 2 + 3 + k * (b - 6) / 14
-                for (sx, sy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    if sx:
-                        bbox('Buttress', zx + sx * b / 2 - 0.6, zx + sx * b / 2 + 0.6, zy + c - 1.4, zy + c + 1.4, 0, hh, M['baked'], arch)
-                    else:
-                        bbox('Buttress', zx + c - 1.4, zx + c + 1.4, zy + sy * b / 2 - 0.6, zy + sy * b / 2 + 0.6, 0, hh, M['baked'], arch)
-        z += hh
-    bbox('Shrine', zx - 12, zx + 12, zy - 10.5, zy + 10.5, z, z + 15.0, M['glaze'], arch)
-    W.merlons('ShrineM', 24, 'X', z + 15, (zx, zy + 10.2, 0), M['glaze'], h=1.4, w=0.8, gap=0.4, depth=0.6, collection=arch)
-    # southern triple stair
-    for k in range(3):
-        xo = [-0.0, -30, 30][k]
-        w_ = 9.0
-        L = 60 if k == 0 else 40
-        top = 33.0 if k else 51.0
-        v = [(zx + xo - w_ / 2, zy - 45.75 - L, 0), (zx + xo + w_ / 2, zy - 45.75 - L, 0),
-             (zx + xo + w_ / 2, zy - 45.75, 0), (zx + xo - w_ / 2, zy - 45.75, 0),
-             (zx + xo + w_ / 2, zy - 45.75, top), (zx + xo - w_ / 2, zy - 45.75, top)]
-        if k == 0:
-            v = [(zx - w_ / 2, zy - 45.75 - L, 0), (zx + w_ / 2, zy - 45.75 - L, 0), (zx + w_ / 2, zy - 39, 0),
-                 (zx - w_ / 2, zy - 39, 0), (zx + w_ / 2, zy - 39, top), (zx - w_ / 2, zy - 39, top)]
-        W.obj_from_mesh('Stair', v, [(0, 1, 2, 3)[::-1], (0, 5, 4, 1), (1, 4, 2), (0, 3, 5), (3, 2, 4, 5)], M['baked'], arch)
+    W.etemenanki(origin=(zx, zy), mats={'lower': M['baked'], 'upper': M['mud'], 'stair': M['baked'], 'shrine': M['glaze']},
+                 buttresses='base', merlon_sides='N', collection=arch)
     # temenos wall
     TX = ZIG[0]
     for (a0, a1, b0, b1) in ((TX - 205, TX + 205, -755, -749), (TX - 205, TX + 205, -1171, -1165),
@@ -1746,14 +1803,16 @@ def build(quality):
 
     def moat_edge(r_):
         x = r_.choice([r_.uniform(CITY_W2 - 40, QUAY_W2 + 10), r_.uniform(CITY_W - 30, -26), r_.uniform(26, CITY_E + 60)])
-        y = r_.choice([MOAT_Y0 + r_.uniform(1.2, 3.2), MOAT_Y1 - r_.uniform(1.2, 3.2)])
+        # r5: a silted margin in front of the quay (south) and the shallow outer bank (north), where the
+        # terrain meets the water; the r4 clumps stood in ~1 m of water and showed only their tips
+        y = r_.choice([MOAT_Y0 + r_.uniform(2.0, 4.2), MOAT_Y1 - r_.uniform(1.6, 3.6)])
         return x, y
     # r4: a continuous strip of green reed at the moat's waterline (was sparse, read as grey twigs)
     moat_reed = W.mat_leaf('MoatReed', '#6C7A3A', 0.4, var_color='#86924A')
     mreeds = [W.hide_template(W.make_reeds('MoatReeds%d' % i, n=120, radius=2.4, height=2.8, mat=moat_reed, seed=60 + i))
               for i in range(3)]
-    W.scatter(mreeds, 1500, moat_edge, height_fn, seed=8, scale=(0.75, 1.15), collection=veg,
-              avoid_fn=lambda x, y: abs(gate_x(x, y)) < 24)
+    W.scatter(mreeds, 1800, moat_edge, lambda X, Y: np.full(np.shape(X), WATER_Z - 0.3), seed=8, scale=(0.8, 1.2),
+              collection=veg, avoid_fn=lambda x, y: abs(gate_x(x, y)) < 24)
 
     # weeds and grass tufts along the foot of the walls on the military road (seen by the low camera)
     def wall_foot(r_):
@@ -1890,8 +1949,12 @@ def build(quality):
     # macro subject: a dragon on the west tower of the forward gate (2nd register)
     dg = gate_dragons[0]
     x0d, yfd, z0d = dg[0], dg[1], dg[2]
-    head = (x0d + 0.80 * dg[3], yfd + 0.08, z0d + 1.03)     # r4: lower, longer head on the S neck
-    mid = (x0d + 0.0 * dg[3], yfd, z0d + 0.62)
+    # r5 anatomy (sc 0.9): head centre at x 0.95 / z 1.29 of the spec, horn tip at z 1.55
+    head = (x0d + 0.86 * dg[3], yfd + 0.08, z0d + 1.16)
+    mid = (x0d + 0.05 * dg[3], yfd, z0d + 0.74)
+    # hidden proxy around the head and horn: the shot-5 SUBJECT for motion_check (not rendered)
+    hp = W.box('MushhushshuHead', (0.64, 0.04, 0.32), (x0d + 0.79 * dg[3], yfd + 0.05, z0d + 1.25), None, arch)
+    hp.hide_render = True; hp.visible_camera = False; hp.display_type = 'BOUNDS'
     to_gate(m_ppl)
 
     # onlookers along the street inside the city (world frame)
@@ -1957,6 +2020,15 @@ def build(quality):
     # r4: the skein passes ~20 m ahead of the rising crane at frames 150-199, crossing the sky gap
     # above the outer wall, right of the gate
     W.flock('egret', 7, (109.0, -1.0, 19.8), heading=-115.0, mode='v', frames=350, speed=8.0, seed=3)
+    # r5: the egrets get their own plain white plumage glaze (no shared noise-textured bird material)
+    eg_m = W.mat('EgretPlumage', '#F2F0EA', rough=0.7)
+    em = bpy.data.materials.get('bird_F6F5F0')
+    if em is not None:
+        for ob in bpy.data.objects:
+            if ob.type == 'MESH':
+                for sl in ob.material_slots:
+                    if sl.material is em:
+                        sl.material = eg_m
     W.flock('dove', 9, TG((0.0, 14.0, 26.0)), mode='circle', radius=22.0, frames=240, seed=4)
     W.flock('egret', 6, (RIVER_X + 10, -380.0, 22.0), heading=-80.0, mode='line', frames=240, seed=5)
     W.flock('ibis', 5, (-700.0, 260.0, 45.0), heading=-30.0, mode='v', frames=168, seed=6)
@@ -1967,8 +2039,20 @@ def build(quality):
             ob.parent = gate_root
 
     # ---------------- shots (world coordinates; TG() maps gate-local points) ----------------
-    def setup_for(spp_mul=1.0, expo=0.0, fog=(4200, 0.6, 150), ramp=None):
+    gw = M['glaze_wall'].node_tree.nodes.get('Principled BSDF')
+    gmx = [nd for nd in M['glaze_wall'].node_tree.nodes if nd.bl_idname == 'ShaderNodeMix' and nd.data_type == 'RGBA'
+           and abs(nd.inputs['A'].default_value[2] - W.hexc('#1F4FA0')[2]) < 1e-4]
+    WALL0 = ('#1F4FA0', '#2A63AE')
+
+    def setup_for(spp_mul=1.0, expo=0.0, fog=(4200, 0.6, 150), ramp=None, ekeys=None, wall=(0.5, 0.25), wall_col=WALL0):
+        """ekeys: [(shot frame, EV offset)] exposure keys; wall: (specular, coat) and wall_col the two brick
+        tones of the street-wall glaze (shot 3 sees them sunlit at grazing angles)."""
         def f():
+            if gw is not None:     # r5: shot 3 sees the street walls at grazing angles -> less sheen there
+                gw.inputs['Specular IOR Level'].default_value = wall[0]
+                gw.inputs['Coat Weight'].default_value = wall[1]
+            for nd in gmx:
+                nd.inputs['A'].default_value = W.hexc(wall_col[0]); nd.inputs['B'].default_value = W.hexc(wall_col[1])
             sc = bpy.context.scene
             base = W.S.setdefault('base_spp', sc.cycles.samples)
             sc.cycles.samples = int(round(base * spp_mul))
@@ -1981,11 +2065,18 @@ def build(quality):
                 ex0 = RENDER.get('exposure', 0.0) + expo
                 sc.view_settings.exposure = ex0 + ramp[0]; sc.view_settings.keyframe_insert('exposure', frame=1)
                 sc.view_settings.exposure = ex0 + ramp[1]; sc.view_settings.keyframe_insert('exposure', frame=ramp[2])
+            if ekeys:
+                ex0 = RENDER.get('exposure', 0.0) + expo
+                for (fr, ev) in ekeys:
+                    sc.view_settings.exposure = ex0 + ev; sc.view_settings.keyframe_insert('exposure', frame=fr)
         return f
     AIR = (6000, 0.65, 200)
     SETUP = {'aerial': setup_for(1.0, 0.0, AIR), 'closing_crane': setup_for(1.5, 0.0, AIR),
-             'military_road': setup_for(1.0, 0.0, ramp=(0.9, 0.1, 150)), 'lions': setup_for(2.5), 'gate_reveal': setup_for(2.5),
-             'through_arch': setup_for(3.0, 0.3), 'glaze_macro': setup_for(2.0, 0.15)}
+             'military_road': setup_for(1.0, 0.0, ramp=(0.9, 0.1, 150)), 'lions': setup_for(2.5, wall=(0.3, 0.1), wall_col=('#143A8A', '#1A4594')),
+             'gate_reveal': setup_for(2.5),
+             # r5: -0.2 EV over the last 60 frames of shot 6 (high-key paving after the blue gate)
+             'through_arch': setup_for(3.0, 0.3, ekeys=[(1, 0.0), (156, 0.0), (216, -0.2)]),
+             'glaze_macro': setup_for(2.0, 0.15)}
 
     def SH(name, start, dur, keys, **kw):
         return W.Shot(name, start, dur, keys, setup=SETUP[name], **kw)
@@ -1997,24 +2088,29 @@ def build(quality):
         # 1. high over the groves north of the moat, descending 100 m: the double circuit, the moat,
         #    Etemenanki, the Euphrates and the walled west-bank quarter beyond it
         #    r4: a 20 deg lateral arc around the city while descending, so the move reads at 400 m
-        SH('aerial', 0, 7, [(0, (61, 680, 430), (-85, -280, 133), 20),
+        #    r5: the target is held fixed, so the 20 deg arc reads as the city turning under the camera
+        SH('aerial', 0, 7, [(0, (61, 680, 430), (-85, -312, 92), 20),
                             (3.5, (211, 587, 380), (-85, -312, 92), 20),
-                            (7, (335, 473, 330), (-85, -345, 52), 20)]),
+                            (7, (335, 473, 330), (-85, -312, 92), 20)]),
         # 2. crane up between the two walls on the military road
         SH('military_road', 7, 9, [(0, (150, -5.3, 3.0), (10, -6.0, 8.0), 35),
                                    (9, (128, -5.6, 17.5), (0, -8.0, 14.0), 35)]),
         # 3. along the lion frieze of the walled Processional Way (gate off-frame)
         #    r4: longer dolly (22 m) further off the frieze; eye level 2.4 m, aimed slightly down at the
         #    lions so the crowd does not hide them and the blank wall above is cut down
-        SH('lions', 16, 9, [(0, G((5.0, 130, 2.4)), G((-9.6, 104, 2.2)), 55),
-                            (9, G((3.6, 108, 2.5)), G((-9.6, 80, 2.2)), 55)]),
+        #    r5: 50 mm from 1.5 m further off, aimed 1.1-1.6 m lower (tilted 2.3-3.4 deg down) and panned ~7 deg
+        #    toward the wall (less grazing sheen on the glaze, rosette band nearer the top edge)
+        SH('lions', 16, 9, [(0, G((6.5, 130, 2.4)), G((-9.6, 108, 1.1)), 50),
+                            (9, G((5.1, 108, 2.5)), G((-9.6, 86, 0.6)), 50)]),
         # 4. frontal reveal of the Ishtar Gate, tilting up from the paving to the full facade
         #    r4: opens under the east tower looking up at the sunlit east flank of the west tower,
         #    where the sun's mirror direction (30 deg down, due east) reaches the lens: the per-brick
         #    facet tilt makes the glazed bricks flash as the camera pulls back and swings onto the axis
         SH('gate_reveal', 25, 10, [(0, G((7.0, 7.6, 1.6)), G((-7.2, 5.4, 9.8)), 28),
                                    (3.0, G((5.2, 14.0, 1.7)), G((-4.5, 4.5, 9.5)), 28),
-                                   (10, G((-0.8, 38, 1.9)), G((0.0, 0.0, 11.0)), 28)]),
+                                   # r5: ends 5 m further back and ~8 % wider, so the crowd shows to the
+                                   # shoulders and the crenellations get headroom
+                                   (10, G((-0.8, 43, 2.3)), G((0.0, 0.0, 11.3)), 26)]),
         # 5. glazed-brick macro: whole mushhushshu -> head and horn on the right third
         # starts mid-range on the whole animal (the aurochs register above just entering the top
         # edge), then slides along the body and pushes in to the head and horn on the right third
