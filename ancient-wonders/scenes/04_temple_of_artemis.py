@@ -53,8 +53,12 @@ ANTA_W, ANTA_E = -46.6, 47.2
 
 ALTAR_X = -106.0                         # ~30 m west of the lowest step
 # r5 shot 7 (dusk lateral dolly): camera start / end and aim points
-DUSK_C0, DUSK_T0 = (-184.0, 50.0, 14.5), (-121.8, 8.1, 15.5)
-DUSK_C1, DUSK_T1 = (-172.0, 66.0, 13.0), (-112.1, 20.9, 15.0)
+# r6: the dolly rises 17 -> 23 m (r5: 14.5 -> 13): at 16 m the altar court's roof still crossed the west front's
+# column bases at the end (r5 cinema asked for +3 m; r6_04/a 7/0199), at 21 m the north wing's roof still touched
+# the pedestals (r6_04/b); targets kept, so the facade and the fire hold their place in frame while the court
+# roof drops below the stylobate line
+DUSK_C0, DUSK_T0 = (-184.0, 50.0, 17.0), (-121.8, 8.1, 15.5)
+DUSK_C1, DUSK_T1 = (-172.0, 66.0, 23.0), (-112.1, 20.9, 15.8)
 
 
 def height_fn(X, Y):
@@ -113,19 +117,6 @@ def lower_fork(ob, H, f_from, f_to):
         z = v.co.z
         v.co.z = z * f_to / f_from if z < bh else z - dz
     ob.data.update()
-
-
-def alpha_mix(m, a):
-    """Mix a material's surface with transparency (a = remaining opacity)."""
-    nt = m.node_tree
-    out = [n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'][0]
-    lk = out.inputs['Surface'].links[0]
-    src = lk.from_socket
-    nt.links.remove(lk)
-    tr = nt.nodes.new('ShaderNodeBsdfTransparent'); mx = nt.nodes.new('ShaderNodeMixShader')
-    mx.inputs[0].default_value = a
-    nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(src, mx.inputs[2])
-    nt.links.new(mx.outputs[0], out.inputs['Surface'])
 
 
 def hz(x, y):
@@ -712,10 +703,11 @@ def _worshipper(name, mc, seed, coll=None, role='lay', pose=None):
                           hair_style='greek_short', beard=False, hair=rnd.choice(HAIRS), **com)
         p['female'] = False
         return p
-    if role == 'attendant':   # sacrificial attendant / porter: short work tunic, bare head
+    if role == 'attendant':   # sacrificial attendant: short work tunic, wreathed (r6: the green wreath, worn by
+        # attendants and victim alike at a sacrifice, also breaks the 'bowl' outline of the short hair, r5 people)
         p = W.make_person(name, height=rnd.uniform(1.66, 1.76), skin=rnd.choice(SKINS), garment='exomis',
                           cloth=rnd.choice(UNDYED), beard=rnd.random() < 0.5, hair_style='greek_short',
-                          hair=rnd.choice(HAIRS), **com)
+                          headgear='fillet', headgear_color='#5E7A34', hair=rnd.choice(HAIRS), **com)
         p['female'] = False
         return p
     if female:
@@ -738,56 +730,69 @@ def worshipper(name, mc, seed, coll=None, role='lay', pose=None):
     p = _worshipper(name, mc, seed, coll, role, pose)
     drape_mantle(p, seed)
     open_shawl(p)
+    shape_beard(p)
     return p
 
 
-def drape_mantle(p, seed):
-    """r5 scene-side drape for the toolkit cloth2 himation (it rendered as a flat board, r4 people review):
-    6-7 fold ridges of random width/depth that slant from the shoulder and deepen toward the hem, a 0.018*s
-    rolled upper edge running from the left shoulder diagonally under the right arm, and a wavy hem that
-    dips 0.04*s at the centre front. Mesh-only (before any lean hook), so walkers and baked crowd share it."""
-    o = bpy.data.objects.get(p.name + '_mantle')
+def shape_beard(p):
+    """r6 scene-side: the toolkit beard is a 0.06*s ball centred on the chin, which reads as a dark muzzle at
+    the altar (r5 people review). Reshape it in place (same vertices): halve its depth in front of the chin
+    (~0.02*s proud), cut the top down into a V so the mouth and cheeks stay clear at the centre while the
+    sides rise along the jaw toward the ears (sideburns, moved back 0.02*s), and draw the lower edge to a
+    point (narrower, +0.015*s at the centre)."""
+    o = bpy.data.objects.get(p.name + '_beard')
     if o is None or o.type != 'MESH':
         return
     s_ = p.get('s', 1.0)
-    rnd = random.Random(seed)
-    bm = bmesh.new(); bm.from_mesh(o.data)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
-    ridges = [(rnd.uniform(0, 2 * math.pi), rnd.uniform(0.09, 0.16), rnd.uniform(0.2, 0.34), rnd.uniform(-0.6, 0.6))
-              for _ in range(5)]
-    ridges += [(-math.pi / 2 + rnd.uniform(-0.35, 0.35), 0.13, 0.24, rnd.uniform(-0.5, 0.5)),       # front
-               (rnd.uniform(-0.5, 0.5), 0.15, 0.22, -0.5)]                                          # left side
-    ph = rnd.uniform(0, 6.3)
-    top = []
-    for v in bm.verts:
+    cy, cz = -0.05 * s_, 1.52 * s_
+    for v in o.data.vertices:
+        x, y, z = v.co
+        ax = min(1.0, abs(x) / (0.063 * s_))
+        if y < cy:
+            y = cy + (y - cy) * 0.5                               # thinner in front of the chin
+        ztop = cz + 0.004 * s_ + 0.06 * s_ * ax ** 1.5           # V: low at the centre, up the jaw at the sides
+        if z > ztop:
+            z = ztop + (z - ztop) * 0.15
+        if z > cz + 0.02 * s_ and ax > 0.5:
+            y += 0.02 * s_ * (ax - 0.5) / 0.5                    # sideburns sit back toward the ears
+        if z < cz - 0.03 * s_:
+            u = min(1.0, (cz - 0.03 * s_ - z) / (0.045 * s_))
+            x *= 1.0 - 0.45 * u
+            z -= 0.015 * s_ * u * (1.0 - ax)
+        v.co = (x, y, z)
+    o.data.update()
+
+
+def drape_mantle(p, seed):
+    """r6: the toolkit (pass 6, make_person drape=True) now builds the himation with diagonal catenary folds,
+    a flared scalloped hem, a rolled upper edge and the end thrown over the left shoulder (<name>_mantle_end),
+    and tags it ['tk_drape']. The r5 scene drape (x9 subdivision, 0.2-0.34 relative ridges, rolled-edge tube,
+    wavy hem) is skipped for those mantles: stacked on the denser toolkit mesh it raised peak RAM to 4.75 GB
+    and doubled the hem and edge work. What is left is a light pass on the toolkit mesh, with no subdivision
+    and no new vertices: from behind (3/0020) the toolkit folds (0.01-0.022*s) still read as a flat board at
+    10-15 m, so 6 broad vertical ridges with troughs, 0.13-0.19 of the radius (2.5-3.5 cm), are added. They deepen from the
+    shoulder to the hem and slant toward the left shoulder."""
+    o = bpy.data.objects.get(p.name + '_mantle')
+    if o is None or o.type != 'MESH' or not o.get('tk_drape') or o.get('r6_folds'):
+        return
+    s_ = p.get('s', 1.0)
+    rnd = random.Random(seed * 7 + 1)
+    ridges = [(math.pi / 2 + (k - 2.5) * 0.52 + rnd.uniform(-0.15, 0.15), rnd.uniform(0.16, 0.22),
+               rnd.uniform(0.13, 0.19), rnd.uniform(-0.35, 0.35)) for k in range(6)]     # back half (+Y)
+    ridges.append((-math.pi / 2 + rnd.uniform(-0.4, 0.4), 0.2, 0.08, 0.3))                  # one at the front
+    for v in o.data.vertices:
         th = math.atan2(v.co.y, v.co.x)
         zt = 1.3 + 0.165 * math.cos(th); zb = 0.4 + 0.06 * math.cos(th)
         t = min(1.0, max(0.0, (zt - v.co.z / s_) / (zt - zb)))
         f = 0.0
-        for (c, w, a, sl) in ridges:
+        for (c, w, a_, sl) in ridges:
             cc = c + sl * (1.0 - t)
             d = math.atan2(math.sin(th - cc), math.cos(th - cc))
-            f += a * math.exp(-(d / w) ** 2) - 0.25 * a * math.exp(-(d / (2.5 * w)) ** 2)
-        k = 0.25 + 0.75 * t ** 0.7
+            f += a_ * math.exp(-(d / w) ** 2) - 0.3 * a_ * math.exp(-(d / (2.2 * w)) ** 2)
+        k = 0.2 + 0.8 * t ** 0.8
         v.co.x *= 1.0 + f * k; v.co.y *= 1.0 + f * k
-        if t > 0.7:
-            u = (t - 0.7) / 0.3
-            d = math.atan2(math.sin(th + math.pi / 2), math.cos(th + math.pi / 2))
-            v.co.z -= 0.04 * s_ * u * math.exp(-(d / 0.7) ** 2)
-            v.co.z += 0.022 * s_ * u * (math.sin(7 * th + ph) + 0.5 * math.sin(13 * th + 2 * ph))
-        if t < 0.01:
-            top.append((th, v.co.copy()))
-    top.sort(key=lambda a: a[0])
-    if len(top) > 8:
-        pts = []
-        for th, c in top:
-            r = math.hypot(c.x, c.y)
-            pts.append((c.x * (r + 0.008 * s_) / r, c.y * (r + 0.008 * s_) / r, c.z - 0.006 * s_))
-        pts.append(pts[0])
-        W._tube(bm, pts, [0.018 * s_] * len(pts), 6)
-    bm.to_mesh(o.data); bm.free()
-    for poly in o.data.polygons:
-        poly.use_smooth = True
+    o.data.update()
+    o['r6_folds'] = 1
 
 
 def open_shawl(p):
@@ -823,129 +828,6 @@ def open_shawl(p):
     bm.to_mesh(o.data); bm.free()
     for poly in o.data.polygons:
         poly.use_smooth = True
-
-
-def flame_mat(name='Flame', strength=3.0, alpha_gain=1.0, col_span=0.3, ramp=None, hot_base=0.0):
-    """r5 fire shader (the r4 one read as orange crystals on a white band): a ragged 'heat' field
-    heat = 1 - 1.15*h + 0.9*(noise - 0.5)  (h = height in the tongue, 4D noise moving through W for flicker)
-    drives everything:
-      colour  ramp #4A0E02 (cool tip) -> #B8300A -> #F26A16 -> #FFB04A -> #FFF0C8 (hottest),
-      alpha   smoothstep(0.1, 0.24, heat) * alpha_gain: the tips and the noise valleys fade to nothing,
-      energy  `strength` everywhere, mixed toward a second emission of strength `hot_base` where
-              heat > ~0.7, which is the lowest ~35 % of each tongue, broken up by the noise (no hard band).
-    col_span widens the noise term (more ragged), ramp overrides the colours. The two Emission nodes are
-    exposed as m['emit_node'] / m['hot_node'] for the per-shot setters."""
-    m = W._new_mat(name)
-    nt = m.node_tree; n = nt.nodes; Ln = nt.links
-
-    def math_(op, a, b=None, clamp=False):
-        nd = n.new('ShaderNodeMath'); nd.operation = op; nd.use_clamp = clamp
-        for i, v in enumerate((a, b)):
-            if v is None:
-                continue
-            if isinstance(v, (int, float)):
-                nd.inputs[i].default_value = v
-            else:
-                Ln.new(v, nd.inputs[i])
-        return nd.outputs[0]
-    tc = n.new('ShaderNodeTexCoord')
-    nz = n.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'
-    nz.inputs['Scale'].default_value = 2.6; nz.inputs['Detail'].default_value = 6
-    nz.inputs['Roughness'].default_value = 0.6
-    mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1, 1, 0.45)
-    Ln.new(tc.outputs['Object'], mp.inputs['Vector']); Ln.new(mp.outputs[0], nz.inputs['Vector'])
-    sep = n.new('ShaderNodeSeparateXYZ'); Ln.new(tc.outputs['Generated'], sep.inputs[0])
-    nterm = math_('MULTIPLY', math_('SUBTRACT', nz.outputs['Fac'], 0.5), 0.9 * max(1.0, col_span / 0.6))
-    heat = math_('ADD', math_('SUBTRACT', 1.0, math_('MULTIPLY', sep.outputs['Z'], 1.15)), nterm, clamp=True)
-    cr = n.new('ShaderNodeValToRGB')
-    ramp = ramp or ['#4A0E02', '#B8300A', '#F26A16', '#FFB04A', '#FFF0C8']
-    cr.color_ramp.elements[0].position = 0.0; cr.color_ramp.elements[0].color = W.hexc(ramp[0])
-    cr.color_ramp.elements[1].position = 1.0; cr.color_ramp.elements[1].color = W.hexc(ramp[-1])
-    for pos, c in zip((0.25, 0.5, 0.75), ramp[1:-1]):
-        e = cr.color_ramp.elements.new(pos); e.color = W.hexc(c)
-    Ln.new(heat, cr.inputs['Fac'])
-    em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = strength
-    m['emit_node'] = em.name
-    Ln.new(cr.outputs['Color'], em.inputs['Color'])
-    sh_out = em.outputs[0]
-    if hot_base > 0:
-        eh = n.new('ShaderNodeEmission'); eh.inputs['Strength'].default_value = hot_base
-        Ln.new(cr.outputs['Color'], eh.inputs['Color']); m['hot_node'] = eh.name
-        hb = n.new('ShaderNodeMapRange'); hb.interpolation_type = 'SMOOTHSTEP'
-        hb.inputs['From Min'].default_value = 0.62; hb.inputs['From Max'].default_value = 0.9
-        Ln.new(heat, hb.inputs['Value'])
-        mh = n.new('ShaderNodeMixShader')
-        Ln.new(hb.outputs['Result'], mh.inputs[0]); Ln.new(em.outputs[0], mh.inputs[1]); Ln.new(eh.outputs[0], mh.inputs[2])
-        sh_out = mh.outputs[0]
-    al = n.new('ShaderNodeMapRange'); al.interpolation_type = 'SMOOTHSTEP'
-    al.inputs['From Min'].default_value = 0.1; al.inputs['From Max'].default_value = 0.24
-    Ln.new(heat, al.inputs['Value'])
-    ag = math_('MULTIPLY', al.outputs['Result'], alpha_gain, clamp=True)
-    tr = n.new('ShaderNodeBsdfTransparent')
-    ms = n.new('ShaderNodeMixShader')
-    Ln.new(ag, ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(sh_out, ms.inputs[2])
-    W._finish_material(m, ms.outputs[0], fog=False)
-    # flicker: move through the 4th noise dimension
-    wv = nz.inputs['W']
-    wv.default_value = 0.0; wv.keyframe_insert('default_value', frame=1)
-    wv.default_value = 30.0; wv.keyframe_insert('default_value', frame=361)
-    try:
-        W._linear_fcurves(nt)
-        for fc in W.fcurves_of(nt):
-            fc.modifiers.new('CYCLES')
-    except Exception:
-        pass
-    return m
-
-
-def add_flames(name, center, n, h, r, mat, rnd, spread=(1.0, 1.0), coll=None):
-    """r5: curved, tapering, irregular tongues (not lathe cones): a bent spine leaning and curling to one side,
-    an oval cross-section that twists up the tongue, 0.05 m noise on every vertex, 20 segments x 14 rings,
-    smooth shaded with a level-2 subsurf. The material fades the tips to alpha and fills the base with the
-    hot core, so no facet or cone edge is left to read (r4 structure / light review)."""
-    out = []
-    U, V = 20, 14
-    for i in range(n):
-        hh = rnd.uniform(*h) if i else h[1] * 1.08
-        rr = rnd.uniform(*r) if i else r[1]
-        lean = rnd.uniform(0.1, 0.35) * hh; la = rnd.uniform(0, 6.3)
-        curl = rnd.uniform(-0.25, 0.25) * hh
-        ell = rnd.uniform(0.55, 0.85); tw = rnd.uniform(-1.6, 1.6); ph = rnd.uniform(0, 6.3)
-        bm = bmesh.new()
-        rings = []
-        for j in range(V + 1):
-            t = j / V
-            z = hh * t
-            # spine: lean grows with t^1.6, the upper third curls sideways
-            off = Vector((math.cos(la), math.sin(la), 0)) * lean * t ** 1.6 + \
-                Vector((-math.sin(la), math.cos(la), 0)) * curl * max(0.0, t - 0.55) ** 2 * 4.0
-            # radius: swelling belly low, long taper to a fine point
-            rad = rr * (0.55 + 0.45 * math.sin(math.pi * min(1.0, t / 0.3) * 0.5)) * (1.0 - t) ** 0.85
-            if j == V:
-                rad = 0.0
-            a0 = tw * t
-            ring = []
-            for k in range(U):
-                th = 2 * math.pi * k / U
-                wob = 1.0 + 0.18 * math.sin(3 * th + ph + 5 * t) + 0.1 * math.sin(5 * th - ph + 9 * t)
-                lx = rad * wob * math.cos(th); ly = rad * wob * ell * math.sin(th)
-                x_ = lx * math.cos(a0) - ly * math.sin(a0); y_ = lx * math.sin(a0) + ly * math.cos(a0)
-                g = 0.05 if 0 < j < V else 0.0
-                ring.append(bm.verts.new((off.x + x_ + rnd.uniform(-g, g), off.y + y_ + rnd.uniform(-g, g),
-                                          z + rnd.uniform(-g, g) * 0.5)))
-            rings.append(ring)
-        for j in range(V):
-            for k in range(U):
-                bm.faces.new((rings[j][k], rings[j][(k + 1) % U], rings[j + 1][(k + 1) % U], rings[j + 1][k]))
-        bm.faces.new(list(reversed(rings[0])))
-        bmesh.ops.remove_doubles(bm, verts=rings[-1], dist=1e-4)
-        fl = W.bm_to_obj('%s%d' % (name, i), bm, mat, coll, smooth=True)
-        sd = fl.modifiers.new('subd', 'SUBSURF'); sd.levels = 1; sd.render_levels = 2
-        a = rnd.uniform(0, 6.3); d = 0 if i == 0 else math.sqrt(rnd.random())
-        fl.location = (center[0] + d * math.cos(a) * spread[0], center[1] + d * math.sin(a) * spread[1], center[2])
-        fl.rotation_euler = (rnd.uniform(-0.08, 0.08), rnd.uniform(-0.08, 0.08), 0.0)
-        out.append(fl)
-    return out
 
 
 # aulos-playing arm: hand raised to the mouth (toolkit _HOLD_ARMS has no such pose; found by a small search
@@ -1229,13 +1111,15 @@ def build(quality):
 
     # ---------------- people, props, animals, birds (before the large instancing) ----------------
     build_life(S, dict(mc=mc, gold=gold, statue_gold=statue_gold))
-    # r5: new heat-field fire shader (ragged alpha tips, red -> orange -> yellow-white, hot base 20 over the
-    # lowest ~35 %) on curved irregular tongues; tested in isolation (r5_04/ft2) before the scene renders
-    flame = flame_mat('Flame', 1.8, alpha_gain=1.5, col_span=0.75, hot_base=20.0)
+    # r6: the toolkit fire (pass 6 W.flame_mat, a port of the r5 scene shader with #FF8A30 tips that fade to
+    # alpha 0.45 -> 0 over the top of each tongue, Layer-Weight edge fade, and a core of strength 30-40 that
+    # blooms past the AgX clip) on W.flame_tongues (r5 structure / light: opaque, hard-edged dark-red blades)
+    flame = W.flame_mat('Flame', 1.2)
     S['flame_emit'] = flame.node_tree.nodes[flame['emit_node']]
     S['flame_hot_emit'] = flame.node_tree.nodes[flame['hot_node']]
-    flame_core = flame_mat('FlameCore', 4.0, alpha_gain=1.8, col_span=0.75)
+    flame_core = W.flame_mat('FlameCore', 2.0, core_strength=40)
     S['flame_core_emit'] = flame_core.node_tree.nodes[flame_core['emit_node']]
+    S['flame_core_hot'] = flame_core.node_tree.nodes[flame_core['hot_node']]
 
     # ---------------- crepidoma (13 steps) ----------------
     bm = bmesh.new()
@@ -1869,9 +1753,10 @@ def build(quality):
     W.box('AltarVolute', (0.4, 4.0, 0.5), (ALTAR_X + 2.2 - 3.2, 0, 2.95), marble)
     W.box('AltarVolute', (0.4, 4.0, 0.5), (ALTAR_X + 2.2 + 3.2, 0, 2.95), marble)
     W.box('Embers', (3.0, 1.8, 0.15), (ALTAR_X + 2.2, 0, 2.85), W.mat_emission('Embers', '#C8400E', 2.0))
-    add_flames('AltarFire', (ALTAR_X + 2.2, 0, 2.86), 9, (1.0, 2.0), (0.3, 0.55), flame, random.Random(3), spread=(1.25, 0.65))
-    add_flames('AltarFireCore', (ALTAR_X + 2.2, 0, 2.86), 3, (1.5, 2.3), (0.22, 0.34), flame_core, random.Random(5),
-               spread=(0.5, 0.25))
+    W.flame_tongues('AltarFire', (ALTAR_X + 2.2, 0, 2.86), 9, h=(1.0, 2.0), r=(0.3, 0.55), mat=flame, seed=3,
+                    spread=(1.25, 0.65))
+    W.flame_tongues('AltarFireCore', (ALTAR_X + 2.2, 0, 2.86), 3, h=(1.5, 2.3), r=(0.22, 0.34), mat=flame_core, seed=5,
+                    spread=(0.5, 0.25))
     ld = bpy.data.lights.new('AltarFireL', 'POINT'); ld.energy = 6000; ld.color = W.blackbody_rgb(1900); ld.shadow_soft_size = 1.0
     lo = bpy.data.objects.new('AltarFireL', ld); W.link(lo); lo.location = (ALTAR_X + 2.2, 0, 4.2)
     S['fire_light'] = ld
@@ -1887,17 +1772,16 @@ def build(quality):
 
     # ---------------- vegetation ----------------
     veg = W.coll('Vegetation')
-    # r5: plume #7A5E58 at 0.6 alpha (a feathery panicle, not an opaque flag), and only one of the four bed
-    # templates is in flower, so most of the visible mass is green leaf (with plumes on every template the
-    # shot-1 bed measured ~85 % plume-coloured) (r4 nature review)
-    plume = W.mat_leaf('ReedPlume', '#7A5E58', 0.3, var_color='#8E7468')
-    alpha_mix(plume, 0.6)
-    # (make_reeds ignores plume=False when a plume_mat is passed, so the leaf-only beds get plume_mat=None)
-    reed_beds = [W.make_reeds('ReedBed%d' % i, n=380, radius=7.5, height=2.9, mat=reed_m,
-                              plume_mat=(plume if i == 0 else None), seed=50 + i, plume=(i == 0)) for i in range(4)]
-    reeds = [W.make_reeds('Reeds%d' % i, n=120, radius=2.4, height=2.8, mat=reed_m, plume_mat=plume, seed=55 + i)
+    # r6: toolkit pass-6 reed panicles: 10-14 thin drooping alpha fronds per panicle (tk_ReedPlumeF), only on
+    # culms in the top 20 % of the height range (r5 nature: single translucent cards floating through the whole
+    # bed like moths). The r5 scene plume material and the plume_mat=None workaround are gone; plume=False now
+    # works. One of the four bed templates is in flower, so the beds still read mostly as green leaf.
+    reed_beds = [W.make_reeds('ReedBed%d' % i, n=380, radius=7.5, height=2.9, mat=reed_m, seed=50 + i,
+                              plume=(i == 0)) for i in range(4)]
+    reeds = [W.make_reeds('Reeds%d' % i, n=120, radius=2.4, height=2.8, mat=reed_m, seed=55 + i)
              for i in range(3)]
-    pale_bark = W.mat('PaleBark', '#A8A294', 0.85, bump=0.25, bump_scale=10, var=0.15, var_scale=3, var_color='#6E685C')
+    # r6: white-poplar bark darkened #A8A294 -> #8C8A80 (r5 nature: pale bare trunks under the crowns, 'savanna')
+    pale_bark = W.mat('PaleBark', '#8C8A80', 0.85, bump=0.25, bump_scale=10, var=0.15, var_scale=3, var_color='#6E685C')
     pine_leaf = W.mat_leaf('PineNeedle', '#3E4E2A', 0.25, var_color='#56623A')
     maquis_leaf = W.mat_leaf('Maquis', '#4A5A30', 0.25, var_color='#66703E')
     # r4: open lobed crowns (scaffold limbs, sky gaps) instead of one round lollipop per tree
@@ -1972,10 +1856,68 @@ def build(quality):
     # heights varied +-35 %
     W.scatter(tamar, 3000, delta, height_fn, seed=5, scale=(0.8, 1.25), collection=veg, mode='cluster', cluster_sigma=12.0,
               exclude_bboxes=sanct)
-    W.scatter(wpop * 2 + planes, 1600, delta, height_fn, seed=7, scale=(0.65, 1.35), collection=veg, mode='cluster',
-              cluster_sigma=18.0, exclude_bboxes=sanct)        # r5: tighter groves (32 -> 18 m), less orchard
+    # r6: toolkit clustered scatter: tight clumps of 2-5 trees (within ~4 m) with open gaps between them, 12 %
+    # loose singles, smaller trees at the clump edge (r5 nature: single trees ~25 m apart on open grass read
+    # as an East African savanna in 1/0177)
+    W.scatter_clustered(wpop * 2 + planes, 1600, delta, height_fn, seed=7, min_dist=3.2, cluster_r=(3.5, 6.0),
+                        n_clusters=420, cluster_gap=14.0, singles=0.12, scale=(0.65, 1.35), edge_shrink=0.25,
+                        collection=veg, exclude_bboxes=sanct)
     W.scatter(willows, 400, wet_edge, height_fn, seed=17, scale=(0.75, 1.3), collection=veg, mode='cluster',
               cluster_sigma=10.0, exclude_bboxes=sanct)
+
+    # r6: pool margins in the shot-1 end view (r5 nature: 'clean pale ellipses with no margin vegetation'):
+    # a 1.5-3 m ring of leaf-only reeds and rush tufts round every pool in the frustum, broken over ~30 % of
+    # the perimeter by a low-frequency noise, plus willow clumps on the outer margin (3-9 m from the water)
+    margin_reeds = [W.make_reeds('MarginReed%d' % i, n=60, radius=1.3, height=2.5, mat=reed_m, seed=150 + i,
+                                 plume=False) for i in range(2)]
+    for o in margin_reeds:
+        W.hide_template(o)
+    C1 = (-1209.0, -361.0); az1 = math.atan2(71.7 - C1[1], -62.1 - C1[0])
+    gx, gy = np.meshgrid(np.arange(-1300.0, 0.0, 1.0), np.arange(-700.0, 400.0, 1.0))
+    gz = height_fn(gx, gy)
+    da = np.arctan2(gy - C1[1], gx - C1[0]) - az1
+    gr = np.hypot(gx - C1[0], gy - C1[1])
+    infr = (np.abs(da) < math.radians(14.0)) & (gr > 150) & (gr < 1200)
+    # never in shot 2: the hero pool (HERO) is inside this frustum, and the shot-2 pan (from 23 deg left of the
+    # facade onto it) looks east over the meadow; keep 90 m round the hero bed and that whole view cone clear
+    hb = math.atan2(0.0 - HERO[1], -30.0 - HERO[0])
+    dh = np.arctan2(gy - HERO[1], gx - HERO[0]) - hb
+    dh = np.arctan2(np.sin(dh), np.cos(dh))
+    infr &= (np.hypot(gx - HERO[0], gy - HERO[1]) > 90.0) & ~((dh > math.radians(-20)) & (dh < math.radians(45)))
+    wat = gz < WL
+
+    def dil(m, k):
+        o_ = m.copy()
+        for _ in range(k):
+            o_ = o_ | np.roll(o_, 1, 0) | np.roll(o_, -1, 0) | np.roll(o_, 1, 1) | np.roll(o_, -1, 1)
+        return o_
+    brk = W.fbm(gx, gy, 0.07, 2, seed=11) > np.quantile(W.fbm(gx[::7, ::7], gy[::7, ::7], 0.07, 2, seed=11), 0.3)
+    ring = dil(wat, 3) & ~dil(wat, 0) & infr & brk
+    outer = dil(wat, 9) & ~dil(wat, 3) & infr
+    rr_ = np.random.default_rng(14)
+    iy, ix = np.nonzero(ring)
+    pick = rr_.random(len(ix)) < 0.22
+    for x_, y_ in zip(gx[iy[pick], ix[pick]], gy[iy[pick], ix[pick]]):
+        x_ += rr_.uniform(-0.5, 0.5); y_ += rr_.uniform(-0.5, 0.5)
+        W.instance(margin_reeds[int(rr_.integers(2))], (x_, y_, max(WL, hz(x_, y_)) - 0.1),
+                   (0, 0, rr_.uniform(0, 6.3)), rr_.uniform(0.7, 1.15), veg)
+    rcells = list(zip(gx[iy, ix], gy[iy, ix]))
+    if rcells:
+        W.scatter_herbs(min(900, 3 * len(rcells) // 4 + 50), lambda rnd: rcells[rnd.randrange(len(rcells))],
+                        height_fn, seed=15, collection=veg, mode='cluster', cluster_sigma=1.5,
+                        kinds=('sedge', 'sedge', 'tuft'), name='RushTuft')
+    oy, ox = np.nonzero(outer)
+    n_cl = 0
+    if len(ox):
+        for k in rr_.choice(len(ox), size=min(len(ox), 18), replace=False):
+            cx_, cy_ = gx[oy[k], ox[k]], gy[oy[k], ox[k]]
+            for j in range(int(rr_.integers(2, 5))):
+                a_ = rr_.uniform(0, 6.3); d_ = rr_.uniform(0, 3.5)
+                x_, y_ = cx_ + d_ * math.cos(a_), cy_ + d_ * math.sin(a_)
+                W.instance(willows[int(rr_.integers(2))], (x_, y_, hz(x_, y_) - 0.1), (0, 0, rr_.uniform(0, 6.3)),
+                           rr_.uniform(0.75, 1.2), veg)
+            n_cl += 1
+    print('POOL MARGINS reeds %d, rush cells %d, willow clumps %d' % (int(pick.sum()), len(rcells), n_cl))
 
     def hills(rnd):
         for _ in range(60):
@@ -2161,6 +2103,11 @@ def build(quality):
     def cost():
         # one glossy bounce is enough here (no mirror-on-mirror); fewer transparent hops through reed leaves
         sc_ = bpy.context.scene
+        S.setdefault('spp', sc_.cycles.samples)              # the quality preset's cap (render_setup)
+        for nm in S.pop('hidden_s2', []):                    # shown again after shot 2 (reeds_setup)
+            bpy.data.objects[nm].hide_render = False
+        sc_.cycles.samples = S['spp']
+        sc_.cycles.adaptive_min_samples = max(4, S['spp'] // 4)
         sc_.cycles.glossy_bounces = 1
         sc_.cycles.transparent_max_bounces = 6
         exposure_anim()
@@ -2184,9 +2131,10 @@ def build(quality):
         S['wall_sun'].hide_render = True
         S['pteron_bounce'].hide_render = True
         S['fire_light'].energy = 5000
-        S['flame_emit'].inputs['Strength'].default_value = 1.8
-        S['flame_core_emit'].inputs['Strength'].default_value = 4.0
-        S['flame_hot_emit'].inputs['Strength'].default_value = 20.0
+        S['flame_emit'].inputs['Strength'].default_value = 1.2
+        S['flame_hot_emit'].inputs['Strength'].default_value = 30.0
+        S['flame_core_emit'].inputs['Strength'].default_value = 2.0
+        S['flame_core_hot'].inputs['Strength'].default_value = 40.0
         bpy.context.scene.view_settings.exposure = 0.0
 
     def lagoon_setup():
@@ -2211,16 +2159,39 @@ def build(quality):
     def forest_setup():
         day()
         # r4: tilted up from the start (no lens shift); +0.25 EV over the last 80 frames under the pteron ceiling
-        exposure_anim([(184, 0.0), (264, 0.25)])
-        # r5: the pteron bounce fades in over the same last 80 frames
+        # r6: both ramps start at local frame 100 (r5 light: 5.5 % of the top third crushed at 0132 with the
+        # fill still off); the bounce reaches ~600 W by frame 140 and 1500 W at 264
+        exposure_anim([(100, 0.0), (264, 0.25)])
         pb = S['pteron_bounce']; pb.hide_render = False
         if pb.data.animation_data:
             pb.data.animation_data_clear()
-        for f, v in ((1, 0.0), (184, 0.0), (264, 1500.0)):
+        for f, v in ((1, 0.0), (100, 0.0), (140, 600.0), (264, 1500.0)):
             pb.data.energy = v; pb.data.keyframe_insert('energy', frame=f)
 
     def reeds_setup():
         day()
+        # r6 render cost: the frame is mostly defocused reed stems at f/2.8, which never converge under the
+        # adaptive threshold and run to the sample cap. 0.5x samples (final 28 -> 14): after denoising 12 and 18
+        # spp differ by MAD 1.8/255 and 12 vs 28 shows no visible difference in the reeds (r6_04/perf1, perf3);
+        # ~12.9 CPU-s per sample at final size. cost() restores the cap for the other shots.
+        sc_ = bpy.context.scene
+        sc_.cycles.samples = max(8, int(round(S['spp'] * 0.5)))
+        sc_.cycles.adaptive_min_samples = max(4, sc_.cycles.samples // 4)
+        # and hide the vegetation and houses behind and beside the camera: more than 75 deg off the middle of
+        # the pan and more than 250 m away (the low west sun is behind this camera, so nearer trees stay for
+        # their long shadows across the meadow); cost() shows them again
+        mid = 0.5 * (a0 + a1); hid = []
+        for cn in ('Vegetation', 'Town'):
+            for o in bpy.data.collections[cn].all_objects:
+                if o.hide_render:
+                    continue
+                dx, dy = o.location.x - c0.x, o.location.y - c0.y
+                if dx * dx + dy * dy > 250.0 ** 2:
+                    da_ = math.atan2(math.sin(math.atan2(dy, dx) - mid), math.cos(math.atan2(dy, dx) - mid))
+                    if abs(da_) > math.radians(75):
+                        o.hide_render = True; hid.append(o.name)
+        S['hidden_s2'] = hid
+        print('reeds_setup: %d objects hidden behind the camera, %d spp' % (len(hid), sc_.cycles.samples))
         # r4: +0.4 EV on the backlit reed wall at the opening, easing back to 0 as the pan reaches the facade
         exposure_anim([(1, 0.4), (40, 0.4), (80, 0.0)])
 
@@ -2234,9 +2205,12 @@ def build(quality):
         S['wall_sun'].hide_render = True
         S['pteron_bounce'].hide_render = True
         S['fire_light'].energy = 4000
-        S['flame_emit'].inputs['Strength'].default_value = 1.2
-        S['flame_core_emit'].inputs['Strength'].default_value = 2.6
-        S['flame_hot_emit'].inputs['Strength'].default_value = 12.0
+        # r6: tested 0.9 / 1.6 / 2.4 against sunlit marble at dusk (r6_04/ftd_*): higher body strength only
+        # washes the tongues toward white under AgX; 0.9 keeps them the most saturated orange
+        S['flame_emit'].inputs['Strength'].default_value = 0.9
+        S['flame_hot_emit'].inputs['Strength'].default_value = 20.0
+        S['flame_core_emit'].inputs['Strength'].default_value = 1.4
+        S['flame_core_hot'].inputs['Strength'].default_value = 26.0
         bpy.context.scene.view_settings.exposure = 0.6       # r3 +0.3 EV, r4 +0.15 EV more: the plain stayed ~55
 
     # ---------------- shots (60 s: 8 / 7 / 10 / 6 / 11 / 9 / 9) ----------------
@@ -2287,8 +2261,10 @@ def build(quality):
         W.Shot('forest', 31, 11, [(0, (-58.6, -8.7, Z0 + 1.65), (-20, -8.4, Z0 + 14.0), 16),
                                   (11, (-53.4, -8.3, Z0 + 1.7), (-33.1, -3.8, Z0 + 23.3), 16)], shake=0.006, setup=forest_setup),
         # 6: through the great door into the daylit open sekos, the cult statue in its naiskos
+        #    r6: 1.5 m lateral drift to the south (r5 cinema: the film's only centred push): the naiskos settles
+        #    at x ~0.45 with the near south lampstand right of it and the far one near the right third
         W.Shot('sekos', 42, 9, [(0, (-33.5, -0.6, Z0 + 1.7), (sx0, 0, Z0 + 5.5), 40),
-                                (9, (-9.0, -0.4, Z0 + 2.0), (sx0, 0, Z0 + 5.6), 40)], shake=0.004, setup=sekos),
+                                (9, (-9.0, -1.9, Z0 + 2.0), (sx0, -1.42, Z0 + 5.6), 40)], shake=0.004, setup=sekos),
         # 7: r5 lateral dolly (~20 m, 35 mm) NW of the altar court at dusk: the fire, seen through the open west
         #    side of the court, slides out from before the facade to the right third while the sunlit west front
         #    settles on the left third (r4 cinema: 04 and 05 both closed on a crane-down onto a centred facade)
