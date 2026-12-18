@@ -236,50 +236,76 @@ def _zeus_himation(mat, scale, name):
 
 
 def make_triton(mat, scale, name='Triton'):
-    """Bronze Triton, ~3.7*scale m: a man's torso with a full head of hair and beard, both arms raised
-    to a big conch blown up and outwards, and a scaly fish tail that coils down onto the plinth and
-    then rises outward to a forked fluke (separate silhouette from every side). Front = -Y."""
-    J = [(0, 0.02, 1.62), (0, 0.02, 2.0), (0, 0.04, 2.42), (0, 0.03, 2.82), (0, -0.02, 3.08), (0, 0.0, 3.32),  # 0-5 spine/head
-         (0.5, 0.04, 2.62), (0.82, -0.28, 2.55),                                                            # 6-7 R arm
-         (-0.5, 0.04, 2.62), (-0.52, -0.46, 2.72),                                                          # 8-9 L arm
-         (0, 0.06, 1.3), (0.05, 0.12, 0.92), (0.28, 0.06, 0.45), (0.72, -0.14, 0.24), (1.04, 0.04, 0.4),    # 10-14 tail
-         (1.24, 0.22, 0.82), (1.3, 0.3, 1.26), (1.2, 0.32, 1.62),                                           # 15-17 tail rising
-         (1.62, 0.36, 2.02), (0.82, 0.36, 2.12)]                                                            # 18-19 flukes
-    B = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (3, 6), (6, 7), (3, 8), (8, 9),
-         (0, 10), (10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (15, 16), (16, 17), (17, 18), (17, 19)]
-    R = [(0.34, 0.26), (0.37, 0.28), (0.47, 0.3), (0.15, 0.15), (0.21, 0.24), (0.19, 0.2),
-         (0.14, 0.14), (0.11, 0.11), (0.14, 0.14), (0.11, 0.11),
-         (0.38, 0.32), (0.35, 0.3), (0.31, 0.28), (0.27, 0.25), (0.23, 0.21), (0.19, 0.17), (0.15, 0.13), (0.1, 0.09),
-         (0.12, 0.03), (0.12, 0.03)]
-    mouth = Vector((0, -0.22, 3.02))
+    """Bronze Triton, ~3.7*scale m: a man's torso (broad shoulders with deltoids, a pectoral plate, the
+    waist tapering to 0.6x the chest) on a scaly fish tail that coils down onto the plinth and rises
+    outward to a forked fluke; the head (hair, beard, nose and brow) is turned three-quarters toward
+    the conch, which both hands raise to the lips, blown up and outward. Front = -Y.
+    r6 (people: "a stack of round lumps with a blob head, reads as a frog or seahorse"): shoulder girdle,
+    pectorals, 0.6x waist, a smaller sculpted head turned 39 deg with a face profile, the conch at the
+    lips, and the waist fin frill laid down along the tail instead of sticking out as spikes."""
     d = Vector((0.5, -0.62, 0.6)).normalized()           # conch blown up and outward, to the figure's left-front
-    hand_r = mouth + d * 0.72
-    hand_l = mouth + d * 0.3
-    J += [tuple(hand_r), tuple(hand_l)]                   # 20, 21 hands on the conch
-    B += [(7, 20), (9, 21)]
-    R += [(0.1, 0.1), (0.1, 0.1)]
+    yaw = math.atan2(d.x, -d.y)                          # head turned toward the conch (3/4 view)
+    fwd = Vector((math.sin(yaw), -math.cos(yaw), 0.0))
+    hc = Vector((0.0, -0.02, 3.17))                      # head centre
+    mouth = hc + fwd * 0.15 + Vector((0, 0, -0.07))
+    hand_r = mouth + d * 0.8                             # both hands out along the conch, clear of the face
+    hand_l = mouth + d * 0.45 + Vector((0, 0, -0.04))
+    el_r = Vector((0.6, -0.1, 2.85)); el_l = Vector((-0.5, -0.32, 2.62))
+    wr_r = el_r.lerp(hand_r, 0.8); wr_l = el_l.lerp(hand_l, 0.8)
+    J = [(0, 0.02, 1.62), (0, 0.03, 2.02), (0, 0.04, 2.45), (0, 0.03, 2.8), (0, 0.0, 2.98),          # 0-4 spine, neck
+         tuple(el_r), tuple(wr_r),                                                                   # 5-6 R elbow, wrist
+         tuple(el_l), tuple(wr_l),                                                                   # 7-8 L elbow, wrist
+         (0, 0.06, 1.3), (0.05, 0.12, 0.92), (0.28, 0.06, 0.45), (0.72, -0.14, 0.24), (1.04, 0.04, 0.4),   # 9-13 tail
+         (1.24, 0.22, 0.82), (1.3, 0.3, 1.26), (1.2, 0.32, 1.62),                                    # 14-16 tail rising
+         (1.62, 0.36, 2.02), (0.82, 0.36, 2.12),                                                     # 17-18 flukes
+         (0.36, 0.04, 2.8), (-0.36, 0.04, 2.8),                                                      # 19-20 shoulders
+         tuple(hand_r), tuple(hand_l)]                                                               # 21-22 hands
+    B = [(0, 1), (1, 2), (2, 3), (3, 4),
+         (3, 19), (19, 5), (5, 6), (6, 21), (3, 20), (20, 7), (7, 8), (8, 22),
+         (0, 9), (9, 10), (10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (15, 16), (16, 17), (16, 18)]
+    R = [(0.33, 0.27), (0.27, 0.2), (0.46, 0.29), (0.4, 0.24), (0.1, 0.1),
+         (0.1, 0.1), (0.085, 0.085), (0.1, 0.1), (0.085, 0.085),
+         (0.38, 0.32), (0.35, 0.3), (0.31, 0.28), (0.27, 0.25), (0.23, 0.21), (0.19, 0.17), (0.15, 0.13), (0.1, 0.09),
+         (0.12, 0.03), (0.12, 0.03),
+         (0.135, 0.12), (0.135, 0.12), (0.08, 0.08), (0.08, 0.08)]
     # r4: bulk for a 3.8 m bronze seen from 40 m: torso and arms x1.3, tail root x1.2
-    for k in (0, 1, 2, 6, 7, 8, 9, 20, 21):
+    for k in (0, 1, 2, 3, 5, 6, 7, 8, 19, 20, 21, 22):
         R[k] = (R[k][0] * 1.3, R[k][1] * 1.3)
-    for k in (10, 11):
+    for k in (9, 10):
         R[k] = (R[k][0] * 1.2, R[k][1] * 1.2)
     J = [tuple(c * scale for c in j) for j in J]
     R = [(a * scale, b * scale) for a, b in R]
     body = W.skeleton_statue(name, J, B, R, mat, subdiv=2)
     bm = bmesh.new()
-    # hair mass (thick curls) and beard
-    for c, r in (((0, 0.07, 3.2), (0.27, 0.27, 0.24)), ((0.17, 0.0, 3.1), (0.11, 0.14, 0.15)),
-                 ((-0.17, 0.0, 3.1), (0.11, 0.14, 0.15)), ((0, -0.16, 2.9), (0.16, 0.12, 0.17))):
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0,
-                                   matrix=Matrix.Translation(Vector(c) * scale) @ Matrix.Diagonal((r[0] * scale, r[1] * scale, r[2] * scale, 1)))
-    # fin frill where man becomes fish
-    for k in range(9):
-        a = 2 * math.pi * k / 9
-        c = Vector((0.36 * math.cos(a), 0.02 + 0.3 * math.sin(a), 1.62)) * scale
-        bmesh.ops.create_cone(bm, segments=4, radius1=0.09 * scale, radius2=0.0, depth=0.32 * scale,
-                              matrix=Matrix.Translation(c) @ Euler((math.radians(-60) * math.sin(a), math.radians(60) * math.cos(a), 0)).to_matrix().to_4x4())
+    Rz = Matrix.Rotation(yaw, 4, 'Z')
+
+    def ell(c, r, rot=None):
+        M = Matrix.Translation(Vector(c) * scale) @ (rot if rot is not None else Matrix.Identity(4)) @ \
+            Matrix.Diagonal((r[0] * scale, r[1] * scale, r[2] * scale, 1))
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=M)
+    # pectoral plate and the swell of the deltoids
+    for sx in (-1, 1):
+        ell((0.15 * sx, -0.22, 2.6), (0.19, 0.08, 0.11))
+        ell((0.42 * sx, 0.02, 2.79), (0.17, 0.16, 0.15))
+    # head (local frame turned by yaw): skull, face, nose, brow, beard, hair cap with curls
+    def hl(v):
+        return tuple(hc + (Rz @ Vector(v)))
+    ell(hl((0, 0, 0)), (0.13, 0.15, 0.17), Rz)                        # skull / face
+    ell(hl((0, -0.13, 0.04)), (0.1, 0.05, 0.06), Rz)                  # brow & cheeks forward
+    ell(hl((0, -0.17, -0.01)), (0.028, 0.05, 0.045), Rz)              # nose
+    ell(hl((0, -0.08, -0.15)), (0.11, 0.09, 0.12), Rz)                # beard
+    ell(hl((0, 0.04, 0.07)), (0.15, 0.15, 0.13), Rz)                  # hair mass
+    for k in range(7):
+        a = -1.2 + k * 0.4
+        ell(hl((0.15 * math.sin(a), 0.02 + 0.1 * math.cos(a), 0.06 + 0.04 * (k % 2))), (0.06, 0.06, 0.06), Rz)
+    # fin frill where man becomes fish: leaf fins laid down along the tail (not spikes)
+    for k in range(14):
+        a = 2 * math.pi * k / 14
+        c = Vector((0.4 * math.cos(a), 0.02 + 0.34 * math.sin(a), 1.6))
+        rot = (Matrix.Rotation(a, 4, 'Z') @ Matrix.Rotation(math.radians(-20), 4, 'Y'))
+        ell(tuple(c), (0.06, 0.11, 0.21), rot)
     hair = W.bm_to_obj(name + '_hair', bm, mat, smooth=True)
-    # conch: spiral-ribbed cone, mouthpiece at the lips, bell 1.15 m out
+    # conch: spiral-ribbed cone, mouthpiece at the lips, bell ~1.1 m out
     conch = W.lathe(name + '_conch', [(0.03, 0), (0.06, 0.2), (0.1, 0.45), (0.14, 0.7), (0.2, 0.92), (0.27, 1.08),
                                       (0.29, 1.14), (0.18, 1.15), (0.0, 1.1)], segs=14, mat=mat)
     for v in conch.data.vertices:
@@ -394,6 +420,67 @@ SUBJECTS = {'shore': ['Tier1', 'LanternCap', 'ZeusSoter'] + ['Smoke%d' % j for j
             'night_arc': ['LanternCap', 'ZeusSoter'], 'ignite': []}
 
 
+ROCK_ARRIS = 0.032          # r6: fracture-plane bevel width (r5 0.08: soft "pillow" arrises)
+
+
+def make_rock_templates(rock_m, n=6, seed=41):
+    """r6: fractured coastal-limestone blocks (r5 read as doughy pillows). Per template: a boxy, slightly
+    anisotropic base with weak low-frequency noise (0.1, was 0.3), 5-7 fracture planes (a flat-ish, tilted
+    top bed plus steep side joints) clamped with a narrow arris (ROCK_ARRIS), 1-2 planar undercut planes
+    facing down and out at the waterline (notch), shallow Voronoi crack grooves and fine pitting. Edges
+    sharper than 35 deg are marked sharp so the facets shade as planes. Icosphere level 5 (shared mesh,
+    the instances stay instanced)."""
+    from mathutils import noise as _nz
+    rk = random.Random(seed)
+    w = ROCK_ARRIS
+    out = []
+    for i in range(n):
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=5, radius=1.0)
+        off = Vector((i * 7.1, i * 3.3, 0))
+        cuts = []
+        # top bed: a near-horizontal plane, tilted up to ~20 deg
+        tz = Vector((rk.uniform(-0.35, 0.35), rk.uniform(-0.35, 0.35), 1.0)).normalized()
+        cuts.append((tz, rk.uniform(0.42, 0.6)))
+        a0 = rk.uniform(0, 6.3)
+        for c in range(rk.choice((4, 5, 5, 6))):          # steep joint faces round the block
+            a = a0 + c * 2 * math.pi / 5.0 + rk.uniform(-0.35, 0.35)
+            nrm = Vector((math.cos(a), math.sin(a), rk.uniform(-0.15, 0.55))).normalized()
+            cuts.append((nrm, rk.uniform(0.55, 0.8)))
+        for c in range(rk.choice((1, 2))):                # waterline undercut: faces down and out
+            a = rk.uniform(0, 6.3)
+            nrm = Vector((0.55 * math.cos(a), 0.55 * math.sin(a), -0.83)).normalized()
+            cuts.append((nrm, rk.uniform(0.3, 0.42)))
+        sx, sy = rk.uniform(1.0, 1.3), rk.uniform(0.8, 1.0)
+        for v in bm.verts:
+            p0 = v.co.copy()
+            v.co.x *= sx; v.co.y *= sy
+            v.co *= 1 + 0.1 * _nz.noise(p0 * 1.1 + off)
+            for nrm, d in cuts:                 # narrow-arris fracture planes
+                k = v.co.dot(nrm) - d
+                if k > -w:
+                    kk = (k + w)
+                    v.co -= nrm * (kk - w * math.tanh(kk / w))
+            v.co *= 1 + 0.035 * _nz.noise(v.co * 2.3 + off * 1.7)     # faces not machine-flat
+            dist, _pts = _nz.voronoi(v.co / 0.45 + off, distance_metric='DISTANCE', exponent=2.5)
+            crack = max(0.0, 1.0 - (dist[1] - dist[0]) / 0.05)
+            v.co *= 1 - 0.03 * crack ** 2 - 0.008 * _nz.noise(v.co * 16 + off)
+            v.co.z *= 0.8
+            if v.co.z < -0.35:
+                v.co.z = -0.35 + (v.co.z + 0.35) * 0.3
+        r = W.bm_to_obj('RockT%d' % i, bm, rock_m, smooth=True)
+        try:
+            r.data.set_sharp_from_angle(angle=math.radians(35))
+        except Exception:
+            pass
+        W.hide_template(r); out.append(r)
+    return out
+
+
+def rock_scale(rng, s):
+    """r6: non-uniform boulder scale (x 0.7-1.4, y 0.7-1.4, z 0.5-0.9 of s) so no two read as the same loaf."""
+    return (s * rng.uniform(0.7, 1.4), s * rng.uniform(0.7, 1.4), s * rng.uniform(0.5, 0.9) / 0.85)
+
+
 def build(quality):
     W.reset(seed=7)
     random.seed(7)
@@ -437,7 +524,7 @@ def build(quality):
                W.mat('HouseTan', '#B49C7C', 0.9, var=0.08, var_scale=0.05),
                W.mat('HouseLime', '#E8E0CE', 0.8, var=0.05, var_scale=0.05)]
     roof_tile = W.mat('RoofTile', '#A0583A', 0.75, var=0.15, var_scale=2)
-    palm_trunk = W.mat('PalmTrunk', '#6E5A44', 0.9, bump=0.4, bump_scale=20)
+    palm_trunk = W.mat('PalmTrunk', '#5E5648', 0.9, bump=0.4, bump_scale=20)   # r6: greyer (read orange in low sun)
     palm_leaf = W.mat_leaf('PalmLeaf', '#5B6B34', 0.35, var_color='#7A7F3E')
     tam_leaf = W.mat_leaf('TamariskLeaf', '#8A9886', 0.3, var_color='#9EA894')     # feathery grey-green
     bark = W.mat('Bark', '#5A4A3A', 0.9)
@@ -469,35 +556,10 @@ def build(quality):
 
     # shore boulders round the tip
     rocks = []
-    # r5: close-range LOD for the shot-1 foreground: denser templates (icosphere level 5 ~ subdivision +2),
-    # 2-3 fractured planar faces with rounded (bevel-like) arrises, and Voronoi crack grooves
-    # (scale 0.4 m, depth 0.15) baked into the shared mesh so the instances stay instanced
-    from mathutils import noise as _nz
-    rk = random.Random(41)
-    for i in range(5):
-        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=5, radius=1.0)
-        off = Vector((i * 7.1, i * 3.3, 0))
-        cuts = []
-        for c in range(rk.choice((2, 3, 3))):
-            nrm = Vector((rk.uniform(-1, 1), rk.uniform(-1, 1), rk.uniform(-0.2, 0.9))).normalized()
-            cuts.append((nrm, rk.uniform(0.62, 0.8)))
-        for v in bm.verts:
-            p0 = v.co.copy()
-            v.co *= 1 + 0.3 * _nz.noise(p0 * 1.3 + off) + 0.07 * _nz.noise(p0 * 5 + off)
-            for nrm, d in cuts:                 # soft-clamped fracture planes (rounded arris ~0.08)
-                k = v.co.dot(nrm) - d
-                if k > -0.08:
-                    kk = (k + 0.08)
-                    v.co -= nrm * (kk - 0.08 * math.tanh(kk / 0.08))
-            dist, _pts = _nz.voronoi(v.co / 0.4 + off, distance_metric='DISTANCE', exponent=2.5)
-            crack = max(0.0, 1.0 - (dist[1] - dist[0]) / 0.09)
-            v.co *= 1 - 0.15 * 0.4 * crack ** 2 - 0.015 * _nz.noise(v.co * 14 + off)
-            v.co.z *= 0.65
-            if v.co.z < -0.2:
-                v.co.z = -0.2 + (v.co.z + 0.2) * 0.3
-        r = W.bm_to_obj('RockT%d' % i, bm, rock_m, smooth=True); W.hide_template(r); rocks.append(r)
+    rocks = make_rock_templates(rock_m)
     rc = W.coll('Rocks')
     rr = random.Random(3)
+    rs = random.Random(5)       # r6: separate stream for the non-uniform scale (positions unchanged)
     k = 0
     while k < 520:
         a = rr.uniform(0, 2 * math.pi); r = rr.uniform(70, 200)
@@ -508,14 +570,14 @@ def build(quality):
             continue
         h = float(height_fn(np.array([x]), np.array([y]))[0])
         if -1.2 < h < 1.3 and max(abs(x), abs(y)) > 82:
-            W.instance(rr.choice(rocks), (x, y, h - 0.4), (rr.uniform(-.3, .3), rr.uniform(-.3, .3), rr.uniform(0, 6.3)),
-                       rr.uniform(0.8, 3.2), rc)
+            W.instance(rr.choice(rocks), (x, y, h - 0.4), (rr.uniform(-.3, .3) * 0.5, rr.uniform(-.3, .3) * 0.5, rr.uniform(0, 6.3)),
+                       rock_scale(rs, rr.uniform(0.8, 3.2)), rc)
             k += 1
     for (rx, ry, rr_, top) in REEFS[:40]:
         if top > 6.6:
             for j in range(3):
                 W.instance(rocks[j % 5], (rx + rr.uniform(-4, 4), ry + rr.uniform(-4, 4), -0.6),
-                           (0, 0, rr.uniform(0, 6.3)), rr.uniform(1.0, 2.2), rc)
+                           (0, 0, rr.uniform(0, 6.3)), rock_scale(rs, rr.uniform(1.0, 2.2)), rc)
 
     # boulders along the island's north shore (shot 1 foreground surf)
     k = 0
@@ -523,8 +585,8 @@ def build(quality):
         x = rr.uniform(-340, -130); y = rr.uniform(50, 110)
         h = float(height_fn(np.array([x]), np.array([y]))[0])
         if -2.8 < h < 1.6 and not (-272 < x < -264 and 74 < y < 82):
-            W.instance(rr.choice(rocks), (x, y, h - 0.3), (rr.uniform(-.3, .3), rr.uniform(-.3, .3), rr.uniform(0, 6.3)),
-                       rr.uniform(0.6, 2.6), rc)
+            W.instance(rr.choice(rocks), (x, y, h - 0.3), (rr.uniform(-.3, .3) * 0.5, rr.uniform(-.3, .3) * 0.5, rr.uniform(0, 6.3)),
+                       rock_scale(rs, rr.uniform(0.6, 2.6)), rc)
             k += 1
 
     # ---------------- the Pharos ----------------
@@ -591,8 +653,10 @@ def build(quality):
     palms = [W.make_palm('DatePalm%d' % i, height=random.uniform(10, 14), kind='date', seed=i,
                          offshoots=2 if i == 1 else 0, mats=(palm_trunk, palm_leaf)) for i in range(3)]
     # shrubby tamarisk (Tamarix nilotica): low, wider than tall, drooping sprays; planted as 2-3 stem thickets
-    tams = [W.make_tree('Tamarisk%d' % i, height=3.6, crown_r=3.4, kind='tamarisk', seed=20 + i, crown_flat=0.95,
-                        trunk_r=0.12, mats=(bark, tam_leaf)) for i in range(2)]
+    # r6 (nature: "smooth domed cushions"): split crown (PASS 6 core_scale: cards on the full shell over a
+    # smaller dark core of leaf clumps), denser sprays, 3.2 m
+    tams = [W.make_tree('Tamarisk%d' % i, height=3.2, crown_r=3.2, kind='tamarisk', seed=20 + i, crown_flat=0.95,
+                        trunk_r=0.12, mats=(bark, tam_leaf), core_scale=0.7, card_density=1.6) for i in range(2)]
     # sycomore fig / broadleaf shade trees for the parks and groves
     sycT = W.make_tree('SycomoreT', height=11, crown_r=6.0, kind='broadleaf', seed=31,
                        mats=(bark, W.mat_leaf('SycLeaf', '#4E6230', 0.3, var_color='#647A3A')))
@@ -637,9 +701,9 @@ def build(quality):
         for j in range(16):
             W.instance(rv.choice(palms), (gx + rv.uniform(-gs / 2.4, gs / 2.4), gy + rv.uniform(-gs / 3.2, gs / 3.2), gh + 1.2),
                        (rv.uniform(-0.06, 0.06), 0, rv.uniform(0, 6.3)), rv.uniform(1.45, 1.75), veg)
-        for j in range(4):
+        for j in range(8):      # r6: 8 sycomores per park (was 4), crowns ~14-16 m
             W.instance(sycT, (gx + rv.uniform(-gs / 3, gs / 3), gy + rv.uniform(-gs / 4, gs / 4), gh + 1.2),
-                       (0, 0, rv.uniform(0, 6.3)), rv.uniform(1.1, 1.3), veg)
+                       (0, 0, rv.uniform(0, 6.3)), rv.uniform(1.15, 1.35), veg)
     # r5: a row of date palms down the middle of the Canopic Way every 12 m
     for (x, y, h) in W.S.get('canopic_palms', []):
         W.instance(rv.choice(palms), (x, y, h - 0.3), (0, 0, rv.uniform(0, 6.3)), rv.uniform(1.0, 1.3), veg)
@@ -712,8 +776,11 @@ def build(quality):
         W.Shot('aerial', 9, 10, [(0,) + _aerial_key((720, 1180, 400), (260, -1050, 0), 1.0) + (35,),
                                  (5,) + _aerial_key((330, 1330, 395), (200, -1080, 0), 0.925) + (35,),
                                  (10,) + _aerial_key((-120, 1350, 390), (130, -1100, 0), 0.85) + (35,)],
-               setup=mk_setup('aerial', elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(20000, 0.92, 400), exp=0.0,
-                              ocean=(9000, 9000), far=(8000.0, 60000.0))),
+               # r6 (light): the land behind the city read darker (96) than the city's far edge (140): the fog
+               # now starts at 2.9 km (just past the near city) with a 2 km scale and 1.75x the horizon-sky
+               # colour, so distance brightens and desaturates (haze 145 behind the city -> ~155 at the top)
+               setup=mk_setup('aerial', elev=3.5, sun=4.4, kelvin=3300, sky=0.13, fog=(2000, 0.95, 2900), exp=0.0,
+                              ocean=(9000, 9000), far=(8000.0, 60000.0), sky_gain=1.75)),
         # 3 crane up the seaward (north) face: square -> octagon -> lantern; Tritons, inscription
         W.Shot('tiers', 19, 9, [(0, (17, 40, G + 1.8), (0, 14, G + 26), 24),
                                 (4.5, (27, 33, G + 66), (8, 9, G + 72), 24),
@@ -734,8 +801,10 @@ def build(quality):
                               lamps=0.4, glare=0.5, gulls=False, smoke=0.35, exp_lift=(1.0, 40, 95), fill=1100.0)),
         # 6 HERO: from a ship far out at blue hour, the beacon over the dark sea; a 25 m truck slides the
         # near merchantman's mast past the tower
+        # r6 (cinema): a 1.0 deg pan west with the truck (target x -95 -> -164) so the tower drifts from
+        # x 0.38 toward the left third instead of holding static (target x -95 -> -148)
         W.Shot('beacon', 44, 7, [(0, (343.4, 3048.3, 3.6), (-95, 0, 52), 125),
-                                 (7, (318.6, 3051.7, 3.5), (-93, 0, 56), 150)],
+                                 (7, (318.6, 3051.7, 3.5), (-148, 0, 56), 150)],
                shake=0.08,
                setup=mk_setup('beacon', elev=-5.5, sun=0.0, sky=0.4, tw=(0.95, '#9A7E98', '#3A4C86', '#141E40', 0.4, 0.16),
                               fog=(7000, 0.6, 500), fog_col='#2A3358', exp=1.0, fire=[(1, 1.0)], fire_gain=3.7, lamps=1.2,
@@ -844,13 +913,20 @@ def set_fire(env, nframes=300, gain=1.0):
         t = f / 24.0
         return 1.0 + sum(0.09 * math.sin(2 * math.pi * fr[i] * t + ph[i] + k) for i in range(4))
 
-    em = W.S['fire_emit']; nt = W.S['fire_mat'].node_tree
+    # r6: toolkit flame_mat materials: per material (mat, body base, core base); the body ('emit_node') and
+    # hot-core ('hot_node') emissions are keyed together, and the 4D noise W is re-keyed (the clear below
+    # also removes flame_mat's own cycled flicker key)
+    fmats = []
+    for (fm, b_body, b_hot) in W.S['fire_mats']:
+        fnt = fm.node_tree
+        fnt.animation_data_clear()
+        fmats.append((fnt, fnt.nodes[fm['emit_node']], fnt.nodes[fm['hot_node']], b_body, b_hot,
+                      [nd for nd in fnt.nodes if nd.type == 'TEX_NOISE']))
     em_e = W.S['ember_emit']; nte = W.S['ember_mat'].node_tree
-    nt.animation_data_clear(); nte.animation_data_clear(); W.S['core_mat'].node_tree.animation_data_clear()
+    nte.animation_data_clear()
     lights = W.S['fire_lights']
     for l in lights:
         l.data.animation_data_clear()
-    noise = W.S['fire_noise']
     for o in W.S['flames']:
         o.animation_data_clear()
     for f in range(0, nframes + 1, 2):
@@ -862,21 +938,23 @@ def set_fire(env, nframes=300, gain=1.0):
 
         lv = level(f)
         fl = flick(f)
-        em.inputs['Strength'].default_value = W.S['fire_base'] * gain * lv * fl
-        em.inputs['Strength'].keyframe_insert('default_value', frame=f)
-        ce = W.S['core_emit']
-        ce.inputs['Strength'].default_value = W.S['core_base'] * gain * lv * fl
-        ce.inputs['Strength'].keyframe_insert('default_value', frame=f)
+        for (fnt, e_body, e_hot, b_body, b_hot, _nz) in fmats:
+            e_body.inputs['Strength'].default_value = b_body * gain * lv * fl
+            e_body.inputs['Strength'].keyframe_insert('default_value', frame=f)
+            e_hot.inputs['Strength'].default_value = b_hot * gain * lv * fl
+            e_hot.inputs['Strength'].keyframe_insert('default_value', frame=f)
         em_e.inputs['Strength'].default_value = 18.0 * lv
         em_e.inputs['Strength'].keyframe_insert('default_value', frame=f)
         for i, l in enumerate(lights):
             l.data.energy = l['base'] * lv * flick(f, i * 1.7)
             l.data.keyframe_insert('energy', frame=f)
-    noise.inputs['W'].default_value = 0.0
-    noise.inputs['W'].keyframe_insert('default_value', frame=0)
-    noise.inputs['W'].default_value = nframes * 0.06
-    noise.inputs['W'].keyframe_insert('default_value', frame=nframes)
-    W._linear_fcurves(nt); W._linear_fcurves(W.S['core_mat'].node_tree)
+    for (fnt, e_body, e_hot, b_body, b_hot, nzs) in fmats:
+        for k, noise in enumerate(nzs):
+            noise.inputs['W'].default_value = 0.37 * k
+            noise.inputs['W'].keyframe_insert('default_value', frame=0)
+            noise.inputs['W'].default_value = 0.37 * k + nframes * 0.06
+            noise.inputs['W'].keyframe_insert('default_value', frame=nframes)
+        W._linear_fcurves(fnt)
     # hide fire meshes entirely when unlit (day shots)
     on = max(e[1] for e in env) > 0
     for o in W.S['fire_objs']:
@@ -1263,91 +1341,23 @@ def build_fire(bronze, granite):
         d = Vector((math.cos(a), math.sin(a), random.uniform(-0.1, 0.1))) * r
         W._tube(bm, [c - d, c + d], [0.1, 0.09], 6)
     W.bm_to_obj('Logs', bm, logm, fc)
-    # flames: tongues with emission (1800-2000 K: #FF8A2A core, #FFB45A glow) cut by animated noise
-    m = W._new_mat('Fire')
-    nt = m.node_tree; n = nt.nodes; Ln = nt.links
-    tc = n.new('ShaderNodeTexCoord')
-    nz = n.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'
-    nz.inputs['Scale'].default_value = 2.2; nz.inputs['Detail'].default_value = 5; nz.inputs['Roughness'].default_value = 0.6
-    mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1, 1, 0.35)
-    Ln.new(tc.outputs['Object'], mp.inputs['Vector']); Ln.new(mp.outputs[0], nz.inputs['Vector'])
-    sep = n.new('ShaderNodeSeparateXYZ'); Ln.new(tc.outputs['Generated'], sep.inputs[0])
-    hgt = n.new('ShaderNodeMapRange'); hgt.inputs['From Min'].default_value = 0.0; hgt.inputs['From Max'].default_value = 1.0
-    hgt.inputs['To Min'].default_value = 0.0; hgt.inputs['To Max'].default_value = 0.55
-    Ln.new(sep.outputs['Z'], hgt.inputs['Value'])
-    sub = n.new('ShaderNodeMath'); sub.operation = 'SUBTRACT'
-    Ln.new(nz.outputs['Fac'], sub.inputs[0]); Ln.new(hgt.outputs['Result'], sub.inputs[1])
-    mr = n.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.1; mr.inputs['From Max'].default_value = 0.2
-    Ln.new(sub.outputs[0], mr.inputs['Value'])
-    # r5: height + edge gradient. #FFE4A6 in the lower 30 % and the centre of each tongue, #FF7A1E toward
-    # the tips, the silhouette edges and the rims of the noise gaps; the orange parts emit at 0.4x so the
-    # gradient survives AgX, and the tips fade out in alpha.
-    def _ss(inp, a, b, name=None):
-        r = n.new('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'
-        r.inputs['From Min'].default_value = a; r.inputs['From Max'].default_value = b
-        Ln.new(inp, r.inputs['Value'])
-        return r.outputs['Result']
-    h_t = _ss(sep.outputs['Z'], 0.3, 0.85)                       # height: pale below 30 %
-    lw = n.new('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.5
-    e_t = _ss(lw.outputs['Facing'], 0.35, 0.9)                   # silhouette edge of each tongue
-    d_t = _ss(sub.outputs[0], 0.12, 0.45)                        # 1 deep inside the noise body, 0 at a gap rim
-    def _m(op, a, b=None, v=None):
-        nd = n.new('ShaderNodeMath'); nd.operation = op
-        Ln.new(a, nd.inputs[0])
-        if b is not None:
-            Ln.new(b, nd.inputs[1])
-        else:
-            nd.inputs[1].default_value = v
-        return nd.outputs[0]
-    inv = lambda x: _m('SUBTRACT', _m('MULTIPLY', x, v=-1.0), v=-1.0)   # 1 - x
-    keep = _m('MULTIPLY', _m('MULTIPLY', inv(h_t), inv(e_t)), d_t)      # "hot" weight
-    t = inv(keep)
-    cmix = n.new('ShaderNodeMix'); cmix.data_type = 'RGBA'
-    Ln.new(t, cmix.inputs['Factor'])
-    cmix.inputs['A'].default_value = W.hexc('#FFE4A6'); cmix.inputs['B'].default_value = W.hexc('#FF7A1E')
-    gain = n.new('ShaderNodeMapRange'); gain.inputs['To Min'].default_value = 1.0; gain.inputs['To Max'].default_value = 0.4
-    Ln.new(t, gain.inputs['Value'])
-    sc_ = n.new('ShaderNodeVectorMath'); sc_.operation = 'SCALE'
-    Ln.new(cmix.outputs['Result'], sc_.inputs[0]); Ln.new(gain.outputs['Result'], sc_.inputs['Scale'])
-    em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 0.0
-    Ln.new(sc_.outputs['Vector'], em.inputs['Color'])
-    tip = inv(_ss(sep.outputs['Z'], 0.6, 1.0))                  # alpha-faded tips
-    alpha = _m('MULTIPLY', mr.outputs['Result'], tip)
-    tr = n.new('ShaderNodeBsdfTransparent')
-    ms = n.new('ShaderNodeMixShader')
-    Ln.new(alpha, ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(em.outputs[0], ms.inputs[2])
-    W._finish_material(m, ms.outputs[0], fog=False)
-    W.S['fire_mat'] = m; W.S['fire_emit'] = em; W.S['fire_noise'] = nz; W.S['fire_base'] = 2.1
-    objs = []
-    for i in range(9):
-        h = random.uniform(2.0, 3.6) if i else 3.8
-        r = random.uniform(0.45, 0.8) if i else 1.0
-        prof = [(0.001, 0), (r * 0.8, h * 0.08), (r, h * 0.22), (r * 0.75, h * 0.5), (r * 0.35, h * 0.8), (0.0, h)]
-        fl = W.lathe('Flame%d' % i, prof, segs=14, mat=m, collection=fc)
-        a = random.uniform(0, 6.3); rr = 0 if i == 0 else random.uniform(0.4, 1.1)
-        fl.location = (rr * math.cos(a), rr * math.sin(a), FIRE_Z + 0.1)
-        fl.rotation_euler = (random.uniform(-0.12, 0.12), random.uniform(-0.12, 0.12), random.uniform(0, 6.3))
-        objs.append(fl)
-    # three tall thin licking tongues that rise out of the mass
-    for i in range(3):
-        h = random.uniform(4.2, 5.4); r = random.uniform(0.22, 0.32)
-        prof = [(0.001, 0), (r, h * 0.1), (r * 0.9, h * 0.35), (r * 0.5, h * 0.7), (0.0, h)]
-        fl = W.lathe('Tongue%d' % i, prof, segs=10, mat=m, collection=fc)
-        a = 2.1 * i + 0.4
-        fl.location = (0.55 * math.cos(a), 0.55 * math.sin(a), FIRE_Z + 0.4)
-        fl.rotation_euler = (0.18 * math.sin(a), -0.18 * math.cos(a), 0)
-        objs.append(fl)
-    # hot yellow-white inner tongue (its own emission, soft vertical fade, no noise cut)
-    cm = W._new_mat('FireCore')
-    cn = cm.node_tree.nodes; cl = cm.node_tree.links
-    ctc = cn.new('ShaderNodeTexCoord'); csep = cn.new('ShaderNodeSeparateXYZ'); cl.new(ctc.outputs['Generated'], csep.inputs[0])
-    cfd = cn.new('ShaderNodeMapRange'); cfd.inputs['From Min'].default_value = 0.35; cfd.inputs['From Max'].default_value = 1.0
-    cfd.inputs['To Min'].default_value = 1.0; cfd.inputs['To Max'].default_value = 0.0; cl.new(csep.outputs['Z'], cfd.inputs['Value'])
-    cem = cn.new('ShaderNodeEmission'); cem.inputs['Color'].default_value = W.hexc('#FFE4A6'); cem.inputs['Strength'].default_value = 0.0
-    ctr = cn.new('ShaderNodeBsdfTransparent'); cms = cn.new('ShaderNodeMixShader')
-    cl.new(cfd.outputs['Result'], cms.inputs[0]); cl.new(ctr.outputs[0], cms.inputs[1]); cl.new(cem.outputs[0], cms.inputs[2])
-    W._finish_material(cm, cms.outputs[0], fog=False)
-    W.S['core_mat'] = cm; W.S['core_emit'] = cem; W.S['core_base'] = 9.0
+    # r6: toolkit flame material (PASS 6 W.flame_mat): a ragged heat field from Generated Z + 4D noise drives the
+    # FLAME_RAMP colour (#A0280A -> #FF8A30 orange tips -> #FFF4DC), a body emission (~1.2, keeps the tongues
+    # saturated orange under AgX) and a hot-core emission (~30, ~2x the AgX clip, so the core clips and blooms)
+    # where heat > 0.75; tips fade in alpha, noise valleys are transparent, silhouettes fade by facing.
+    m = W.flame_mat('Fire', strength=1.2, core_strength=30.0, core_from=0.82)   # 0.82: core 13 % of the fire (0.75: 17 %)
+    W.S['fire_mats'] = [(m, 1.2, 30.0)]
+    # r6: curved, twisting toolkit flame tongues (W.flame_tongues, port of 04's add_flames) instead of the r5
+    # straight lathe cones: 9 body tongues round the hearth plus 3 tall thin licking tongues
+    objs = W.flame_tongues('Flame', (0, 0, FIRE_Z + 0.1), n=9, h=(2.0, 3.8), r=(0.45, 1.0), mat=m, seed=71,
+                           spread=(1.35, 1.35), collection=fc)
+    objs += W.flame_tongues('Tongue', (0, 0, FIRE_Z + 0.4), n=3, h=(4.2, 5.4), r=(0.22, 0.32), mat=m, seed=72,
+                            spread=(0.6, 0.6), collection=fc)
+    for _ in range(66):         # keep the global random stream as in r5 (the lathes drew 66 numbers)
+        random.random()
+    # hot inner tongue: a second, hotter flame_mat (body 2.0, core 40) so the centre of the fire clips white
+    cm = W.flame_mat('FireCore', strength=2.0, core_strength=40.0)
+    W.S['fire_mats'].append((cm, 2.0, 40.0))
     core = W.lathe('FireCoreTongue', [(0.001, 0), (0.42, 0.25), (0.36, 1.0), (0.18, 2.0), (0.0, 2.9)], segs=12, mat=cm,
                    collection=fc)
     core.location = (0, 0, FIRE_Z + 0.2)
@@ -1611,7 +1621,7 @@ def build_city(house_m, roof_tile, lime_plain, granite, lamp_m):
     W.S['canopic_palms'] = list(zip(AX, AY, AH))
     # gardens / sacred groves inside the blocks (green patches, palms placed on them later)
     boxes_mesh('Gardens', np.stack([gx, gy, gh + 0.2], 1), np.stack([gs, gs * rnd.uniform(0.6, 1.0, len(gx)), np.full(len(gx), 1.2)], 1),
-               np.full(len(gx), th), W.mat('GardenBedsCity', '#4E5A32', 0.95, var=0.5, var_scale=0.06, var_color='#6E5A3A', bump=0.3, bump_scale=2), collection=cc, bottom=False)
+               np.full(len(gx), th), W.mat('GardenBedsCity', '#5E6A34', 0.95, var=0.25, var_scale=0.06, var_color='#6E6A3A', bump=0.3, bump_scale=2), collection=cc, bottom=False)
     W.S['gardens'] = list(zip(gx, gy, gh, gs))
     # night: a few lit windows / lamps on the houses (emissive), only shown at blue hour & night
     li = rnd.uniform(0, 1, N) < 0.08
@@ -1798,6 +1808,14 @@ def build_ships(wood, sail, rope, lamp_m):
     # ships under sail entering / leaving
     s1 = put(merchT[0], 420, 520, 210)
     s2 = put(merchT[0], -900, 900, 120, scale=0.9)
+    # r6 (cinema, shot 2): two merchantmen under sail in the lower-left third of the aerial as scale and
+    # depth markers on the otherwise unbroken harbour water, running WSW at ~2.5 m/s
+    for (x, y, az) in ((520, 150, 250), (330, 340, 235)):
+        o = put(merchT[0], x, y, az, lamp=False)
+        o.keyframe_insert('location', frame=1)
+        o.location = (x + 25 * math.sin(math.radians(az)), y + 25 * math.cos(math.radians(az)), 0.3)
+        o.keyframe_insert('location', frame=241)
+        W._linear_fcurves(o)
     # shot 1 foreground merchantman crossing the frame, gulls following
     # hero merchantman running east along the island's north shore (shot 1 background)
     hero = W.instance(merchT[0], (-95, 152, 0.55), heading_rot(100), 1.0, sc)
@@ -1930,12 +1948,12 @@ def build_people(firewood, rope_m):
         arm, el = W._arm_objs(p, 'L')
         ph = 9 * i
         for k, f in enumerate((1 - ph, 1 - ph + 18, 1 - ph + 36)):
-            arm.rotation_euler = (-0.26 + (0.12, -0.12, 0.12)[k], 0.06, 0.0)
+            arm.rotation_euler = (-0.26 + (0.3, -0.3, 0.3)[k], 0.06, 0.0)   # r6: +-0.3 rad (was 0.12)
             arm.keyframe_insert('rotation_euler', frame=f)
         for fcv in W.fcurves_of(arm):
             fcv.modifiers.new('CYCLES')
         if el is not None:
-            el.rotation_euler = (-0.55, 0.0, 0.0)
+            el.rotation_euler = (-0.35, 0.0, 0.0)     # r6: -0.35 (was -0.55)
         d = W.make_donkey('Donkey%d' % i, height=RNG.uniform(1.02, 1.12),
                           coat=['#7A7066', '#8A7E70', '#6E655C', '#958877'][i], load=('sacks', 'panniers')[i % 2],
                           load_mat=firewood if i % 2 else None, collection=pc, seed=i)

@@ -96,7 +96,89 @@ def person(name, *a, calf_kilt=True, **k):
             for v in g.data.vertices:
                 if v.co.z < z1:
                     v.co.z = n0 + (max(v.co.z, z0) - z0) / (z1 - z0) * (z1 - n0)
+    if k.get('garment') in ('kilt', 'long_kilt'):
+        _kilt_hips(root)
     return root
+
+
+def _kilt_hips(root):
+    """r6 (people): the toolkit kilt is a straight frustum, so it reads as a tube with no pelvis inside.
+    Re-shape it over a hip / gluteal mass centred at z 0.9*s: +18 % width, +32 % at the back (buttocks),
+    +5 % at the front, easing out fast toward the belt (the waist stays narrow) and slowly toward the hem."""
+    g = bpy.data.objects.get(root.name + '_g')
+    if g is None or g.get('hips_done'):
+        return
+    s_ = root['s']
+    zc = 0.9 * s_
+    for v in g.data.vertices:
+        dz = v.co.z - zc
+        f = math.exp(-(dz / ((0.055 if dz > 0 else 0.16) * s_)) ** 2)
+        v.co.x *= 1 + 0.18 * f
+        v.co.y *= 1 + (0.32 if v.co.y > 0 else 0.05) * f
+    g.data.update()
+    g['hips_done'] = 1
+
+
+def shendyt_panel(root, mat, bottom=None, name=None):
+    """r6 (people): the pleated front panel of the shendyt / official's kilt: a trapezoid (half-width
+    0.06*s at the belt -> 0.11*s at the bottom) of 11 knife pleats (zigzag, 0.006*s deep), laid 4 mm
+    proud of the kilt front from the belt down to `bottom` (default: 0.55*s, above the knee, so the
+    swinging thigh never meets it). Parented to the figure root (walkers only: it does not follow a lean)."""
+    g = bpy.data.objects.get(root.name + '_g')
+    if g is None:
+        return None
+    s_ = root['s']
+    V = [v.co.copy() for v in g.data.vertices]
+    ztop = max(v.z for v in V) - 0.02 * s_
+    zbot = bottom if bottom is not None else 0.55 * s_
+    zbot = max(zbot, min(v.z for v in V) + 0.04 * s_)
+
+    def front_y(z):
+        c = [v.y for v in V if abs(v.x) < 0.045 * s_ and abs(v.z - z) < 0.05 * s_]
+        return min(c) if c else -0.12 * s_
+    bm = bmesh.new()
+    nr, npl = 7, 11
+    rows = []
+    for r in range(nr):
+        t = r / (nr - 1)
+        z = ztop + (zbot - ztop) * t
+        hw = (0.06 + 0.05 * t) * s_
+        y0 = front_y(z) - 0.004 - 0.006 * s_ * t
+        row = []
+        for c in range(2 * npl + 1):
+            u = c / (2 * npl)
+            x = -hw + 2 * hw * u
+            y = y0 - (0.006 * s_ if c % 2 else 0.0) + 0.02 * s_ * (2 * u - 1) ** 2 * 0.0
+            row.append(bm.verts.new((x, y, z)))
+        rows.append(row)
+    for r in range(nr - 1):
+        for c in range(2 * npl):
+            bm.faces.new((rows[r][c], rows[r][c + 1], rows[r + 1][c + 1], rows[r + 1][c]))
+    ob = W.bm_to_obj(name or (root.name + '_panel'), bm, mat)
+    for cl in g.users_collection:
+        if ob.name not in cl.objects:
+            cl.objects.link(ob)
+    ob.parent = root
+    ob.matrix_parent_inverse.identity()
+    sm = ob.modifiers.new('sol', 'SOLIDIFY'); sm.thickness = 0.004; sm.offset = 1.0
+    return ob
+
+
+def walker_fix(root, arm_in=0.06, elbow=-0.25, panel=True):
+    """r6 (people): after walk(): the free arms roll in toward the body (no lit gap from armpit to
+    wrist) and bend slightly at the elbow (no dead rods); a pleated shendyt panel on kilts. walk() keys
+    only rotation x on the arm pivots, so the roll (y) and the elbow bend stay static under the swing."""
+    for side, sg in (('L', -1), ('R', 1)):
+        arm, el = W._arm_objs(root, side)
+        if 'hold_pose' in arm:
+            continue
+        arm.rotation_euler.y = sg * arm_in
+        if el is not None:
+            el.rotation_euler.x = elbow
+    if panel:
+        g = bpy.data.objects.get(root.name + '_g')
+        if g is not None and g.active_material is not None:
+            shendyt_panel(root, g.active_material)
 
 
 def road_dist(x, y):
@@ -300,7 +382,50 @@ def _casing_courses(m, z_thin=60.0, h0=1.25, h1=0.9, groove=0.6):
         L.new(op('SUBTRACT', hsrc, op('MULTIPLY', joint, groove)), bp.inputs['Height'])
 
 
-def _grove_floor(m, centre=(1150.0, 60.0), radii=(125.0, 105.0), silt='#5C5446', litter='#2E2A1C'):
+def _grove_litter(trunks, coll, n_fronds=300, n_leaves=600, seed=5):
+    """r6 (nature): fallen, dried palm fronds (2-3.2 m, a midrib strip with the leaflets as a ragged
+    tapering blade, lying curved on the ground) and small leaf-litter cards (#6E5A3A) under the palms
+    of the harbour grove, within 1.2 x the crown radius (~5 m) of each trunk. One merged mesh, two
+    materials."""
+    rnd = random.Random(seed)
+    frond_m = W.mat('DeadFrond', '#8A7048', 0.9, var=0.25, var_scale=3, var_color='#5E4A30')
+    leaf_m = W.mat('LeafLitter', '#6E5A3A', 0.95, var=0.3, var_scale=6, var_color='#4A3C28')
+    bm = bmesh.new()
+    pts = [t for t in trunks]
+    if not pts:
+        return None
+    for k in range(n_fronds + n_leaves):
+        tx_, ty_ = rnd.choice(pts)
+        a = rnd.uniform(0, 2 * math.pi); r = 5.0 * math.sqrt(rnd.random()) * 1.2
+        x0, y0 = tx_ + r * math.cos(a), ty_ + r * math.sin(a)
+        yaw = rnd.uniform(0, 2 * math.pi)
+        cy, sy = math.cos(yaw), math.sin(yaw)
+        if k < n_fronds:
+            Lf = rnd.uniform(2.0, 3.2); nseg = 6; bend = rnd.uniform(-0.25, 0.25)
+            vs = []
+            for i in range(nseg + 1):
+                t = i / nseg
+                u = Lf * t; w = (0.32 * math.sin(math.pi * min(1.0, t * 1.15)) + 0.03) * rnd.uniform(0.7, 1.1)
+                lx, ly = u, bend * u * u / Lf
+                for sd in (-1, 1):
+                    px = lx - sd * w * (ly / max(Lf, 1e-3)); py = ly + sd * w
+                    X = x0 + px * cy - py * sy; Y = y0 + px * sy + py * cy
+                    vs.append(bm.verts.new((X, Y, hz(X, Y) + 0.03 + 0.04 * t)))
+            for i in range(nseg):
+                f = bm.faces.new((vs[2 * i], vs[2 * i + 1], vs[2 * i + 3], vs[2 * i + 2])); f.material_index = 0
+        else:
+            sz = rnd.uniform(0.12, 0.3)
+            z0 = hz(x0, y0) + 0.015
+            q = []
+            for (u, v) in ((-1, -0.6), (1, -0.6), (1, 0.6), (-1, 0.6)):
+                q.append(bm.verts.new((x0 + sz * (u * cy - v * sy), y0 + sz * (u * sy + v * cy), z0)))
+            f = bm.faces.new(q); f.material_index = 1
+    ob = W.bm_to_obj('GroveLitter', bm, frond_m, coll)
+    ob.data.materials.append(leaf_m)
+    return ob
+
+
+def _grove_floor(m, centre=(1150.0, 60.0), radii=(125.0, 105.0), silt='#6E604A', litter='#4A3C28'):
     """r5 (nature): the floor of the irrigated grove on the harbour mound is silt and leaf litter, not pale
     dune sand. Inside an elliptical mask round the grove (object = world XY; it fades out over the outer
     quarter, and is zero everywhere else on the plateau-wide ground material, so the rest of the terrain
@@ -335,7 +460,7 @@ def _grove_floor(m, centre=(1150.0, 60.0), radii=(125.0, 105.0), silt='#5C5446',
     mask = mr.outputs['Result']
     out = src
     # (noise Fac clusters round 0.5, so the ranges are narrow: silt 60-85 %, litter 0-85 % in 1.7 m patches)
-    for col, scale, lo, hi, a0, amt in ((silt, 1.0 / 8.0, 0.4, 0.6, 0.6, 0.85), (litter, 0.6, 0.42, 0.58, 0.0, 0.85)):
+    for col, scale, lo, hi, a0, amt in ((silt, 1.0 / 8.0, 0.4, 0.6, 0.6, 0.85), (litter, 0.2, 0.45, 0.55, 0.0, 0.8)):
         nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = scale
         nz.inputs['Detail'].default_value = 4
         L.new(tc.outputs['Object'], nz.inputs['Vector'])
@@ -350,7 +475,11 @@ def _grove_floor(m, centre=(1150.0, 60.0), radii=(125.0, 105.0), silt='#5C5446',
     L.new(out, p.inputs['Base Color'])
     # damp, matted silt has almost no sheen: the r4 'pale sand' look is mostly the grazing specular of
     # the plateau sand toward the low sun (contre-jour), so the grove floor drops it (0.3 -> 0.04)
-    L.new(op('SUBTRACT', 0.3, op('MULTIPLY', mask, 0.26)), p.inputs['Specular IOR Level'])
+    # r6: the r5 drop to 0.04 did nothing visible: with Principled v2 any IOR level above 0 keeps the
+    # Fresnel rise toward grazing, and from the 3 m crane start the floor is seen at 3-10 deg, so the
+    # 'pale sand' was a grazing sheen of the bright sky (a pure-red test albedo rendered 203/108/73,
+    # with the level at 0 181/23/0). The grove floor now has no specular at all (level 0 at mask 1).
+    L.new(op('SUBTRACT', 0.3, op('MULTIPLY', mask, 0.3)), p.inputs['Specular IOR Level'])
 
 
 def build(quality):
@@ -500,11 +629,23 @@ def build(quality):
     # benches: each side built from ~12 m segments whose inner (cut) edge wanders +-0.6 m, so the faces
     # read as worked back unevenly rather than machined
     qj = random.Random(77)
+    q_faces = []                                                 # r6: x-running cut faces (for the face workers)
     for kq in range(3):
         top = -QSTEP * kq + (0.15 if kq == 0 else 0.0)
         ox_, oy_ = QAX - QW * kq, QAY - QW * kq
         ix_, iy_ = ox_ - QW, oy_ - QW
         hgt = top + 17.5
+        base_ = -QSTEP * (kq + 1)
+
+        def lifts(top_, qj=qj):
+            """r6 (structure): the face is cut back in ~1.1 m lifts, each set back 0.3 m (+-0.08) from the
+            one below, so it reads as quarried bedrock, not a masonry wall: (height, protrusion) boxes."""
+            H = top_ - base_
+            out = []
+            for L_ in (1, 2, 3):
+                h_ = H - L_ * H / 4.0 + qj.uniform(-0.12, 0.12)
+                out.append((h_, 0.3 * L_ + qj.uniform(-0.08, 0.08)))
+            return out
         for sgn in (-1, 1):
             n_ = max(1, int(round(2 * ox_ / 12.0)))
             for k in range(n_):                                  # x-running sides (full length, corners)
@@ -512,23 +653,81 @@ def build(quality):
                 inner = iy_ + qj.uniform(-0.6, 0.6)
                 W.box('QBench%d' % kq, (x1 - x0 + 0.02, oy_ + 0.5 - inner, hgt),
                       ((x0 + x1) / 2, QY + sgn * (inner + oy_ + 0.5) / 2, top - hgt / 2), qface)
+                lf_ = lifts(top)
+                q_faces.append((kq, sgn, x0, x1, inner, max(d_ for _h, d_ in lf_)))
+                for (h_, d_) in lf_:                             # r6: stepped lifts at the face foot
+                    W.box('QLift%d' % kq, (x1 - x0 + 0.02, d_ + 0.4, h_),
+                          ((x0 + x1) / 2, QY + sgn * (inner - d_ / 2 + 0.2), base_ + h_ / 2), qface)
             n_ = max(1, int(round(2 * iy_ / 12.0)))
             for k in range(n_):                                  # y-running sides
-                y0, y1 = QY - iy_ - 0.7 + (2 * iy_ + 1.4) * k / n_, QY - iy_ - 0.7 + (2 * iy_ + 1.4) * (k + 1) / n_
+                # (r6: run 1.6 m past the corners, so no slit opens where an x side's face wanders back)
+                y0, y1 = QY - iy_ - 1.6 + (2 * iy_ + 3.2) * k / n_, QY - iy_ - 1.6 + (2 * iy_ + 3.2) * (k + 1) / n_
                 inner = ix_ + qj.uniform(-0.6, 0.6)
                 W.box('QBench%d' % kq, (ox_ + 0.5 - inner, y1 - y0 + 0.02, hgt),
                       (QX + sgn * (inner + ox_ + 0.5) / 2, (y0 + y1) / 2, top - hgt / 2), qface)
+                for (h_, d_) in lifts(top):
+                    W.box('QLift%d' % kq, (d_ + 0.4, y1 - y0 + 0.02, h_),
+                          (QX + sgn * (inner - d_ / 2 + 0.2), (y0 + y1) / 2, base_ + h_ / 2), qface)
     fx, fy = QAX - 3 * QW, QAY - 3 * QW
-    # channel-cut block grids across the floor at different stages: half-cut (0.55 m, channels 0.7 m),
-    # channels only (1.1 m, still in the bed), and gaps where blocks have been levered out
+    # channel-cut block grids across the floor at different stages: half-cut (0.55 m) and deep-channelled
+    # (1.1 m) grids, and the open low floor where whole grids have already been levered out and dragged off
     QFZ = -QSTEP * 3
     QGRID_A = (QX - fx + 4, QY - fy + 4, 10, 4)               # near the camera of shot 4 (workers)
     QGRIDS = [QGRID_A, (-5.0, -336.0, 8, 4), (14.0, -325.0, 6, 4), (28.0, -346.0, 6, 4), (84.0, -350.0, 6, 4),
               (100.0, -330.0, 6, 4), (40.0, -326.0, 6, 4)]
-    # r5 (structure): the channels are trenched 0.1 m below the open floor, with a rough pecked bottom
-    # (+-0.05 m noise); the floor is a 0.5 m grid mesh (QFloorTop) on a box sunk under it
-    foots = [(gx_ - 1.3, gx_ + (ni - 1) * 2.6 + 1.3, gy_ - 1.0, gy_ + (nj - 1) * 2.0 + 1.0)
+    # r6 (structure): every grid is cut into a raised, still-uncut bench (QBench_*) whose top is flush with
+    # the block tops, so the blocks read as stone still bound to the bedrock and the only openings are the
+    # 0.6-0.7 m channels (and the sockets of blocks already lifted out). One depth per grid.
+    QGRID_H = [0.55, 0.55, 1.1, 0.55, 1.1, 0.55, 1.1]
+    QCH = 0.65                                                 # channel width round the outer blocks
+    QRING = 2.8                                                # width of the uncut bench round each grid
+    QSOCKETS = {(0, 2, 1), (0, 5, 2), (0, 7, 0), (1, 3, 2)}    # blocks already levered out: empty sockets
+    # r5: the channels are trenched 0.1 m below the low floor, with a rough pecked bottom (+-0.05 m noise);
+    # the floor is a 0.5 m grid mesh (QFloorTop) on a box sunk under it
+    foots = [(gx_ - 0.95 - QCH, gx_ + (ni - 1) * 2.6 + 0.95 + QCH, gy_ - 0.65 - QCH, gy_ + (nj - 1) * 2.0 + 0.65 + QCH)
              for (gx_, gy_, ni, nj) in QGRIDS]
+
+    def rect_sub(r, holes):
+        """Axis-aligned rectangle r minus the rectangles in holes -> list of disjoint rectangles."""
+        out = [r]
+        for h in holes:
+            nxt = []
+            for (x0, x1, y0, y1) in out:
+                if h[0] >= x1 or h[1] <= x0 or h[2] >= y1 or h[3] <= y0:
+                    nxt.append((x0, x1, y0, y1)); continue
+                if h[0] > x0: nxt.append((x0, h[0], y0, y1))
+                if h[1] < x1: nxt.append((h[1], x1, y0, y1))
+                cx0, cx1 = max(x0, h[0]), min(x1, h[1])
+                if h[2] > y0: nxt.append((cx0, cx1, y0, h[2]))
+                if h[3] < y1: nxt.append((cx0, cx1, h[3], y1))
+            out = [q for q in nxt if q[1] - q[0] > 0.05 and q[3] - q[2] > 0.05]
+        return out
+    # the uncut bench round each grid: a QRING-wide frame, clipped to the floor, never over another grid's
+    # channels or an earlier frame (no coplanar overlaps)
+    q_bench = []                                               # (x0, x1, y0, y1, top)
+    placed = []
+    fl = (QX - fx + 0.3, QX + fx - 0.3, QY - fy + 0.3, QY + fy - 0.3)
+    for gi, (x0, x1, y0, y1) in enumerate(foots):
+        top = QFZ + QGRID_H[gi]
+        frame = [(x0 - QRING, x1 + QRING, y0 - QRING, y0), (x0 - QRING, x1 + QRING, y1, y1 + QRING),
+                 (x0 - QRING, x0, y0, y1), (x1, x1 + QRING, y0, y1)]
+        for r in frame:
+            r = (max(r[0], fl[0]), min(r[1], fl[1]), max(r[2], fl[2]), min(r[3], fl[3]))
+            if r[1] <= r[0] or r[3] <= r[2]:
+                continue
+            for q in rect_sub(r, foots + placed):
+                q_bench.append(q + (top,))
+                placed.append(q)
+
+    def qground_z(x, y):
+        """Walking height on the quarry floor: bench top inside a bench frame, else the (trenched) floor."""
+        for (x0, x1, y0, y1, top) in q_bench:
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                return top
+        return float(qfloor_z([x], [y])[0])
+
+    def in_foot(x, y, pad=0.0):
+        return any(x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad for (x0, x1, y0, y1) in foots)
 
     def qfloor_z(X, Y):
         X = np.asarray(X, dtype=float); Y = np.asarray(Y, dtype=float)
@@ -548,28 +747,35 @@ def build(quality):
     idx = np.arange(GX.size).reshape(GX.shape)
     faces = np.stack([idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, 1:].ravel(), idx[1:, :-1].ravel()], 1)
     W.obj_from_mesh('QFloorTop', [tuple(v) for v in verts], [tuple(f) for f in faces], qface, loc=(QX, QY, QFZ))
+    # the bench frames: bedrock slabs from under the floor up to block-top height, sides pecked (bevel 4 cm)
+    for k, (x0, x1, y0, y1, top) in enumerate(q_bench):
+        W.box('QBench_%d' % k, (x1 - x0, y1 - y0, top - QFZ + 0.3), ((x0 + x1) / 2, (y0 + y1) / 2, (top + QFZ - 0.3) / 2),
+              blk_m, bevel=0.04)
     # half-cut blocks: sizes vary +-12 %, edges bevelled 3 cm, each runs 0.12 m down into the trench floor
     qv = random.Random(78)
     q_blocks = []
     for gi, (gx_, gy_, ni, nj) in enumerate(QGRIDS):
+        hb = QGRID_H[gi]
         for i in range(ni):
             for j in range(nj):
                 r_ = qj.random()
-                if r_ < 0.2:
-                    continue                                    # already extracted
-                hb = 0.55 if (gi == 0 or r_ < 0.7) else 1.1
-                bx_, by_ = gx_ + i * 2.6, gy_ + j * 2.0
                 sx_ = 1.9 * (1 + qv.uniform(-0.12, 0.12)); sy_ = 1.3 * (1 + qv.uniform(-0.12, 0.12))
+                if (gi, i, j) in QSOCKETS or (gi > 1 and r_ < 0.2):
+                    continue                                    # already extracted: an empty socket
+                bx_, by_ = gx_ + i * 2.6, gy_ + j * 2.0
                 W.box('QCut', (sx_, sy_, hb + 0.12), (bx_, by_, QFZ + (hb - 0.12) / 2), blk_m, bevel=0.03)
-                q_blocks.append((gi, bx_, by_, hb))
-                # a few corner blocks are channelled on two sides only: still joined to the uncut bed on
-                # their outer (+x, +y) sides
+                q_blocks.append((gi, i, j, bx_, by_, hb, sx_, sy_))
+                # a few corner blocks are channelled on two sides only: their outer channels are not cut
+                # yet, so they are still joined to the bench on those sides
                 if (gi, i, j) in ((0, ni - 1, nj - 1), (1, ni - 1, nj - 1), (6, ni - 1, 0)):
                     sgy = 1 if j == nj - 1 else -1
-                    W.box('QBed', (2.6, sy_ + 0.75, hb + 0.12), (bx_ + sx_ / 2 + 1.25, by_ + sgy * 0.37, QFZ + (hb - 0.12) / 2),
-                          blk_m, bevel=0.03)
-                    W.box('QBed', (sx_ + 3.3, 2.0, hb + 0.12), (bx_ + 1.3, by_ + sgy * (sy_ / 2 + 0.95), QFZ + (hb - 0.12) / 2),
-                          blk_m, bevel=0.03)
+                    fx0, fx1, fy0, fy1 = foots[gi]
+                    ye = fy1 if sgy > 0 else fy0
+                    yf = by_ + sgy * sy_ / 2
+                    W.box('QBed', (fx1 - (bx_ + sx_ / 2) + 0.02, sy_, hb + 0.2),
+                          ((fx1 + bx_ + sx_ / 2) / 2, by_, QFZ + hb / 2 - 0.1), blk_m)
+                    W.box('QBed', (fx1 - (bx_ - sx_ / 2) + 0.02, abs(ye - yf) + 0.02, hb + 0.2),
+                          ((fx1 + bx_ - sx_ / 2) / 2, (ye + yf) / 2, QFZ + hb / 2 - 0.1), blk_m)
     for _ in range(40):
         rnd.random()                                            # keep the old random stream for what follows
     # warm bounce from the sunlit west-facing faces into the shaded floor (camera-invisible fill)
@@ -662,6 +868,19 @@ def build(quality):
     trees = dom_p * 3 + syc + aca + date_p  # dom palms dominate; date palms sparse
     veg = W.coll('Vegetation')
     crane0 = Vector((1205, 95))
+    # r6 (light): a camera-invisible front fill from behind the shot-2 crane start, aimed WSW along the
+    # view, so the backlit sycomore and acacia crowns and boles of the opening frames do not crush (r5:
+    # 6.2 / 6.7 % of pixels < 8). Exposure cannot do it: the hazy sky beside the crowns already sits at
+    # ~245. ~4 kW over 24 x 12 m gives ~0.4 W/m2 at 50 m (sun 6.8), i.e. a skylight-level lift.
+    gf = bpy.data.lights.new('GroveFill', 'AREA')
+    gf.shape = 'RECTANGLE'; gf.size = 24.0; gf.size_y = 12.0; gf.energy = 4000.0
+    gf.color = (1.0, 0.93, 0.84)
+    gfo = bpy.data.objects.new('GroveFill', gf); W.link(gfo, W.coll('Lights'))
+    gfo.location = (1222.0, 104.0, WATER_Z + 9.0)
+    _d = Vector((900 - 1222.0, -30 - 104.0, -4.0)).normalized()
+    gfo.rotation_euler = _d.to_track_quat('-Z', 'Y').to_euler()
+    gfo.visible_camera = False
+    gfo.visible_glossy = False
 
     def on_land_near_water(rnd):
         for _ in range(60):
@@ -704,6 +923,7 @@ def build(quality):
               cluster_sigma=12.0)
     # the hero grove for the harbour crane shot: palms only (dom and date)
     grnd = random.Random(21)
+    grove_trunks = []
     for i in range(24):
         x = 1120 + grnd.uniform(-60, 80); y = 70 + grnd.uniform(-60, 60)
         if (Vector((x, y)) - crane0).length < 9:
@@ -711,6 +931,21 @@ def build(quality):
         z = hz(x, y)
         if z > WATER_Z + 0.3:
             W.instance(grnd.choice(dom_p + date_p), (x, y, z - 0.1), (0, 0, grnd.uniform(0, 6.3)), grnd.uniform(0.9, 1.15), veg)
+            grove_trunks.append((x, y))
+
+    # r6 (nature): from the top of the crane the grove it rose through is below frame and the palms seen
+    # at the lower right (the dry bank strip at the escarpment foot, x 775-815) were a thin scatter that
+    # read as trees standing in water: a block of date and doum palms at ~7 m spacing on that strip
+    gb = 0
+    for ix_ in range(7):
+        for iy_ in range(21):
+            x = 772 + ix_ * 7.0 + grnd.uniform(-2.2, 2.2); y = 45 + iy_ * 7.0 + grnd.uniform(-2.2, 2.2)
+            z = hz(x, y)
+            if z > WATER_Z + 0.35 and not keep_clear(x, y) and grnd.random() < 0.8:
+                W.instance(grnd.choice(dom_p + date_p), (x, y, z - 0.1), (0, 0, grnd.uniform(0, 6.3)),
+                           grnd.uniform(0.85, 1.15), veg)
+                gb += 1
+    print('r6 bank palms', gb)
 
     def grove_floor(rnd):
         for _ in range(40):
@@ -720,6 +955,7 @@ def build(quality):
         return 20000, 20000
     W.scatter_herbs(1500, grove_floor, height_fn, seed=12, collection=veg, kinds=('tuft', 'halfa', 'halfa', 'dry'),
                     cluster_sigma=3.0)
+    _grove_litter(grove_trunks, veg)
 
     # fallen limestone along the escarpment
     rock_m = W.mat('Rock', '#B39169', 0.9, var=0.2, var_scale=1.5, bump=0.5, bump_scale=4)
@@ -1055,9 +1291,12 @@ def build(quality):
     kp = person('DonkeyKeeper', 1.64, skin='#6E4428', garment='loincloth', hair_style='shaved', mats_cache=mc,
                        collection=people, seed=95)
     stick = W.box('Stick', (0.025, 0.025, 1.1), (0, 0, 0), wood); W.link(stick, people)
-    W.hold(stick, kp, side='L', pose='carry', offset=(0, 0, -0.1), rot=(0.4, 0, 0))
+    # r6 (people): the keeper's stick is held forward in a bent arm, angled toward the donkeys' rumps,
+    # not hanging plumb from a straight arm (it read as the 'bolt upright' figure at the right of 0120)
+    W.hold(stick, kp, side='L', pose='front', offset=(0, 0, 0.0), rot=(-0.55, 0, 0))
     kbase = L3(3.6, -7.4)
     W.walk(kp, [tuple(kbase), tuple(kbase + hd * 9.0)], speed=0.62, stride_deg=20)
+    walker_fix(kp, panel=False)
     # a relief gang waiting beside the road on the far side (static)
     rest_t = []
     for i in range(4):
@@ -1106,9 +1345,16 @@ def build(quality):
             roll = W.box('Papyrus_roll', (0.05, 0.05, 0.3), (0, 0, 0), W.mat('PapRoll', '#E6D9A8', 0.8))
             W.link(roll, people)
             W.hold(roll, p, side='L', pose='front', rot=(1.57, 0, 0))
+        if i == 1:
+            # r6 (people): an attendant carries the priest's wooden chest (offering / document box) on his
+            # right shoulder, steadied by the raised hand
+            chest = W.box('ShoulderChest', (0.42, 0.28, 0.26), (0, 0, 0), wood, bevel=0.015)
+            W.link(chest, people)
+            W.hold(chest, p, side='R', pose='shoulder', offset=(0, 0.15, 0.1))
         d5 = Vector((1, -1, 0)).normalized(); q5 = Vector((1, 1, 0)).normalized()
         a5 = Vector((-HALF - 19, HALF + 19, 0.1)) + d5 * (5.5 + i * 1.3) + q5 * (-1.6 + (i % 2) * 2.4 - i * 0.2)
         W.walk(p, [tuple(a5), tuple(a5 + d5 * 9.0)], speed=0.85)
+        walker_fix(p)                                    # r6: arms in, elbows bent, pleated front panel
 
     # scattered figures at valley temple quay, temple court, plateau (static, distant), varied poses
     statics = []
@@ -1137,10 +1383,14 @@ def build(quality):
             kq = random.randrange(1, 4)
             if kq == 3:
                 x, y = QX + random.uniform(-fx + 2, fx - 2), QY + random.uniform(-fy + 2, fy - 2)
+                for _t in range(20):                            # r6: never inside a block grid
+                    if not in_foot(x, y, 0.4):
+                        break
+                    x, y = QX + random.uniform(-fx + 2, fx - 2), QY + random.uniform(-fy + 2, fy - 2)
             else:
                 x = QX + random.uniform(-1, 1) * (QAX - QW * kq - 3)
                 y = QY + random.choice([-1, 1]) * (QAY - QW * kq - random.uniform(2, QW - 2))
-            z = -QSTEP * kq if kq != 3 else float(qfloor_z([x], [y])[0])
+            z = -QSTEP * kq if kq != 3 else qground_z(x, y)
         W.instance(random.choice(baked), (x, y, z), (0, 0, random.uniform(0, 6.3)), 1.0, people)
     # quarrymen (Rekhmire / Saqqara reliefs): bent over the block, wooden mallet swung from the shoulder
     # onto a copper chisel set on the stone, or a dolerite pounder held two-handed over the block.
@@ -1181,8 +1431,11 @@ def build(quality):
             lean = 25
         W.set_lean(qp, lean, stance='brace')
         return qp
-    for i, (kind, ax_, ex_) in enumerate([('mallet', STRIKE_UP, ELB_UP), ('mallet', -1.75, -0.85), ('pounder', 0, 0)]):
-        qp = quarryman('Quarryman%d' % i, 500 + i, skins[i * 2], whites[i], 'cropped' if i else 'shaved', kind, ax_, ex_)
+    # r6: template 3 is a mallet man at the moment of impact (head on the stone), used for most floor men
+    for i, (kind, ax_, ex_) in enumerate([('mallet', STRIKE_UP, ELB_UP), ('mallet', -1.75, -0.85), ('pounder', 0, 0),
+                                          ('mallet', STRIKE_DOWN, ELB_DOWN)]):
+        qp = quarryman('Quarryman%d' % i, 500 + i, skins[(i * 2) % len(skins)], whites[i % len(whites)],
+                       'cropped' if i else 'shaved', kind, ax_, ex_)
         qm.append(W.bake_person(qp, 'QuarrymanBaked%d' % i))
 
     def face_to(x, y, tx_, ty_):          # root yaw that turns a figure's front (-Y) toward (tx_, ty_)
@@ -1194,25 +1447,36 @@ def build(quality):
     for o in qm + [qh]:
         W.hide_template(o)
     qrnd = random.Random(31)
-    # floor men: at the channel crossings (0.7 m channels, block tops at knee height) or kneeling-height
-    # on the block tops of half-cut grids; each faces the block he is working
+    # r6 (structure): floor men stand IN a channel, square to the side face of the block they are cutting,
+    # so that the mallet head at impact (measured on the template: 0.87-0.96 m ahead of the feet, 0.68 m
+    # up, 0.24 m to the left) comes down on the block's top 0.4-0.6 m in from its arris, i.e. within
+    # ~0.1 m of the stone; the frozen men are at impact (template 3) or at the top of the stroke
+    # (template 0). Channels are 0.7 m wide (x) / 0.7 m (y), so the man stands at mid-channel.
     QCAM4 = Vector((8.0, -359.8))
     live = []
-    for (gi, bx_, by_, hb) in q_blocks:
+    blk_at = {(gi, i, j): (bx_, by_, hb, sx_, sy_) for (gi, i, j, bx_, by_, hb, sx_, sy_) in q_blocks}
+    q_floor_men = []
+    for (gi, i, j, bx_, by_, hb, sx_, sy_) in q_blocks:
         if hb > 0.6 or qrnd.random() < (0.35 if gi == 0 else 0.6):
             continue
-        if qrnd.random() < 0.33:
-            px_, py_, pz_ = bx_ + 0.5 * qrnd.choice([-1, 1]), by_, QFZ + hb         # on the block top
-            fx_, fy_ = bx_ + (bx_ - px_), by_ + qrnd.uniform(-0.3, 0.3)
+        # the channel on the +x or -x side of the block (prefer one with a block or the bench beyond it)
+        sgx = qrnd.choice([-1, 1])
+        nb = blk_at.get((gi, i + sgx, j))
+        if nb is not None:
+            far_face = nb[0] - sgx * nb[3] / 2
         else:
-            px_, py_ = bx_ + 1.3, by_ + 1.0                                          # channel crossing
-            pz_ = float(qfloor_z([px_], [py_])[0])
-            fx_, fy_ = bx_, by_
+            far_face = bx_ + sgx * (sx_ / 2 + QCH)              # the outer channel against the bench
+        near_face = bx_ + sgx * sx_ / 2
+        px_ = (near_face + far_face) / 2
+        py_ = by_ + qrnd.uniform(-0.15, 0.15)
+        yaw = face_to(px_, py_, bx_, py_)
+        pz_ = float(qfloor_z([px_], [py_])[0])
         if gi == 0 and (Vector((px_, py_)) - QCAM4).length < 15.0 and len(live) < 6:
-            live.append((px_, py_, pz_, face_to(px_, py_, fx_, fy_)))
+            live.append((px_, py_, pz_, yaw))
             continue
-        W.instance(qrnd.choice(qm), (px_, py_, pz_), (0, 0, face_to(px_, py_, fx_, fy_) + qrnd.uniform(-0.3, 0.3)),
-                   1.0, people)
+        tpl = qm[3] if qrnd.random() < 0.6 else qm[0]
+        W.instance(tpl, (px_, py_, pz_), (0, 0, yaw), 1.0, people)
+        q_floor_men.append((px_, py_, pz_, yaw, bx_, by_, hb, sx_, sy_))
     for k, (px_, py_, pz_, yaw_) in enumerate(live):
         a_mid, a_amp = (STRIKE_UP + STRIKE_DOWN) / 2, (STRIKE_DOWN - STRIKE_UP) / 2
         e_mid, e_amp = (ELB_UP + ELB_DOWN) / 2, (ELB_DOWN - ELB_UP) / 2
@@ -1232,9 +1496,15 @@ def build(quality):
         kq = qrnd.randrange(0, 3)
         x = QX + qrnd.uniform(-1, 1) * (QAX - QW * kq - 6)
         sy_ = qrnd.choice([-1, 1])
-        y = QY + sy_ * (QAY - QW * (kq + 1) + 1.2)
-        # facing the cut face of the bench above (outward), working it back
-        W.instance(qrnd.choice(qm), (x, y, -QSTEP * (kq + 1)), (0, 0, face_to(x, y, x, y + sy_) + qrnd.uniform(-0.4, 0.4)),
+        # r6: 1.9 m out from the cut face of the bench above (~1 m from its lowest lift, so the impact
+        # template's mallet lands on the lift), facing it and working it back (r5 had them inside the bench)
+        y = QY + sy_ * (QAY - QW * (kq + 1) - 1.9)
+        for (fk, fs, fx0, fx1, finner, fd) in q_faces:
+            if fk == kq and fs == sy_ and fx0 <= x <= fx1:
+                y = QY + sy_ * (finner - fd - 0.9)               # impact head on the lowest lift's face
+                break
+        z = -QSTEP * (kq + 1) if kq < 2 else qground_z(x, y)
+        W.instance(qm[qrnd.choice([0, 2, 3, 3])], (x, y, z), (0, 0, face_to(x, y, x, y + sy_) + qrnd.uniform(-0.1, 0.1)),
                    1.0, people)
     for (x, y) in [(66, -374.5), (69.3, -374.4), (66.2, -371.4), (69, -371.5)]:
         W.instance(qrnd.choice(qm), (x, y, -QSTEP), (0, 0, face_to(x, y, 67.5, -373.0)), 1.0, people)
@@ -1319,7 +1589,9 @@ def build(quality):
     p6 = Vector((-u6.y, u6.x, 0))
     c6 = Vector((CLOSE_CAM1[0], CLOSE_CAM1[1], 0))
     # r5 (cinema): 30 m nearer than r4, so they end ~26-29 m ahead of the end camera (14 s at 1.05 m/s)
-    for i, (fwd, lat, kind) in enumerate([(11, -3.2, 'off'), (12.5, -2.2, 'off'), (14, 2.6, 'keeper')]):
+    # r6 (cinema): two groups, not one centred file: the officials on the left (end x ~0.35) and the keeper
+    # with his donkey on the right (end x ~0.62); p6 points camera-left
+    for i, (fwd, lat, kind) in enumerate([(11, 7.8, 'off'), (12.5, 7.0, 'off'), (14, -2.7, 'keeper')]):
         a6 = c6 + u6 * fwd + p6 * lat; a6.z = hz(a6.x, a6.y)
         b6 = a6 + u6 * 18; b6.z = hz(b6.x, b6.y)
         if kind == 'off':
@@ -1329,8 +1601,9 @@ def build(quality):
             f6 = person('Walker6_%d' % i, 1.64, skin='#6E4428', garment='kilt', hair_style='cropped',
                                mats_cache=mc, collection=people, seed=700 + i)
         W.walk(f6, [tuple(a6), tuple(b6)], speed=1.05, stride_deg=22)
+        walker_fix(f6)
     dk6 = W.make_donkey('Donkey6', height=1.08, load='sacks', collection=people, seed=77)
-    a6 = c6 + u6 * 16 + p6 * 3.6
+    a6 = c6 + u6 * 16 + p6 * -3.8
     W.walk_quadruped(dk6, [(a6.x, a6.y), ((a6 + u6 * 18).x, (a6 + u6 * 18).y)], speed=1.05, height_fn=height_fn,
                      end_frame=14 * 24 + 5)
     # shot 3 (r5, cinema): 10 s, 22 mm. From the east side, a push-in that gains on the sledge: the camera
@@ -1345,7 +1618,7 @@ def build(quality):
     S3 = Vector((HAUL_S0[0], HAUL_S0[1], HAUL_Z))
     lt3 = Vector((-hd3.y, hd3.x, 0))
     C3a = S3 - hd3 * 6.0 - lt3 * 7.5 + Vector((0, 0, 2.2))
-    C3b = S3 - hd3 * 1.0 - lt3 * 5.5 + Vector((0, 0, 2.2))
+    C3b = S3 - hd3 * 1.0 - lt3 * 7.5 + Vector((0, 0, 2.2))     # r6: +2 m lateral travel (east) for parallax
 
     def yaw_pitch(c, yaw, pitch):
         return c + Vector((100 * math.cos(math.radians(yaw)), 100 * math.sin(math.radians(yaw)),
@@ -1355,7 +1628,12 @@ def build(quality):
     # shot 6 end (r5, cinema): aim 25 m right of the apex line (pyramid left of centre, its shadow running
     # out toward the lower right of frame); end lens 27 mm keeps the queens' pyramids whole
     r6 = Vector((-CLOSE_CAM1[1], CLOSE_CAM1[0], 0)).normalized()        # camera-right at the end position
-    A6b = Vector((0, 0, 42)) + r6 * 25.0
+    # r6 (cinema): the review's fix (end camera 12 m south) was projected first: it moves the queens by
+    # < 0.01 of the width (they and the apex are both 350-500 m away) and takes the camera 1.4 deg off the
+    # sun line, so the sun would show beside the upper slope. Instead the aim swings 40 m LEFT of the apex
+    # line and the end lens opens to 25 mm: the queens' row clears the left edge (projected x 0.10-0.40),
+    # the pyramid sits right of centre (apex 0.55, base 0.32-0.74), and the walkers split into two groups
+    A6b = Vector((0, 0, 42)) + r6 * -40.0
 
     shots = [
         # 1: low over the flood: the stone barge rows downstream, sail struck, and crosses the frame
@@ -1366,9 +1644,9 @@ def build(quality):
         W.Shot('harbour', 8, 10, [(0, (1205, 95, Z + 3.0), (900, -30, Z + 18), 50),
                                   (4.5, (1214, 78, Z + 13), (700, -30, Z + 24), 46),
                                   (10, (1250, 40, Z + 62), (0, 0, 52), 40)],
-               # r5 (light): +0.3 EV while the camera is down among the backlit crowns (frames 1-60),
-               # easing back to the contre-jour -0.75 EV as it rises clear of the grove
-               setup=light(-0.75, expo_keys=[(1, -0.45), (60, -0.45), (130, -0.75)])),
+               # r5/r6 (light): +0.3 EV while the camera is down among the backlit crowns (r6: held to
+               # frame 130, r5 eased from 60), easing back to the contre-jour -0.75 EV by frame 200
+               setup=light(-0.75, expo_keys=[(1, -0.45), (130, -0.45), (200, -0.75)])),
         # 3: the statue transport: statue large on the left third, the crew pulling up the track to the
         #    pyramid on the right third
         W.Shot('haulers', 18, 10, [(0, C3a, A3a, 22), (10, C3b, A3b, 22)], fstop=11.0, shake=0.008,
@@ -1386,7 +1664,7 @@ def build(quality):
         # 6: closing: slow push and crane-down from the east into the pyramid's silhouette; the sun
         #    slips behind the pyramidion (contre-jour), causeway and temple in the foreground
         W.Shot('silhouette', 46, 14, [(0, CLOSE_CAM0, (0, 0, 78), 30),
-                                      (14, CLOSE_CAM1, A6b, 27)],
+                                      (14, CLOSE_CAM1, A6b, 25)],
                setup=light(-1.1, sun_int=1.0, fog=dict(FOG_DAY, maxf=0.6))),
     ]
     return shots
