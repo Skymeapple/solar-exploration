@@ -85,7 +85,7 @@ def render_setup(quality='preview', fps=24, exposure=0.0, look='AgX - Medium Hig
     sc.cycles.diffuse_bounces = 2
     sc.cycles.glossy_bounces = 2
     sc.cycles.transmission_bounces = 4
-    sc.cycles.transparent_max_bounces = 8
+    sc.cycles.transparent_max_bounces = 32       # pass 6: was 8 (layered flame tongues, alpha plumes)
     sc.cycles.volume_bounces = 0
     sc.cycles.caustics_reflective = False
     sc.cycles.caustics_refractive = False
@@ -849,6 +849,151 @@ def mat_emission(name, color, strength, fog=False):
     return m
 
 
+FLAME_RAMP = ((0.0, '#A0280A'), (0.3, '#FF8A30'), (0.55, '#FF9A3A'), (0.74, '#FFC870'), (0.88, '#FFF4DC'))
+FLAME_CORE = 30.0          # emission of the hot core (AgX clips at ~10-16: the core blooms / clips white)
+
+
+def flame_mat(name='tk_Flame', strength=1.2, core_strength=FLAME_CORE, tip_alpha=0.45, heat_noise=0.75,
+              alpha_gain=1.0, edge_fade=True, ramp=None, flicker=(361, 30.0), noise_scale=2.6, core_from=0.75):
+    """Pass 6 shared fire material (for flame tongue meshes whose Generated Z runs 0 at the base to 1 at
+    the tip, e.g. lathes or flame_tongues()). A ragged heat field
+        heat = 1 - 1.15*h + heat_noise*(noise - 0.5)      (h = Generated Z; 4D noise moving through W)
+    [minus 0.35 x the facing edge] drives:
+      colour   FLAME_RAMP: #A0280A -> #FF8A30 (tips) -> #FF9A3A -> #FFC870 -> #FFF4DC (hot white-yellow);
+      energy   `strength` (1.2: keeps the body saturated orange under AgX) everywhere, plus a second emission of `core_strength` (default 30, i.e. ~2x the
+               AgX clip level, so the core blooms) mixed in where heat > core_from (0.75), feathered;
+      alpha    1 in the body; over the top of the flame (h 0.5 -> 1) it falls to tip_alpha (0.45) and then
+               to 0 at the tip, so the orange tips fade out; noise valleys (heat < 0.2) are transparent;
+      edges    with edge_fade a Layer Weight facing term fades the alpha and cools the colour toward the
+               silhouette of each tongue, so flame blades have no hard dark edge.
+    flicker=(frames, w): W of the noise is keyed 0 -> w over `frames` frames, cycled (None: static).
+    The emission nodes are m['emit_node'] (body) and m['hot_node'] (core) for per-shot / per-frame
+    strength setters (e.g. nt.nodes[m['hot_node']].inputs['Strength'].default_value = ...)."""
+    m = _new_mat(name)
+    nt = m.node_tree; n = nt.nodes; Ln = nt.links
+
+    def mth(op, a, b=None, clamp=False):
+        nd = n.new('ShaderNodeMath'); nd.operation = op; nd.use_clamp = clamp
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                nd.inputs[i].default_value = v
+            else:
+                Ln.new(v, nd.inputs[i])
+        return nd.outputs[0]
+
+    def ss(v, a, b):
+        r = n.new('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'
+        r.inputs['From Min'].default_value = a; r.inputs['From Max'].default_value = b
+        Ln.new(v, r.inputs['Value'])
+        return r.outputs['Result']
+    tc = n.new('ShaderNodeTexCoord')
+    nz = n.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'
+    nz.inputs['Scale'].default_value = noise_scale; nz.inputs['Detail'].default_value = 6
+    nz.inputs['Roughness'].default_value = 0.6
+    mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1, 1, 0.45)
+    Ln.new(tc.outputs['Object'], mp.inputs['Vector']); Ln.new(mp.outputs[0], nz.inputs['Vector'])
+    sep = n.new('ShaderNodeSeparateXYZ'); Ln.new(tc.outputs['Generated'], sep.inputs[0])
+    h = sep.outputs['Z']
+    heat = mth('ADD', mth('SUBTRACT', 1.0, mth('MULTIPLY', h, 1.15)),
+               mth('MULTIPLY', mth('SUBTRACT', nz.outputs['Fac'], 0.5), heat_noise))
+    edge = None
+    if edge_fade:
+        lw = n.new('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.5
+        edge = ss(lw.outputs['Facing'], 0.45, 0.95)
+        heat = mth('SUBTRACT', heat, mth('MULTIPLY', edge, 0.35))
+    heat = mth('MAXIMUM', mth('MINIMUM', heat, 1.0), 0.0)
+    cr = n.new('ShaderNodeValToRGB')
+    rp = ramp or FLAME_RAMP
+    cr.color_ramp.elements[0].position = rp[0][0]; cr.color_ramp.elements[0].color = hexc(rp[0][1])
+    cr.color_ramp.elements[1].position = rp[-1][0]; cr.color_ramp.elements[1].color = hexc(rp[-1][1])
+    for pos, c in rp[1:-1]:
+        e = cr.color_ramp.elements.new(pos); e.color = hexc(c)
+    Ln.new(heat, cr.inputs['Fac'])
+    em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = strength
+    Ln.new(cr.outputs['Color'], em.inputs['Color'])
+    eh = n.new('ShaderNodeEmission'); eh.inputs['Strength'].default_value = core_strength
+    Ln.new(cr.outputs['Color'], eh.inputs['Color'])
+    m['emit_node'] = em.name; m['hot_node'] = eh.name
+    mh = n.new('ShaderNodeMixShader')
+    Ln.new(ss(heat, core_from - 0.06, core_from + 0.1), mh.inputs[0])
+    Ln.new(em.outputs[0], mh.inputs[1]); Ln.new(eh.outputs[0], mh.inputs[2])
+    # alpha: body 1; top of the flame 1 -> tip_alpha (h 0.5-0.62) -> 0 (h 0.62-1); noise valleys out
+    top1 = ss(h, 0.5, 0.62); top2 = ss(h, 0.62, 1.0)
+    a_h = mth('SUBTRACT', mth('SUBTRACT', 1.0, mth('MULTIPLY', top1, 1.0 - tip_alpha)), mth('MULTIPLY', top2, tip_alpha))
+    a = mth('MULTIPLY', a_h, ss(heat, 0.04, 0.2))
+    if edge is not None:
+        a = mth('MULTIPLY', a, mth('SUBTRACT', 1.0, mth('MULTIPLY', edge, 0.85)))
+    a = mth('MULTIPLY', a, alpha_gain, clamp=True)
+    tr = n.new('ShaderNodeBsdfTransparent')
+    ms = n.new('ShaderNodeMixShader')
+    Ln.new(a, ms.inputs[0]); Ln.new(tr.outputs[0], ms.inputs[1]); Ln.new(mh.outputs[0], ms.inputs[2])
+    _finish_material(m, ms.outputs[0], fog=False)
+    if flicker:
+        nf, wmax = flicker
+        wv = nz.inputs['W']
+        wv.default_value = 0.0; wv.keyframe_insert('default_value', frame=1)
+        wv.default_value = float(wmax); wv.keyframe_insert('default_value', frame=1 + int(nf))
+        try:
+            _linear_fcurves(nt)
+            for fc in fcurves_of(nt):
+                fc.modifiers.new('CYCLES')
+        except Exception:
+            pass
+    return m
+
+
+def flame_tongues(name, center, n=7, h=(1.2, 2.0), r=(0.25, 0.4), mat=None, seed=0, spread=(1.0, 1.0),
+                  collection=None, subsurf=2):
+    """Pass 6: curved, tapering, irregular flame tongues (port of scene 04's add_flames): a bent spine that
+    leans and curls in its upper third, an oval cross-section twisting up the tongue, vertex noise, 20 x 14
+    rings, smooth + subsurf. The first tongue is the tallest, at the centre. mat defaults to flame_mat().
+    h, r: (min, max) height and base radius (m). Returns the list of objects."""
+    rnd = random.Random(seed)
+    mat = mat or bpy.data.materials.get('tk_Flame') or flame_mat()
+    out = []
+    U, V = 20, 14
+    for i in range(n):
+        hh = rnd.uniform(*h) if i else h[1] * 1.08
+        rr = rnd.uniform(*r) if i else r[1]
+        lean = rnd.uniform(0.1, 0.35) * hh; la = rnd.uniform(0, 6.3)
+        curl = rnd.uniform(-0.25, 0.25) * hh
+        ell = rnd.uniform(0.55, 0.85); tw = rnd.uniform(-1.6, 1.6); ph = rnd.uniform(0, 6.3)
+        g = 0.03 * rr / 0.3
+        bm = bmesh.new()
+        rings = []
+        for j in range(V + 1):
+            t = j / V
+            off = Vector((math.cos(la), math.sin(la), 0)) * lean * t ** 1.6 + \
+                Vector((-math.sin(la), math.cos(la), 0)) * curl * max(0.0, t - 0.55) ** 2 * 4.0
+            rad = rr * (0.55 + 0.45 * math.sin(math.pi * min(1.0, t / 0.3) * 0.5)) * (1.0 - t) ** 0.85
+            ring = []
+            for k in range(U):
+                th = 2 * math.pi * k / U
+                wob = 1.0 + 0.18 * math.sin(3 * th + ph + 5 * t) + 0.1 * math.sin(5 * th - ph + 9 * t)
+                lx = rad * wob * math.cos(th); ly = rad * wob * ell * math.sin(th)
+                a0 = tw * t
+                x_ = lx * math.cos(a0) - ly * math.sin(a0); y_ = lx * math.sin(a0) + ly * math.cos(a0)
+                gg = g if 0 < j < V else 0.0
+                ring.append(bm.verts.new((off.x + x_ + rnd.uniform(-gg, gg), off.y + y_ + rnd.uniform(-gg, gg),
+                                          hh * t + rnd.uniform(-gg, gg) * 0.5)))
+            rings.append(ring)
+        for j in range(V):
+            for k in range(U):
+                bm.faces.new((rings[j][k], rings[j][(k + 1) % U], rings[j + 1][(k + 1) % U], rings[j + 1][k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bmesh.ops.remove_doubles(bm, verts=rings[-1], dist=1e-4)
+        fl = bm_to_obj('%s%d' % (name, i), bm, mat, collection, smooth=True)
+        if subsurf:
+            sd = fl.modifiers.new('subd', 'SUBSURF'); sd.levels = 1; sd.render_levels = subsurf
+        a = rnd.uniform(0, 6.3); d = 0 if i == 0 else math.sqrt(rnd.random())
+        fl.location = (center[0] + d * math.cos(a) * spread[0], center[1] + d * math.sin(a) * spread[1], center[2])
+        fl.rotation_euler = (rnd.uniform(-0.08, 0.08), rnd.uniform(-0.08, 0.08), 0.0)
+        out.append(fl)
+    return out
+
+
 def mat_water(name='Water', color='#2E5E5A', rough=0.04, wave_scale=0.6, wave_strength=0.35,
               anim_speed=0.02, depth_tint='#1C3A36', fog=True, silt=0.0):
     """Animated water surface: glossy dielectric with moving noise bump."""
@@ -1471,6 +1616,38 @@ def leaf_two_tone(m, under='#C8CEC0', amount=0.85, copy=True):
     return m
 
 
+TREE_CORE_DARK = 0.45      # pass 6: split-crown core albedo = this x the leaf colour
+
+
+def _core_mat(m, dark=None):
+    """Pass 6: material for the visible core of a split crown: a copy of the leaf material whose colours
+    are multiplied by TREE_CORE_DARK (0.45), fully rough with no specular sheen (the smooth core no
+    longer shows contour-line highlights), translucency halved. Cached as '<leaf>_core'."""
+    if m is None:
+        return m
+    dark = TREE_CORE_DARK if dark is None else dark
+    nm = '%s_core%02d' % (m.name, int(round(dark * 100)))
+    c = bpy.data.materials.get(nm)
+    if c is not None:
+        return c
+    c = m.copy(); c.name = nm
+    nt = c.node_tree
+    vv = nt.nodes.new('ShaderNodeValue'); vv.outputs[0].default_value = 1.0
+    _mix_into_colors(c, vv.outputs[0], (dark, dark, dark, 1.0), blend='MULTIPLY')
+    for nd in nt.nodes:
+        if nd.type == 'BSDF_PRINCIPLED':
+            nd.inputs['Roughness'].default_value = 1.0
+            if 'Specular IOR Level' in nd.inputs:
+                nd.inputs['Specular IOR Level'].default_value = 0.0
+        if nd.type == 'MIX_SHADER' and not nd.inputs[0].is_linked:
+            nd.inputs[0].default_value *= 0.5
+        if nd.type == 'TEX_VORONOI':          # leaf_ao relief: fine leafy grain, not contour rings
+            nd.inputs['Scale'].default_value = 30.0
+        if nd.type == 'BUMP':
+            nd.inputs['Distance'].default_value = 0.02
+    return c
+
+
 def _tk_leaf(name, color, translucency=0.3, rough=0.6, var_color=None):
     """Cached auxiliary leaf material (dead fronds, plumes, flowers)."""
     m = bpy.data.materials.get(name)
@@ -1821,6 +1998,10 @@ _LOBE_PROFILE = {
     'white_poplar': ((10, 13), 0.3, (0.28, 0.78), 0.8, 0.55, (3, 4)),
     'multistem': ((9, 12), 0.3, (0.42, 0.85), 0.8, 1.0, (3, 5)),
 }
+TREE_CORE_SCALE = 0.7      # pass 6: split crowns: visible core = blob union x this (card_density >= 1)
+TREE_CORE_AO = 0.25        # ... its constant leaf_ao on top of the 0.45x core material
+TREE_CORE_SUB = 1          # icosphere level of the core clumps (2: smoother, ~4x the core vertices)
+SPLIT_CORE_KINDS = ('broadleaf', 'acacia', 'olive', 'sycomore_fig', 'white_poplar', 'multistem')
 LOBE_OUTER = 0.25          # crown='lobed': fraction of the leaf cards scattered just outside the lobe skin
 LOBE_INNER = 0.10          # ... and inside the lobes (fills the gaps between them)
 
@@ -2087,7 +2268,7 @@ def _far_tree(name, height, crown_r, kind, seed, mats, trunk_r, crown_flat, ao, 
 def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None, trunk_r=0.3,
               clumps=14, crown_flat=0.7, cards=None, card_density=1.0, leaf_size=None, ao=0.55,
               bloom=None, max_cards=None, disp=None, core_ao=None, tuft_scale=1.0, crown=None, lobes=None,
-              leaf_shape=None, far_lod=False, lod_scale=1.3):
+              leaf_shape=None, far_lod=False, lod_scale=1.3, core_scale=None):
     """Procedural tree template (base at origin). mats = (bark, leaf[, bloom]).
 
     kind:
@@ -2107,10 +2288,23 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     cards: leaf cards on the crown (default True). They are part of the template, so scatter
       copies cost nothing extra; pass cards=False (or card_density<1) for far-only templates to
       save build time and memory. leaf_size overrides the card size (m).
-    max_cards: card budget per template (default 8000).
+    card_density: leaf-card density multiplier (default 1.0). Pass 2.5-3 for hero trees within ~15 m
+      of a camera (with leaf_size ~0.16 for plane-size crowns); the default card budget grows with it.
+    max_cards: card budget per template (default 8000 * max(1, card_density) [* tuft_scale]).
     ao: strength of the inner-crown darkening (0 disables); core_ao: extra constant darkening of
-      the smooth crown core seen between the cards (default 1.25*ao). The leaf material is patched
-      with leaf_ao() so the darkening shows.
+      the smooth crown core seen between the cards (default 1.25*ao; 0.8 for split cores, which
+      makes the core ~0.45x the leaf colour). The leaf material is patched with leaf_ao() so the
+      darkening shows.
+    core_scale (pass 6): split the crown into a card shell and a separate, smaller dark core. The leaf
+      cards are scattered on the full-size blob shell (which is then dropped), and the visible core is
+      the same blob union shrunk to core_scale with a finer, stronger displacement that breaks its
+      silhouette into a ragged mass, in a dark matte copy of the leaf material (_core_mat: 0.45x the
+      leaf colour, no specular, fine-grain relief instead of the contour-ring bump). Default for the
+      broadleaf kinds (SPLIT_CORE_KINDS: broadleaf, acacia, olive, sycomore_fig, white_poplar,
+      multistem; solid and lobed crowns): 0.7 at card_density >= 1, easing to 0.86 (the old shell
+      size) as card_density -> 0, so sparse far templates do not open up. 0 / False = the old single
+      shell. Close up, the gaps between cards now show shadowed leaf mass deep inside the crown
+      instead of a lit, contour-shaded 'mossy boulder' just under the cards.
     disp: crown displacement strength (default per kind).
     Crowns are smooth-shaded subdivision-3 cores; the old faceted low-poly crowns are gone.
 
@@ -2156,9 +2350,13 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         leaf_ao(ml)
     H, R = float(height), float(crown_r)
     if max_cards is None:
-        max_cards = int(8000 * max(1.0, tuft_scale))
+        max_cards = int(8000 * max(1.0, tuft_scale) * max(1.0, card_density))
+    if core_scale is None and cards and kind in SPLIT_CORE_KINDS:
+        core_scale = TREE_CORE_SCALE if card_density >= 1.0 else TREE_CORE_SCALE + (0.86 - TREE_CORE_SCALE) * (
+            1.0 - max(0.0, card_density))
+    split = bool(core_scale) and cards
     if core_ao is None:
-        core_ao = 0.0 if lobed else ao * 1.25
+        core_ao = TREE_CORE_AO if split else (0.0 if lobed else ao * 1.25)
     bm = bmesh.new()
     blobs = []
     extra = []            # extra objects to join (bloom, cones...)
@@ -2475,6 +2673,32 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     cull = lobed or kind in ('pine', 'stone_pine', 'olive')
     cr = _crown(name, [(c, (r[0] * shrink, r[1] * shrink, r[2] * shrink)) for c, r in blobs], leaf_m, dsp * shrink,
                 noise, cull=cull)
+    core = None
+    if split:
+        # pass 6: the visible core is a smaller, darker, ragged copy of the blob union; the full-size shell
+        # above only carries the card scatter and is dropped by leafify(only=True) below
+        if lobed:
+            lr_c = float(np.mean([l[1] for l in lobes_info])) / 1.2
+        else:
+            lr_c = float(np.mean([max(r[0], r[1]) for _, r in blobs])) if blobs else R * 0.3
+        cs = float(core_scale)
+        # the core is an aggregate of leaf clumps, not one smooth shell: per blob a central mass (0.55 x)
+        # and 4-7 clumps (0.28-0.42 x the blob radius) toward its surface, all within core_scale of it
+        crn = random.Random(seed * 7 + 3)
+        cb = []
+        for c, r in blobs:
+            rm = (r[0] + r[1] + r[2]) / 3.0
+            cb.append((c, (r[0] * cs * 0.55, r[1] * cs * 0.55, r[2] * cs * 0.55)))
+            for k in range(crn.randint(4, 7)):
+                d = Vector((crn.gauss(0, 1), crn.gauss(0, 1), crn.gauss(0, 1)))
+                d = d.normalized() if d.length > 1e-6 else Vector((1, 0, 0))
+                rad = rm * cs * crn.uniform(0.28, 0.42)
+                f = cs * crn.uniform(0.45, 0.85) - rad / max(rm, 1e-6) * 0.5
+                p = c + Vector((d.x * r[0], d.y * r[1], d.z * r[2])) * max(0.1, f)
+                cb.append((p, (rad, rad * crn.uniform(0.85, 1.15), rad * crn.uniform(0.7, 0.95))))
+        core = _crown(name + '_core', cb, _core_mat(leaf_m), max(0.5 * dsp * cs, 0.12 * lr_c * cs),
+                      max(0.1, 0.15 * lr_c), sub=TREE_CORE_SUB, cull=True)
+        _set_const_ao(core, core_ao)
     _set_const_ao(cr, core_ao)
     if cards:
         sz = leaf_size or card['size']
@@ -2487,7 +2711,10 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
             scat = dict(outer=card['outer'], outer_dist=card['outer_dist'], inner=card.get('inner', 0.0),
                         inner_dist=card.get('inner_dist'))
         cr = leafify(cr, leaf_m, None, sz, seed + 1, elong=card['elong'], shape=card['shape'], droop=card['droop'],
-                     density=card_density * card['density'], max_cards=max_cards, spread=card['spread'], **scat)
+                     density=card_density * card['density'], max_cards=max_cards, spread=card['spread'],
+                     only=split, **scat)
+        if split:
+            cr = join([core, cr], name + '_cr')
         if bloom_m is not None and bloom:
             if kind == 'tamarisk':
                 cr = leafify(cr, leaf_m, int(max_cards * 0.22 * card_density), sz * 0.8, seed + 2, elong=0.12,
@@ -2507,8 +2734,10 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
 
 # --- palms ----------------------------------------------------------------------
 
-def _frond(bm, base, direction, length, width, droop, leaflets=18, lean_side=0.0):
-    """Palm frond: a drooping rachis with paired narrow leaflets (as quads)."""
+def _frond(bm, base, direction, length, width, droop, leaflets=18, lean_side=0.0, base_w=0.06, vfold=0.0):
+    """Palm frond: a drooping rachis with paired narrow leaflets (as quads). base_w: leaflet width along
+    the rachis (x length; small values give narrow strap leaflets); vfold: leaflets rise by vfold x their
+    length (V-shaped frond section instead of a flat card)."""
     d = Vector(direction).normalized()
     side = d.cross(Vector((0, 0, 1)))
     if side.length < 1e-3:
@@ -2524,9 +2753,9 @@ def _frond(bm, base, direction, length, width, droop, leaflets=18, lean_side=0.0
         tang = (pts[i] - pts[i - 1]).normalized()
         w = width * math.sin(math.pi * min(1, t * 1.1)) * (1.0 - 0.4 * t)
         for s in (-1, 1):
-            tip = p_ + side * s * w + tang * w * 0.6 + Vector((0, 0, -w * 0.5))
-            v1 = bm.verts.new(p_); v2 = bm.verts.new(p_ + tang * 0.06 * length)
-            v3 = bm.verts.new(tip + tang * 0.02 * length); v4 = bm.verts.new(tip)
+            tip = p_ + side * s * w + tang * w * 0.6 + Vector((0, 0, -w * 0.5 + vfold * w))
+            v1 = bm.verts.new(p_); v2 = bm.verts.new(p_ + tang * base_w * length)
+            v3 = bm.verts.new(tip + tang * base_w / 3 * length); v4 = bm.verts.new(tip)
             bm.faces.new((v1, v2, v3, v4))
 
 
@@ -2603,8 +2832,49 @@ def _fan_leaf(mb, base, d, petiole, R, rnd, mi=0, spread=3.3, droop=0.25, segs=1
         mb.poly([mid1, mid1.lerp(tip, 0.6) + (r1 - rc) * R * 0.05, tip, mid2.lerp(tip, 0.6) + (r2 - rc) * R * 0.05, mid2], mi)
 
 
+def _far_palm(name, height, kind, lean, seed, mt, ml, forked, lod_scale):
+    rnd = random.Random(seed)
+    bm_t = bmesh.new(); bm_l = bmesh.new()
+    ang = rnd.uniform(0, 2 * math.pi)
+    lv = Vector((math.cos(ang) * lean, math.sin(ang) * lean, 0))
+    heads = []
+    if kind == 'dom' or forked:
+        f = Vector((0, 0, height * 0.45)) + lv * height * 0.45
+        _ptube(bm_t, [Vector((0, 0, 0)), f], [0.3, 0.24], 6)
+        a = rnd.uniform(0, math.pi)
+        for sg in (-1, 1):
+            e = f + Vector((sg * math.cos(a) * height * 0.18, sg * math.sin(a) * height * 0.18, height * 0.38))
+            _ptube(bm_t, [f, e], [0.22, 0.18], 6)
+            heads.append(e)
+    else:
+        pts = [Vector((0, 0, 0)) + lv * height * (t / 4) ** 1.5 + Vector((0, 0, height * t / 4)) for t in range(5)]
+        _ptube(bm_t, pts, [0.32, 0.29, 0.26, 0.24, 0.22], 6)
+        heads.append(pts[-1])
+    fan = kind == 'dom'
+    for c in heads:
+        nf = rnd.randint(12, 14) if not fan else rnd.randint(10, 12)
+        for i in range(nf):
+            a = 2 * math.pi * i / nf + rnd.uniform(-0.2, 0.2)
+            up = rnd.uniform(-0.3, 0.7)
+            L = rnd.uniform(3.2, 4.2) * (0.42 if fan else 1.0)
+            w = (0.45 if not fan else 0.9) * lod_scale
+            d = Vector((math.cos(a), math.sin(a), up)).normalized()
+            sd = Vector((-math.sin(a), math.cos(a), 0))
+            pts = [c + d * L * t / 3 + Vector((0, 0, -(0.35 + 0.25 * (0.7 - up)) * L * (t / 3) ** 2)) for t in range(4)]
+            ww = [w * 0.15, w * 0.5, w * 0.45, 0.02]
+            vs = []
+            for p, x in zip(pts, ww):
+                vs.append((bm_l.verts.new(p + sd * x), bm_l.verts.new(p - sd * x)))
+            for (a0, b0), (a1, b1) in zip(vs, vs[1:]):
+                bm_l.faces.new((a0, a1, b1, b0))
+    tr = bm_to_obj(name + '_trunk', bm_t, mt, smooth=True)
+    lf = bm_to_obj(name + '_leaves', bm_l, ml)
+    return join([tr, lf], name)
+
+
 def make_palm(name, height=12.0, kind='date', lean=0.08, fronds=22, seed=0, mats=None, forked=False,
-              boots=True, skirt=False, offshoots=0, season=None, fork_depth=None, fans=None, dead_fans=None):
+              boots=True, skirt=False, offshoots=0, season=None, fork_depth=None, fans=None, dead_fans=None,
+              far_lod=False, lod_scale=1.3):
     """Date palm (single trunk, feather crown) or doum palm (dichotomously forking trunk, fan leaves).
 
     mats = (trunk, leaf[, dead_leaf[, fruit_or_spathe]]); missing extras are created.
@@ -2617,9 +2887,14 @@ def make_palm(name, height=12.0, kind='date', lean=0.08, fronds=22, seed=0, mats
     Doum palm (kind='dom'):
       fork_depth recursive dichotomous forking depth (default random 2-3; forked date palms: 1)
       fans       fan leaves per head (default 18-25), on ~0.9 m petioles at pitch -0.3..1.0
-      dead_fans  dead hanging fans per head (default 4-6)"""
+      dead_fans  dead hanging fans per head (default 4-6)
+    far_lod (pass 6): a cheap far variant for scatters beyond ~400 m: a 6-sided tapering trunk and a
+      star crown of 12-14 solid drooping frond blades (no leaflets; width x lod_scale so they stay
+      >= 2-3 px; ~150 vertices). Doum palms get 2 such heads on a fork."""
     rnd = random.Random(seed)
     mt, ml = mats[0], mats[1]
+    if far_lod:
+        return _far_palm(name, height, kind, lean, seed, mt, ml, forked, lod_scale)
     dead = mats[2] if len(mats) > 2 else _tk_leaf('tk_DeadFrond', '#7D6846', 0.15, 0.85, var_color='#5C4A33')
     bm_t = bmesh.new(); bm_l = bmesh.new(); bm_d = bmesh.new()
     extra = []
@@ -2747,7 +3022,10 @@ def make_palm(name, height=12.0, kind='date', lean=0.08, fronds=22, seed=0, mats
         for i in range(nf):
             aa = 2 * math.pi * i / nf + rnd.uniform(-0.3, 0.3)
             d = Vector((math.cos(aa) * 0.6 + math.cos(a) * 0.4, math.sin(aa) * 0.6 + math.sin(a) * 0.4, rnd.uniform(0.9, 2.2)))
-            _frond(bm_l, b + Vector((0, 0, 0.3)), d, rnd.uniform(1.2, 2.3), 0.28, droop=0.25, leaflets=10)
+            # pass 6: feathery offshoot fronds (36 pairs of narrow ~0.3 m strap leaflets, V-folded, drooping)
+            # instead of 10 big flat triangles that read as a cycad / tree fern
+            _frond(bm_l, b + Vector((0, 0, 0.3)), d, rnd.uniform(1.2, 2.3), 0.32, droop=0.5, leaflets=36,
+                   base_w=0.012, vfold=0.35)
     tr = bm_to_obj(name + '_trunk', bm_t, mt, smooth=True)
     objs = [tr, bm_to_obj(name + '_leaves', bm_l, ml)]
     if len(bm_d.verts):
@@ -2764,13 +3042,18 @@ def _strip_pts(path, side, widths):
 
 
 def make_reeds(name, n=60, radius=1.5, height=2.2, mat=None, seed=0, kind='reed', plume_mat=None, leaves=None,
-               rays=None, plume=True, lean=None):
+               rays=None, plume=True, lean=None, plume_top=0.2, plume_style='frond'):
     """Clump of reeds (Phragmites) or papyrus (Cyperus papyrus). Base at z=0.
 
     reed: culms with 6-8 alternating strap leaves (leaves=) arching out and drooping, and a
       drooping panicle plume (brownish-purple, plume_mat; created if None; plume=False omits it).
     papyrus: triangular culms topped by an umbel of 60-100 (rays=) thin drooping rays with bracts.
-    lean: common wind lean (m at the top), default random small."""
+    lean: common wind lean (m at the top), default random small.
+    Pass 6: plume=False now always omits plumes (also when plume_mat is given). plume_style='frond'
+      (default): each panicle is 10-14 thin drooping fronds 0.25-0.35*height/2.4 m long, hanging to the
+      lee side from a short rachis, in a semi-transparent plume material (alpha 0.7) -- not the old
+      kite cards ('cards' restores those). plume_top (0.2): only culms in the top 20 % of the height
+      range carry plumes (1.0 = every culm)."""
     rnd = random.Random(seed)
     mb = _MB()
     hs = height / 2.4
@@ -2815,7 +3098,16 @@ def make_reeds(name, n=60, radius=1.5, height=2.2, mat=None, seed=0, kind='reed'
                 mb.poly([top - side * 0.015, top + side * 0.015, top + d * 0.08], 0)
         return mb.obj(name, [mat])
     # Phragmites
-    pm = plume_mat or (_tk_leaf('tk_ReedPlume', '#6E4E50', 0.35, 0.8, var_color='#8A6A55') if plume else None)
+    if not plume:
+        pm = None
+    elif plume_mat is not None:
+        pm = plume_mat
+    elif plume_style == 'frond':
+        pm = _tk_mat('tk_ReedPlumeF', '#684846', rough=0.85, translucent=0.35, alpha=0.7, var=0.2, var_scale=8.0,
+                     var_color='#9A7E64')
+    else:
+        pm = _tk_leaf('tk_ReedPlume', '#6E4E50', 0.35, 0.8, var_color='#8A6A55')
+    h_cut = height * (1.15 - plume_top * 0.55)
     for i in range(n):
         a = rnd.uniform(0, 2 * math.pi); r = radius * math.sqrt(rnd.random())
         base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
@@ -2842,7 +3134,24 @@ def make_reeds(name, n=60, radius=1.5, height=2.2, mat=None, seed=0, kind='reed'
             wl = [w * 0.4, w, w * 0.9, w * 0.6, 0.0005]
             L_, R_ = _strip_pts(pts, side, wl)
             mb.ribbon(L_, R_, 0)
-        if pm is not None:
+        if pm is not None and plume_style == 'frond' and h >= h_cut:
+            top = path[-1]
+            lee = Vector((math.cos(la), math.sin(la), 0))
+            pl = rnd.uniform(0.25, 0.35) * hs
+            rach = [top + Z * pl * 0.35 * s / 3 + lee * 0.08 * pl * (s / 3) ** 2 for s in range(4)]
+            nf = rnd.randint(10, 14)
+            for k in range(nf):
+                p = rach[min(3, int(k / nf * 4))]
+                az = la + rnd.uniform(-1.3, 1.3)
+                dd = Vector((math.cos(az), math.sin(az), 0))
+                L = pl * rnd.uniform(0.8, 1.05)
+                rise = rnd.uniform(0.15, 0.45)
+                fp = [p + dd * L * (q / 4) * 0.7 + Z * L * (rise * (q / 4) - 0.75 * (q / 4) ** 2) for q in range(5)]
+                sd = dd.cross(Z).normalized()
+                w = rnd.uniform(0.008, 0.013) * hs ** 0.5
+                L_, R_ = _strip_pts(fp, sd, [w * 0.5, w, w * 0.9, w * 0.6, w * 0.15])
+                mb.ribbon(L_, R_, 1)
+        elif pm is not None and h >= h_cut:
             top = path[-1]
             d = (Vector((math.cos(la), math.sin(la), 0)) * 0.5 + Z).normalized()
             pl = rnd.uniform(0.28, 0.4) * hs
@@ -3069,6 +3378,222 @@ def scatter(templates, n, region_fn, height_fn=None, seed=0, scale=(0.8, 1.2), c
     return out
 
 
+class _PGrid:
+    """Spatial hash for Poisson-disc rejection (2D)."""
+    def __init__(self, cell):
+        self.c = max(cell, 1e-3); self.g = {}
+
+    def ok(self, x, y, r):
+        ci, cj = int(math.floor(x / self.c)), int(math.floor(y / self.c))
+        k = int(math.ceil(r / self.c))
+        for i in range(ci - k, ci + k + 1):
+            for j in range(cj - k, cj + k + 1):
+                for (px, py, pr) in self.g.get((i, j), ()):
+                    if (px - x) ** 2 + (py - y) ** 2 < max(r, pr) ** 2:
+                        return False
+        return True
+
+    def add(self, x, y, r):
+        self.g.setdefault((int(math.floor(x / self.c)), int(math.floor(y / self.c))), []).append((x, y, r))
+
+
+def scatter_clustered(templates, n, region_fn, height_fn=None, seed=0, min_dist=2.0, cluster_r=(5.0, 14.0),
+                      n_clusters=None, cluster_gap=None, singles=0.12, scale=(0.6, 1.35), edge_shrink=0.3,
+                      tilt=0.0, mask_fn=None, max_slope=None, avoid_fn=None, inside_fn=None, exclude_bboxes=None,
+                      exclude_margin=1.0, collection=None, weights=None, sink=0.1, max_tries=30):
+    """Pass 6: natural clustered scatter for trees, shrubs, vines (no lattice). Returns the instances.
+    1. n_clusters (default n // 7) cluster centres by Poisson-disc dart throwing over region_fn(rnd)
+       samples, at least cluster_gap m apart (default 2.2 x the mean cluster radius), so groves are
+       separated by open gaps;
+    2. each cluster is an ellipse (radius in cluster_r, axis ratio 0.5-1, random heading) filled by
+       Poisson-disc samples at least min_dist m apart, denser in the middle (acceptance
+       sqrt(1 - (d/R)^2));
+    3. a `singles` fraction of n is sprinkled as loose individuals anywhere in the region;
+    4. size: uniform(scale) times (1 - edge_shrink * d/R) (smaller trees at the grove edge, >= 40 %
+       jitter with the default scale), random heading, optional random lean `tilt` (rad);
+    5. mask_fn(x, y) -> acceptance probability 0..1 (soil, moisture, a density map); max_slope (deg)
+       rejects steeper ground (needs height_fn(X, Y) -> Z arrays); avoid_fn / inside_fn /
+       exclude_bboxes as in scatter(). weights: per-template probabilities.
+    Instances are sunk `sink` m into the ground (as scatter())."""
+    rnd = random.Random(seed)
+    B = _exclude_boxes(exclude_bboxes, exclude_margin)
+    rmean = 0.5 * (cluster_r[0] + cluster_r[1])
+    gap = cluster_gap if cluster_gap is not None else 2.2 * rmean
+
+    def hz(x, y):
+        return float(height_fn(np.array([x]), np.array([y]))[0]) if height_fn else 0.0
+
+    def ok(x, y):
+        if avoid_fn is not None and avoid_fn(x, y):
+            return False
+        if B is not None and _in_boxes(B, x, y):
+            return False
+        if inside_fn is not None and not inside_fn(x, y):
+            return False
+        if mask_fn is not None and rnd.random() > mask_fn(x, y):
+            return False
+        if max_slope is not None and height_fn is not None:
+            e = 0.5 * min_dist
+            gx = (hz(x + e, y) - hz(x - e, y)) / (2 * e); gy = (hz(x, y + e) - hz(x, y - e)) / (2 * e)
+            if math.degrees(math.atan(math.hypot(gx, gy))) > max_slope:
+                return False
+        return True
+    nc = n_clusters if n_clusters is not None else max(1, n // 7)
+    cg = _PGrid(gap)
+    centres = []
+    for _ in range(nc):
+        for _ in range(max_tries):
+            x, y = region_fn(rnd)
+            if cg.ok(x, y, gap):
+                cg.add(x, y, gap)
+                centres.append((x, y, rnd.uniform(*cluster_r), rnd.uniform(0.5, 1.0), rnd.uniform(0, math.pi)))
+                break
+    pg = _PGrid(min_dist)
+    pts = []                                  # (x, y, size factor)
+    n_single = int(round(n * singles)) if centres else n
+    n_cl = n - n_single
+    if centres and n_cl > 0:
+        # share members by cluster area, with jitter
+        areas = [c[2] ** 2 * c[3] * rnd.uniform(0.6, 1.4) for c in centres]
+        tot = sum(areas)
+        for (cx, cy, R, ar, hd), A in zip(centres, areas):
+            want = int(round(n_cl * A / tot))
+            got = 0
+            for _ in range(want * max_tries):
+                if got >= want:
+                    break
+                rr = R * math.sqrt(rnd.random()); a = rnd.uniform(0, 2 * math.pi)
+                u, v = rr * math.cos(a), rr * math.sin(a) * ar
+                x = cx + u * math.cos(hd) - v * math.sin(hd); y = cy + u * math.sin(hd) + v * math.cos(hd)
+                dn = rr / R
+                if rnd.random() > math.sqrt(max(0.0, 1.0 - dn * dn)) + 0.05:
+                    continue
+                if not pg.ok(x, y, min_dist) or not ok(x, y):
+                    continue
+                pg.add(x, y, min_dist); pts.append((x, y, 1.0 - edge_shrink * dn)); got += 1
+    for _ in range(n_single):
+        for _ in range(max_tries):
+            x, y = region_fn(rnd)
+            if pg.ok(x, y, min_dist * 1.5) and ok(x, y):
+                pg.add(x, y, min_dist); pts.append((x, y, rnd.uniform(0.75, 1.0)))
+                break
+    out = []
+    cum = None
+    if weights:
+        tw = float(sum(weights)); cum = np.cumsum([w / tw for w in weights])
+    for x, y, f in pts:
+        t = templates[int(np.searchsorted(cum, rnd.random()))] if cum is not None else rnd.choice(templates)
+        sc_ = rnd.uniform(*scale) * f
+        rot = (rnd.uniform(-tilt, tilt), rnd.uniform(-tilt, tilt), rnd.uniform(0, 2 * math.pi))
+        out.append(instance(t, (x, y, hz(x, y) - sink), rot, sc_, collection))
+    return out
+
+
+def make_vine(name, height=1.1, seed=0, mats=None, stake=True, leaf_size=0.11, density=1.0, collection=None):
+    """Pass 6: one staked grapevine (Vitis on a stake, ancient Greek / Near-Eastern style): a gnarled
+    trunk 0.03-0.05 m thick climbing a 1.5*height stake, 2-4 arms at the top carrying a ragged leafy
+    head (lobed vine-leaf cards over a small dark core), a few hanging canes. mats = (wood, leaf[, stake]).
+    Base at the origin; a template for vine_rows()."""
+    rnd = random.Random(seed)
+    wood, leaf = mats[0], mats[1]
+    stake_m = mats[2] if len(mats) > 2 else wood
+    leaf_ao(leaf)
+    bm = bmesh.new()
+    H = float(height)
+    pts = [Vector((0.06 * math.sin(i * 1.7 + seed), 0.06 * math.cos(i * 1.3 + seed), H * 0.8 * i / 5)) for i in range(6)]
+    pts[0] = Vector((0, 0, -0.05))
+    _ptube(bm, pts, [0.045 - 0.004 * i for i in range(6)], 6)
+    top = pts[-1]
+    tips = []
+    for k in range(rnd.randint(2, 4)):
+        a = rnd.uniform(0, 2 * math.pi)
+        _grow(bm, top, Vector((math.cos(a), math.sin(a), rnd.uniform(0.2, 0.8))), H * 0.35, 0.022, 1, rnd, tips,
+              kids=(2, 2), spread=0.7, decay=0.6, wob=0.3, segs=4)
+    blobs = []
+    for (p, dd, r) in tips:
+        rad = H * rnd.uniform(0.2, 0.3)
+        blobs.append((p + Vector((0, 0, rad * 0.1)), (rad, rad * rnd.uniform(0.8, 1.1), rad * 0.75)))
+    blobs.append((top + Vector((0, 0, H * 0.12)), (H * 0.3, H * 0.28, H * 0.22)))
+    tr = bm_to_obj(name + '_t', bm, wood, collection, smooth=True)
+    shell = _crown(name, blobs, leaf, 0.04, 0.25, sub=2, cull=True)
+    cards = leafify(shell, leaf, None, leaf_size, seed + 1, elong=0.9, shape='lobed', droop=0.45, density=1.6 * density,
+                    max_cards=int(900 * density), spread=0.7, only=True, outer=0.3, outer_dist=H * 0.12)
+    core = _crown(name + '_core', [(c, (r[0] * 0.65, r[1] * 0.65, r[2] * 0.65)) for c, r in blobs], leaf, 0.05, 0.12,
+                  sub=2, cull=True)
+    _set_const_ao(core, TREE_CORE_AO)
+    parts = [tr, core, cards]
+    if stake:
+        bs = bmesh.new()
+        bmesh.ops.create_cube(bs, size=1, matrix=Matrix.Translation((0.07, 0.0, H * 0.7 - 0.1)) @
+                              Matrix.Rotation(rnd.uniform(-0.06, 0.06), 4, 'X') @ Matrix.Diagonal((0.04, 0.04, H * 1.4 + 0.2, 1)))
+        parts.append(bm_to_obj(name + '_stake', bs, stake_m, collection))
+    ob = join(parts, name)
+    _set_ao(ob, top + Vector((0, 0, H * 0.1)), H * 0.4, 0.5, flat=0.8)
+    return ob
+
+
+def vine_rows(templates, origin, size, row_dir=0.0, row_spacing=2.2, plant_spacing=1.2, height_fn=None, seed=0,
+              jitter=0.25, gap=0.06, scale=(0.6, 1.3), collection=None, avoid_fn=None, inside_fn=None,
+              tilled_mat=None, tilled_width=0.9, max_slope=None):
+    """Pass 6: a vineyard block of staked vines in rows (not dots on a grid): rows row_spacing m apart
+    (default 2.2) along row_dir (degrees from +X, or a vector), vines plant_spacing m apart in the row
+    (1.2), jittered ONLY along the row (+-jitter m), a `gap` fraction missing, bush size mixed in
+    `scale`. origin = block centre (x, y), size = (length along the rows, width across). tilled_mat:
+    a strip of tilled earth (tilled_width m) is laid along each row (draped on height_fn, 2 cm up),
+    so rows read as stripes; e.g. W.mat('Tilled', '#8E7A52', rough=0.95). templates: make_vine()
+    objects. Returns (instances, strip object or None)."""
+    rnd = random.Random(seed)
+    if isinstance(row_dir, (tuple, list)):
+        dv = Vector((row_dir[0], row_dir[1], 0)).normalized()
+    else:
+        dv = Vector((math.cos(math.radians(row_dir)), math.sin(math.radians(row_dir)), 0))
+    pv = Vector((-dv.y, dv.x, 0))
+    L, Wd = size
+    nrow = max(1, int(Wd / row_spacing))
+    npl = max(1, int(L / plant_spacing))
+    ox, oy = origin
+
+    def hz(x, y):
+        return float(height_fn(np.array([x]), np.array([y]))[0]) if height_fn else 0.0
+    out = []
+    strips = bmesh.new() if tilled_mat is not None else None
+    for r in range(nrow):
+        v = (r - (nrow - 1) / 2) * row_spacing + rnd.gauss(0, 0.05)
+        row_pts = []
+        for k in range(npl):
+            u = (k - (npl - 1) / 2) * plant_spacing + rnd.uniform(-jitter, jitter)
+            x = ox + u * dv.x + v * pv.x; y = oy + u * dv.y + v * pv.y
+            if (inside_fn is not None and not inside_fn(x, y)) or (avoid_fn is not None and avoid_fn(x, y)):
+                continue
+            row_pts.append((u, x, y))
+            if rnd.random() < gap:
+                continue
+            if max_slope is not None and height_fn is not None:
+                gx = (hz(x + 0.5, y) - hz(x - 0.5, y)); gy = (hz(x, y + 0.5) - hz(x, y - 0.5))
+                if math.degrees(math.atan(math.hypot(gx, gy))) > max_slope:
+                    continue
+            t = rnd.choice(templates)
+            out.append(instance(t, (x, y, hz(x, y) - 0.05), (0, 0, rnd.uniform(0, 2 * math.pi)), rnd.uniform(*scale),
+                                collection))
+        if strips is not None and len(row_pts) > 1:
+            us = [p[0] for p in row_pts]
+            u0, u1 = min(us) - plant_spacing * 0.5, max(us) + plant_spacing * 0.5
+            ns = max(2, int((u1 - u0) / 3.0) + 1)
+            prev = None
+            for j in range(ns + 1):
+                u = u0 + (u1 - u0) * j / ns
+                pair = []
+                for sgn in (-1, 1):
+                    x = ox + u * dv.x + (v + sgn * tilled_width / 2) * pv.x
+                    y = oy + u * dv.y + (v + sgn * tilled_width / 2) * pv.y
+                    pair.append(strips.verts.new((x, y, hz(x, y) + 0.02)))
+                if prev is not None:
+                    strips.faces.new((prev[0], prev[1], pair[1], pair[0]))
+                prev = pair
+    so = bm_to_obj('VineTilled', strips, tilled_mat, collection) if strips is not None else None
+    return out, so
+
+
 def scatter_herbs(n, region_fn, height_fn=None, mats=None, seed=0, collection=None, mode='cluster',
                   cluster_sigma=4.0, exclude_bboxes=None, avoid_fn=None, scale=(0.7, 1.4), grass_height=0.45,
                   kinds=('tuft', 'tuft', 'halfa', 'herb', 'dry'), name='Herb'):
@@ -3282,27 +3807,119 @@ def _waist_hooks(root):
     return wst
 
 
-STANCES = ('square', 'brace', 'stride')
+STANCES = ('square', 'brace', 'stride', 'rest')
+REST_STANCE_FRAC = 0.5    # make_person(stance='auto'): share of idle standing figures given 'rest'
+REST_KNEE = (0.15, 0.25)  # rad: free-knee bend of 'rest' (seeded per figure)
+REST_HIP_DROP = 0.008     # x s: the free-leg hip sinks (pelvis tilt ~3 deg over the 0.17*s hip width)
+REST_SHOULDER = 0.04      # rad: waist roll for the shoulder counter-tilt (weight-leg shoulder lower)
 
 
-def set_stance(root, stance='brace', side='L'):
-    """Static leg set-up for leaning figures. 'square' (both legs straight), 'brace' (front leg `side`
-    forward with the knee bent 0.3 rad, rear leg 0.25 rad back: hauling, pounding, pushing),
-    'stride' (a mid-step). Walkers get their legs from walk(), which overrides this."""
+def _stance_clear(root):
+    """Undo the extra (non-x) parts of a 'rest' stance: hip abduction, the free hip drop, waist roll."""
+    if not root.get('tk_rest_on'):
+        return
+    s = root.get('s', 1.0)
+    hips = [bpy.data.objects[n] for n in root['limbs'][:2]]
+    for h in hips:
+        h.rotation_euler.y = 0.0
+        if 'tk_hip_z' in h:
+            h.location.z = h['tk_hip_z']
+    wst = waist(root)
+    if wst is not None:
+        wst.rotation_euler.y = 0.0
+    root['tk_rest_on'] = 0
+
+
+def set_stance(root, stance='brace', side='L', knee=None):
+    """Static leg set-up. 'square' (both legs straight), 'brace' (front leg `side` forward with the knee
+    bent 0.3 rad, rear leg 0.25 rad back: hauling, pounding, pushing), 'stride' (a mid-step),
+    'rest' (pass 6, contrapposto for idle standing figures and statues): `side` is the WEIGHT leg,
+    straight and drawn 0.035 rad toward the midline; the free leg's thigh comes 0.36*knee forward and
+    0.05 rad out, its knee bends `knee` rad (default seeded in REST_KNEE = 0.15-0.25) so the foot is
+    drawn ~3 cm back onto its ball, its hip pivot sinks REST_HIP_DROP*s (pelvis tilt ~3 deg), and the
+    waist pivot rolls REST_SHOULDER (shoulders counter-tilt: the weight-leg shoulder is lower; this
+    hooks the torso and garments to the waist pivot, see set_lean). Walkers get their legs from walk(),
+    which clears 'rest' and overrides this. An explicit call cancels make_person's automatic stance."""
     i = _side_idx(side)
     hips = [bpy.data.objects[n] for n in root['limbs'][:2]]
     kns = [bpy.data.objects[n] for n in root.get('knees', [])]
     front, rear = (i, 1 - i)
     val = {'square': ((0.0, 0.0), (0.0, 0.0)), 'brace': ((-0.3, 0.3), (0.25, 0.04)),
            'stride': ((-0.32, 0.12), (0.28, 0.1))}
-    if stance not in val:
+    if stance not in val and stance != 'rest':
         raise ValueError('stance must be one of %s, not %r' % (', '.join(STANCES), stance))
+    _stance_clear(root)
+    root['stance'] = stance
+    root['tk_stance_done'] = 1
+    if stance == 'rest':
+        import zlib
+        s = root.get('s', 1.0)
+        if knee is None:
+            rr = random.Random(zlib.crc32(root.name.encode()) + 17)
+            knee = rr.uniform(*REST_KNEE)
+        w, f = i, 1 - i                       # weight leg, free leg
+        sw = -1.0 if w == 0 else 1.0          # +1: weight leg on +X ('R')
+        for h in hips:
+            if 'tk_hip_z' not in h:
+                h['tk_hip_z'] = h.location.z
+        _clear_rot_anim(hips[w]); hips[w].rotation_euler = (0.0, sw * 0.035, 0.0)
+        _clear_rot_anim(hips[f]); hips[f].rotation_euler = (-0.36 * knee, sw * 0.05, 0.0)
+        hips[f].location.z = hips[f]['tk_hip_z'] - REST_HIP_DROP * s
+        if kns:
+            _clear_rot_anim(kns[w]); kns[w].rotation_euler.x = 0.0
+            _clear_rot_anim(kns[f]); kns[f].rotation_euler.x = knee
+        wst = _waist_hooks(root)
+        if wst is not None:
+            wst.rotation_euler.y = sw * REST_SHOULDER
+        root['tk_rest_on'] = 1
+        return root
     (hf, kf), (hr, kr) = val[stance]
     for leg, (h_, k_) in ((front, (hf, kf)), (rear, (hr, kr))):
         _clear_rot_anim(hips[leg]); hips[leg].rotation_euler.x = h_
         if kns:
             _clear_rot_anim(kns[leg]); kns[leg].rotation_euler.x = k_
     return root
+
+
+def _legs_free(root):
+    """True if no hip / knee pivot of the figure is animated or posed (scene-posed legs are left alone)."""
+    for nm in list(root['limbs'][:2]) + list(root.get('knees', [])):
+        ob = bpy.data.objects.get(nm)
+        if ob is None:
+            return False
+        if ob.animation_data and ob.animation_data.action and \
+                any(fc.data_path in ('rotation_euler', 'location') for fc in fcurves_of(ob)):
+            return False
+        if any(abs(a) > 1e-4 for a in ob.rotation_euler):
+            return False
+    return True
+
+
+def apply_auto_stance(root):
+    """Apply make_person's pending automatic stance (stance='auto') if the figure is still an idle
+    standing figure: never walked, no explicit set_stance / set_lean / hold(stance=...), and no
+    animated or scene-posed hip or knee. Called by bake_person, person_instance and render_shot
+    (so scenes need not call it); idempotent."""
+    st = root.get('tk_stance_auto')
+    if not st or root.get('tk_stance_done') or root.get('tk_walking') or root.get('waist_lean'):
+        return False
+    root['tk_stance_done'] = 1
+    if st != 'rest' or 'limbs' not in root or not _legs_free(root):
+        return False
+    set_stance(root, 'rest', root.get('tk_stance_side', 'L'))
+    root['stance_auto_applied'] = 1
+    return True
+
+
+def apply_auto_stances():
+    """apply_auto_stance on every make_person root in the file (render_shot calls this)."""
+    n = 0
+    for o in list(bpy.data.objects):
+        if o.type == 'EMPTY' and o.get('tk_stance_auto') and not o.get('tk_stance_done'):
+            n += bool(apply_auto_stance(o))
+    if n:
+        print('auto stance: %d idle figures in contrapposto' % n)
+    return n
 
 
 def set_lean(root, deg, stance=None, side='L'):
@@ -3316,6 +3933,7 @@ def set_lean(root, deg, stance=None, side='L'):
         return None
     wst.rotation_euler.x = math.radians(deg)
     root['waist_lean'] = math.radians(deg)
+    root['tk_stance_done'] = 1            # leaning workers keep their legs (no automatic 'rest')
     if stance:
         set_stance(root, stance, side)
     return wst
@@ -3323,12 +3941,152 @@ def set_lean(root, deg, stance=None, side='L'):
 
 HAIRLINE_Z = 1.665   # x s: hair in front of the head below this is cut away so the face shows
 
+DRAPE_RIDGES = (4, 6)              # pass 6: vertical fold ridges per long garment
+DRAPE_DEPTH = (0.006, 0.014)       # x s: ridge depth (full at the hem, ~30 % at the top)
+DRAPE_SEGS = 40                    # ring resolution of draped garments (was 20 / 28)
+DRAPE_RING_DZ = 0.1                # x s: max ring spacing of draped garments
+
+
+def _drape_rings(bm, rings, s, rnd, front=-math.pi / 2, depth=DRAPE_DEPTH, n_ridges=DRAPE_RIDGES, diag=2,
+                 knot=None, t0=0.0, hem_dip=0.03, swag=0.014, flare=0.0, roll_hem=0.006, roll_top=0.0,
+                 closed=True, centre=(0.0, 0.0), zmap=None):
+    """Pass 6 cloth: displace a ring-built garment (rings top -> bottom, lists of BMVerts) into folds.
+    - n_ridges vertical ridges of random depth (depth, x s) and width, deepening toward the hem;
+    - `diag` diagonal folds that run from the hem up toward `knot` (an angle; default the front at the
+      belt), i.e. cloth pulled toward the belt / the shoulder of a mantle;
+    - each ridge has shallow troughs beside it, so the surface undulates instead of carrying bumps;
+    - a curved hem: dips hem_dip*s at the centre front, swags (+-swag*s) and drops a little more under
+      each ridge (scalloped edge); flare widens the lower garment (x t^2);
+    - roll_hem / roll_top: radius (x s) of a rolled edge tube along the bottom / top ring (0 = none).
+    t (0 at the top ring, 1 at the hem) starts the folds at t0 (e.g. the belt). zmap(th) optional:
+    extra hem height offset. Returns the per-vertex outward displacement list (for callers)."""
+    nr = len(rings)
+    if nr < 2:
+        return
+    cx, cy = centre
+    ph = rnd.uniform(0, 2 * math.pi)
+    ridges = []
+    for _ in range(rnd.randint(*n_ridges)):
+        ridges.append((rnd.uniform(-math.pi, math.pi), rnd.uniform(0.11, 0.17), rnd.uniform(*depth),
+                       rnd.uniform(-0.18, 0.18), None))
+    kn = front + 0.15 if knot is None else knot
+    for k in range(diag):
+        side = -1 if k % 2 == 0 else 1
+        c_hem = front + side * rnd.uniform(0.55, 1.0)
+        ridges.append((c_hem, rnd.uniform(0.12, 0.18), rnd.uniform(depth[0] + 0.3 * (depth[1] - depth[0]), depth[1]),
+                       0.0, kn))
+
+    def field(th, t):
+        f = 0.0
+        for c, w, a, sl, kt in ridges:
+            if kt is None:
+                cc = c + sl * (1.0 - t)
+            else:
+                cc = c + math.atan2(math.sin(kt - c), math.cos(kt - c)) * (1.0 - t) ** 1.5
+            d = math.atan2(math.sin(th - cc), math.cos(th - cc))
+            f += a * (math.exp(-(d / w) ** 2) - 0.35 * math.exp(-(d / (2.6 * w)) ** 2))
+        return f
+    bottom = []; top = []
+    for j, ring in enumerate(rings):
+        tr = j / (nr - 1)
+        t = max(0.0, (tr - t0) / max(1e-6, 1.0 - t0))
+        k_ = 0.3 + 0.7 * t ** 0.7 if tr >= t0 else 0.3 * (1.0 - (t0 - tr) / max(t0, 1e-6)) ** 0.5
+        for v in ring:
+            x, y = v.co.x - cx, v.co.y - cy
+            r = math.hypot(x, y)
+            if r < 1e-6:
+                continue
+            th = math.atan2(y, x)
+            f = field(th, t) * k_ * s
+            g = 1.0 + flare * t * t
+            v.co.x = cx + x * g + x / r * f
+            v.co.y = cy + y * g + y / r * f
+            if tr > 0.72:
+                u = (tr - 0.72) / 0.28
+                df = math.atan2(math.sin(th - front), math.cos(th - front))
+                dz = -hem_dip * s * math.exp(-(df / 0.85) ** 2)
+                dz += swag * s * (math.sin(5 * th + ph) + 0.5 * math.sin(11 * th + 2 * ph))
+                dz -= 0.9 * max(0.0, f)
+                if zmap is not None:
+                    dz += zmap(th) * s
+                v.co.z += dz * u * u
+        if j == nr - 1:
+            bottom = [v.co.copy() for v in ring]
+        if j == 0:
+            top = [v.co.copy() for v in ring]
+    for pts, rr in ((bottom, roll_hem), (top, roll_top)):
+        if rr and len(pts) > 3:
+            out = []
+            for c in pts:
+                x, y = c.x - cx, c.y - cy
+                r = max(math.hypot(x, y), 1e-6)
+                out.append((c.x + x / r * rr * s * 0.6, c.y + y / r * rr * s * 0.6, c.z + (rr * s * 0.3 if pts is bottom else -rr * s * 0.3)))
+            if closed:
+                out.append(out[0])
+            _ptube(bm, out, [rr * s] * len(out), 4)
+
+
+def _mantle_end_bm(s, rnd, fw=1.0, hipw=1.0, ease=0.034):
+    """Pass 6 himation end thrown over the left shoulder (+X): an open shell laid OVER the wrapped mantle
+    round the left arm and side (it follows the body radius + the wrap's ease and arm bulge + 1.2 cm),
+    130 deg wide at the shoulder narrowing to 80 deg at the hem, curving in over the shoulder top,
+    hanging to ~0.6*s with longer zigzag corners front and back, with 3-4 deep vertical folds
+    (0.004 -> 0.03*s) that widen toward the hem (port of scene 07's _zeus_himation). Returns a bmesh."""
+    bm = bmesh.new()
+    nu, nv = 17, 15
+    ph = rnd.uniform(0, 6.3)
+    nf = rnd.choice((3, 3.5, 4))
+    rows = []
+    for j in range(nv):
+        v = j / (nv - 1)
+        span = math.radians(65) * (1.0 - 0.38 * v)
+        row = []
+        for i in range(nu):
+            u = i / (nu - 1)
+            a = (u - 0.5) * 2 * span
+            top = 1.48 - 0.2 * abs(2 * u - 1) ** 1.5
+            bot = 0.62 - 0.14 * abs(2 * u - 1) ** 2 + 0.025 * math.sin(7 * u + ph)
+            z = top - (top - bot) * v
+            rx, ry = _body_r(min(z, 1.43), fw, hipw)
+            c = max(0.0, math.cos(a))
+            k = smoothstep(0.95, 1.2, z) * (1.0 - smoothstep(1.4, 1.47, z))
+            rx += ease + 0.085 * c * c * k + 0.012 + 0.07 * v * v * 0.3
+            ry += ease + 0.02 * c * k + 0.012
+            fold = abs(math.sin(math.pi * nf * u + 0.3 * math.sin(ph + 3 * u))) ** 0.7 * (0.004 + 0.03 * v ** 0.8)
+            fold -= 0.008 * v
+            row.append(bm.verts.new(((rx + fold) * math.cos(a) * s, (ry + fold) * math.sin(a) * s, z * s)))
+        rows.append(row)
+    # over the shoulder: pull the top row in and up onto the shoulder
+    for vtx in rows[0]:
+        vtx.co.x *= 0.86; vtx.co.z += 0.012 * s
+    for j in range(nv - 1):
+        for i in range(nu - 1):
+            bm.faces.new((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def _interp_profile(profile, dz):
+    """Insert rings into a shell profile [(z, rx, ry[, yo])] so no gap exceeds dz (unscaled z)."""
+    out = []
+    for a, b in zip(profile, profile[1:]):
+        a4 = tuple(a) + (0.0,) * (4 - len(a)); b4 = tuple(b) + (0.0,) * (4 - len(b))
+        n = max(1, int(math.ceil(abs(a4[0] - b4[0]) / dz)))
+        for i in range(n):
+            t = i / n
+            out.append(tuple(a4[k] * (1 - t) + b4[k] * t for k in range(4)))
+    last = tuple(profile[-1]) + (0.0,) * (4 - len(profile[-1]))
+    out.append(last)
+    return out
+
+
 
 def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8DA', cloth2=None,
                 hair='#1A1410', headgear=None, headgear_color=None, female=False, mats_cache=None,
                 collection=None, beard=None, seed=0, cloak_color=None, collar_color=None, belt_color=None,
                 hair_style=None, sandals=False, pose=None, hands=True, head_shawl=None,
-                shawl_color=None, fringe_color=None, sandal_color='#3A2A1C', helmet_style=None):
+                shawl_color=None, fringe_color=None, sandal_color='#3A2A1C', helmet_style=None,
+                stance='auto', drape=True):
     """Articulated figure (front = -Y). Returns a root empty; children: body meshes and limb pivots.
 
     Hierarchy: root -> hip pivots (name_hipPL/R; thigh) -> knee pivots (name_kneeL/R; shin, foot, sandal)
@@ -3368,6 +4126,15 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     pose: None/'arms_down' | 'arm_forward' | 'hand_on_hip' | 'raised' | 'greet' (static pose, set
           before bake_person, using the 'L' arm = anatomical right; set_pose(root, pose, side) for the
           other arm; walk() replaces these arm poses with its swing).
+    stance (pass 6): 'auto' (default) = a seeded REST_STANCE_FRAC (50 %) of figures get the 'rest'
+          contrapposto (set_stance), the rest stand 'square'. It is applied lazily (bake_person,
+          person_instance, render_shot) and only if the figure is still idle: walk(), set_lean(),
+          set_stance(), hold(stance=...) or scene-animated / scene-posed hips or knees cancel it.
+          'rest' / 'square' / 'brace' / 'stride' apply that stance now; None = square, no automatic stance.
+    drape (pass 6): True (default) gives long garments (chiton, himation, robe, babylonian, long_kilt,
+          sheath, the cloth2 mantle) fold ridges, belt-pulled diagonal folds, a curved hem with a front
+          dip and swags, and a rolled edge (see _drape_rings); the cloth2 mantle becomes a himation
+          shell falling over the left shoulder and arm. False = the r5 garments.
     """
     rnd = random.Random(seed)
     s = height / 1.7
@@ -3626,12 +4393,17 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
                               matrix=Matrix.Translation((0, 0.0, 1.42 * s)), cap_ends=False)
         add(bmc, cc, '_collar')
 
-    def shell(profile, mt, wob=0.03, rot=(0, 0, 0)):
-        """profile: list of (z, rx, ry, y_offset) from top to bottom; open tube with slight folds."""
+    def shell(profile, mt, wob=0.03, rot=(0, 0, 0), dr=None):
+        """profile: list of (z, rx, ry, y_offset) from top to bottom; open tube with slight folds.
+        dr: pass-6 drape kwargs for _drape_rings (+ 'belt': unscaled z where the folds start)."""
         bmg = bmesh.new()
         segs = 20
         rings = []
         ph = rnd.random() * 6
+        if dr is not None:
+            profile = _interp_profile(profile, DRAPE_RING_DZ)
+            segs = DRAPE_SEGS
+            wob *= 0.4
         for j, pr in enumerate(profile):
             zz, rx, ry = pr[0] * s, pr[1] * s, pr[2] * s
             yo = (pr[3] if len(pr) > 3 else 0) * s
@@ -3645,13 +4417,26 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         for i in range(len(rings) - 1):
             for k in range(segs):
                 bmg.faces.new((rings[i][k], rings[i][(k + 1) % segs], rings[i + 1][(k + 1) % segs], rings[i + 1][k]))
+        if dr is not None:
+            dr = dict(dr)
+            belt = dr.pop('belt', None)
+            t0 = 0.0
+            if belt is not None:
+                zs = [pr[0] for pr in profile]
+                j0 = next((j for j, z in enumerate(zs) if z <= belt), 0)
+                t0 = j0 / max(1, len(zs) - 1)
+            _drape_rings(bmg, rings, s, random.Random(seed * 31 + len(parts)), t0=t0,
+                         centre=(0.0, (profile[-1][3] if len(profile[-1]) > 3 else 0.0) * s), **dr)
         o = bm_to_obj(name + '_g', bmg, mt, collection, smooth=True)
+        if dr is not None:
+            o['tk_drape'] = 1
         sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.008
         o.rotation_euler = rot
         o.parent = root; parts.append(o)
         return o
 
-    def wrap(top, bot, nr, mt, ease=0.012, wob=0.03, extra=None, skip=None, segs=28, thick=0.008, suffix='_g'):
+    def wrap(top, bot, nr, mt, ease=0.012, wob=0.03, extra=None, skip=None, segs=28, thick=0.008, suffix='_g',
+             post=None):
         """Profile-ring garment whose ring heights vary with theta (cos(theta)=+1 at +X = figure's left).
         top/bot: theta -> unscaled z of the upper/lower edge; rings interpolate between them and hug
         the body radius at each vertex height. extra(theta, z) -> (drx, dry); skip(theta, z) -> drop face."""
@@ -3678,6 +4463,8 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
                     if skip(thm, zm):
                         continue
                 bmg.faces.new(q)
+        if post is not None:
+            post(bmg, rings)
         o = add(bmg, mt, suffix)
         sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = thick * s
         return o
@@ -3696,11 +4483,14 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         shell([(1.0, 0.13, 0.1), (0.9, 0.14, 0.105), (0.82, 0.13, 0.1)], m_cloth)
     elif garment == 'long_kilt':
         skirts.append(shell([(1.1, 0.125, 0.095), (0.95, 0.155, 0.12), (0.6, 0.175, 0.145, -0.02), (0.22, 0.19, 0.16, -0.03)],
-                            m_cloth).name)
+                            m_cloth, dr=dict(belt=1.0, n_ridges=(5, 7), diag=1, hem_dip=0.015, swag=0.008,
+                                             roll_hem=0.005) if drape else None).name)
         hem = 0.22
     elif garment == 'sheath':      # Egyptian women's sheath dress with straps
         skirts.append(shell([(1.36, 0.135, 0.105), (1.25, 0.14, 0.11), (1.08, 0.12, 0.095), (0.92, 0.15 * hipw, 0.11),
-                             (0.5, 0.15, 0.12), (0.1, 0.15, 0.12)], m_cloth, wob=0.015).name)
+                             (0.5, 0.15, 0.12), (0.1, 0.15, 0.12)], m_cloth, wob=0.015,
+                            dr=dict(belt=0.92, depth=(0.003, 0.007), n_ridges=(3, 5), diag=0, hem_dip=0.01, swag=0.006,
+                                    roll_hem=0.004) if drape else None).name)
         hem = 0.1
     elif garment == 'exomis':
         # pinned on the left shoulder (+X); the top edge runs diagonally under the right arm (-X),
@@ -3721,7 +4511,12 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             prof += [(0.3, 0.205, 0.165), (bot, 0.24, 0.19)]     # wider hem: room for the stride
         else:
             prof[-1] = (0.55, 0.18, 0.14)
-        skirts.append(shell(prof, m_cloth).name)
+        dr_ = None
+        if drape:
+            dr_ = dict(belt=1.08, diag=1 if garment == 'babylonian' else 2,
+                       hem_dip=0.02 if garment == 'tunic' else 0.03,
+                       depth=(0.005, 0.011) if garment == 'tunic' else DRAPE_DEPTH, flare=0.04)
+        skirts.append(shell(prof, m_cloth, dr=dr_).name)
         hem = min(hem, bot)
         if garment == 'babylonian':
             shc = shawl_color or ('#8E2F25' if cloth.upper() == '#C79A3A' else '#C79A3A')
@@ -3758,8 +4553,29 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             c = max(0.0, math.cos(th))
             k = smoothstep(0.95, 1.2, z) * (1.0 - smoothstep(1.4, 1.47, z))
             return 0.085 * c * c * k, 0.02 * c * k
-        skirts.append(wrap(lambda th: 1.3 + 0.165 * math.cos(th) + 0.02 * math.sin(th), lambda th: 0.4 + 0.06 * math.cos(th),
-                           10, c2, ease=0.032, wob=0.05, extra=m_extra, thick=0.01, suffix='_mantle').name)
+        if not drape:
+            skirts.append(wrap(lambda th: 1.3 + 0.165 * math.cos(th) + 0.02 * math.sin(th),
+                               lambda th: 0.4 + 0.06 * math.cos(th),
+                               10, c2, ease=0.032, wob=0.05, extra=m_extra, thick=0.01, suffix='_mantle').name)
+        else:
+            # pass 6 himation: denser wrap with folds that fan from the left shoulder (+X) across the front
+            # (catenary diagonals), vertical folds behind, a flared, curved and scalloped hem and a rolled
+            # upper edge; plus the end of the mantle thrown over the left shoulder, hanging round the arm
+            # front and back with zigzag corners (no flat trapezoid board).
+            def m_post(bmg, rings):
+                _drape_rings(bmg, rings, s, random.Random(seed * 37 + 5), front=-math.pi / 2,
+                             depth=(0.01, 0.022), n_ridges=(4, 6), diag=3, knot=0.25, hem_dip=0.035, swag=0.016,
+                             flare=0.07, roll_hem=0.0, roll_top=0.016)
+            skirts.append(wrap(lambda th: 1.3 + 0.165 * math.cos(th) + 0.02 * math.sin(th),
+                               lambda th: 0.4 + 0.06 * math.cos(th),
+                               14, c2, ease=0.034, wob=0.02, extra=m_extra, thick=0.01, suffix='_mantle',
+                               segs=DRAPE_SEGS + 4, post=m_post))
+            skirts[-1]['tk_drape'] = 1
+            skirts[-1] = skirts[-1].name
+            o_end = add(_mantle_end_bm(s, random.Random(seed * 41 + 3), fw, hipw), c2, '_mantle_end')
+            sol = o_end.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.012 * s; sol.use_rim = True
+            skirts.append(o_end.name)
+            root['mantle_arm'] = 'R'
         hem = min(hem, 0.34)
     if head_shawl:
         m_hs = M('veil', head_shawl, 0.88, var=0.06, var_scale=25, translucent=0.08)
@@ -3886,6 +4702,12 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
                 ob.parent = wst; ob.location = -wz
     if pose and pose != 'arms_down':
         set_pose(root, pose)
+    if stance == 'auto':
+        sr = random.Random(seed * 131 + 7)
+        root['tk_stance_auto'] = 'rest' if sr.random() < REST_STANCE_FRAC else 'square'
+        root['tk_stance_side'] = sr.choice(('L', 'R'))
+    elif stance:
+        set_stance(root, stance, random.Random(seed * 131 + 7).choice(('L', 'R')) if stance == 'rest' else 'L')
     return root
 
 
@@ -4110,6 +4932,9 @@ def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_de
     to the knee pivots, weight up to HEM_HOOK_WEIGHT at the hem) so the cloth follows the legs."""
     import zlib
     rng = random.Random(seed if seed is not None else zlib.crc32(root.name.encode()))
+    root['tk_walking'] = 1
+    if root.get('tk_rest_on'):                # walkers never keep a contrapposto
+        _stance_clear(root)
     long_hem = root.get('hem', 9.0) < 0.3
     cadence = 1.0
     if long_hem and not idle:
@@ -4169,6 +4994,8 @@ def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_de
                 md = fc.modifiers.new('FNGENERATOR')
                 md.function_type = 'SIN'
                 amp = math.radians(stride_deg if i < 2 else arm_deg)
+                if i == 3 and root.get('mantle_arm') == 'R':
+                    amp *= 0.35                  # the arm wrapped in the himation end swings little
                 md.amplitude = amp
                 md.phase_multiplier = freq
                 md.phase_offset = off
@@ -4194,7 +5021,9 @@ def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_de
 
 
 def person_instance(template_root, loc, rot_z=0.0, collection=None):
-    """Static copy of a person (linked data), e.g. for crowds standing still."""
+    """Static copy of a person (linked data), e.g. for crowds standing still. The template's pending
+    automatic stance is applied first (see make_person stance='auto')."""
+    apply_auto_stance(template_root)
     root = bpy.data.objects.new(template_root.name + '_i', None); link(root, collection)
     root.location = loc; root.rotation_euler = (0, 0, rot_z)
     cmap = {}
@@ -4223,7 +5052,9 @@ def person_instance(template_root, loc, rot_z=0.0, collection=None):
 
 
 def bake_person(root, name=None):
-    """Freeze a figure (and any held props) into a single mesh object (fast to instance in crowds)."""
+    """Freeze a figure (and any held props) into a single mesh object (fast to instance in crowds).
+    A pending automatic stance (make_person stance='auto') is applied first."""
+    apply_auto_stance(root)
     objs = []
     def walk_tree(o):
         for ch in o.children:
@@ -4274,8 +5105,9 @@ BIRD_SPECIES = {
                              legs='#D8B030'), tip_frac=0.28, rear_dark=False),
     'gull': dict(span=1.4, speed=12.0, flap_hz=2.8, amp=28, body=(0.15, 0.06, 0.065), neck=('short', 0.05, 0.05),
                  head=0.045, bill=(0.055, 0.012, 0.2), tail=('short', 0.1), legs=0.0,
-                 wing=dict(root=0.17, wrist=0.15, tip=0.05, wpos=0.45, sweep=0.12, fingers=0),
-                 colors=dict(body='#F4F3EF', wing='#9EA4AA', tip='#151515', bill='#E3C33A', legs='#E3C33A'),
+                 wing=dict(root=0.13, wrist=0.12, tip=0.03, wpos=0.45, sweep=0.18, fingers=0),
+                 colors=dict(body='#F4F3EF', wing='#9EA4AA', under='#EEEEEA', tip='#151515', bill='#E3C33A',
+                             legs='#E3C33A'),
                  tip_frac=0.2, rear_dark=False),
     'dove': dict(span=0.66, speed=17.0, flap_hz=5.5, amp=45, body=(0.2, 0.08, 0.085), neck=('short', 0.05, 0.07),
                  head=0.06, bill=(0.03, 0.01, 0.2), tail=('fan', 0.2), legs=0.0,
@@ -4360,6 +5192,10 @@ def make_bird(name, span=1.0, color='#2A2622', mat_=None, collection=None, speci
         M = {k: mat_ for k in C}
     else:
         M = {k: _bird_mat(v) for k, v in C.items()}
+        if col.get('under'):          # pass 6: pale underwing (gull: #EEEEEA below, #9EA4AA above)
+            # wing polygons face down (front face = underside), so the base is the under colour and
+            # the back faces (seen from above) take the upper wing colour
+            M['wing'] = leaf_two_tone(_bird_mat(col['under']), C['wing'], 1.0)
     order = ['body', 'head', 'neck', 'bill', 'legs', 'wing', 'tip']
     mats_list = [M[k] for k in order]
     MI = {k: i for i, k in enumerate(order)}
@@ -5729,6 +6565,120 @@ def skeleton_statue(name, joints, bones, radii, mat, subdiv=2, collection=None, 
 # rendering helpers
 # ----------------------------------------------------------------------------
 
+def _eval_world_verts(ob, dg):
+    ev = ob.evaluated_get(dg)
+    try:
+        me = ev.to_mesh()
+    except Exception:
+        return np.zeros((0, 3))
+    n = len(me.vertices)
+    co = np.empty(n * 3, dtype=np.float64); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    ev.to_mesh_clear()
+    M = np.array(ob.matrix_world)
+    return (M @ np.c_[co, np.ones(n)].T).T[:, :3]
+
+
+def assert_contact(objs, ground, tol=0.02, frame=None, quiet=False, low_frac=0.02, max_check=64):
+    """Pass 6 debug check: report objects floating above or sunk into the ground by more than tol (m).
+    objs: an object, a list of objects, a collection, or a make_person root (its meshes are checked
+    together); ground: a mesh object (ray-cast straight down), a height_fn(X, Y) -> Z (arrays), or a
+    constant z. For each object the lowest `low_frac` of its evaluated world vertices (at `frame`) are
+    compared with the ground below them: gap = the smallest clearance (> tol: FLOATING), depth = the
+    deepest penetration (> tol: SUNK). Prints one line per offender; returns [(name, gap, depth)] for
+    all checked objects (no exception: it is a debugging aid). E.g. after build:
+        W.assert_contact(bpy.data.collections['Props'], terrain_hfn, tol=0.03)"""
+    sc = bpy.context.scene
+    keep = sc.frame_current
+    if frame is not None:
+        sc.frame_set(frame)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    if isinstance(objs, bpy.types.Collection):
+        objs = list(objs.all_objects)
+    elif isinstance(objs, bpy.types.Object):
+        objs = [objs]
+    groups = []
+    for o in objs:
+        if o.type == 'EMPTY' and o.children:
+            ms = [c for c in o.children_recursive if c.type == 'MESH' and not c.hide_render]
+            if ms:
+                groups.append((o.name, ms))
+        elif o.type == 'MESH' and not o.hide_render:
+            groups.append((o.name, [o]))
+    if callable(ground):
+        def gz(P):
+            return np.asarray(ground(P[:, 0], P[:, 1]), dtype=np.float64)
+    elif isinstance(ground, (int, float)):
+        def gz(P):
+            return np.full(len(P), float(ground))
+    else:
+        gev = ground.evaluated_get(dg)
+        Mi = ground.matrix_world.inverted()
+        Mw = ground.matrix_world
+
+        def gz(P):
+            out = np.full(len(P), np.nan)
+            for i, p in enumerate(P):
+                o_ = Mi @ Vector((p[0], p[1], p[2] + 1000.0))
+                d_ = (Mi.to_3x3() @ Vector((0, 0, -1))).normalized()
+                hit, loc, _, _ = gev.ray_cast(o_, d_)
+                if hit:
+                    out[i] = (Mw @ loc).z
+            return out
+    res = []
+    for nm, ms in groups:
+        V = np.concatenate([_eval_world_verts(m, dg) for m in ms]) if ms else np.zeros((0, 3))
+        if len(V) == 0:
+            continue
+        k = max(1, min(max_check, int(len(V) * low_frac)))
+        low = V[np.argsort(V[:, 2])[:k]]
+        g = gz(low)
+        ok_ = ~np.isnan(g)
+        if not ok_.any():
+            continue
+        d = low[ok_, 2] - g[ok_]
+        gap, depth = float(d.min()), float(max(0.0, -d.min()))
+        res.append((nm, gap, depth))
+        if not quiet:
+            if gap > tol:
+                print('CONTACT FLOATING %s: %.3f m above the ground' % (nm, gap))
+            elif depth > tol:
+                print('CONTACT SUNK %s: %.3f m into the ground' % (nm, depth))
+    if frame is not None:
+        sc.frame_set(keep)
+    return res
+
+
+def assert_near(tool, target, dist=0.15, frame=None, quiet=False):
+    """Pass 6 debug check for working figures: is the nearest vertex of `tool` (mallet head, hoe blade,
+    rope end) within `dist` m of `target` (an object: nearest evaluated vertex; or a point)? Prints a
+    TOOL FAR line if not; returns the distance."""
+    sc = bpy.context.scene
+    keep = sc.frame_current
+    if frame is not None:
+        sc.frame_set(frame)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    A = _eval_world_verts(tool, dg)
+    if isinstance(target, bpy.types.Object):
+        B = _eval_world_verts(target, dg)
+    else:
+        B = np.array([tuple(target)], dtype=np.float64)
+    if len(A) > 4000:
+        A = A[np.random.default_rng(0).choice(len(A), 4000, replace=False)]
+    if len(B) > 4000:
+        B = B[np.random.default_rng(1).choice(len(B), 4000, replace=False)]
+    dmin = float('inf')
+    for i in range(0, len(A), 500):
+        D = np.linalg.norm(A[i:i + 500, None, :] - B[None, :, :], axis=2)
+        dmin = min(dmin, float(D.min()))
+    if not quiet and dmin > dist:
+        print('TOOL FAR %s: %.3f m from %s' % (tool.name, dmin, getattr(target, 'name', str(target))))
+    if frame is not None:
+        sc.frame_set(keep)
+    return dmin
+
+
 HEM_HOOK_MAX_DIST = 35.0   # m: beyond this the hem follow is sub-pixel, so the hook is switched off
 
 
@@ -5765,6 +6715,7 @@ def render_shot(cam, f0, f1, outdir, step=1, frames=None):
     sc.camera = cam
     fog_near_ground_keyed(cam, f0, f1)                     # near-ground far ramp keyed to the camera height
     _aureole_comp_update()                                 # aureole vs. this shot's sky_bg / sun disc
+    apply_auto_stances()                                   # idle make_person figures: 'rest' / 'square'
     _cull_hem_hooks(cam, f0, f1)                           # knee hooks only where the hem can be seen
     sc.frame_start = f0
     sc.frame_end = f1
