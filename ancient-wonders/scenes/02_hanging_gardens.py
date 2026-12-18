@@ -27,6 +27,7 @@ from wonders import Vector, Matrix
 
 SUN_ELEV, SUN_AZ = 12.0, 280.0
 RENDER = dict(exposure=0.0)
+GAL_E = (160.0, 35.0, 30.0)     # r6: gallery fill cards ArchSky / ArchSkyB / ArchSkyC (W); r5 300 / 140 / 110
 # subjects for lib/motion_check.py (flags crops > 10 %)
 SUBJECTS = {'terrace': ['Courtier_wrap', 'Lady_wrap', 'Courtier_hair', 'Lady_headshawl'],   # upper bodies
             # r5: GardenBlock is a render-hidden box proxy of the terraced block (tiers + crowns, z 0-32)
@@ -201,12 +202,27 @@ def arcade_face(axis, u0, u1, vf, s, z0, gal_lo, gal_hi, para_gaps=(), key='bric
     # gallery: segmental vault + slab over it
     R = (GAL ** 2 / 4 + VAULT_RISE ** 2) / (2 * VAULT_RISE)
     prof = []
-    NV = 10
+    NV = 16
     for k in range(NV + 1):
         w = GAL * k / NV
         z = z0 + VAULT_SPRING + math.sqrt(max(0, R * R - (w - GAL / 2) ** 2)) - (R - VAULT_RISE)
         prof.append((vi - s * w, z))
-    add_quads('vault', [[P(gal_lo, v, z) for v, z in prof], [P(gal_hi, v, z) for v, z in prof]])
+    # r6 (light review): the brick courses are procedural in object Z. On the flat crown of a segmental
+    # vault Z hardly changes, so the middle 1.1 m of every vault fell inside ONE course: a smooth band with
+    # two hard joint lines along its edges (the "dark slot" along the crown in shot 4). Each vault vertex
+    # now carries 'arcz' = spring height + arc length along the profile, and the vault material reads
+    # its courses from it (see fix_vault_courses), so the courses follow the curve evenly to the crown.
+    bm = bm_of('vault')
+    lay = bm.verts.layers.float.get('arcz') or bm.verts.layers.float.new('arcz')
+    arc = [0.0]
+    for (v0_, z0_), (v1_, z1_) in zip(prof, prof[1:]):
+        arc.append(arc[-1] + math.hypot(v1_ - v0_, z1_ - z0_))
+    ra = [bm.verts.new(P(gal_lo, v, z)) for v, z in prof]
+    rb = [bm.verts.new(P(gal_hi, v, z)) for v, z in prof]
+    for k in range(len(prof)):
+        ra[k][lay] = rb[k][lay] = z0 + VAULT_SPRING + arc[k]
+    for k in range(len(prof) - 1):
+        bm.faces.new((ra[k], ra[k + 1], rb[k + 1], rb[k]))
     box_uv(gal_lo, gal_hi, vi, vb, z0 + VAULT_SPRING + VAULT_RISE, z0 + H)
     # cornice band and parapet (with optional gaps)
     box_uv(u0, u1, vf + s * 0.18, vf - s * 0.6, z0 + H - 0.35, z0 + H)
@@ -224,6 +240,22 @@ def arcade_face(axis, u0, u1, vf, s, z0, gal_lo, gal_hi, para_gaps=(), key='bric
         box_uv(a, b, vf, vf - s * PARA_T, z0 + H, z0 + H + PARA_H)
         box_uv(a, b, vf + s * 0.08, vf - s * (PARA_T + 0.08), z0 + H + PARA_H, z0 + H + PARA_H + 0.12, 'coping')
     return cs
+
+
+def fix_vault_courses(vmat):
+    """r6: route the vault material's course pattern through the 'arcz' attribute (arc length) instead
+    of object Z (see arcade_face)."""
+    nt = vmat.node_tree
+    att = nt.nodes.new('ShaderNodeAttribute'); att.attribute_name = 'arcz'; att.attribute_type = 'GEOMETRY'
+    n = 0
+    for nd in nt.nodes:
+        if nd.type == 'SEPXYZ':
+            for lk in list(nd.outputs['Z'].links):
+                to = lk.to_socket
+                nt.links.remove(lk)
+                nt.links.new(att.outputs['Fac'], to)
+                n += 1
+    return n
 
 
 def build_terraces():
@@ -256,13 +288,16 @@ def build_terraces():
             sn = (xn, EAST, yn, y_s - PARA_T, zt)
             ss = (xn, EAST, ylo, -yn, zt)
             for (a, b, c, d, z) in (sw, sn, ss):
-                add_box('soil', a, b, c, d, z - 0.35, z + 0.04)
+                # r6 (light review): the soil slab started 0.35 m down (z0 + 4.25), BELOW the gallery vault
+                # crown (z0 + 4.3), so its dark underside poked through the crown of every gallery: the
+                # hard-edged "slot" along the vault in shot 4. It now starts above the vault slab.
+                add_box('soil', a, b, c, d, z - 0.25, z + 0.04)
             strips.append(dict(tier=i, side='W', rect=sw, back=('x', xn)))
             strips.append(dict(tier=i, side='N', rect=sn, back=('y', yn)))
             strips.append(dict(tier=i, side='S', rect=ss, back=('y', -yn)))
         else:
             r = (x_w + PARA_T, EAST, -(y_s - PARA_T), y_s - PARA_T, zt)
-            add_box('soil', r[0], r[1], r[2], r[3], zt - 0.35, zt + 0.04)
+            add_box('soil', r[0], r[1], r[2], r[3], zt - 0.25, zt + 0.04)     # r6: clear of the vault crown
             strips.append(dict(tier=i, side='T', rect=r, back=None))
     # podium plinth / pavement around the foot
     add_box('pave', -HALF - 3, EAST, -HALF - 3, HALF + 3, -0.3, 0.06)
@@ -390,12 +425,12 @@ def vitis_outline(seed=0, nv=150, tooth=0.075, wl=1.1):
     for s in (-1, 1):
         lobes.append((s * jit(0.85), jit(0.86), 0.36))
         lobes.append((s * jit(1.8), jit(0.64), 0.32))
-    base = 0.46   # depth of the sinuses between lobes
+    base = 0.62   # r6 (nature): side sinuses shallower (were 0.46: deeply cut, read as maple)
     def body(ph):
         r = base
         for (a, L, w) in lobes:
             d = (ph - a + math.pi) % (2 * math.pi) - math.pi
-            r = max(r, base + (L - base) * max(0.0, 1 - abs(d) / (w * 1.45)) ** 1.15)
+            r = max(r, base + (L - base) * max(0.0, 1 - (abs(d) / (w * 1.5)) ** 1.7))   # r6: rounded lobe tips (were acuminate)
         # deep open petiolar sinus at the base (ph = +-pi)
         dd = math.pi - abs(ph)
         r *= 1.0 - 0.88 * math.exp(-(dd / 0.55) ** 2)
@@ -412,8 +447,7 @@ def vitis_outline(seed=0, nv=150, tooth=0.075, wl=1.1):
             if edges[i] <= ph < edges[i + 1]:
                 t = (ph - edges[i]) / (edges[i + 1] - edges[i])
                 # asymmetric tooth: slow rise toward the tip side, sharp drop
-                tt = t if ph < 0 else 1 - t
-                return amps[i] * (tt / 0.75 if tt < 0.75 else (1 - tt) / 0.25)
+                return 0.8 * amps[i] * math.sin(math.pi * t) ** 0.6     # r6: broad, blunt teeth
         return 0.0
     pts = []
     for j in range(nv):
@@ -428,7 +462,7 @@ def vitis_outline(seed=0, nv=150, tooth=0.075, wl=1.1):
     L = umax - umin
     return [((u - u0) / L, v / L) for u, v in pts], -u0 / L     # outline, polar centre (star-shaped about it)
 
-VITIS = [vitis_outline(s_, nv=72) for s_ in range(6)]            # drapes / canopy
+VITIS = [vitis_outline(s_, nv=48) for s_ in range(6)]            # drapes / canopy / figs (r6: 72 -> 48 verts, ~2 per tooth; render time)
 VITIS_HI = [vitis_outline(10 + s_, nv=150) for s_ in range(8)]   # hero spray (shot 6)
 
 
@@ -458,8 +492,12 @@ def _palm_trunk_fine(bm, p0, lean_xy, h, r0, r1, rnd, boots=True, course=0.24, s
     p0 = Vector(p0)
     r0 *= k_r; r1 *= k_r
     segs = 18
+    # r6 (structure review): a slight S-bow (up to 0.1 m) across the lean, so trunks are not straight posts
+    ba = rnd.uniform(0, 2 * math.pi); bow = rnd.uniform(0.06, 0.11)
+    bx, by = math.cos(ba) * bow, math.sin(ba) * bow
     def centre(t):
-        return p0 + Vector((lean_xy[0] * t * t * h, lean_xy[1] * t * t * h, t * h))
+        sb = math.sin(2 * math.pi * t) * (1 - 0.3 * t)
+        return p0 + Vector((lean_xy[0] * t * t * h + bx * sb, lean_xy[1] * t * t * h + by * sb, t * h))
     specs = []
     n = max(6, int(h / (course * 0.5)))
     for i in range(n + 1):
@@ -505,10 +543,14 @@ def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False, lobed
     if not (lobed or kw.get('shape') == 'lobed'):
         return W.leafify(ob, leaf_mat, n, size, seed, elong=elong, out=out, only=only, **kw)
     droop = kw.get('droop', 0.35)
+    src_mat = kw.get('src_mat', leaf_mat)       # r6: sample another material's faces (limb tips)
+    zmin, rmin = kw.get('zmin', -1e9), kw.get('rmin', 0.0)
+    jit_m = kw.get('jitter', size * 0.4)          # r6: absolute jitter (m) for limb-tip clusters
     rnd = random.Random(seed)
     me = ob.data
-    idx = [i for i, m in enumerate(me.materials) if m == leaf_mat]
-    polys = [(Vector(p.center), Vector(p.normal), p.area) for p in me.polygons if p.material_index in idx]
+    idx = [i for i, m in enumerate(me.materials) if m == src_mat]
+    polys = [(Vector(p.center), Vector(p.normal), p.area) for p in me.polygons if p.material_index in idx
+             and p.center.z > zmin and math.hypot(p.center.x, p.center.y) > rmin]
     if not polys:
         return ob
     cum = np.cumsum([a for _, _, a in polys])
@@ -522,7 +564,7 @@ def leafify(ob, leaf_mat, n, size, seed, elong=0.55, out=0.04, only=False, lobed
         t = (t + nrm * rnd.uniform(-0.3, 0.5) + Vector((0, 0, -droop))).normalized()
         b = nrm.cross(t).normalized()
         L = size * rnd.uniform(0.75, 1.3)
-        o = c + nrm * size * rnd.uniform(-0.2, 0.9) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * size * 0.4
+        o = c + nrm * size * rnd.uniform(-0.2, 0.9) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * jit_m
         cup = rnd.uniform(0.0, 0.12)
         fold = rnd.uniform(0.04, 0.10)      # r5: blade folded along the midrib (vein crease catches light)
         outline, cu = rnd.choice(VITIS_HI if hi else VITIS)
@@ -625,6 +667,7 @@ def babylonian_extras(root, name, mc, female, shawl_col, fringe_col, hair_col='#
     - women: the head-shawl's back panel falls to mid-back with folds."""
     s = root.get('s', 1.0)
     fw, hipw = (0.86, 1.08) if female else (1.0, 1.0)
+    rebuild_sleeves(root, name)
     for ch in list(root.children):
         if ch.name.startswith(name + '_shawl') or ch.name.startswith(name + '_fringe'):
             bpy.data.objects.remove(ch, do_unlink=True)
@@ -634,34 +677,66 @@ def babylonian_extras(root, name, mc, female, shawl_col, fringe_col, hair_col='#
             mc[k] = W.mat('%s_%s' % (key, col), col, rough=rough, var=0.08, var_scale=25)
         return mc[k]
     out = []
-    bm = bmesh.new(); N, R = 96, 4
+    # r6 (people review [major]): the r5 wrap was two flat horizontal bands standing 3.4-4.8 cm off the
+    # body with square cut ends (cardboard layers). Now a true spiral (Neo-Assyrian diagonal): 1.5 turns
+    # whose band rises 0.12*s across the back from the right hip (-X) to the left shoulder (+X), laid
+    # 0.01*s over the robe (sampled from the draped robe mesh, so it rides over its folds), with tucked,
+    # tapered ends, soft folds and a 0.008*s rolled upper edge.
+    robe = bpy.data.objects.get(name + '_g')
+    NA_, ZB_ = 48, 0.02 * s
+    rmax = {}
+    if robe is not None:
+        mw = root.matrix_world.inverted() @ robe.matrix_world
+        for v in robe.data.vertices:
+            p_ = mw @ v.co
+            k_ = (int(math.floor(p_.z / ZB_)), int(math.floor((math.atan2(p_.y, p_.x) % (2 * math.pi)) / (2 * math.pi) * NA_)))
+            rmax[k_] = max(rmax.get(k_, 0.0), math.hypot(p_.x, p_.y))
+    def robe_r(th, zz):
+        kz, ka = int(math.floor(zz / ZB_)), int(math.floor((th % (2 * math.pi)) / (2 * math.pi) * NA_))
+        return max([rmax.get((kz + dz, (ka + da) % NA_), 0.0) for dz in (-1, 0, 1) for da in (-1, 0, 1)])
+    bm = bmesh.new(); N, R = 144, 6
+    TURN = 3 * math.pi
+    BAND = 0.19
     grid = []
     for j in range(R):
         row = []
         for i in range(N + 1):
-            th = 3 * math.pi * i / N
+            th = TURN * i / N
             u = i / N
-            z = 1.27 - 0.36 * u - 0.21 * j / (R - 1)
+            end = min(1.0, th / 0.5, (TURN - th) / 0.35)          # tucked start, tapered hanging end
+            zc = 1.13 - 0.30 * u + 0.03 * math.cos(th)          # 0.1 drop per half turn + tilt: 0.16 rise across the back (0.12 read level)
+            hb = 0.5 * BAND * (0.35 + 0.65 * end)
+            z = zc + hb * (1 - 2 * j / (R - 1)) - 0.004 * math.sin(7 * th + 1.3 * j)
             rx, ry = W._body_r(z, fw, hipw)
-            e = 0.034 + 0.014 * u + 0.006 * math.sin(9 * th + j)
-            row.append(bm.verts.new((math.cos(th) * (rx + e) * s, math.sin(th) * (ry + e) * s, z * s)))
+            ang = math.atan2(math.sin(th) * ry, math.cos(th) * rx)
+            rb = math.hypot(math.cos(th) * rx, math.sin(th) * ry) * s
+            rr = max(rb + 0.01 * s, robe_r(ang, z * s) + 0.007 * s)
+            rr += 0.003 * s * (0.5 + 0.5 * math.sin(11 * th + j)) * (j / (R - 1))   # soft folds toward the lower edge
+            rr -= 0.006 * s * (1 - end)                          # ends tuck in against the robe
+            row.append(bm.verts.new((math.cos(ang) * rr, math.sin(ang) * rr, z * s)))
         grid.append(row)
     for a, b in zip(grid, grid[1:]):
         for i in range(N):
             bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
     edge = [Vector(v.co) for v in grid[-1]]
+    top = [Vector(v.co) for v in grid[0]]
     o = W.bm_to_obj(name + '_wrap', bm, M('shawl', shawl_col, 0.88), smooth=True)
-    sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.008 * s
+    sol = o.modifiers.new('sol', 'SOLIDIFY'); sol.thickness = 0.004 * s; sol.offset = -1.0
     out.append(o)
+    bmr = bmesh.new()                                            # rolled upper edge
+    rpts = [p_ + Vector((p_.x, p_.y, 0)).normalized() * 0.002 * s for p_ in top[2:-2]]
+    W._tube(bmr, rpts, [0.004 * s] * len(rpts), 6)
+    out.append(W.bm_to_obj(name + '_wrapedge', bmr, M('shawl', shawl_col, 0.88), smooth=True))
     bmf = bmesh.new()
-    for i in range(0, N + 1):
-        th = 3 * math.pi * i / N
-        c = edge[i] - Vector((0, 0, 0.035 * s))
+    for i in range(0, N + 1, 1):
+        th = TURN * i / N
+        c = edge[i] - Vector((0, 0, 0.03 * s))
         bmesh.ops.create_cube(bmf, size=1, matrix=Matrix.Translation(c) @ Matrix.Rotation(th, 4, 'Z') @
-                              Matrix.Diagonal((0.011 * s, 0.008 * s, 0.07 * s, 1)))
+                              Matrix.Diagonal((0.009 * s, 0.006 * s, 0.06 * s, 1)))
     for k in range(64):
         th = 2 * math.pi * k / 64
-        bmesh.ops.create_cube(bmf, size=1, matrix=Matrix.Translation(Vector((0.226 * math.cos(th), 0.175 * math.sin(th), 0.075)) * s) @
+        rh = max(math.hypot(0.226 * math.cos(th), 0.175 * math.sin(th)) * s, robe_r(th, 0.075 * s) + 0.004 * s)   # r6: rides on the draped hem
+        bmesh.ops.create_cube(bmf, size=1, matrix=Matrix.Translation(Vector((rh * math.cos(th), rh * math.sin(th), 0.075 * s))) @
                               Matrix.Rotation(th, 4, 'Z') @ Matrix.Diagonal((0.011 * s, 0.01 * s, 0.055 * s, 1)))
     out.append(W.bm_to_obj(name + '_fringe2', bmf, M('fringe', fringe_col, 0.6)))
     if curls:
@@ -696,28 +771,110 @@ def babylonian_extras(root, name, mc, female, shawl_col, fringe_col, hair_col='#
                     t_ = (z0 - z) / (z0 - z1)
                     return w0 + (w1 - w0) * t_, d0 + (d1 - d0) * t_
             return prof[-1][1], prof[-1][2]
-        bmv = bmesh.new(); U, V = 40, 12
+        # r6 (people review): the r5 panel still read as a smooth, evenly lit slab. Five fold ridges now
+        # (0.012*s deep at the shoulder blades, growing to 0.02*s at the hem, broad troughs between them,
+        # slightly irregular spacing), and the lower 20 % swings +-0.02 rad with the walk (shape key
+        # 'swing', keyed by animate_veil_swing()).
+        bmv = bmesh.new(); U, V = 64, 16
         rows = []
+        RIDGES = [0.24, 0.37, 0.5, 0.62, 0.77]          # ridge positions across the panel (0..1)
+        def fold(a):
+            q = (a / math.pi - 0.15) / 0.7
+            return sum(math.exp(-((q - rc) / 0.045) ** 2) for rc in RIDGES) - 0.35 * sum(
+                math.exp(-((q - (r0 + r1) / 2) / 0.04) ** 2) for r0, r1 in zip(RIDGES, RIDGES[1:]))
         for j in range(V):
             t = j / (V - 1)
             z = 1.52 - 0.50 * t
             hw, dp = pr(z)
             fl = 0.02 * max(0.0, (t - 0.8) / 0.2)       # lower edge flares out
-            def fold(a):                                   # 3 vertical fold ridges (centre, +-60 deg)
-                return (0.5 + 0.5 * math.cos(6 * (a - math.pi / 2))) ** 3
+            dep = (0.012 + 0.008 * t) * min(1.0, t / 0.25)   # folds start below the nape
             rows.append([bmv.verts.new((
                 (hw + fl) * fw / 0.86 * math.cos(a) * s,
-                (0.03 + (dp + fl) * math.sin(a) + 0.022 * t * fold(a) + 0.005 * t * math.sin(11 * a)) * s,
-                (z - 0.05 * t * t * math.sin(a) ** 2 - 0.01 * t * math.cos(5 * a)) * s))   # hem dips 5 cm at the centre
+                (0.03 + (dp + fl) * math.sin(a) + dep * fold(a) + 0.004 * t * math.sin(11 * a)) * s,
+                (z - 0.05 * t * t * math.sin(a) ** 2 - 0.012 * t * math.cos(5 * a)) * s))   # hem dips 5 cm at the centre
                 for a in [math.pi * (0.15 + 0.7 * i / (U - 1)) for i in range(U)]])
         for a_, b_ in zip(rows, rows[1:]):
             for i in range(U - 1):
                 bmv.faces.new((a_[i], a_[i + 1], b_[i + 1], b_[i]))
         vo = W.bm_to_obj(name + '_veilback', bmv, mc.get(('veil', veil_col)) or M('veil', veil_col), smooth=True)
         sv = vo.modifiers.new('sol', 'SOLIDIFY'); sv.thickness = 0.008 * s
+        # swing shape key: the lower 20 % of the panel rotates 0.02 rad about a hinge at 80 % height
+        vo.shape_key_add(name='Basis')
+        kb = vo.shape_key_add(name='swing'); kb.slider_min = -1.0
+        z_h = (1.52 - 0.50 * 0.8) * s
+        for v, kv in zip(vo.data.vertices, kb.data):
+            if v.co.z < z_h:
+                d_ = z_h - v.co.z
+                kv.co = Vector((v.co.x, v.co.y + 0.02 * d_ * 2.5, v.co.z))   # 0.02 rad x lever, exaggerated x2.5 for the 0.1 m lever
+        # r6 (coordinator): rolled front edge on the head-shawl's face opening (it was a raw shell edge)
+        if hso is not None:
+            me_ = hso.data
+            cnt = {}
+            for e in me_.edges:
+                cnt[e.key] = 0
+            for pl in me_.polygons:
+                for ek in pl.edge_keys:
+                    cnt[ek] = cnt.get(ek, 0) + 1
+            bmh = bmesh.new()
+            for (i0, i1), c_ in cnt.items():
+                p0, p1 = me_.vertices[i0].co, me_.vertices[i1].co
+                if c_ == 1 and p0.y < 0.02 * s and p1.y < 0.02 * s and min(p0.z, p1.z) > 1.37 * s:
+                    W._tube(bmh, [Vector(p0) + Vector((0, -0.002 * s, 0)), Vector(p1) + Vector((0, -0.002 * s, 0))], [0.006 * s, 0.006 * s], 6)
+            if len(bmh.verts):
+                he = W.bm_to_obj(name + '_hoodedge', bmh, mc.get(('veil', veil_col)) or M('veil', veil_col), smooth=True)
+                he.parent = hso.parent; he.matrix_parent_inverse = hso.matrix_parent_inverse.copy()
+                he.location = hso.location; he.rotation_euler = hso.rotation_euler
+                for c in list(he.users_collection):
+                    c.objects.unlink(he)
+                for c in hso.users_collection:
+                    c.objects.link(he)
+            else:
+                bmh.free()
         out.append(vo)
     _attach(root, out)
     return root
+
+
+def rebuild_sleeves(root, name):
+    """r6 (people review [major]): the toolkit 'babylonian' short sleeve is an open 12-sided cylinder
+    (r 0.056-0.062*s, flat-cut end) standing off the upper arm: a box on the shoulder from behind.
+    Replaced in place (same object, parent and material) by a sleeve that starts over the deltoid at
+    0.06*s, tapers to 0.048*s (r6 first try 0.07 -> 0.055 read as puffed sleeves), has 4 soft folds, a hem cut on a 15 deg slant (lower at the back and
+    outside) and a rounded, rolled hem that turns in toward the arm."""
+    s = root.get('s', 1.0)
+    for sd, side in (('L', -1), ('R', 1)):
+        o = bpy.data.objects.get(name + '_sleeve' + sd)
+        if o is None:
+            continue
+        bm = bmesh.new()
+        NS, NR = 20, 9
+        cx, cy = side * 0.010 * s, 0.006 * s
+        rows = []
+        for j in range(NR):
+            t = j / (NR - 1)
+            for_hem = []
+            for i in range(NS):
+                a = 2 * math.pi * i / NS
+                ca, sa = math.cos(a), math.sin(a)
+                slant = math.tan(math.radians(15)) * 0.055 * s * (0.6 * sa + 0.8 * side * ca)   # back (+Y) and outside lower
+                z = -0.005 * s - t * (0.19 * s) - t * slant
+                r = (0.060 - 0.012 * t) * s * (1 + 0.04 * math.sin(4 * a + 0.7) * t)
+                if j == NR - 1:
+                    r -= 0.004 * s                       # hem turns in toward the arm
+                rx_ = r * (1.0 if j > 1 else 0.92)
+                for_hem.append(bm.verts.new((cx + ca * rx_, cy + sa * r, z)))
+            rows.append(for_hem)
+        for a_, b_ in zip(rows, rows[1:]):
+            for i in range(NS):
+                bm.faces.new((a_[i], a_[(i + 1) % NS], b_[(i + 1) % NS], b_[i]))
+        hem = [Vector(v.co) for v in rows[-1]]
+        W._tube(bm, hem + [hem[0], hem[1]], [0.0045 * s] * (NS + 2), 6)     # rolled hem
+        me = o.data
+        bm.to_mesh(me); bm.free()
+        me.shade_smooth()
+        for md in list(o.modifiers):
+            if md.type == 'SOLIDIFY':
+                md.thickness = 0.004 * s
 
 
 COURT_CLOTH = ['#8E2F25', '#2E3F6E', '#D8CCAE', '#6E5A2E', '#9C6B2E']
@@ -858,8 +1015,9 @@ def build(quality):
                   courses=dict(h=0.09, w=0.016, depth=0.42, vjoint=0.34, block_var=0.1), bump=0.08, bump_scale=6,
                   dirt=0.18, dirt_color='#7E6A4E')
     coping = W.mat('BrickCoping', '#B89660', rough=0.85, var=0.1, var_scale=0.5)
-    vault = W.mat('VaultBrick', '#B8935D', rough=0.9, var=0.12, var_scale=0.3,
+    vault = W.mat('VaultBrick', '#A6834F', rough=0.9, var=0.12, var_scale=0.3,     # r6: #B8935D -> lamp-smoked, darker soffit
                   courses=dict(h=0.09, w=0.016, depth=0.45, vjoint=0.34, block_var=0.12))
+    fix_vault_courses(vault)        # r6: courses follow the vault curve (no flat band along the crown)
     beam = W.mat('Limestone', '#D9CBB0', rough=0.7, var=0.08, var_scale=0.4)
     stair = W.mat('StairBrick', '#BE9A64', rough=0.85, var=0.1, var_scale=0.3,
                   courses=dict(h=0.25, w=0.02, depth=0.35, vjoint=0.34))
@@ -1033,7 +1191,8 @@ def build(quality):
         ld.shape = 'RECTANGLE'; ld.size = 1.2; ld.size_y = 4.0; ld.energy = 0.0
         ld.color = W.blackbody_rgb(6500)
         lo = bpy.data.objects.new(ld.name, ld); W.link(lo)
-        lo.location = (xw(0) + T + GAL / 2, c, VAULT_SPRING - 0.1); lo.rotation_euler = (0, 0, 0)
+        # r6 (light review): tilted 25 deg toward the arch side (it lit the floor straight down and nothing else)
+        lo.location = (xw(0) + T + GAL / 2, c, VAULT_SPRING - 0.1); lo.rotation_euler = (0, math.radians(25.0), 0)
         lo.visible_camera = False
         gal_lights3.append(ld)
     # soft sky-coloured fill above the top-terrace walk (garden shot only)
@@ -1170,10 +1329,16 @@ def build(quality):
         ld = bpy.data.lights.new('GalLampL%d' % k, 'POINT'); ld.energy = 6.0; ld.shadow_soft_size = 0.05
         ld.color = W.blackbody_rgb(2000)
         lo = bpy.data.objects.new(ld.name, ld); W.link(lo); lo.location = (xi - 0.2, yl, 1.36)
+    # r6 (light): the tier-0 gallery floor was the pale podium pavement (#B89868), whose bounce lit the
+    # vault almost as brightly as the sun patches. Baked-brick paving (33 cm square bricks, #A2825A).
+    galpave = W.mat('GalleryPaving', '#A2825A', rough=0.9, var=0.12, var_scale=0.5, var_color='#8E7048',
+                    courses=dict(h=0.335, w=0.018, depth=0.5, vjoint=0.335, block_var=0.12))
+    gy0 = ys(0) - INSET
+    W.box('GalleryFloor', (GAL, 0.02, 2 * gy0), (xw(0) + T + GAL / 2, 0.0, 0.065), galpave, rot=(math.pi / 2, 0, 0))
     gw = person('GalleryWalker', mc, people, 'gardener', seed=470)
     W.hold(W.instance(pot_t, (0, 0, 0), (0, 0, 0), 1.15, people), gw, 'L', pose='shoulder', offset=(0, 0.12, 0.1))
-    W.walk(gw, [(-56.05, -27.5, 0.06), (-56.05, -52.0, 0.06)], speed=1.0)
-    set_z_track(gw, 0.06)
+    W.walk(gw, [(-56.05, -27.5, 0.075), (-56.05, -52.0, 0.075)], speed=1.0)
+    set_z_track(gw, 0.075)
 
     _t('river')
     # ---------------- garden people ----------------
@@ -1190,9 +1355,25 @@ def build(quality):
     for nm, kind, (x, y), sp in walkers:
         p = person(nm, mc, people, kind, seed=sum(map(ord, nm)))
         if kind == 'gardener':
-            W.hold(W.instance(hoe_t, (0, 0, 0), (0, 0, 0), 1.0, people), p, 'L', pose='shoulder', offset=(0, 0.1, 0.0), rot=(1.1, 0.7, 0))   # r5: diagonal across the back in screen space
+            # r6 (coordinator / people): the r5 hoe sat blade-up behind his head. Now the hand holds the shaft
+            # in front of his right shoulder, the shaft runs back over the shoulder and across his back,
+            # dropping slightly, and the hoe head hangs blade-down behind his LEFT shoulder blade, so the
+            # camera behind him sees shaft and head clear of his head (r6_02/p5).
+            db_ = Vector((0.55, 0.75, -0.14)).normalized()           # grip -> blade (root frame: +Y back, +X left)
+            f_ = Vector((0.0, 0.0, -1.0))                             # hoe head hangs down
+            f_ = (f_ - db_ * f_.dot(db_)).normalized()
+            zx_ = db_; yx_ = -f_; xx_ = yx_.cross(zx_)
+            rm_ = Matrix((xx_, yx_, zx_)).transposed()
+            W.hold(W.instance(hoe_t, (0, 0, 0), (0, 0, 0), 1.0, people), p, 'L', pose='shoulder',
+                   offset=(0.0, 0.04, -0.02), rot=tuple(rm_.to_euler()))
         W.walk(p, [(x, y, zt + 0.06), (x, y - 21.5, zt + 0.06)], speed=sp, start_frame=f5, arm_deg=17)
         set_z_track(p, zt + 0.06)
+        vb_ = bpy.data.objects.get(nm + '_veilback')
+        if vb_ is not None and vb_.data.shape_keys:            # r6: the panel's lower 20 % swings with the walk
+            kb_ = vb_.data.shape_keys.key_blocks['swing']
+            for fr_k in range(f5, 24 * 9, 4):
+                kb_.value = math.sin(2 * math.pi * (fr_k - f5) / (1.15 * 24))
+                kb_.keyframe_insert('value', frame=fr_k)
     # gardeners at work on the strips (static, baked & instanced): hoes, baskets on the head, jars
     basket_t = W.hide_template(W.lathe('BasketT', [(0.0, 0.0), (0.16, 0.0), (0.24, 0.16), (0.25, 0.2), (0.0, 0.2)], 14, reedbundle))
     gard = []
@@ -1499,6 +1680,9 @@ def build(quality):
     MATS['zig'] = W.mat('ZigBrick', '#B8925E', rough=0.9, var=0.12, var_scale=0.05, var_color='#9C7A4B',
                         courses=dict(h=0.09, w=0.016, depth=0.3, vjoint=0.34), dirt=0.15, dirt_color='#7A654A')
     flush(MATS)
+    for ob_ in bpy.data.objects:          # r6: smooth vault soffits (no facet steps near the crown)
+        if ob_.name.startswith('M_vault') and ob_.type == 'MESH':
+            ob_.data.shade_smooth()
     # r5: Etemenanki from the toolkit (same model as film 08): six stages, pilasters on every stage, the
     # glazed temple, and the southern triple stair of 0.5 m step slabs with the lateral flights running
     # ALONG the south face (foot x = +-45 m, top of stage 1 at x = +-4.5 m), as at Ur (Schmid).
@@ -1550,7 +1734,14 @@ def build(quality):
         f_ = W.make_tree('Fig%d' % k, height=pr_.uniform(4.5, 6.0), crown_r=pr_.uniform(2.6, 3.3),
                          kind='broadleaf', seed=20 + k, mats=(bark, fig_leaf), clumps=[5, 4, 6][k],
                          trunk_r=0.13, crown_flat=0.75, cards=False, core_ao=0.3, ao=0.3)
-        T_['fig'].append(leafify(f_, fig_leaf, 14000, 0.11, 920 + k, elong=0.95, shape='lobed', droop=0.25))   # r5: 0.2 -> 0.11 m, x2.7
+        f_ = leafify(f_, fig_leaf, 14000, 0.11, 920 + k, elong=0.95, shape='lobed', droop=0.25)   # r5: 0.2 -> 0.11 m, x2.7
+        # r6 (structure / nature): the scaffold limbs of Fig1 rose bare above its leaf clumps (the "slingshot"
+        # Y in 5/0096, found by ray probe). Leaf clusters now clothe every limb face above 45 % of the tree
+        # height and off the trunk axis (cards within 0.25 m of the bark), so no limb ends bare.
+        hh_ = f_.dimensions.z
+        f_ = leafify(f_, fig_leaf, 4000, 0.11, 940 + k, elong=0.95, shape='lobed', droop=0.25, src_mat=bark,
+                     zmin=0.45 * hh_, rmin=0.25, jitter=0.25)
+        T_['fig'].append(f_)
     T_['fig'].append(W.make_tree('Fig2', height=pr_.uniform(4.5, 6.0), crown_r=pr_.uniform(2.6, 3.3), kind='broadleaf',
                                  seed=22, mats=(bark, fig_leaf), trunk_r=0.13, crown_flat=0.75, crown='lobed', lobes=6,
                                  leaf_shape='lobed', leaf_size=0.12, card_density=2.0, max_cards=16000, ao=0.3))
@@ -1572,7 +1763,12 @@ def build(quality):
                                   bloom=['#E08AA8', '#F0E6E0'][k]) for k in range(2)]
     T_['myrtle'] = [W.make_tree('Myrtle%d' % k, height=pr_.uniform(1.3, 1.9), crown_r=pr_.uniform(0.8, 1.1),
                                 kind='multistem', seed=160 + k, mats=(bark, myrtle_leaf), trunk_r=0.03, crown='lobed',
-                                leaf_size=0.05) for k in range(2)]
+                                lobes=4, leaf_size=0.07, card_density=1.5) for k in range(2)]
+    # r6 (nature [major]): Myrtle0 (ray probe, right of the path in 5/0096) still read as 8-10 stacked smooth
+    # balls. Fewer, larger lobes (4) that merge, bigger 7 cm cards at x1.5 density, and a bed_herb-style
+    # outlier pass (75 % of 3000 cards pushed up to 0.2 m out), so the outline is ragged, not beaded.
+    T_['myrtle'] = [ragged(o, myrtle_leaf, 3000, 0.07, 760 + k, 0.2) for k, o in enumerate(T_['myrtle'])]
+    T_['oleander'] = [ragged(o, shrub_leaf, 3000, 0.09, 770 + k, 0.25) for k, o in enumerate(T_['oleander'])]
     T_['poplar'] = [W.make_tree('EuPoplar%d' % k, height=pr_.uniform(8, 11), crown_r=pr_.uniform(2.6, 3.4), kind='broadleaf',
                                 seed=70 + k, mats=(bark, pop_leaf), trunk_r=0.25, crown_flat=0.9, card_density=0.4) for k in range(3)]
     T_['willow'] = [W.make_tree('Willow%d' % k, height=pr_.uniform(6, 8), crown_r=pr_.uniform(3.4, 4.4), kind='broadleaf',
@@ -1593,8 +1789,9 @@ def build(quality):
                                                                 flowers=0.08, density=0.75) for k in range(2)]
     _t('herbs')
     T_['reed'] = [W.make_reeds('Reed%d' % k, n=110, radius=2.6, height=3.0, mat=reed_m, seed=100 + k) for k in range(3)]
-    T_['reed_q'] = [W.make_reeds('ReedQ%d' % k, n=180, radius=1.8, height=2.8, mat=reed_m, seed=120 + k,
-                                 plume_mat=reed_plume) for k in range(2)]
+    # r6 (nature): toolkit pass-6 frond panicles (top 20 % of culms, alpha 0.7); the scene's opaque plume
+    # colour is dropped so the semi-transparent toolkit plume material is used
+    T_['reed_q'] = [W.make_reeds('ReedQ%d' % k, n=180, radius=1.8, height=2.8, mat=reed_m, seed=120 + k) for k in range(2)]
     T_['drape'] = [make_drape('Drape%d' % k, pr_.uniform(2.0, 3.6), pr_.uniform(2.4, 4.2),
                               ([vine_leaf, shrub_leaf, vine_leaf, caper_leaf][k % 4], [caper_flower, pom_flower, None, caper_flower, fl_purple, None][k % 6]),
                               110 + k, shape='lobed' if k % 2 == 0 else 'leaf') for k in range(8)]
@@ -1706,6 +1903,7 @@ def build(quality):
     W.box('RillWater', (0.36, y1w - y0w, 0.1), (WALK_X + 1.75, (y0w + y1w) / 2, zt + 0.06), rill)
     k = 0
     y = y1w - 2.0
+    rpalm = random.Random(88)        # r6: palm lean / jitter
     while y > y0w + 3.0:
         for sgn in (-1, 1):
             r_ = (k * 7 + (sgn > 0) * 3) % 10
@@ -1720,7 +1918,17 @@ def build(quality):
             else:
                 t = T_['pom'][(k + sgn) % 4]; sc = 1.05
             xx = WALK_X + sgn * ((3.6 if y > -8 else 3.0) if sgn < 0 else 4.0) + rnd.uniform(-0.3, 0.3)
-            W.instance(t, (xx, y + rnd.uniform(-0.4, 0.4), zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), sc * rnd.uniform(0.9, 1.1), veg)
+            if t.name.startswith('Date'):
+                # r6 (structure review): the W-row palms read as a colonnade (vertical, equal spacing). Each
+                # trunk now leans 2-6 deg in a random direction, sits up to 1.1 m off the row rhythm and
+                # 0.6 m off the row line, and varies more in height.
+                # (own random stream: the shared `rnd` sequence, and so the rest of the layout, is unchanged)
+                la_, ld_ = rpalm.uniform(0, 2 * math.pi), math.radians(rpalm.uniform(2.0, 6.0))
+                yj_, yaw_, sc_ = rnd.uniform(-0.4, 0.4), rnd.uniform(0, 6.3), rnd.uniform(0.9, 1.1)
+                W.instance(t, (xx + rpalm.uniform(-0.6, 0.6) * (sgn < 0), y + yj_ * 2.75, zt + 0.04),
+                           (ld_ * math.cos(la_), ld_ * math.sin(la_), yaw_), sc * (sc_ - 1.0) * 1.6 + sc * rpalm.uniform(0.93, 1.07), veg)
+            else:
+                W.instance(t, (xx, y + rnd.uniform(-0.4, 0.4), zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), sc * rnd.uniform(0.9, 1.1), veg)
             # flowering herbs at the foot of the avenue
             W.instance(rnd.choice(T_['herb']), (WALK_X + sgn * 2.3, y + 1.5, zt + 0.04), (0, 0, rnd.uniform(0, 6.3)), 0.7, veg)
         k += 1
@@ -1886,9 +2094,18 @@ def build(quality):
     river_bsdf = [nd for nd in water.node_tree.nodes if nd.type == 'BSDF_PRINCIPLED']
     river_rough = [nd.inputs['Roughness'].default_value for nd in river_bsdf]
     DAY_FOG = dict(dist=4800, color='#D6BE98', strength=1.0, maxf=0.68, start=150)
-    def light(elev, sun_s, kelvin, sky_s, expo=0.0, gal=0.0, gal2=0.0, gal3=0.0, fill=0.0, fill2=0.0, ao=1.0, rough=None, fog=DAY_FOG):
+    sun_ang0 = W.S['sun'].data.angle
+    spp_q = W.QUALITY.get(quality, (0, 0, 0, 0))[2]
+    def light(elev, sun_s, kelvin, sky_s, expo=0.0, gal=0.0, gal2=0.0, gal3=0.0, fill=0.0, fill2=0.0, ao=1.0, rough=None, fog=DAY_FOG,
+              sun_angle=None, final_spp=None):
         def f():
+            # r6 (final-frame time): per-shot sample count at final quality only (other qualities untouched)
+            if quality == 'final' and spp_q:
+                sc_ = bpy.context.scene
+                sc_.cycles.samples = final_spp or spp_q
+                sc_.cycles.adaptive_min_samples = max(4, sc_.cycles.samples // 4)
             W.set_sun(elev, SUN_AZ + (12 - elev) * 0.25, strength=sun_s, kelvin=kelvin)
+            W.S['sun'].data.angle = math.radians(sun_angle) if sun_angle else sun_ang0
             W.S['sky_bg'].inputs['Strength'].default_value = sky_s
             bpy.context.scene.view_settings.exposure = expo
             for ld in gal_lights:
@@ -1907,8 +2124,12 @@ def build(quality):
         return f
     plain_l = light(SUN_ELEV, 4.6, 3700, 0.12, fog=dict(DAY_FOG, dist=4000, maxf=0.7, start=300, far=(3500, 9000)))
     golden = light(SUN_ELEV, 4.6, 3700, 0.12)
-    garden = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.5, fill=1500.0, fill2=900.0, ao=0.5)
-    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=0.4, gal=300.0, gal2=140.0, gal3=110.0)
+    # r6: shot 5 at final quality renders 20 samples (28): -25 % CPU per frame, no visible difference after
+    # denoising (r6_02/tf4/cmp.png: mean abs difference 1.6 levels)
+    garden = light(SUN_ELEV, 4.6, 3700, 0.12, expo=1.5, fill=1500.0, fill2=900.0, ao=0.5, final_spp=20)
+    # r6 (light review [major]): the three stacked fill-card sets (300 / 140 / 110 W) made the gallery a
+    # flat lightbox (luma 167, p5 130, p95 222). Cut to a skylight hint; the sun patches carry the space.
+    gallery = light(SUN_ELEV, 4.6, 3700, 0.12, expo=0.4, gal=GAL_E[0], gal2=GAL_E[1], gal3=GAL_E[2], sun_angle=0.5)
     rack_l = light(SUN_ELEV, 4.6, 3700, 0.12, expo=-0.3)
     dusk = light(5.0, 3.2, 2900, 0.09, expo=0.8, rough=0.03,
                  fog=dict(dist=3000, color='#9E7E70', strength=0.45, maxf=0.6, start=200))
@@ -2003,7 +2224,12 @@ def build(quality):
                                  (5.5, tuple(c6 + Vector((0.38, 0, 0))), tuple(zig_r(c6 + Vector((0.38, 0, 0)))), 85)], fstop=2.0, setup=rack_l),
         # 7. closing: from high over the palace (SE), a slow crane down toward the stepped gardens
         #    seen against the sunset river and the western quarter (contre-jour, new direction)
-        W.Shot('dusk', 51.5, 8.5, [(0, (195, -192, 48), (-46.9, 65.0, 27), 35),
-                                   (8.5, (146, -144, 16), (-49.6, 54.8, 26), 35)], setup=dusk),   # r5: ends just above the roofs (less dead roof)   # panned 3 deg right of r3: sun wedge off the left edge
+        # r6 (cinema): the r5 end (above the roofs at z 16) left the lower 38 % of the frame a flat, unlit
+        # wall and roof boxes; the reviewer's (150, -140, 19.5) was rendered and still showed the facing wall
+        # (r6_02/c7/C1). The crane now descends from over the palace's S front onto the W palace wall-walk
+        # (eye 1.8 m above the walk): the merlon row and their shadow stripes recede as a leading line into
+        # the stepped gardens, which stand against the sunset sky (r6_02/c7/C3).
+        W.Shot('dusk', 51.5, 8.5, [(0, (98, -228, 35), (-36, 46, 27), 35),
+                                   (8.5, (63.5, -185, 15.8), (-30, 20, 22), 35)], setup=dusk),
     ]
     return shots

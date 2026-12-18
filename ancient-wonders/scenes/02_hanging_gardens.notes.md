@@ -1,5 +1,56 @@
 # 02 — Hanging Gardens of Babylon (c. 580 BCE): scene notes
 
+## Round-6 changes (r5 reviews)
+Shot names and timings are unchanged (out/shots/02.json not re-dumped). All work under scratchpad r6_02/. Verification stills: r6_02/v/shotNN (all shots at 0.08 / 0.5 / 0.92, preview, final scene state); gallery light sweeps r6_02/g (r5 lights -> L3) and r6_02/g2 (G1-G3, after the crown and floor fixes); shot-7 end-camera candidates r6_02/c7 (C0-C4) and the new move r6_02/s/s7; shot 5 people r6_02/s/ppl.png. (The r6_02/v stills were rendered with the far herb-bed variant that was later reverted, see Final-frame time; r6_02/final1/shot05/0096.png is the exact final scene.) The scene was built with the PASS 6 toolkit (split lobed crown cores, draped garments, auto 'rest' stances, frond reed panicles, strap-leaflet palm offshoots).
+
+**motion_check (r6 final):**
+
+| # | shot | move% | pan | zoom | subj% | scale | flags |
+|---|---|---|---|---|---|---|---|
+| 1 | plain | 13.2 | 15.0 | 2.08 | 13.0 | 3.60 | crop 0 % |
+| 2 | quay | 7.8 | 4.0 | 1.00 | - | - | |
+| 3 | reveal | 27.8 | 24.9 | 1.00 | 36.4 | 0.82 | CROP 41 % (start; by design, as r5) |
+| 4 | gallery | 26.9 | 19.0 | 1.00 | - | - | |
+| 5 | terrace | 8.8 | 5.2 | 1.00 | 24.6 | 0.63 | crop 0 % |
+| 6 | rack | 20.9 | 5.0 | 1.00 | 20.7 | 1.01 | crop 0 % |
+| 7 | dusk | 5.2 | 3.4 | 1.00 | 5.9 | 1.27 | crop 0 % (new move) |
+
+**Light, shot 4 gallery ([major]).**
+- **The dark strip along the vault crown was geometry, not light.** The soil slab of every tier started 0.35 m below the terrace top (z0 + 4.25), but the gallery vault crown is at z0 + 4.3, so the slab's dark soil underside poked through the middle ~1.1 m of every vault: a hard-edged, untextured "slot" (still there in r6_02/g/L0-L3 with all the fill changes). The soil now starts 0.25 m down, clear of the vault slab (r6_02/g2: gone).
+- The vault courses were procedural in object Z, which barely changes across a shallow crown (one course spanned the middle third). Each vault vertex now carries an `arcz` attribute (arc length along the profile) and the VaultBrick material reads its courses from it (`fix_vault_courses`), so the courses follow the curve to the crown; the vault has 16 profile segments, smooth-shaded, and a slightly darker, lamp-smoked brick (#A6834F from #B8935D).
+- Fill cards cut: ArchSky 300 -> 160 W, ArchSkyB 140 -> 35 W, ArchSkyC 110 -> 30 W and tilted 25 deg toward the arch side (`GAL_E`); sun angle 0.5 deg in this shot only (crisper arch patches). The gallery floor is now baked-brick paving (33 cm square bricks, #A2825A, `GalleryFloor`) instead of the pale podium pavement, whose bounce lit the vault nearly as brightly as the sun patches.
+- Measured (preview, 4/0108; regions: sun patch on the inner wall, shaded inner wall, arch-side wall, vault haunches, floor). r5 lights: luma 167, p5 128, p95 225; sun patch 223, inner wall shade 157, arch wall 140, haunches 194, floor 223. G1 lights (r6_02/g2/G1): luma 114.5, p5 68, p95 206, haunches 153. Final state with the darker vault brick (r6_02/v/shot04/0108): luma 112.4, p5 66, p95 205 (p95/p5 3.1; r5 1.75), sun patch 209, shaded inner wall 103, arch-side wall 75, haunches 139-140, crown 138 (no strip), floor 177; 0 % crushed or clipped (0018: luma 112.5; 0199, the view out to the relay: 134.1, unchanged from r5). The sun patches now carry the space and the bays darken between the arches.
+- Not reached: haunches 70-90. A sweep showed they are lit by sun bounce from the floor and the sunlit inner wall, not by the cards (G3, all cards cut to 90 / 20 / 0 W and +0.15 EV: haunches still 117-126 while the arch wall fell to 50 and the frame went orange, luma 86). The darker vault brick added after G1 took them from 153 to 140. The sun patches stay ~209 because AgX compresses the top end: raising the exposure 0.4 -> 0.55 moved them by less than 5 levels. No overall exposure trim is needed for this shot (luma 114); see the report for an optional grade value.
+
+**Cinema, shot 7 ending.** The reviewer's (150, -140, 19.5) end was rendered first (r6_02/c7/C1): it still looks across the palace roofs at a facing wall. Four wall-walk positions were tried (C2-C4); C3 is used: the crane now starts over the palace's south front (98, -228, 35) and descends onto the W palace wall-walk at (63.5, -185, 15.8), aiming at (-30, 20, 22). The merlon row and its shadow stripes recede as a leading line into the stepped gardens, which stand against the sunset sky on the right two thirds (r6_02/s/s7: 0001 / 0102 / 0204 luma 111 / 110 / 111, crushed 2.5 / 3.6 / 2.9 % (deep merlon shadows), 0 % clipped). motion_check: move 5.2 %, pan 3.4 deg, subj 5.9 %, scale 1.27, no flags.
+
+**People.**
+- Courtier/lady wrap ([major]): rebuilt as a true spiral of 1.5 turns whose band rises across the back from the right hip to the left shoulder (0.1 m drop per half turn plus a tilt; 0.12 rise read level, so 0.16), laid 0.01*s over the draped robe (the robe mesh is sampled, so the wrap rides over its folds instead of standing 3.4-4.8 cm off), tucked/tapered ends, soft folds, a 0.008*s rolled upper edge; the fringe follows the lower edge; the hem fringe ring follows the draped hem.
+- Sleeves ([major]): the toolkit's open 12-sided cylinder is replaced in place by a sleeve from 0.06*s over the deltoid tapering to 0.048*s with 4 soft folds, a 15 deg slanted hem and a rolled hem turning in to the arm (a first try at 0.07 -> 0.055*s read as puffed sleeves).
+- Lady's back panel: 5 fold ridges (0.012*s at the shoulder blades to 0.02*s at the hem, with troughs between, slightly irregular spacing) and a shape key that swings the lower 20 % with the walk (1.15 s period). The panel now reads as pleated linen (r6_02/s/ppl.png). Head-shawl: a rolled front edge (0.006*s tube) along the face opening.
+- Hoe: the hand holds the shaft in front of his right shoulder, the shaft runs back over the shoulder and across his back, and the head hangs blade-down behind his left shoulder blade; from behind it reads as a hoe (5/0096, 0177), not a stick behind the head.
+
+**Nature / structure.**
+- The bare "slingshot" Y in 5/0096 was Fig1 (ray probe at 11.5 m): its scaffold limbs rose above the leaf clumps. Leaf clusters (4000 lobed cards within 0.25 m of the bark) now clothe every limb face above 45 % of the tree height on Figs 0/1 (`leafify(..., src_mat=bark)`); in 5/0016-0177 the Y reads as leafy limbs (r6_02/v/limb.png), with short stretches of bark between clusters.
+- The stacked-ball shrub right of the path was Myrtle0 (ray probe, 15 m): myrtles now have 4 merged lobes, 7 cm cards at x1.5 density and a 3000-card outlier pass (to 0.2 m); oleanders get the same outlier pass. It reads as a ragged shrub.
+- Avenue palms (structure, colonnade): every date palm on the walk leans 2-6 deg in a random direction, sits up to 1.1 m off the row rhythm and 0.6 m off the line, and varies more in height; all scene palm trunks have a 6-11 cm S-bow. The taper was already 0.32 -> 0.22 m. A separate random stream is used so the rest of the layout is unchanged (the first try shifted the shared stream and reshuffled the avenue).
+- Date-palm offshoots: the toolkit's pass-6 strap-leaflet fronds are used (no scene change).
+- Quay reeds: the scene's opaque plume colour is dropped, so the toolkit's pass-6 frond panicles (top 20 % of culms, alpha 0.7) are used.
+- Vine outline (shot 6): rounded lobe tips, shallower side sinuses (0.62 R from 0.46), broad blunt teeth; it no longer reads as maple. Drape / fig card outlines 72 -> 48 vertices (~2 per tooth) to save render time.
+- Pomegranate lobes were left at 7-9: with the pass-6 split cores the r5 "smooth spheres" read as leaf masses in 5/0096.
+
+**Final-frame time (shot 5, frame 96, `render.py --quality final --shots 5 --frames 96,96`).** Before (r6 start, pass-6 lib, r5 scene): shot render 188.6 s at load 5.9 -> 8.7 (a second run at load ~11: 306 s), peak RSS 4.05 GB. After: **139.2 s** at load 2.5 -> 6.8 (other builders running), build 168.5 s, peak RSS 4.00 GB (r6_02/final1.log, r6_02/final1/shot05/0096.png). The single-frame number includes the per-shot fog probe and the full BVH sync; in an animation render those happen once per shot. Steady state, measured with per-frame handlers in one render call (r6_02/x4.log): frame 97 = 222 CPU-s / 75.7 s wall at load 5.4 (28 samples: 290-298 CPU-s, 160 s wall at load 8.5), i.e. roughly 55-60 s per frame on an idle 4-core machine.
+- What the time is: hiding the garden vegetation cut a frame from ~320 to 92 CPU-s; hiding the whole far landscape (13-18k palms, bank forest) changed nothing measurable, so far-LOD palms were not adopted (no gain to show). Diffuse bounces 2 -> 1 saved 1 % (image diff 0.27 levels). Sparse far variants of the herb beds beyond 28 m from the close cameras (2192 instances) saved nothing measurable (298 vs 290 CPU-s, within noise) and were reverted.
+- Adopted: shot 5 renders 20 samples at final quality (light(..., final_spp=20); every other shot and quality unchanged): -25 % CPU per frame, mean abs difference 1.6 levels after denoising, no visible noise (r6_02/tf4/cmp.png). Drape / fig leaf outlines 72 -> 48 vertices (memory and BVH; time within noise).
+- CPU time under load is itself inflated (shared cores), so these are comparisons, not absolute numbers.
+
+**Not done / deviations.**
+- Vault haunches 70-90 (see the light paragraph): not reachable with lights; they are lit by real sun bounce.
+- Gallery exposure: no trim baked in (scene exposure stays +0.4 for this shot).
+- History: the title sub-line grammar ("as Greek writers described it") is in post/text.json (coordinator).
+- Pomegranate lobe count / card hull (structure minor): not changed; with the pass-6 cores the crowns read as leaf masses.
+- Shot 7 crush is 2.5-4.0 % (r5 2.3 %): all of it in the backlit garden silhouette (rows 134-268), none in the new foreground.
+
 ## Round-5 changes (r4 reviews)
 Shot names and timings are unchanged (out/shots/02.json not re-dumped). Verification stills: scratchpad r5_02/c (all shots), r5_02/d (shots 2, 3, 7 after the fog fix and the new dusk end), r5_02/e (shots 4-6 final state).
 - **Etemenanki (history; coordinator).** The scene's own ziggurat and stair code is gone; `W.etemenanki(origin=ZIG, mats={'lower': ZigBrick, 'shrine': GlazeBlue}, buttresses='all')` builds it, the same model as film 08. The lateral flights now run ALONG the south face (foot x = ±45 m, up to the top of stage 1 at x = ±4.5 m), all flights of 0.5 m step slabs. Objects are named Etemenanki0..5 / _Stairs / _Shrine (shot-6 SUBJECTS uses them).
@@ -187,16 +238,16 @@ Shot names and timings are unchanged (out/shots/02.json not re-dumped). Verifica
   - About 4100 houses on the east bank and about 1700 in the western quarter.
 - **Light**: sun at 12° elevation, azimuth 280°, 3700 K, dusty aerosol sky. The dusk shot uses 5° and 2900 K.
 
-## Shot list (60 s, 1440 frames; r4 timings, unchanged in r5)
+## Shot list (60 s, 1440 frames; r4 timings, unchanged in r5 and r6)
 | # | Name | Start | Dur | Lens | Content |
 |---|---|---|---|---|---|
 | 1 | plain | 0 | 9 | 24→50 | High aerial from the SE, descending 170→95 m: Etemenanki with its triple stair passes on the left, ending at 50 mm with the garden block a quarter of the frame, the river and the western quarter beyond (title card) |
 | 2 | quay | 9 | 7 | 35 | Truck and track N over the water beside the quay: river shadufs worked from the ledge filling the cistern, a reed fringe along the ledge foot, boats, white egrets crossing mid-shot |
 | 3 | reveal | 16 | 13 | 28 | **Hero** crane from water level over the river wall: the 5 planted, draped tiers rise into frame in raking light, with the relay of shadufs climbing the W faces (Quote 1) |
-| 4 | gallery | 29 | 9 | 21 | Dolly N along the tier-0 W gallery (warm arch-shaped sun patches, cool skylight on both walls, oil-lamp niches, a passing water-carrier), turning into an arch mouth to look out at the tier-0 relay (Caption 2) |
+| 4 | gallery | 29 | 9 | 21 | Dolly N along the tier-0 W gallery under a brick barrel vault (warm arch-shaped sun patches on the inner wall and the brick-paved floor, the arch-side wall and the bays between the arches in shade, oil-lamp niches, a passing water-carrier), turning into an arch mouth to look out at the tier-0 relay (Caption 2) |
 | 5 | terrace | 38 | 8 | 35 | Top-terrace walk at chest height: a courtier, a lady and a gardener with a hoe walk S and away from a camera that arcs E behind them; open-crowned pomegranates and figs, slim palms (Caption 1) |
 | 6 | rack | 46 | 5.5 | 85 | f/2 rack focus from young Vitis leaves (a shoot tip with its tendril against the sky) to Etemenanki in the haze, panning 5° right with the pull so the ziggurat lands on the left third |
-| 7 | dusk | 51.5 | 8.5 | 35 | Contre-jour crane down from the SE over the palace to z 16, just above the roofs, so the terrace silhouette stands against the sunset sky with its parapet at ~79 % of the frame height (Caption 3, fade) |
+| 7 | dusk | 51.5 | 8.5 | 35 | Contre-jour crane down from over the palace's S front (z 35) onto the W palace wall-walk (eye 15.8 m): the merlon row and its shadow stripes recede as a leading line into the stepped gardens, silhouetted against the sunset sky on the right two thirds (Caption 3, fade) |
 
 ## Known weaknesses
 - The shadufs swing on sine curves and no water is actually transferred. The operators are tied to the pole grip by stretch ropes, so the rope length varies with the swing (on the relays it is 0.6–2.3 m between hands and grip); the arms are not IK-driven.
@@ -209,9 +260,9 @@ Shot names and timings are unchanged (out/shots/02.json not re-dumped). Verifica
   - The bmesh accumulators now start a new chunk every 400 boxes: bmesh ops slow down as one bmesh grows, and this took the houses from 30 s to 2 s.
 - The opening shot now flies over the city to make the gardens legible, so the barley fields show only as a distant green-gold band on the west bank. They are clearer in earlier test angles.
 - The broad wrap and the lady's back veil are built in the scene file on top of the toolkit figure (the nape curls are now the toolkit's).
-- Shot 5: the mid-distance pomegranate / lobed fig crowns (25-30 m) still show their lobes as soft lumps, though the r5 outlier pass merges them into ragged masses. The date-palm offshoots on the right show large chevron leaflet cards (toolkit palm). A curved bare multistem stem arcs over the left bed in 5/0016.
-- Shot 5: the hoe now crosses the gardener's shoulder diagonally, but the blade sits high behind his head rather than low behind the opposite shoulder.
-- The lady's head-shawl is the toolkit hood reshaped in the scene; it has no rolled front edge (the face opening is never seen in this film).
+- Shot 5: the mid-distance pomegranate / lobed fig crowns (25-30 m) still show their lobes as soft lumps, though the outlier passes and the pass-6 split cores merge them into ragged masses.
+- The lady's head-shawl is the toolkit hood reshaped in the scene (r6: with a rolled front edge; the face opening is never seen in this film).
+- Shot 4 end (0199): the vine drape over the arch top 3-5 m from the lens shows its leaves as large smooth ovals (unchanged since r5, not reviewed).
 - Shot 5: the walkers walk away from the camera, so no faces are seen in the film's only close figures.
 - Shot 6: the shoot tip carrying the sky-silhouetted tendril is a bare 0.5 m cane; at preview size it can read as a wire.
 - The scene overrides `W._visible_horizon` (see r5 changes); if the toolkit fixes the river-bank case, the override can go.
