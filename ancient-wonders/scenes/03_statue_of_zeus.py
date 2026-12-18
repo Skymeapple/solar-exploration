@@ -15,12 +15,19 @@ import wonders as W
 from wonders import Vector, Matrix
 from mathutils import Quaternion
 
-SUN_ELEV, SUN_AZ = 18.5, 86.0
+SUN_ELEV, SUN_AZ = 15.0, 88.5
+SUNSHAFT_W = 300.0
+# r5 (light r4 [major]): was 18.5 / 86. Ray casts from the cella floor toward the sun showed that at 18.5 / 86
+# the beam through the door was clipped by the front architrave and the pronaos columns before it reached the
+# pool. At 15 / 88.5 (some 15-20 min earlier in the morning) an unbroken slab of
+# sun runs from the threshold across the floor, over the pool and onto the base front and the footstool.
 RENDER = dict(exposure=0.0)
 EXT_EXPOSURE = -0.25
 INT_EXPOSURE = 0.9
 # subjects for lib/motion_check.py crop warnings
-SUBJECTS = {'closing': ['Zeus_body', 'Nike_head'], 'detail': ['Nike_head']}
+SUBJECTS = {'valley': ['RoofBody'], 'east_front': ['Tympanum1'], 'threshold': ['Zeus_head', 'Zeus_body'],
+            'pool': ['FootstoolFrieze'], 'reveal': ['Zeus_head'], 'detail': ['Nike_head', 'Nike_feet', 'Zeus_head'],
+            'closing': ['Zeus_body', 'Nike_head']}
 SIDE_EXPOSURE = 0.7              # shots 6/7: a touch lower-key than the reveal
 INT_SPP = 2.0
 
@@ -152,8 +159,8 @@ def principled(m):
 # ----------------------------------------------------------------------------
 
 def mat_himation(name):
-    """Hammered gold drapery strewn with small enamel/glass rosettes (Pausanias' 'flowers and lilies'):
-    each motif a cream centre, a gold ring and six coloured petals, set in the gold like cloisonne."""
+    """Hammered gold drapery strewn with small glass inlays (Pausanias 5.11.1: 'figures of animals and the
+    flowers of the lily'): pale three-lobed lilies and, in about a fifth of the cells, coloured animals."""
     m = W._new_mat(name)
     nt = m.node_tree; n = nt.nodes; L = nt.links
     p = n.new('ShaderNodeBsdfPrincipled')
@@ -174,14 +181,43 @@ def mat_himation(name):
     sub = n.new('ShaderNodeVectorMath'); sub.operation = 'SUBTRACT'
     L.new(tc.outputs['Object'], sub.inputs[0]); L.new(vor.outputs['Position'], sub.inputs[1])
     sep = n.new('ShaderNodeSeparateXYZ'); L.new(sub.outputs[0], sep.inputs[0])
-    ang = math_('ARCTAN2', sep.outputs['Y'], math_('ADD', sep.outputs['X'], sep.outputs['Z']))
-    rp = math_('MULTIPLY_ADD', math_('COSINE', math_('MULTIPLY', ang, vb=6.0)), vb=0.09, vc=0.26)
-    D = vor.outputs['Distance']
-    petal = math_('MULTIPLY', math_('GREATER_THAN', D, vb=0.105), math_('LESS_THAN', D, rp))
-    centre = math_('LESS_THAN', D, vb=0.065)
-    sel = math_('GREATER_THAN', sepc.outputs[1], vb=0.3)
+    # r5 (history r4): Pausanias 5.11.1, "figures of animals and the flowers of the lily". Each selected cell
+    # holds either a three-lobed lily (one upright petal, two reflexed petals curling down, a collar and a
+    # stem) in pale glass, or (~20 % of cells) a small walking animal in coloured glass. (u, v) is a
+    # pseudo-2D frame in the cell: v = object Z (up), u = the horizontal offset.
+    u = math_('MULTIPLY', math_('ADD', sep.outputs['X'], sep.outputs['Y']), vb=0.72 * 3.3)   # ~13 cm motifs
+    v = math_('MULTIPLY', math_('ADD', sep.outputs['Z'], math_('MULTIPLY', sep.outputs['X'], vb=0.35)), vb=3.3)
+    ua = math_('ABSOLUTE', u)
+
+    def ell(uu, cu, cv, ru, rv, vv=None):
+        du = math_('DIVIDE', math_('SUBTRACT', uu, vb=cu), vb=ru)
+        dv = math_('DIVIDE', math_('SUBTRACT', vv if vv is not None else v, vb=cv), vb=rv)
+        return math_('LESS_THAN', math_('ADD', math_('MULTIPLY', du, du), math_('MULTIPLY', dv, dv)), vb=1.0)
+    # lily
+    l_up = ell(u, 0.0, 0.1, 0.055, 0.15)
+    droop = math_('MULTIPLY', math_('POWER', math_('MAXIMUM', math_('SUBTRACT', ua, vb=0.03), vb=0.0), vb=2.0), vb=3.2)
+    vrel = math_('ADD', v, droop)                                   # v + 3.2 (|u|-0.03)^2: petals curl down
+    l_side = ell(ua, 0.12, 0.06, 0.11, 0.042, vv=vrel)
+    l_col = ell(u, 0.0, -0.04, 0.085, 0.028)
+    l_stem = math_('MULTIPLY', math_('LESS_THAN', ua, vb=0.014),
+                   math_('MULTIPLY', math_('LESS_THAN', v, vb=-0.04), math_('GREATER_THAN', v, vb=-0.2)))
+    lily = math_('MAXIMUM', math_('MAXIMUM', l_up, l_side), math_('MAXIMUM', l_col, l_stem))
+    # animal (a walking quadruped: body, neck and head, four legs, tail)
+    a_body = ell(u, 0.0, 0.02, 0.15, 0.055)
+    a_head = math_('MAXIMUM', ell(u, 0.2, 0.1, 0.05, 0.035), ell(u, 0.15, 0.06, 0.04, 0.05))
+    legs = None
+    for lu in (-0.11, -0.07, 0.07, 0.11):
+        lg = math_('MULTIPLY', math_('LESS_THAN', math_('ABSOLUTE', math_('SUBTRACT', u, vb=lu)), vb=0.014),
+                   math_('MULTIPLY', math_('LESS_THAN', v, vb=0.0), math_('GREATER_THAN', v, vb=-0.13)))
+        legs = lg if legs is None else math_('MAXIMUM', legs, lg)
+    a_tail = ell(u, -0.17, 0.05, 0.045, 0.012)
+    animal = math_('MAXIMUM', math_('MAXIMUM', a_body, a_head), math_('MAXIMUM', legs, a_tail))
+    is_an = math_('LESS_THAN', sepc.outputs[2], vb=0.2)
+    motif = math_('ADD', math_('MULTIPLY', animal, is_an), math_('MULTIPLY', lily, math_('SUBTRACT', b=is_an, va=1.0)))
+    centre = l_col
+    sel = math_('GREATER_THAN', sepc.outputs[1], vb=0.42)
     msk_n = n.new('ShaderNodeMath'); msk_n.operation = 'MULTIPLY'
-    L.new(math_('MAXIMUM', petal, centre), msk_n.inputs[0]); L.new(sel, msk_n.inputs[1])
+    L.new(motif, msk_n.inputs[0]); L.new(sel, msk_n.inputs[1])
     msk = msk_n
     ramp = n.new('ShaderNodeValToRGB'); ramp.color_ramp.interpolation = 'CONSTANT'
     e = ramp.color_ramp.elements
@@ -189,9 +225,9 @@ def mat_himation(name):
     e[1].position = 0.4; e[1].color = W.hexc('#4E7A4E')
     e3 = e.new(0.72); e3.color = W.hexc('#8E3A3A')
     L.new(sepc.outputs[0], ramp.inputs['Fac'])
-    pmix = n.new('ShaderNodeMix'); pmix.data_type = 'RGBA'
-    L.new(centre, pmix.inputs['Factor'])
-    L.new(ramp.outputs['Color'], pmix.inputs['A']); pmix.inputs['B'].default_value = W.hexc('#E6DCC0')
+    pmix = n.new('ShaderNodeMix'); pmix.data_type = 'RGBA'          # lilies white glass, animals coloured
+    L.new(math_('SUBTRACT', b=is_an, va=1.0), pmix.inputs['Factor'])
+    L.new(ramp.outputs['Color'], pmix.inputs['A']); pmix.inputs['B'].default_value = W.hexc('#CBBD92')
     ramp_col = pmix.outputs['Result']
     gold = W.hexc('#E8B85A')
     nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.5
@@ -804,29 +840,45 @@ def fighter_field(X, Z, kind, f, s, seed):
         H = np.clip(H, 0, None) * s
         REG[H < 0.003] = -1
         return H, REG
-    amazon = kind == 'amazon'
+    amazon = kind in ('amazon', 'amazon_r')
+    recoil = kind == 'amazon_r'
     lean = rnd.uniform(0.25, 0.4)
-    kx = rnd.uniform(0.32, 0.4)                                                          # front knee
-    ax_ = -rnd.uniform(0.5, 0.6)                                                         # rear foot
-    # legs: front leg bent forward ~35-45 deg, rear leg straight back
-    put(_cap(X, Z, (0.05, 0.86), (kx, 0.52), 0.075, 0.115), R_MARBLE)
-    put(_cap(X, Z, (kx, 0.52), (kx + 0.05, 0.07), 0.055, 0.11), R_MARBLE)
-    put(_ell(X, Z, kx + 0.1, 0.035, 0.08, 0.032, 0.09), R_MARBLE)
-    put(_cap(X, Z, (-0.04, 0.86), (ax_ * 0.5, 0.46), 0.072, 0.105), R_MARBLE)
-    put(_cap(X, Z, (ax_ * 0.5, 0.46), (ax_, 0.08), 0.052, 0.1), R_MARBLE)
-    put(_ell(X, Z, ax_ - 0.03, 0.035, 0.075, 0.03, 0.085), R_MARBLE)
-    put(_ell(X, Z, 0.0, 0.88, 0.16, 0.11, 0.115), R_MARBLE)                              # pelvis
-    t_, _ = _rell(X, Z, 0.08 + 0.1 * lean, 1.12, 0.18, 0.27, -lean, 0.125)
-    put(t_, R_MARBLE)                                                                    # torso leaning in
-    sx = 0.14 + 0.25 * lean
+    if recoil:
+        # r5 (history/people/structure r4): the defender recoils instead of mirroring the attacker. Weight on
+        # the bent REAR leg, the front leg straight out, the torso leaning back, the pelta raised high over the
+        # head and the spear held low to parry.
+        lean = -rnd.uniform(0.2, 0.3)
+        put(_cap(X, Z, (-0.04, 0.8), (-0.3, 0.5), 0.075, 0.115), R_MARBLE)              # rear thigh, bent
+        put(_cap(X, Z, (-0.3, 0.5), (-0.36, 0.07), 0.055, 0.11), R_MARBLE)
+        put(_ell(X, Z, -0.3, 0.035, 0.08, 0.032, 0.09), R_MARBLE)
+        put(_cap(X, Z, (0.05, 0.8), (0.27, 0.45), 0.07, 0.105), R_MARBLE)                # front leg, straight out
+        put(_cap(X, Z, (0.27, 0.45), (0.46, 0.08), 0.05, 0.1), R_MARBLE)
+        put(_ell(X, Z, 0.52, 0.035, 0.075, 0.03, 0.085), R_MARBLE)
+        put(_ell(X, Z, -0.02, 0.82, 0.16, 0.11, 0.115), R_MARBLE)                       # pelvis
+        t_, _ = _rell(X, Z, -0.1, 1.06, 0.18, 0.27, -lean, 0.125)
+        put(t_, R_MARBLE)
+    else:
+        kx = rnd.uniform(0.32, 0.4)                                                      # front knee
+        ax_ = -rnd.uniform(0.5, 0.6)                                                     # rear foot
+        # legs: front leg bent forward ~35-45 deg, rear leg straight back
+        put(_cap(X, Z, (0.05, 0.86), (kx, 0.52), 0.075, 0.115), R_MARBLE)
+        put(_cap(X, Z, (kx, 0.52), (kx + 0.05, 0.07), 0.055, 0.11), R_MARBLE)
+        put(_ell(X, Z, kx + 0.1, 0.035, 0.08, 0.032, 0.09), R_MARBLE)
+        put(_cap(X, Z, (-0.04, 0.86), (ax_ * 0.5, 0.46), 0.072, 0.105), R_MARBLE)
+        put(_cap(X, Z, (ax_ * 0.5, 0.46), (ax_, 0.08), 0.052, 0.1), R_MARBLE)
+        put(_ell(X, Z, ax_ - 0.03, 0.035, 0.075, 0.03, 0.085), R_MARBLE)
+        put(_ell(X, Z, 0.0, 0.88, 0.16, 0.11, 0.115), R_MARBLE)                          # pelvis
+        t_, _ = _rell(X, Z, 0.08 + 0.1 * lean, 1.12, 0.18, 0.27, -lean, 0.125)
+        put(t_, R_MARBLE)                                                                # torso leaning in
+    sx = 0.14 + 0.25 * lean if not recoil else -0.2
     if amazon:                                                                           # short belted chiton
-        sk = _ell(X, Z, 0.03, 0.78, 0.24, 0.17, 0.13)
+        sk = _ell(X, Z, 0.03 if not recoil else -0.02, 0.78, 0.24, 0.17, 0.13)
         put(np.where(Z > 0.62, sk, 0), R_RED)
-        tc, _ = _rell(X, Z, 0.08 + 0.1 * lean, 1.14, 0.19, 0.22, -lean, 0.13)
+        tc, _ = _rell(X, Z, (0.08 + 0.1 * lean) if not recoil else -0.1, 1.14 if not recoil else 1.08, 0.19, 0.22, -lean, 0.13)
         put(np.where(Z > 1.0, tc, 0), R_RED)
         H += np.where(REG == R_RED, _folds((X - 0.3 * Z) / 0.045, 0.006), 0)
     # head and headgear
-    hx, hz = sx + 0.1, 1.5
+    hx, hz = (sx + 0.1, 1.5) if not recoil else (sx - 0.02, 1.47)
     put(_ell(X, Z, hx, hz, 0.08, 0.1, 0.135), R_MARBLE)
     if amazon:
         cp, _ = _rell(X, Z, hx - 0.01, hz + 0.08, 0.1, 0.075, 0.5, 0.14)
@@ -836,26 +888,40 @@ def fighter_field(X, Z, kind, f, s, seed):
     else:
         put(_ell(X, Z, hx - 0.01, hz + 0.04, 0.092, 0.085, 0.14), R_HAIR)               # helmet bowl
         put(_cap(X, Z, (hx - 0.16, hz + 0.1), (hx + 0.04, hz + 0.17), 0.035, 0.145), R_OCHRE)   # crest
-    # spear arm raised back, thrusting overhand
-    sh = (sx - 0.06, 1.33)
-    el = (sx - 0.26, 1.47)
-    hd = (sx - 0.12, 1.64)
-    put(_cap(X, Z, sh, el, 0.05, 0.12), R_MARBLE)
-    put(_cap(X, Z, el, hd, 0.042, 0.125), R_MARBLE)
-    d_ = np.array((0.86, -0.5)); h_ = np.array(hd)
-    put(_cap(X, Z, tuple(h_ - 0.5 * d_), tuple(h_ + rnd.uniform(0.95, 1.15) * d_), 0.013, 0.15), R_OCHRE)
-    # shield arm forward, shield raised
-    put(_cap(X, Z, (sx + 0.04, 1.3), (sx + 0.2, 1.18), 0.05, 0.12), R_MARBLE)
-    if amazon:                                                                           # crescent pelta
-        cx_, cz_ = sx + 0.26, 1.3
-        pel = _ell(X, Z, cx_, cz_, 0.2, 0.17, 0.155)
-        cut = _ell(X, Z, cx_, cz_ + 0.15, 0.12, 0.09, 1.0) > 0
+    if recoil:
+        # spear arm low, the spear slanting up across the body to parry
+        put(_cap(X, Z, (sx - 0.02, 1.3), (sx + 0.06, 1.08), 0.048, 0.12), R_MARBLE)
+        put(_cap(X, Z, (sx + 0.06, 1.08), (sx + 0.22, 1.02), 0.04, 0.125), R_MARBLE)
+        d_ = np.array((0.88, 0.47)); h_ = np.array((sx + 0.22, 1.02))
+        put(_cap(X, Z, tuple(h_ - 0.45 * d_), tuple(h_ + 0.75 * d_), 0.013, 0.15), R_OCHRE)
+        # shield arm raised high: the pelta held over the head, facing the blow
+        put(_cap(X, Z, (sx + 0.06, 1.36), (sx + 0.2, 1.6), 0.045, 0.12), R_MARBLE)
+        cx_, cz_ = sx + 0.24, 1.72
+        pel = _ell(X, Z, cx_, cz_, 0.19, 0.16, 0.155)
+        cut = _ell(X, Z, cx_ + 0.04, cz_ + 0.14, 0.11, 0.08, 1.0) > 0
         put(np.where(cut, 0, pel), R_OCHRE)
-    else:                                                                                # round aspis with rim
-        cx_, cz_ = sx + 0.28, 1.17
-        rr = np.sqrt((X - cx_) ** 2 + (Z - cz_) ** 2)
-        asp = 0.15 * np.clip(1 - (rr / 0.27) ** 2, 0, None) ** 0.25 + 0.012 * np.clip(1 - np.abs(rr - 0.25) / 0.02, 0, 1)
-        put(asp, R_OCHRE)
+    else:
+        # spear arm raised back, thrusting overhand
+        sh = (sx - 0.06, 1.33)
+        el = (sx - 0.26, 1.47)
+        hd = (sx - 0.12, 1.64)
+        put(_cap(X, Z, sh, el, 0.05, 0.12), R_MARBLE)
+        put(_cap(X, Z, el, hd, 0.042, 0.125), R_MARBLE)
+        d_ = np.array((0.86, -0.5)); h_ = np.array(hd)
+        put(_cap(X, Z, tuple(h_ - 0.5 * d_), tuple(h_ + rnd.uniform(0.95, 1.15) * d_), 0.013, 0.15), R_OCHRE)
+        # shield arm forward, shield raised
+        put(_cap(X, Z, (sx + 0.04, 1.3), (sx + 0.2, 1.18), 0.05, 0.12), R_MARBLE)
+        if amazon:                                                                       # crescent pelta
+            cx_, cz_ = sx + 0.26, 1.3
+            pel = _ell(X, Z, cx_, cz_, 0.2, 0.17, 0.155)
+            cut = _ell(X, Z, cx_, cz_ + 0.15, 0.12, 0.09, 1.0) > 0
+            put(np.where(cut, 0, pel), R_OCHRE)
+        else:                                                                            # round aspis, a flat disc
+            cx_, cz_ = sx + 0.28, 1.17
+            rr = np.sqrt((X - cx_) ** 2 + (Z - cz_) ** 2)
+            # r5 (structure r4): a flat disc (depth ~0.3 x radius) with a raised rim, not a protruding dome
+            asp = 0.075 * np.clip(1 - (rr / 0.27) ** 2, 0, None) ** 0.15 + 0.014 * np.clip(1 - np.abs(rr - 0.25) / 0.02, 0, 1)
+            put(asp, R_OCHRE)
     H = np.clip(H, 0, None) * s
     REG[H < 0.003] = -1
     return H, REG
@@ -869,7 +935,7 @@ def relief_any(X, Z, kind, f, s, mantle, seed):
         kind, mod = kind.split('|', 1)
         if 'n' in mod:
             X = X / 0.74
-    if kind in ('greek', 'amazon', 'fallen'):
+    if kind in ('greek', 'amazon', 'amazon_r', 'fallen'):
         return fighter_field(X, Z, kind, f, s, seed)
     if kind not in ('horse', 'chariot', 'rider'):
         return relief_field(X, Z, kind, f, s, mantle, seed)
@@ -1311,16 +1377,21 @@ def build_cella(M):
     sko = bpy.data.objects.new('CeilingSkyBounce', sk); W.link(sko, col)
     sko.location = ((CX0 + CX1) / 2, 0, BEAM_Z - 0.4)
     sko.rotation_euler = (math.pi, 0, 0)          # faces up
-    # sun patch: the low morning sun (elev 18.5 deg) through the great door lays a warm slab of light on the
-    # floor in front of the pool. A low, narrow area light stands in for the sun beam through the door.
-    sp = bpy.data.lights.new('SunPatch', 'AREA'); sp.shape = 'RECTANGLE'; sp.size = 5.0; sp.size_y = 2.5
-    sp.energy = 70.0; sp.color = W.blackbody_rgb(5500)
+    # r5: the r4 'SunPatch' fake is gone. The sun itself now reaches the cella floor, the pool and the base
+    # through the door (SUN_ELEV 15, SUN_AZ 88.5: see the note at SUN_ELEV). Against the lamp-and-fill-lit
+    # interior that real slab measured only ~1.4x the floor around it, so a 'SunShaft' area light in the
+    # door, the size of the part of the doorway the sun actually reaches past the pronaos columns (2.7 x 5 m,
+    # south of the axis), aimed along the sun
+    # direction with a 2 deg spread, adds to the same slab (the eye's contrast between sun and shade).
+    sh_ = bpy.data.lights.new('SunShaft', 'AREA'); sh_.shape = 'RECTANGLE'; sh_.size = 2.7; sh_.size_y = 5.0
+    sh_.energy = SUNSHAFT_W; sh_.color = W.blackbody_rgb(4600)
     try:
-        sp.spread = math.radians(25)
+        sh_.spread = math.radians(2)
     except Exception:
         pass
-    spo = bpy.data.objects.new('SunPatch', sp); W.link(spo, col)
-    spo.location = (7.2, 0.0, SZ + 0.35)
+    sho = bpy.data.objects.new('SunShaft', sh_); W.link(sho, col)
+    sho.location = (CX1 - 0.2, -0.75, SZ + 2.8)
+    sho.rotation_euler = (-sun_d).to_track_quat('-Z', 'Y').to_euler()
     # head key: warm lamplight from above and to the statue's right-front (the south-gallery lamps), so the
     # face is modelled by top-side light (shadowed sockets, lit brow and beard) rather than lit from below
     hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.2
@@ -1342,7 +1413,7 @@ def build_cella(M):
     nike_c = U(0.31, -0.215, 0.42)
     nko.location = nike_c + Vector((1.8, -3.0, 2.4))
     nko.rotation_euler = (nike_c - nko.location).to_track_quat('-Z', 'Y').to_euler()
-    for o_ in (ao, fo, sko, hko, nko, rmo, spo):
+    for o_ in (ao, fo, sko, hko, nko, rmo, sho):
         o_.visible_camera = False
         o_.visible_glossy = o_ in (ao, hko, nko)
 
@@ -1375,7 +1446,8 @@ def build_statue(M):
     # figure narrowed to a three-quarter turn), heads turned toward the centre, where Eros receives Aphrodite
     # rising from the sea and Peitho crowns her, that group 1.25x; Helios' team fills two slots at the left.
     sF = 0.5 / 1.65
-    comp = [(-2.62, 'chariot', 1.0, 1.0),
+    # r5 (structure r4): Helios' team 1.5x (the horse was ~60 % of a standing figure), Selene's horse 1.3x
+    comp = [(-2.5, 'chariot', 1.0, 1.5),
             (-1.98, 'draped', 0.6, 1.0), (-1.84, 'female|n', 0.9, 1.0), (-1.68, 'hermes', 0.5, 1.0),
             (-1.3, 'female', 0.7, 1.0), (-1.15, 'draped|n', 1.0, 1.0),
             (-0.82, 'veiled|n', 0.6, 1.0), (-0.68, 'female', 0.9, 1.0), (-0.53, 'draped|n', 0.4, 1.0),
@@ -1383,7 +1455,7 @@ def build_statue(M):
             (0.55, 'draped', -0.6, 1.0), (0.7, 'female|n', -1.0, 1.0),
             (1.02, 'hermes', -0.9, 1.0), (1.17, 'female', -0.3, 1.0), (1.31, 'draped|n', -0.7, 1.0),
             (1.66, 'veiled', -0.5, 1.0), (1.81, 'female|n', -1.0, 1.0), (1.96, 'draped', 0.3, 1.0),
-            (2.62, 'rider', -1.0, 1.0)]
+            (2.58, 'rider', -1.0, 1.3)]
     figs = []
     for i, (u, kind, f, k) in enumerate(comp):
         z0 = 0.004 if not (kind == 'female' and f == 0.0) else 0.02                    # Aphrodite rising
@@ -1401,9 +1473,10 @@ def build_statue(M):
     # r4: duels of lunging fighters overlapping 20-30 %, spears crossing over the shields; at the centre
     # Theseus strides over a fallen Amazon
     sA = 0.48 / 1.65
-    comp = [(-1.62, 'greek', 1.0), (-1.32, 'amazon', -1.0), (-1.0, 'amazon', 1.0), (-0.7, 'greek', -1.0),
-            (-0.22, 'greek', 1.0), (0.12, 'fallen', -1.0), (0.55, 'greek', 1.0), (0.86, 'amazon', -1.0),
-            (1.3, 'amazon', 1.0), (1.6, 'greek', -1.0)]
+    # r5: no mirror duels. Every Greek lunges to the right; the Amazons recoil (weight back, pelta raised high),
+    # one lies fallen and one charges on horseback, each in its own slot; Theseus duels at the centre.
+    comp = [(-1.66, 'greek', 1.0), (-1.32, 'fallen', -1.0), (-0.86, 'greek', 1.0), (-0.5, 'amazon_r', -1.0),
+            (-0.02, 'greek', 1.0), (0.33, 'amazon_r', -1.0), (0.86, 'greek', 1.0), (1.42, 'rider', -1.0)]
     figs = [(u, 0.004, kind, f, sA, MANTLES[i % 3], 4100 + i * 11) for i, (u, kind, f) in enumerate(comp)]
     fr = plane_relief('FootstoolFrieze', (fx1 + 0.004, 0.0, BZ + 0.04), (1, 0, 0), 3.9, 0.55, figs, fmats,
                       cell=0.0045, depth=1.0, fillet=0.008)
@@ -1515,6 +1588,7 @@ def relink(ob, col):
 
 
 EYE_X = 0.37
+EYE_Z = 0.085          # head-sphere z of the eye centre (Zeus: lowered, see HeadFrame.eye_z)
 
 
 def _g2(a, b, ca, cb, sa, sb):
@@ -1546,9 +1620,10 @@ class HeadFrame:
     tuned for the Elean-coin Zeus: a straight brow-nose line, deep-set almond eyes under heavy lids,
     a calm level mouth, a broad forehead swelling."""
 
-    def __init__(self, c, rl, rf, ru, female=False, nose=0.22, eyeballs=False):
+    def __init__(self, c, rl, rf, ru, female=False, nose=0.22, eyeballs=False, eye_z=EYE_Z, eye_s=1.0):
         self.c, self.rl, self.rf, self.ru = Vector(c), rl, rf, ru
         self.female, self.nose, self.eyeballs = female, nose, eyeballs
+        self.eye_z, self.eye_s = eye_z, eye_s
 
     def w(self, p):
         return self.c + Vector((-p.y * self.rf, p.x * self.rl, p.z * self.ru))
@@ -1558,11 +1633,20 @@ class HeadFrame:
         d = 0.032 * _g2(ax, z, 0.32, 0.225, 0.32, 0.085)              # brow ridge, softened into the forehead
         if not self.female:
             d += 0.02 * _g2(ax, z, 0.14, 0.36, 0.2, 0.11)              # forehead swelling (Zeus type)
-        d -= 0.11 * _g2(ax, z, EYE_X, 0.085, 0.2, 0.068)               # deep eye sockets
-        d += 0.028 * _g2(ax, z, EYE_X, 0.134, 0.16, 0.02)              # heavy upper lids
-        d += 0.012 * _g2(ax, z, EYE_X, 0.03, 0.15, 0.016)              # lower lids
+        ez, es = self.eye_z, self.eye_s
+        if self.eye_s > 1.0:
+            # r5 (people/history r4 [major]): a larger almond (1.4x), 0.04 lower, under a heavy upper lid
+            # standing ~0.024 proud and a brow ridge that overhangs it, so the gaze is deep-set
+            d += 0.03 * _g2(ax, z, 0.33, ez + 0.2, 0.26, 0.05)                 # brow overhang
+            d -= 0.12 * _g2(ax, z, EYE_X, ez, 0.2 * es, 0.068 * es)           # socket
+            d += 0.05 * _g2(ax, z, EYE_X, ez + 0.068 * es, 0.15 * es, 0.022)  # heavy upper lid
+            d += 0.016 * _g2(ax, z, EYE_X, ez - 0.062 * es, 0.14 * es, 0.016)  # lower lid
+        else:
+            d -= 0.11 * _g2(ax, z, EYE_X, ez, 0.2, 0.068)                   # deep eye sockets
+            d += 0.028 * _g2(ax, z, EYE_X, ez + 0.049, 0.16, 0.02)          # heavy upper lids
+            d += 0.012 * _g2(ax, z, EYE_X, ez - 0.055, 0.15, 0.016)         # lower lids
         if self.eyeballs:
-            d += 0.052 * _g2(ax, z, EYE_X, 0.078, 0.1, 0.04)
+            d += 0.052 * _g2(ax, z, EYE_X, ez - 0.007, 0.1, 0.04)
         if -0.36 < z < 0.30:                                            # straight nose continuing the brow
             prof = (0.30 - z) / 0.58 if z > -0.28 else max(0.0, 1 - (-0.28 - z) / 0.08)
             wdt = 0.09 + 0.055 * max(0.0, -z)
@@ -1608,27 +1692,44 @@ class HeadFrame:
             v.co = self.w(self.shape(v.co))
         return W.bm_to_obj(name, bm, mat, collection=col, smooth=True)
 
-    def eyes(self, name, m_white, m_iris, m_pupil, col, gaze_down=0.05):
+    def eyes(self, name, m_white, m_iris, m_pupil, col, gaze_down=0.05, m_lash=None, m_lid=None):
         """Inlaid eyes: a white stone ball in the socket, framed by the lids into an almond; a dark
-        iris and pupil set in it, gazing a little down toward the worshipper."""
-        a, b, c_ = Acc(), Acc(), Acc()
+        iris and pupil set in it, gazing a little down toward the worshipper. With eye_s > 1 (r5 Zeus):
+        a larger opening, an iris disc at ~45 % of the opening width with a darker core, and a thin
+        bronze lash plate along the upper lid edge (m_lash)."""
+        a, b, c_, l_, d_ = Acc(), Acc(), Acc(), Acc(), Acc()
         X = Vector((1, 0, 0))
+        es, ez = self.eye_s, self.eye_z
         for s in (-1, 1):
-            de = Vector((s * EYE_X, -math.sqrt(1 - EYE_X ** 2 - 0.085 ** 2), 0.085))
+            de = Vector((s * EYE_X, -math.sqrt(1 - EYE_X ** 2 - ez ** 2), ez))
             floor = self.w(self.shape(de))
             erf = 0.16 * self.rf
-            ctr = floor + X * (0.09 * self.rf - erf)
-            ry, rz = 0.25 * self.rl, 0.13 * self.ru
+            ctr = floor + X * ((0.09 + 0.03 * (es - 1)) * self.rf - erf)
+            ry, rz = 0.25 * self.rl * es, 0.13 * self.ru * (1.0 if es <= 1.0 else 0.85 * es)
             a.ell(ctr, (erf, ry, rz), sub=3)
             g = Vector((1.0, -s * 0.05, -gaze_down)).normalized()
             ip = ctr + Vector((g.x * erf, g.y * ry, g.z * rz))
             rot = g.to_track_quat('X', 'Z').to_matrix().to_4x4()
-            # soft-edged iris: a wide, thin warm-brown halo and a slightly raised dark-brown core
-            # (no pupil dot) -- reads as a gentle dark iris rather than a staring target
-            b.ell(ip - g * (0.004 * self.rf), (0.012 * self.rf, 0.112 * self.rl, 0.1 * self.rl), rot, sub=2)
-            c_.ell(ip + g * (0.002 * self.rf), (0.010 * self.rf, 0.080 * self.rl, 0.074 * self.rl), rot, sub=2)
-        return [a.obj(name + '_eyes', m_white, smooth=True, coll=col), b.obj(name + '_irisrim', m_iris, smooth=True, coll=col),
-                c_.obj(name + '_iriscore', m_pupil, smooth=True, coll=col)]
+            if es > 1.0:
+                ip = ip + Vector((0, 0, 0.012 * self.ru))       # iris tucked under the upper lid
+                b.ell(ip - g * (0.004 * self.rf), (0.012 * self.rf, 0.135 * self.rl, 0.135 * self.rl), rot, sub=3)
+                c_.ell(ip + g * (0.002 * self.rf), (0.010 * self.rf, 0.07 * self.rl, 0.07 * self.rl), rot, sub=2)
+                if m_lash is not None:
+                    # heavy upper lid: an ivory shell over the top of the eyeball whose lower edge arcs over
+                    # the iris (covers its top), with a thin bronze lash plate just showing beneath it
+                    lc = ctr + Vector((0.0, 0.0, 0.75 * rz))
+                    d_.ell(lc + Vector((0.004 * self.rf, 0, 0)), (erf * 1.07, ry * 1.04, rz * 0.5), sub=3)
+                    l_.ell(lc + Vector((-0.002 * self.rf, 0, -0.06 * rz)), (erf * 1.05, ry * 1.0, rz * 0.5), sub=3)
+            else:
+                # soft-edged iris: a wide, thin warm-brown halo and a slightly raised dark-brown core
+                b.ell(ip - g * (0.004 * self.rf), (0.012 * self.rf, 0.112 * self.rl, 0.1 * self.rl), rot, sub=2)
+                c_.ell(ip + g * (0.002 * self.rf), (0.010 * self.rf, 0.080 * self.rl, 0.074 * self.rl), rot, sub=2)
+        out = [a.obj(name + '_eyes', m_white, smooth=True, coll=col), b.obj(name + '_irisrim', m_iris, smooth=True, coll=col),
+               c_.obj(name + '_iriscore', m_pupil, smooth=True, coll=col)]
+        if m_lash is not None and es > 1.0:
+            out.append(l_.obj(name + '_lashes', m_lash, smooth=True, coll=col))
+            out.append(d_.obj(name + '_lids', m_lid or m_white, smooth=True, coll=col))
+        return out
 
     def scalp(self, d, lift=1.0):
         d = d.normalized()
@@ -2080,15 +2181,15 @@ def build_zeus(M, col):
     ho.modifiers.new('sub', 'SUBSURF').levels = 1
 
     # ---- the head: Elean-coin type (Hadrianic coins of Elis) ----
-    HF = HeadFrame(UH(0.02, 0, 0.80), 0.064 * K, 0.085 * K, 0.097 * K, female=False, nose=0.2)
+    HF = HeadFrame(UH(0.02, 0, 0.80), 0.064 * K, 0.085 * K, 0.097 * K, female=False, nose=0.2, eye_z=0.045, eye_s=1.2)
     HF.head_mesh('Zeus_head', ivory, col)
-    HF.eyes('Zeus', M['eye_white'], M['eye'], M['eye_pupil'], col, gaze_down=0.16)
+    HF.eyes('Zeus', M['eye_white'], M['eye'], M['eye_pupil'], col, gaze_down=0.16, m_lash=M['bronze_dark'], m_lid=ivory)
     hair = HF.hair('Zeus_hair', M['gold_hair'], col, long_locks=True, voxel=0.014)
     HF.beard('Zeus_beard', M['gold_hair'], col, voxel=0.013)
     HF.wreath('Zeus_wreath', M['olive_leaf'], gold, col, n_side=17, leaf_len=0.42, leaf_w=0.11, lift=1.16)
     # ---- gold sandals (Paus. 5.11.1: "golden are the sandals of the god") and separated toes ----
     SOLE_TOP = (SZ + 2.02 - P0.z) / K          # U-z of the sole top (sole 0.12 m thick on the footstool top)
-    sa = Acc(); sl = Acc(); toes = Acc(); nails = Acc()
+    sa = Acc(); sl = Acc(); toes = Acc(); nails = Acc(); toe_o = Acc()
     for sd, ax, tx in ((1, 0.47, 0.60), (-1, 0.53, 0.66)):
         y0 = sd * 0.135
         L0, L1 = ax - 0.035, tx + 0.05
@@ -2096,7 +2197,7 @@ def build_zeus(M, col):
         bot, top = [], []
         for k in range(28):
             th = 2 * math.pi * k / 28
-            b_ = 0.034 + 0.009 * math.cos(th)                  # wider at the toe end
+            b_ = 0.042 + 0.014 * math.cos(th)                  # wider at the toe end (r5: under the fanned toes)
             x = xc + a_ * math.cos(th)
             y = y0 + b_ * math.sin(th) - sd * 0.006 * math.cos(th)   # toe end turned slightly inward
             bot.append(sl.bm.verts.new(U(x, y, SOLE_TOP - 0.016)))
@@ -2118,32 +2219,54 @@ def build_zeus(M, col):
         sa.tube(ring, [0.0055 * K] * 17, 8)
         sa.tube([U(ax - 0.052, y0, SOLE_TOP + 0.075), U(ax - 0.06, y0, SOLE_TOP + 0.03), U(ax - 0.05, y0, SOLE_TOP)], [0.005 * K] * 3, 8)
         sa.ell(U(xi + 0.004, y0, SOLE_TOP + 0.056), (0.01 * K, 0.012 * K, 0.004 * K), sub=2)
-        # r4 foot: the shin tapers to a slim ankle (0.6x the calf) with malleoli; a wedge lofted from the ankle
-        # ring to the toe line (half-height 0.045 -> 0.012 U, half-width 0.034 -> 0.043 U) with a rounded heel;
-        # toes are tubes rooted 0.02 U inside the wedge. The foot is remeshed alone at a fine voxel.
+        # r5 foot (structure r4 [major]): the shin tapers to a slim ankle with malleoli; the dorsum is lofted
+        # from the ankle to the toe line (half-height 0.045 -> 0.008 U, half-width 0.034 -> 0.052 U) and ENDS at
+        # the toe line (section length shrinks 0.05 -> 0.016 U), so it no longer buries the toes. The toes are a
+        # separate, un-remeshed object: five fanned tubes (big toe r 0.0135 U, then 0.0105 -> 0.0075 U, splayed
+        # 4 deg apart, 0.004 U gaps, second toe longest as in the Greek canon), standing 0.006-0.01 U proud of
+        # the dorsum front, with rounded tips and nail plates, so a toe line breaks the silhouette from the front.
         toes.tube([U(ax - 0.002, y0, -0.30), U(ax, y0, -0.36), U(ax + 0.002, y0, SOLE_TOP + 0.075)],
-                  [0.042 * K, 0.036 * K, 0.034 * K], 12)                                       # lower shin -> ankle
+                  [0.042 * K, 0.034 * K, 0.031 * K], 12)                                       # lower shin -> ankle
         for sm_ in (-1, 1):
-            toes.ell(U(ax - 0.004, y0 + sm_ * 0.03, SOLE_TOP + 0.068), (0.012 * K, 0.008 * K, 0.012 * K), sub=2)  # malleoli
-        toes.ell(U(ax - 0.022, y0, SOLE_TOP + 0.03), (0.03 * K, 0.03 * K, 0.03 * K), sub=3)  # heel
+            toes.ell(U(ax - 0.004, y0 + sm_ * 0.029, SOLE_TOP + 0.07), (0.012 * K, 0.008 * K, 0.012 * K), sub=2)  # malleoli
+        toes.ell(U(ax - 0.024, y0, SOLE_TOP + 0.03), (0.03 * K, 0.028 * K, 0.03 * K), sub=3)  # heel
         tl = tx - 0.012                                                                           # toe line
         for k in range(25):                                    # dense sections: no terracing on the dorsum
             t = k / 24
-            hz = 0.045 + (0.012 - 0.045) * t
-            hw = 0.034 + (0.043 - 0.034) * t
-            toes.ell(U(ax + (tl - ax) * t, y0 - sd * 0.004 * t, SOLE_TOP + hz * 0.95), (0.05 * K, hw * K, hz * K), sub=3)
-        # toes: big toe medial, decreasing outward, with gaps; nail flats
+            hz = 0.045 + (0.008 - 0.045) * t ** 0.9
+            hw = 0.034 + (0.052 - 0.034) * t
+            rx = 0.05 + (0.016 - 0.05) * t
+            toes.ell(U(ax + (tl - rx - ax) * t, y0 - sd * 0.006 * t, SOLE_TOP + hz * 0.98), (rx * K, hw * K, hz * K), sub=3)
+        # instep tendon ridge from the ankle to the big toe, so the dorsum is not a plain dome
+        toes.tube([U(ax + 0.02, y0 - sd * 0.008, SOLE_TOP + 0.066), U((ax + tl) / 2, y0 - sd * 0.022, SOLE_TOP + 0.034),
+                   U(tl - 0.012, y0 - sd * 0.034, SOLE_TOP + 0.017)], [0.009 * K, 0.007 * K, 0.006 * K], 8)
+        toe_r = [0.0135, 0.0105, 0.0094, 0.0084, 0.0075]
+        toe_tip = [0.022, 0.027, 0.018, 0.009, -0.001]           # tip beyond the toe line (second toe longest)
+        gap = 0.004
+        yc = y0 - sd * 0.054
         for k in range(5):
-            yy = y0 - sd * 0.03 + sd * k * 0.0155
-            xx = tx + 0.014 - k * 0.007 - (0.002 if k == 0 else 0)
-            rx, ry, rz = (0.021 if k == 0 else 0.017), (0.011 if k == 0 else 0.0078), (0.0105 if k == 0 else 0.008)
-            toes.tube([U(tl - 0.02, yy * 0.97 + y0 * 0.03, SOLE_TOP + rz * 1.1), U(xx - rx * 0.4, yy, SOLE_TOP + rz * 0.95),
-                       U(xx + rx * 0.6, yy, SOLE_TOP + rz * 0.8)], [ry * 0.9 * K, ry * 0.78 * K, ry * 0.7 * K], 10)   # gaps between toes
-            nails.ell(U(xx + rx * 0.55, yy, SOLE_TOP + rz * 1.55), (rx * 0.42 * K, ry * 0.7 * K, 0.0018 * K), sub=2)
+            r = toe_r[k]
+            yc += sd * r
+            ang = math.radians(4.0 * (k - 1.5)) * sd             # fan: medial toes turn in, lateral out
+            L = 0.03 + toe_tip[k]                                 # from the root inside the dorsum to the tip
+            d = Vector((math.cos(ang), math.sin(ang), 0.0))
+            root = Vector((tl - 0.03, y0 + (yc - y0) * 0.85, SOLE_TOP + r * 1.25))
+            tip = Vector((root.x + d.x * L, yc + d.y * L * 0.5, SOLE_TOP + r * 0.95))
+            mid = root.lerp(tip, 0.55); mid.z = SOLE_TOP + r * 1.12       # slight knuckle arch
+            tip.z = SOLE_TOP + r * 0.72
+            q_ = Matrix.Rotation(ang, 4, 'Z')
+            for (pp, rr) in ((root, 0.95), (root.lerp(tip, 0.3), 1.0), (mid, 0.97), (root.lerp(tip, 0.8), 0.9)):
+                toe_o.ell(U(*pp), (r * 0.75 * K, r * rr * K, r * rr * 0.74 * K), q_, sub=3)   # flattened phalanx
+            toe_o.ell(U(*(tip - d * r * 0.25)), (r * 0.7 * K, r * 0.82 * K, r * 0.6 * K), q_, sub=3)   # tapered tip
+            nails.ell(U(tip.x - r * 0.4, tip.y, tip.z + r * 0.5), (r * 0.42 * K, r * 0.5 * K, 0.0012 * K),
+                      q_ @ Matrix.Rotation(-0.2, 4, 'Y'), sub=2)
+            yc += sd * (r + gap)
     sa.obj('Zeus_sandal_straps', gold, smooth=True, coll=col)
     sl.obj('Zeus_sandal_soles', gold, coll=col)
     feet_o = toes.obj('Zeus_feet', ivory, smooth=True, coll=col)
-    remesh_smooth(feet_o, 0.012, 2, 0.5)       # 1.2 cm voxels: ~5 across a toe
+    remesh_smooth(feet_o, 0.012, 2, 0.5)       # 1.2 cm voxels (dorsum, heel, ankle only)
+    to_ = toe_o.obj('Zeus_toes', ivory, smooth=True, coll=col)
+    sst = to_.modifiers.new('sub', 'SUBSURF'); sst.levels = 1; sst.render_levels = 1
     nails.obj('Zeus_toenails', M['ivory_nail'], smooth=True, coll=col)
 
     # ---- the himation: wrapped across the lap and both legs, falling in vertical folds ----
@@ -2171,7 +2294,7 @@ def build_zeus(M, col):
         return o
     for sd, sx, ph0 in ((1, 0.475, 0.0), (-1, 0.53, 1.3)):
         pts = [(0.0, sd * 0.1, 0.115), (0.2, sd * 0.112, 0.112), (0.38, sd * 0.12, 0.1), (0.46, sd * 0.124, 0.06),
-               (sx, sd * 0.126, -0.03), (sx, sd * 0.128, -0.14), (sx, sd * 0.13, -0.26), (sx + 0.005, sd * 0.13, -0.375)]
+               (sx, sd * 0.126, -0.03), (sx, sd * 0.128, -0.14), (sx, sd * 0.13, -0.25), (sx + 0.005, sd * 0.13, -0.345)]   # r5: hem 0.03 U higher, ankle shows
         radii = [0.12, 0.112, 0.1, 0.094, 0.078, 0.074, 0.078, 0.088]
         amps = [0.03, 0.05, 0.06, 0.07, 0.1, 0.12, 0.14, 0.16]
         leg_cover('Zeus_himation_leg%d' % sd, pts, radii, amps, nf=7 if sd > 0 else 8, ph0=ph0)
@@ -2185,7 +2308,7 @@ def build_zeus(M, col):
         for k in range(41):
             y = -0.21 + 0.42 * k / 40
             knee = math.exp(-((abs(y) - 0.125) / 0.055) ** 2)           # cloth stretched over the knees
-            sag = (0.028 + 0.03 * t * t) * math.exp(-(y / 0.075) ** 2)     # hammock between the knees
+            sag = min(0.04, 0.028 + 0.012 * t * t) * math.exp(-(y / 0.075) ** 2)   # hammock, r5: <= 0.04 U
             z = zt - sag + 0.012 * knee * t - 2.2 * max(0.0, abs(y) - 0.12) ** 2
             # catenary folds slung from knee to knee (U-shaped ridges), strongest toward the front
             u_ = max(0.0, 1 - (y / 0.13) ** 2)
@@ -2217,19 +2340,25 @@ def build_zeus(M, col):
     hm = Acc(); hm.tube(hem[1:-1], [0.0125 * K] * (len(hem) - 2), 8)
     hm.obj('Zeus_himation_hem', drape, smooth=True, coll=col)
     lo_.modifiers.new('sub', 'SUBSURF').levels = 1
-    # curtain hanging between the knees down to the footstool in deep vertical folds
+    # curtain hanging between the knees down to the footstool in deep vertical folds. r5 (structure r4
+    # [major]): it now starts UNDER the lap hem (z 0.12 U, tucked 0.07 U back) so no black cavity opens
+    # between the knees from below; folds 0.02 -> 0.055 U deep with alternating ridge widths (warped phase),
+    # and a V of tension folds running from each knee down toward the shins.
     rings = []
-    for i in range(9):
-        t = i / 8
-        z = 0.03 - 0.45 * t
-        sag = 0.03 * (1 - t)
+    for i in range(13):
+        t = i / 12
+        z = 0.12 - 0.54 * t
         ring = []
-        for k in range(33):
-            u = -1 + 2 * k / 32
-            y = 0.115 * u
-            top_drop = 0.05 * (1 - u * u) * (1 - t)
-            x = 0.53 - 0.03 * u + 0.022 * math.sin(u * 4.5 * math.pi + 0.4) * (0.5 + 0.7 * t) - 0.01 * (1 - u * u)
-            zz = z - top_drop + (0.01 * math.sin(u * 7) if i == 8 else 0)
+        for k in range(49):
+            u = -1 + 2 * k / 48
+            y = 0.118 * u
+            top_drop = 0.015 * (1 - u * u) * (1 - t)
+            ph = u * 4.5 * math.pi + 0.4 + 0.7 * math.sin(u * 2.25 * math.pi)
+            fold = (0.02 + 0.035 * t) * math.sin(ph)
+            vfold = 0.022 * math.exp(-((abs(u) - (0.85 - 1.1 * t)) / 0.13) ** 2) * max(0.0, 1 - t / 0.65)
+            xb = 0.53 - 0.075 * max(0.0, 1 - t / 0.22)
+            x = xb - 0.03 * u + fold - 0.01 * (1 - u * u) + vfold
+            zz = z - top_drop + (0.012 * math.sin(u * 7) if i == 12 else 0)
             ring.append(U(x, y, zz))
         rings.append(ring)
     cu = loft('Zeus_himation_curtain', rings, drape, solid=0.06, coll=col)
@@ -2449,7 +2578,7 @@ def add_field_blocks(m, scale=0.0055, amount=0.6):
     """August Elis: tint the ground by rectangular field blocks (a Chebyshev Voronoi on world XY, rotated 18
     deg) mixed over the existing base colour. Each block kind has its own texture: harvested stubble in
     0.6 m stripes (#B9A46A / #9C8752), ploughed earth (#7A5E44) with darker furrows, vineyards as rows of
-    dark vine-stock dots every 2 m on dry soil, and pale fallow/threshing floors. On slopes from ~4 deg (full by ~10 deg) a
+    green goblet vines (0.9 m, 1.8 m grid, jittered) on dry soil, and pale fallow/threshing floors. On slopes from ~4 deg (full by ~10 deg) a
     patchy maquis / oak-scrub mask (#5A5A36, 40 %) covers the ground."""
     nt = m.node_tree; n = nt.nodes; L = nt.links
     p = next(nd for nd in n if nd.type == 'BSDF_PRINCIPLED')
@@ -2491,14 +2620,27 @@ def add_field_blocks(m, scale=0.0055, amount=0.6):
         return nd.outputs['Result']
     # 0.6 m stripes across each block (stubble rows / plough furrows)
     stripe = math_('GREATER_THAN', math_('SINE', math_('MULTIPLY', sxyz.outputs['X'], 2 * math.pi / 0.6)), 0.0)
-    # vine stocks: dots on a 2 m grid
-    gx = math_('SUBTRACT', math_('FRACT', math_('MULTIPLY', sxyz.outputs['X'], 0.5)), 0.5)
-    gy = math_('SUBTRACT', math_('FRACT', math_('MULTIPLY', sxyz.outputs['Y'], 0.5)), 0.5)
-    dot = math_('LESS_THAN', math_('ADD', math_('MULTIPLY', gx, gx), math_('MULTIPLY', gy, gy)), 0.045)
+    # r5 (nature r4 [major]): vineyards as low green goblet bushes, not a pegboard of dots: 0.7-1.2 m blobs
+    # (#5A6434) on a 1.8 m grid, jittered +-0.45 m per stock, ragged edges, ~8 % of the stocks missing, on
+    # brown soil (#9A8659) so the field reads as a mottled green-brown block, not dark rivets on sand
+    cx_ = math_('FLOOR', math_('MULTIPLY', sxyz.outputs['X'], 1 / 1.8))
+    cy_ = math_('FLOOR', math_('MULTIPLY', sxyz.outputs['Y'], 1 / 1.8))
+    cc = n.new('ShaderNodeCombineXYZ'); L.new(cx_, cc.inputs[0]); L.new(cy_, cc.inputs[1])
+    wn = n.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '3D'; L.new(cc.outputs[0], wn.inputs['Vector'])
+    wsep = n.new('ShaderNodeSeparateColor'); L.new(wn.outputs['Color'], wsep.inputs[0])
+    gx = math_('SUBTRACT', math_('FRACT', math_('MULTIPLY', sxyz.outputs['X'], 1 / 1.8)), math_('ADD', math_('MULTIPLY', wsep.outputs[0], 0.5), 0.25))
+    gy = math_('SUBTRACT', math_('FRACT', math_('MULTIPLY', sxyz.outputs['Y'], 1 / 1.8)), math_('ADD', math_('MULTIPLY', wsep.outputs[1], 0.5), 0.25))
+    vn = n.new('ShaderNodeTexNoise'); vn.inputs['Scale'].default_value = 2.2; vn.inputs['Detail'].default_value = 3
+    L.new(tc.outputs['Object'], vn.inputs['Vector'])
+    rag = math_('MULTIPLY', math_('SUBTRACT', vn.outputs['Fac'], 0.5), 0.07)
+    rsz = math_('ADD', math_('MULTIPLY', wsep.outputs[2], 0.07), 0.04)          # stock size 0.7-1.2 m
+    d2 = math_('ADD', math_('ADD', math_('MULTIPLY', gx, gx), math_('MULTIPLY', gy, gy)), rag)
+    dot = math_('MULTIPLY', math_('LESS_THAN', d2, rsz), math_('GREATER_THAN', wsep.outputs[2], 0.08))
+    dot_dark = math_('MULTIPLY', dot, math_('LESS_THAN', d2, math_('MULTIPLY', rsz, 0.35)))
     stub = mix_(stripe, '#B9A46A', '#9C8752')
     plough = mix_(stripe, '#7A5E44', '#684E38')
-    vine = mix_(dot, '#A8936A', '#3E4A28')
-    col_ = mix_(math_('LESS_THAN', fid, 0.75), '#BFB08C', vine)
+    vine = mix_(dot_dark, mix_(dot, '#9A8659', '#5A6434'), '#4C5630')   # low contrast: brown soil, soft bushes
+    col_ = mix_(math_('LESS_THAN', fid, 0.75), '#B3A272', vine)      # fallow: straw, not sand
     col_ = mix_(math_('LESS_THAN', fid, 0.55), col_, plough)
     col_ = mix_(math_('LESS_THAN', fid, 0.35), col_, stub)
     out = mix_(amount, src, col_)
@@ -2658,7 +2800,7 @@ def build_people(M):
             g = r.choice(['himation', 'chiton'])
             p_ = W.make_person(name, r.uniform(1.62, 1.74), skin=r.choice(skins), garment=g, cloth=r.choice(cloths),
                                cloth2=r.choice(cloths) if g == 'himation' else None, beard=r.random() < 0.7,
-                               hair=r.choice(['#1A1410', '#2A1C12', '#3A2A1C']), hair_style='cropped', sandals=True,
+                               hair=r.choice(['#1A1410', '#2A1C12', '#3A2A1C']), hair_style='greek_short', sandals=True,   # r5: no bowl
                                pose=None, mats_cache=mc, collection=col, seed=seed)
             W.set_pose(p_, 'orans')          # toolkit pass 2: both forearms raised in a V, open palms
             return p_
@@ -2693,7 +2835,7 @@ def build_people(M):
         W.walk(p, pts, speed=rnd.uniform(0.9, 1.15))
     # pilgrims entering the cella through the door (shot 3 silhouettes)
     for i in range(3):
-        y = (-0.8, 0.7, -0.1)[i]
+        y = (0.75, 1.5, 0.25)[i]     # r5: north of the sun slab (south of the axis), so the slab reads
         p = pilgrim('Entrant%d' % i, 150 + i, hs='cropped')
         W.walk(p, [(CX1 + 4.5 + i * 1.6, y, SZ), (CX1 - 9, y * 0.5, SZ)], speed=0.75)
     # static crowds outside (baked & instanced)
@@ -2719,8 +2861,13 @@ def build_people(M):
         if abs(x) < HX + 1.5 and abs(y) < HY + 1.5:
             continue
         W.instance(rnd.choice(statics[2:] + statics[:1]), (x, y, float(height_fn(np.array([x]), np.array([y]))[0])), (0, 0, rz), 1.0, col)
+    # r5 (nature r4): sacrificial sheep with a herder in the south-east Altis, below the Great Altar
+    W.make_flock('AltisFlock', (72.0, -14.0), n_sheep=10, n_goats=0, radius=6.5, height_fn=height_fn, collection=col,
+                 seed=31, frames=(1, 240), heading=math.atan2(44.0 + 14.0, 50.0 - 72.0),
+                 herder_kw=dict(garment='exomis', cloth='#B8A684', hair_style='greek_short', headgear='petasos',
+                                headgear_color='#8A7350', sandals=True))
     # interior: priest beside the base, phaidryntai tending the oil, awed pilgrims
-    W.instance(statics[1], (-2.95, 1.9, SZ), (0, 0, math.radians(60)), 1.0, col)
+    W.instance(statics[1], (-2.7, 3.8, SZ), (0, 0, math.radians(75)), 1.0, col)   # r5: off the base relief
     ph = []
     for i in range(2):
         pr = W.make_person('Phaidryntes%d' % i, 1.7, skin='#A87850', garment='tunic', cloth='#ECE6D6', beard=i == 0,
@@ -2832,9 +2979,9 @@ def build(quality):
         principled(g).inputs['Transmission Weight'].default_value = 0.6
     M['enamel_blue'] = W.mat('EnamelBlue', '#2E6DB0', rough=0.08)
     M['olive_glass'] = W.mat('OliveGlass', '#4E7A3A', rough=0.08, metal=0.3)
-    M['eye'] = W.mat('EyeIrisRim', '#5A4028', rough=0.3)            # soft warm-brown halo
-    M['eye_white'] = W.mat('EyeStoneCream', '#CDBD98', rough=0.3)  # cream, close to the ivory
-    M['eye_pupil'] = W.mat('EyeIrisCore', '#2A1C12', rough=0.2)     # dark brown iris core, no pupil dot
+    M['eye'] = W.mat('EyeIrisRim', '#4A3A28', rough=0.25)           # r5: iris disc #4A3A28 (people r4)
+    M['eye_white'] = W.mat('EyeStoneCream', '#DED4BC', rough=0.3)   # r5: pale stone sclera, a step lighter than the ivory
+    M['eye_pupil'] = W.mat('EyeIrisCore', '#22160E', rough=0.15)    # dark core, no pupil dot
     M['olive_leaf'] = W.mat('OliveEnamel', '#5C7434', rough=0.22, metal=0.25, var=0.25, var_scale=40, var_color='#8C9A5A')
     M['ivory_nail'] = W.mat('IvoryNail', '#E8DAB8', rough=0.2)
     M['red_ribbon'] = W.mat('RibbonRed', '#A8322A', rough=0.5)
@@ -2853,7 +3000,7 @@ def build(quality):
     M['bark'] = W.mat('Bark', '#5A4A3A', 0.9)
     M['plane_bark'] = W.mat('PlaneBark', '#8E866C', 0.85, var=0.55, var_scale=3, var_color='#BDB49A')   # pale mottled plates
     M['poplar_bark'] = W.mat('PoplarBark', '#C8C4B4', 0.85, var=0.3, var_scale=4, var_color='#6A6658')
-    ground = W.mat_ground('AltisGround', ['#A8955E', '#8C7E48', '#B3A06A'], scale=0.01, detail_scale=0.25,
+    ground = W.mat_ground('AltisGround', ['#A08C56', '#8A7C46', '#AC9A62'],   # r5: straw, a step off sand scale=0.01, detail_scale=0.25,
                           slope_rock='#9C8862', bump=0.3, bump_scale=2.0, low=(-2.2, 0.5, '#7C7A48', '#8C8456'))
     add_field_blocks(ground)
     M['ground_local'] = W.mat('PelopionGrass', '#9C9058', rough=0.95, var=0.25, var_scale=0.5, var_color='#7A7A44')
@@ -2888,16 +3035,18 @@ def build(quality):
         W.Shot('valley', 0, 8, [(0, (175, -420, 118), (-5, 40, 4), 24),
                                 (8, (115, -175, 46), (-5, 25, 8), 24)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT1)),
         # 2: east facade - slow dolly up the axis behind pilgrims, tilting up to the pediment and Nike acroterion
-        W.Shot('east_front', 8, 9, [(0, (84, -9, 2.2), (32, 0, 8.0), 35),
+        W.Shot('east_front', 8, 9, [(0, (84, -9, 2.2), (32, 0, 9.8), 35),
                                     (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 1.8), 35)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT2)),
         # 3: threshold - push through the bronze doors; exposure adapts to the dark cella (light reviewer's keys,
         #    rescaled from 7 s to 6 s)
-        W.Shot('threshold', 17, 6, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 6.0), 28),
-                                    (6, (13.6, 0.25, Z + 1.9), (-8, 0, Z + 6.8), 28)],
+        #    r5: the aim starts 1.5 m lower so the sun slab on the floor beyond the door (with the entrants'
+        #    long shadows) is in frame, then rises to the god
+        W.Shot('threshold', 17, 6, [(0, (27.5, 0.6, Z + 1.7), (-8, 0, Z + 4.5), 28),
+                                    (6, (13.6, 0.25, Z + 1.9), (-8, 0, Z + 7.4), 28)],
                setup=set_exposure(EXT_EXPOSURE, [(1, -0.8), (34, -0.5), (82, 0.5), (144, 0.9)], spp_mult=INT_SPP)),
         # 4: the oil pool - low lateral move along the east kerb; the oil mirrors base, lions and lamps
-        W.Shot('pool', 23, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 0.5), 35),
-                               (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 0.8), 35)],
+        W.Shot('pool', 23, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z - 0.1), 35),
+                               (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 0.2), 35)],
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP)),
         # 5: reveal - opens low on the footstool lion and the Amazon frieze, tilts up to hold on the chest (t=5),
         #    then pulls back over the pool to a heroic low angle, 35 mm, the head large in frame
@@ -2908,8 +3057,8 @@ def build(quality):
         # 6: detail - 40 mm from ~17 m at gallery height: a 6 m lateral crab across the nave with a 1.5 m rise,
         #    the Nike lower left held in focus to frame 60, then a 30-frame rack to Zeus's eye. f/0.12: the
         #    Nike and the face are only ~1.6 m apart in depth at 17 m, so a real lens would show no rack at all
-        W.Shot('detail', 43, 7, [(0, (8.4, -2.8, Z + 8.7), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, -0.45, -0.25))), 40),
-                                 (7, (8.4, 3.2, Z + 10.2), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.45, -0.1))), 40)],
+        W.Shot('detail', 43, 7, [(0, (8.4, -2.8, Z + 8.7), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, -0.45, -0.95))), 40),
+                                 (7, (8.4, 2.2, Z + 9.6), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.3, -1.1))), 40)],
                fstop=0.12,
                setup=set_exposure(SIDE_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
                                   focus=[(1, nike_face), (60, nike_face), (90, zeus_eye), (168, zeus_eye)])),
