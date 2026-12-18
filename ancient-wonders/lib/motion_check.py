@@ -10,8 +10,14 @@ For every shot it reports, between the first and last frame:
   tgt    on-screen travel of the shot's look-at target, % of frame width
   crop   for scenes that define SUBJECTS = {shot_name: [object names]}: the fraction of each
          subject's bounding box outside the frame at the first / middle / last frame
-A shot is flagged STATIC when move < 5 % with pan < 3 deg and zoom within 10 % (it will read as a still image at 24 fps over the shot),
-and CROP when a declared subject is more than 10 % outside the frame at any checked frame.
+  subj   (with SUBJECTS) on-screen travel of the subjects' screen-bbox centre, % of frame width, and
+  scale  end/start ratio of the subjects' screen-bbox diagonal
+A shot is flagged STATIC when it will read as a still image at 24 fps: with declared subjects, when
+subj < 5 % and scale within 10 % and the background gives little parallax (move < 8 %, pan < 3 deg),
+so a tracking shot that keeps the subject centred over moving ground is not flagged; otherwise when
+move < 5 % with pan < 3 deg and zoom within 10 %.
+CROP when a declared subject is more than 10 % outside the frame at any checked frame, and
+HEAD when (not cropped) a subject's top comes within 0.04 of the frame top (no headroom).
 """
 import argparse, importlib.util, os, sys
 
@@ -65,6 +71,24 @@ def proj(cam, pts):
     return np.array(out)
 
 
+def subj_box(cam, names):
+    """Screen-space bbox (x0, x1, y0, y1) of the subjects, or None."""
+    co = []
+    for n in names:
+        ob = bpy.data.objects.get(n)
+        if ob is None:
+            continue
+        mw = ob.matrix_world
+        co += [mw @ Vector(c) for c in ob.bound_box]
+    if not co:
+        return None
+    P = proj(cam, co)
+    P = P[P[:, 2] > 0]
+    if len(P) == 0:
+        return None
+    return P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max()
+
+
 def bbox_out_fraction(cam, names):
     """Fraction of the subjects' screen-space bbox lying outside the frame."""
     co = []
@@ -88,7 +112,8 @@ def bbox_out_fraction(cam, names):
 
 want = set(int(s) for s in args.shots.split(',') if s)
 rng = np.random.default_rng(0)
-print('%-3s %-16s %5s %7s %6s %6s %6s  %s' % ('#', 'shot', 'dur', 'move%', 'pan', 'zoom', 'tgt%', 'flags'))
+print('%-3s %-16s %5s %7s %6s %6s %6s %6s %6s  %s' % ('#', 'shot', 'dur', 'move%', 'pan', 'zoom', 'tgt%',
+                                                   'subj%', 'scale', 'flags'))
 for i, (sh, cam, f0, f1) in enumerate(rigs, 1):
     if want and i not in want:
         continue
@@ -123,18 +148,41 @@ for i, (sh, cam, f0, f1) in enumerate(rigs, 1):
     zoom = res[f1][2] / res[f0][2]
     tgt = 100 * float(np.hypot(*(res[f1][3][:2] - res[f0][3][:2]))) if res[f0][3] is not None else 0.0
     flags = []
-    if move < 5.0 and pan < 3.0 and abs(zoom - 1) < 0.1:
-        flags.append('STATIC')
     names = subjects.get(sh.name)
+    subj = scale = None
+    if names:
+        sc.frame_set(f0); b0 = subj_box(cam, names)
+        sc.frame_set(f1); b1 = subj_box(cam, names)
+        if b0 and b1:
+            c0 = np.array([(b0[0] + b0[1]) / 2, (b0[2] + b0[3]) / 2 * aspect])
+            c1 = np.array([(b1[0] + b1[1]) / 2, (b1[2] + b1[3]) / 2 * aspect])
+            subj = 100 * float(np.hypot(*(c1 - c0)))
+            g0 = np.hypot(b0[1] - b0[0], (b0[3] - b0[2]) * aspect)
+            g1 = np.hypot(b1[1] - b1[0], (b1[3] - b1[2]) * aspect)
+            scale = float(g1 / max(g0, 1e-9))
+    if subj is not None:
+        # subject holds still on screen and the background gives little parallax or pan
+        if subj < 5.0 and abs(scale - 1) < 0.1 and move < 8.0 and pan < 3.0:
+            flags.append('STATIC')
+    elif move < 5.0 and pan < 3.0 and abs(zoom - 1) < 0.1:
+        flags.append('STATIC')
     crops = ''
     if names:
         fr = []
+        head = False
         for f in (f0, fm, f1):
             sc.frame_set(f)
             o = bbox_out_fraction(cam, names)
             fr.append(o)
+            b = subj_box(cam, names)
+            if b and 0.96 < b[3]:
+                head = True
         crops = ' crop=' + '/'.join('-' if o is None else '%d%%' % round(100 * o) for o in fr)
         if any(o is not None and o > 0.10 for o in fr):
             flags.append('CROP')
-    print('%-3d %-16s %5.1f %7.1f %6.1f %6.2f %6.1f  %s%s' % (i, sh.name, sh.dur, move, pan, zoom, tgt,
-                                                       ' '.join(flags), crops), flush=True)
+        elif head:
+            flags.append('HEAD')
+    print('%-3d %-16s %5.1f %7.1f %6.1f %6.2f %6.1f %6s %6s  %s%s' % (
+        i, sh.name, sh.dur, move, pan, zoom, tgt,
+        '-' if subj is None else '%.1f' % subj, '-' if scale is None else '%.2f' % scale,
+        ' '.join(flags), crops), flush=True)
