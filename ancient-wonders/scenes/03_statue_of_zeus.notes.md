@@ -82,7 +82,7 @@ Round-4 check sheets: `/tmp/claude-0/s/435046331946/scratchpad/r03p6/sheet.png` 
 | 3 | threshold | 17–23 s | 28 mm | Push through the bronze doors as exposure adapts (keys −0.8 / −0.5 / +0.5 / +0.9 at frames 1/34/82/144). r5: the aim starts at Z+4.5 (was 6.0) so the sun slab on the floor beyond the door is in frame, and ends at Z+7.4 (was 6.8) for headroom. The god appears at the end of the nave. Entrants (cropped hair) walk north of the slab. |
 | 4 | pool | 23–32 s | 35 mm | Low lateral move (Z+1.2, 4.4 m of travel) along the east kerb. r5: aim 0.6 m lower, so the top edge sits on the footstool frieze and the feet go out of frame cleanly; the priest stands off the relief at the north-east base corner. The sun slab crosses the kerb, the oil and the base relief. |
 | 5 | reveal | 32–43 s | 32→28→35 mm | Opens low on the south footstool lion and the Amazonomachy frieze. At t = 5 s it holds on the chest. It ends pulled back over the pool (camera x 0.6) at 35 mm, target 0.6 m below the head. |
-| 6 | detail | 43–50 s | 40 mm f/0.12 | From about 17 m at gallery height: a 5 m lateral crab across the nave (y −2.8 → 2.2, r5: stops 1 m earlier) with a 0.9 m rise; r5: aim ~0.8–1 m lower so the whole Nike stands in frame on the hand. The Nike is held in focus to frame 60, then a 30-frame rack to Zeus's eye. The near upper column at frame left goes visibly soft. |
+| 6 | detail | 43–50 s | 40 mm f/0.14 (r5b; was 0.12) | From about 17 m at gallery height: a 5 m lateral crab across the nave (y −2.8 → 2.2, r5: stops 1 m earlier) with a 0.9 m rise; r5: aim ~0.8–1 m lower so the whole Nike stands in frame on the hand. The Nike is held in focus to frame 60, then a 30-frame rack to Zeus's eye. The near upper column at frame left goes visibly soft. |
 | 7 | closing | 50–60 s | 24→20 mm | Low (Z+1.2 at the end) and off-axis behind three praying pilgrims (orans) at the south-east pool corner, in front of the south colonnade. The camera sinks and pulls back until the god stands full height on the right part of the frame with headroom, pilgrims in the lower left. |
 
 ## Known weaknesses
@@ -178,7 +178,7 @@ Round-4 check sheets: `/tmp/claude-0/s/435046331946/scratchpad/r03p6/sheet.png` 
 - **Ivory** `#E2D2AE`: roughness 0.3, SSS 0.2 with a small warm radius, coat 0.06. The eye sclera is `#CDBD98`; nails are `#E8DAB8`.
 - **Gold:** `#E8B85A`, metallic, roughness 0.2.
 - **Lights:**
-  - `HeadKey`: a 110 W disk (3000 K mix) above and to the statue's right-front, at head + (2.2, −3.6, +3.2).
+  - `HeadKey`: a 200 W disk (3000 K mix), since r5b at head + (1.8, −3.8, +3.8) (was 110 W at (2.2, −3.6, 3.2)). It is the face's only key: `PoolBounce`, `CellaFill` and the 16 lamps are light-linked away from `Zeus_head`, eyes, lids and irises (collection `FaceFillExclude`).
   - `HairRim`: 70 W, cool, from the upper north-west, so the back locks read in silhouette.
   - `NikeKey`: 55 W, from above.
   - `PoolBounce` 180 W, `CellaFill` 55 W, `CeilingSkyBounce` 200 W (26 × 8 m, up-facing), lamps 32–40 W. Round 5: `SunPatch` removed; `SunShaft` 300 W (`SUNSHAFT_W`), 2.7 × 5 m, 4600 K, spread 2°, in the doorway south of the axis, aimed along the sun.
@@ -306,3 +306,31 @@ Durations and shot names unchanged (8 / 9 / 6 / 9 / 11 / 7 / 10 = 60 s), so `out
   - Eyes at the shot-6 scale: see above.
   - The white-poplar silver flip (nature, minor) was not checked separately.
   - Audio and toolkit items: out of scope.
+
+### Round-5b (coordinator follow-up: face, eyes, toes, shot-6 cost)
+Stills: `/tmp/claude-0/s/435046331946/scratchpad/r5_03/f5.jpg` (front 85 mm, 3/4 85 mm, shot-6 position at 200 mm, feet at 50 mm), `f5_0.png` … `f5_3.png` full size, `face_shot6_crop.png` (face crop from the final-quality shot-6 frame), `final3/shot06/0084.png`, and `p6.jpg` (shots 5–7 at 0.08 / 0.92). The steps are in `f1.jpg` … `f4.jpg`.
+- **Face planes** (Zeus only, `HeadFrame.disp` when `eye_s > 1`):
+  - A strong brow shelf (0.085) flows through a glabella mass (0.05) into a straight nose bridge (nose 0.2 → 0.25).
+  - Deep orbits (−0.17), with an upper-lid fold and a lower lid.
+  - A zygomatic plane (0.07), a hollow under the cheekbone (−0.06) and a temple hollow (−0.05) that marks the plane's edge.
+  - Nasolabial grooves. The upper lip is recessed under the moustache and the lower lip is fuller.
+  - The sides of the face turn back at the cheekbones (`shape`: x × (1 − 0.07·y²) on the face).
+- **Face material and light:**
+  - The head has its own `IvoryFace` material: SSS 0.07, roughness 0.36. The body ivory's SSS 0.2 washed the planes out.
+  - The frontal and low fills that filled the orbits are light-linked away from the head: `PoolBounce`, `CellaFill` and the oil lamps.
+  - `HeadKey` is 200 W, higher and further to the side.
+- **Moustache:** it was built inside the remeshed beard, and the 6 smoothing passes thinned it to a line. It is now a separate `Zeus_beard_moustache` object: two thick drooping locks with lock grooves that cover the upper lip and overlap the corners of the lower lip.
+- **Eyes:**
+  - The bright sclera is gone. The eyeball is ivory-toned (`#E3D5B2`, a step paler than the face) and the iris is dark stone (`#2E2218`, core `#140D08`), slightly larger.
+  - The upper-lid shell sits lower (lower edge at +0.14 rz) and stands further forward, so it covers the top of the iris and shades it. A new lower-lid shell makes the opening an almond.
+  - Result at the shot-6 camera (`face_shot6_crop.png`): two dark deep-set eyes under the brow, with no white ring. Front and 3/4 (`f5.jpg`): almond, lidded, no cartoon stare.
+  - Still not done: the face silhouette is a broad oval framed by the hair, and the forms are softer than a marble copy.
+- **Toes:**
+  - Each toe tapers from a broad, flat-topped root (z-radius 0.6 × width) to a narrow rounded tip.
+  - The big toe has a knuckle bulge at mid-length and a waist beyond it.
+  - The 4th and 5th toes curl slightly under: knuckle up, tip down and pulled back (`f5_3.png`).
+- **Shot-6 cost:**
+  - Samples `INT_SPP` 2.0 → `DETAIL_SPP` 1.0 (plain final 28 spp, OIDN-denoised), with the interior clamp kept via `set_exposure(..., interior=True)`. f-stop 0.12 → 0.14.
+  - Final frame 84: **91.9 s render** (plus 110 s build) at a load average of 10.2 falling to 6.7, CPU time 355 s, peak RSS 3.7 GB. Before: 235 s at load 8–9.
+  - Measured in between: 1.25× samples took 206 s at load ~11.
+  - No visible noise in the frame. The focus pull still reads: the Nike is sharp and the face soft at 0.08, the reverse at 0.92 (`p6.jpg`).

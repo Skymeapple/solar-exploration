@@ -30,6 +30,7 @@ SUBJECTS = {'valley': ['RoofBody'], 'east_front': ['Tympanum1'], 'threshold': ['
             'closing': ['Zeus_body', 'Nike_head']}
 SIDE_EXPOSURE = 0.7              # shots 6/7: a touch lower-key than the reveal
 INT_SPP = 2.0
+DETAIL_SPP = 1.0                # r5b: shot 6 (f/0.14 DOF) at plain final samples (denoised), for the frame budget
 
 # ---------------- temple dimensions ----------------
 SZ = 1.5                        # stylobate top
@@ -1395,10 +1396,10 @@ def build_cella(M):
     # head key: warm lamplight from above and to the statue's right-front (the south-gallery lamps), so the
     # face is modelled by top-side light (shadowed sockets, lit brow and beard) rather than lit from below
     hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.shape = 'DISK'; hk.size = 1.2
-    hk.energy = 110.0; hk.color = tuple(0.6 * c + 0.4 for c in W.blackbody_rgb(3000))
+    hk.energy = 200.0; hk.color = tuple(0.6 * c + 0.4 for c in W.blackbody_rgb(3000))
     hko = bpy.data.objects.new('HeadKey', hk); W.link(hko, col)
     head_c = U(0.0, 0, 0.79)
-    hko.location = head_c + Vector((2.2, -3.6, 3.2))
+    hko.location = head_c + Vector((1.8, -3.8, 3.8))    # r5b: higher and more to the side, 200 W (sole face key)
     hko.rotation_euler = (head_c - hko.location).to_track_quat('-Z', 'Y').to_euler()
     # cool rim from the upper north-west (daylight bounce off the ceiling) so the back locks read in silhouette
     rd = bpy.data.lights.new('HairRim', 'AREA'); rd.shape = 'DISK'; rd.size = 1.0
@@ -1637,10 +1638,21 @@ class HeadFrame:
         if self.eye_s > 1.0:
             # r5 (people/history r4 [major]): a larger almond (1.4x), 0.04 lower, under a heavy upper lid
             # standing ~0.024 proud and a brow ridge that overhangs it, so the gaze is deep-set
-            d += 0.03 * _g2(ax, z, 0.33, ez + 0.2, 0.26, 0.05)                 # brow overhang
-            d -= 0.12 * _g2(ax, z, EYE_X, ez, 0.2 * es, 0.068 * es)           # socket
-            d += 0.05 * _g2(ax, z, EYE_X, ez + 0.068 * es, 0.15 * es, 0.022)  # heavy upper lid
-            d += 0.016 * _g2(ax, z, EYE_X, ez - 0.062 * es, 0.14 * es, 0.016)  # lower lid
+            # r5b (coordinator): sculpted planes after the Phidian type (Elean coins, Otricoli): a strong
+            # brow shelf that flows through the glabella into a straight nose bridge, deep orbits under it,
+            # a broad zygomatic plane with a soft hollow below, a temple hollow defining the plane's edge,
+            # nasolabial grooves and a fuller lower lip
+            d += 0.085 * _g2(ax, z, 0.3, ez + 0.17, 0.2, 0.05)                 # brow shelf
+            d += 0.05 * _g2(x, z, 0.0, ez + 0.15, 0.11, 0.07)                  # glabella -> nose root
+            d -= 0.17 * _g2(ax, z, EYE_X, ez, 0.17 * es, 0.065 * es)          # deep orbit
+            d += 0.04 * _g2(ax, z, EYE_X, ez + 0.07 * es, 0.15 * es, 0.022)   # upper lid fold
+            d += 0.02 * _g2(ax, z, EYE_X, ez - 0.065 * es, 0.14 * es, 0.018)  # lower lid
+            d += 0.07 * _g2(ax, z, 0.5, ez - 0.14, 0.14, 0.08)                 # zygomatic plane
+            d -= 0.06 * _g2(ax, z, 0.48, -0.32, 0.11, 0.09)                    # hollow under the cheekbone
+            d -= 0.05 * _g2(ax, z, 0.66, ez + 0.13, 0.07, 0.09)                # temple hollow
+            d -= 0.04 * _g2(x, z, 0.0, -0.47, 0.2, 0.05)                       # upper lip under the moustache
+            d -= 0.025 * _g2(ax, z, 0.23, -0.34, 0.035, 0.08)                  # nasolabial groove
+            d += 0.015 * _g2(x, z, 0.0, -0.6, 0.17, 0.04)                      # fuller lower lip
         else:
             d -= 0.11 * _g2(ax, z, EYE_X, ez, 0.2, 0.068)                   # deep eye sockets
             d += 0.028 * _g2(ax, z, EYE_X, ez + 0.049, 0.16, 0.02)          # heavy upper lids
@@ -1672,6 +1684,8 @@ class HeadFrame:
             sy *= (1 - 0.45 * t ** 1.3) if y > 0 else (1 - 0.06 * t ** 2)
         if y < 0:                                   # flatter facial plane
             sy *= 1 - 0.14 * max(0.0, -y) ** 3
+        if self.eye_s > 1.0 and y < 0:              # r5b: the sides of the face turn back at the cheekbones
+            sx *= 1 - 0.07 * max(0.0, -y) ** 2
         p = Vector((x * sx, y * sy, z))
         if face:
             wf = max(0.0, min(1.0, (-y - 0.22) / 0.40))
@@ -1712,14 +1726,16 @@ class HeadFrame:
             rot = g.to_track_quat('X', 'Z').to_matrix().to_4x4()
             if es > 1.0:
                 ip = ip + Vector((0, 0, 0.012 * self.ru))       # iris tucked under the upper lid
-                b.ell(ip - g * (0.004 * self.rf), (0.012 * self.rf, 0.135 * self.rl, 0.135 * self.rl), rot, sub=3)
+                b.ell(ip - g * (0.004 * self.rf), (0.012 * self.rf, 0.15 * self.rl, 0.15 * self.rl), rot, sub=3)
                 c_.ell(ip + g * (0.002 * self.rf), (0.010 * self.rf, 0.07 * self.rl, 0.07 * self.rl), rot, sub=2)
                 if m_lash is not None:
                     # heavy upper lid: an ivory shell over the top of the eyeball whose lower edge arcs over
                     # the iris (covers its top), with a thin bronze lash plate just showing beneath it
-                    lc = ctr + Vector((0.0, 0.0, 0.75 * rz))
-                    d_.ell(lc + Vector((0.004 * self.rf, 0, 0)), (erf * 1.07, ry * 1.04, rz * 0.5), sub=3)
-                    l_.ell(lc + Vector((-0.002 * self.rf, 0, -0.06 * rz)), (erf * 1.05, ry * 1.0, rz * 0.5), sub=3)
+                    lc = ctr + Vector((0.0, 0.0, 0.66 * rz))
+                    d_.ell(lc + Vector((0.008 * self.rf, 0, 0)), (erf * 1.1, ry * 1.04, rz * 0.52), sub=3)
+                    l_.ell(lc + Vector((-0.002 * self.rf, 0, -0.05 * rz)), (erf * 1.06, ry * 0.98, rz * 0.52), sub=3)
+                    # r5b: lower lid shell, so the opening is an almond (about -0.5 .. +0.14 rz)
+                    d_.ell(ctr + Vector((0.004 * self.rf, 0, -0.86 * rz)), (erf * 1.05, ry * 0.96, rz * 0.38), sub=3)
             else:
                 # soft-edged iris: a wide, thin warm-brown halo and a slightly raised dark-brown core
                 b.ell(ip - g * (0.004 * self.rf), (0.012 * self.rf, 0.112 * self.rl, 0.1 * self.rl), rot, sub=2)
@@ -1901,16 +1917,28 @@ class HeadFrame:
                 c = self.beard_pt(u, v, -0.04)
                 r = self.rl * 0.17
                 bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation(c) @ Matrix.Diagonal((r, r, r * 1.2, 1)))
-        for s in (-1, 1):                                  # moustache: from under the nose past the mouth corners
-            xz = [(0.04, -0.355), (0.15, -0.375), (0.26, -0.41), (0.35, -0.47), (0.42, -0.56), (0.47, -0.68)]
+        ob = W.bm_to_obj(name, bm, mat, collection=col, smooth=True)
+        ob = remesh_smooth(ob, voxel, 6, 0.5)
+        # r5b: the moustache is built apart from the remeshed beard (6 smoothing passes thinned it to a line):
+        # two thick drooping locks that cover the upper lip and overlap the corners of the lower lip
+        bm = bmesh.new()
+        for s in (-1, 1):
+            xz = [(0.02, -0.39), (0.12, -0.425), (0.22, -0.47), (0.31, -0.53), (0.39, -0.61), (0.45, -0.72)]
             pts, rad = [], []
             for i, (x, z) in enumerate(xz):
                 ff = self.face_fwd(s * x, z) or 0.6
-                pts.append(self.w(Vector((s * x, -(ff + 0.035), z))))
-                rad.append(self.rl * (0.058 - 0.005 * i))
-            W._tube(bm, pts, rad, 8)
-        ob = W.bm_to_obj(name, bm, mat, collection=col, smooth=True)
-        return remesh_smooth(ob, voxel, 6, 0.5)
+                pts.append(self.w(Vector((s * x, -(ff + 0.03), z))))
+                rad.append(self.rl * (0.06 - 0.006 * i))
+            W._tube(bm, pts, rad, 10)
+            for k in range(3):                             # lock grooves along the moustache
+                pts = []
+                for i, (x, z) in enumerate(xz[:-1]):
+                    ff = self.face_fwd(s * x, z) or 0.6
+                    pts.append(self.w(Vector((s * x, -(ff + 0.06), z + (k - 1) * 0.022))))
+                W._tube(bm, pts, [self.rl * 0.022] * len(pts), 6)
+        mo = W.bm_to_obj(name + '_moustache', bm, mat, collection=col, smooth=True)
+        sm_ = mo.modifiers.new('sub', 'SUBSURF'); sm_.levels = 1; sm_.render_levels = 2
+        return ob
 
     def wreath(self, name, m_leaf, m_band, col, n_side=17, leaf_len=0.42, leaf_w=0.1, lift=1.2, z0=0.5, z1=0.72,
                ties=True):
@@ -2181,8 +2209,8 @@ def build_zeus(M, col):
     ho.modifiers.new('sub', 'SUBSURF').levels = 1
 
     # ---- the head: Elean-coin type (Hadrianic coins of Elis) ----
-    HF = HeadFrame(UH(0.02, 0, 0.80), 0.064 * K, 0.085 * K, 0.097 * K, female=False, nose=0.2, eye_z=0.045, eye_s=1.2)
-    HF.head_mesh('Zeus_head', ivory, col)
+    HF = HeadFrame(UH(0.02, 0, 0.80), 0.064 * K, 0.085 * K, 0.097 * K, female=False, nose=0.25, eye_z=0.045, eye_s=1.2)
+    HF.head_mesh('Zeus_head', M['ivory_face'], col)   # r5b: less SSS on the face so its planes model
     HF.eyes('Zeus', M['eye_white'], M['eye'], M['eye_pupil'], col, gaze_down=0.16, m_lash=M['bronze_dark'], m_lid=ivory)
     hair = HF.hair('Zeus_hair', M['gold_hair'], col, long_locks=True, voxel=0.014)
     HF.beard('Zeus_beard', M['gold_hair'], col, voxel=0.013)
@@ -2252,13 +2280,25 @@ def build_zeus(M, col):
             d = Vector((math.cos(ang), math.sin(ang), 0.0))
             root = Vector((tl - 0.03, y0 + (yc - y0) * 0.85, SOLE_TOP + r * 1.25))
             tip = Vector((root.x + d.x * L, yc + d.y * L * 0.5, SOLE_TOP + r * 0.95))
-            mid = root.lerp(tip, 0.55); mid.z = SOLE_TOP + r * 1.12       # slight knuckle arch
-            tip.z = SOLE_TOP + r * 0.72
+            # r5b: each toe tapers from a broad, flat-topped root to a narrow rounded tip; the big toe has a
+            # clear interphalangeal joint (knuckle bulge, then a waist); the outer toes curl slightly under
+            # (knuckle up, tip down and pulled back)
+            curl = max(0, k - 2) * 0.22
+            tip = tip - d * (r * 0.5 * curl)
+            tip.z = SOLE_TOP + r * (0.62 - 0.12 * curl)
             q_ = Matrix.Rotation(ang, 4, 'Z')
-            for (pp, rr) in ((root, 0.95), (root.lerp(tip, 0.3), 1.0), (mid, 0.97), (root.lerp(tip, 0.8), 0.9)):
-                toe_o.ell(U(*pp), (r * 0.75 * K, r * rr * K, r * rr * 0.74 * K), q_, sub=3)   # flattened phalanx
-            toe_o.ell(U(*(tip - d * r * 0.25)), (r * 0.7 * K, r * 0.82 * K, r * 0.6 * K), q_, sub=3)   # tapered tip
-            nails.ell(U(tip.x - r * 0.4, tip.y, tip.z + r * 0.5), (r * 0.42 * K, r * 0.5 * K, 0.0012 * K),
+            prof_ = ((0.0, 1.0, 1.25), (0.25, 0.97, 1.22), (0.45, 0.93, 1.2 + 0.25 * curl), (0.62, 0.84, 1.08 + 0.2 * curl),
+                     (0.78, 0.74, 0.95), (0.9, 0.64, 0.8))
+            for t_, rr, hz_ in prof_:
+                pp = root.lerp(tip, t_); pp.z = SOLE_TOP + r * hz_ * (0.82 if t_ > 0.3 else 1.0)
+                if t_ > 0.7:
+                    pp.z = SOLE_TOP + r * (hz_ * 0.75 - 0.1 * curl)
+                toe_o.ell(U(*pp), (r * 0.62 * K, r * rr * K, r * rr * 0.6 * K), q_, sub=3)   # flat-topped phalanx
+            if k == 0:                       # big toe: joint bulge and the waist beyond it
+                pj = root.lerp(tip, 0.5); pj.z = SOLE_TOP + r * 1.02
+                toe_o.ell(U(*pj), (r * 0.32 * K, r * 1.06 * K, r * 0.68 * K), q_, sub=3)
+            toe_o.ell(U(*(tip - d * r * 0.3)), (r * 0.55 * K, r * 0.6 * K, r * 0.45 * K), q_, sub=3)   # narrow tip
+            nails.ell(U(tip.x - r * 0.55, tip.y, tip.z + r * 0.38), (r * 0.36 * K, r * 0.42 * K, 0.0011 * K),
                       q_ @ Matrix.Rotation(-0.2, 4, 'Y'), sub=2)
             yc += sd * (r + gap)
     sa.obj('Zeus_sandal_straps', gold, smooth=True, coll=col)
@@ -2897,14 +2937,14 @@ def build_people(M):
 QUAL = ['thumb']
 
 
-def set_exposure(v, keys=None, spp_mult=1.0, fog=None, focus=None, cam=None):
+def set_exposure(v, keys=None, spp_mult=1.0, fog=None, focus=None, cam=None, interior=None):
     """Per-shot setup: exposure (optionally keyed), samples, interior clamping, aerial fog, and an
     optional rack focus (focus = list of (frame, xyz) for a keyed focus empty on camera `cam`)."""
     def f():
         sc = bpy.context.scene
         sc.cycles.samples = int(round(W.QUALITY[QUAL[0]][2] * spp_mult))
-        interior = spp_mult > 1.0
-        sc.cycles.sample_clamp_indirect = 1.5 if interior else 8.0
+        is_int = spp_mult > 1.0 if interior is None else interior
+        sc.cycles.sample_clamp_indirect = 1.5 if is_int else 8.0
         sc.cycles.blur_glossy = 1.0
         if sc.animation_data:
             sc.animation_data_clear()
@@ -2971,6 +3011,8 @@ def build(quality):
     # pale warm ivory against the gold: the defining chryselephantine contrast
     M['ivory'] = W.mat('Ivory', '#E2D2AE', rough=0.3, sss=0.2, sss_radius=(0.12, 0.06, 0.03), var=0.05, var_scale=1.5,
                        var_color='#CDB88E', spec=0.45, coat=0.06, courses=dict(h=0.62, w=0.006, depth=0.12, vjoint=0.48))
+    M['ivory_face'] = W.mat('IvoryFace', '#E2D2AE', rough=0.36, sss=0.07, sss_radius=(0.06, 0.03, 0.015), var=0.05,
+                            var_scale=1.5, var_color='#CDB88E', spec=0.45, coat=0.04)
     M['ebony'] = W.mat('Ebony', '#1C1410', rough=0.35, var=0.15, var_scale=8, coat=0.3)
     M['purple'] = W.mat('PurpleCloth', '#4A1C3A', rough=0.9)
     M['gem_red'] = W.mat('GemRed', '#8A1C2B', rough=0.02)
@@ -2979,9 +3021,9 @@ def build(quality):
         principled(g).inputs['Transmission Weight'].default_value = 0.6
     M['enamel_blue'] = W.mat('EnamelBlue', '#2E6DB0', rough=0.08)
     M['olive_glass'] = W.mat('OliveGlass', '#4E7A3A', rough=0.08, metal=0.3)
-    M['eye'] = W.mat('EyeIrisRim', '#4A3A28', rough=0.25)           # r5: iris disc #4A3A28 (people r4)
-    M['eye_white'] = W.mat('EyeStoneCream', '#DED4BC', rough=0.3)   # r5: pale stone sclera, a step lighter than the ivory
-    M['eye_pupil'] = W.mat('EyeIrisCore', '#22160E', rough=0.15)    # dark core, no pupil dot
+    M['eye'] = W.mat('EyeIrisRim', '#2E2218', rough=0.2)            # r5b: dark stone iris
+    M['eye_white'] = W.mat('EyeStoneCream', '#E3D5B2', rough=0.35)  # r5b: ivory-toned eyeball, only slightly paler than the face
+    M['eye_pupil'] = W.mat('EyeIrisCore', '#140D08', rough=0.15)    # dark core, no pupil dot
     M['olive_leaf'] = W.mat('OliveEnamel', '#5C7434', rough=0.22, metal=0.25, var=0.25, var_scale=40, var_color='#8C9A5A')
     M['ivory_nail'] = W.mat('IvoryNail', '#E8DAB8', rough=0.2)
     M['red_ribbon'] = W.mat('RibbonRed', '#A8322A', rough=0.5)
@@ -3015,6 +3057,18 @@ def build(quality):
     build_altis(M)
     build_vegetation(M)
     build_people(M)
+    # r5b: the face is modelled by the high side key alone: the frontal/low fills (oil bounce, door fill)
+    # are light-linked away from the ivory head, eyes and lids, so they no longer fill the orbits and
+    # flatten the face into a mask; the low oil lamps likewise (they lit the orbits from below)
+    fx = bpy.data.collections.new('FaceFillExclude')
+    for n_ in ('Zeus_head', 'Zeus_eyes', 'Zeus_lids', 'Zeus_irisrim', 'Zeus_iriscore'):
+        if n_ in bpy.data.objects:
+            fx.objects.link(bpy.data.objects[n_])
+    for ln_ in ('PoolBounce', 'CellaFill') + tuple('Lamp%d' % i for i in range(16)):
+        lo_ = bpy.data.objects[ln_]
+        lo_.light_linking.receiver_collection = fx
+        for co_ in fx.collection_objects:
+            co_.light_linking.link_state = 'EXCLUDE'
 
     # birds: a black kite crossing the valley shot at ~50 m, swallows skimming the forecourt in shot 2
     W.flock('kite', 1, (125, -254, 71), heading=(0.89, 0.4), mode='line', frames=192, seed=3)
@@ -3059,8 +3113,8 @@ def build(quality):
         #    Nike and the face are only ~1.6 m apart in depth at 17 m, so a real lens would show no rack at all
         W.Shot('detail', 43, 7, [(0, (8.4, -2.8, Z + 8.7), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, -0.45, -0.95))), 40),
                                  (7, (8.4, 2.2, Z + 9.6), tuple(nike_face.lerp(zeus_eye, 0.5) + Vector((-0.2, 0.3, -1.1))), 40)],
-               fstop=0.12,
-               setup=set_exposure(SIDE_EXPOSURE, spp_mult=INT_SPP, cam='Cam_detail',
+               fstop=0.14,
+               setup=set_exposure(SIDE_EXPOSURE, spp_mult=DETAIL_SPP, interior=True, cam='Cam_detail',
                                   focus=[(1, nike_face), (60, nike_face), (90, zeus_eye), (168, zeus_eye)])),
         # 7: closing - low and off-axis behind three praying pilgrims (orans) at the south-east pool corner: the
         #    camera sinks and pulls back from their raised hands until the god stands full height on the right
