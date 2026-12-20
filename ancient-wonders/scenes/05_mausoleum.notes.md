@@ -337,6 +337,18 @@ Verification stills are in `/tmp/claude-0/s/435046331946/scratchpad/r6_05/`: `ve
 - Shot 1 p5 ~70 over the whole shot (reached only at the end; see the grade request).
 - The ground's sand-ripple bump inside the town.
 
+## Round-7 polish
+
+Targeted fixes only; shot names, moves and timings (60 s) unchanged. Previews under `/tmp/claude-0/s/435046331946/scratchpad/r7_05/` (`a/`, `b/`, `c/`).
+
+- **Dynast faces (history/people) [minor]**: new `MarbleFlesh` material on the skin of the portrait statues (dynasts, charioteer, queen). It covers the face, hands, carved brow, eyeballs and lower lip. First tried as #E6D2B8 at 35 % over the statue marble (#E7DBC9), but at 85 mm the face still read as a white mask (`crop_face_r6_vs_r7a.png`). It now uses the full #E6D2B8 with a #D9BFA0 mottle and a less glossy finish (rough 0.42, spec 0.4), and the face reads as a warm glaze against the drapery (`cmp_s4_0132.png`). The hair and beard paint is #7A5238 with saturation x0.8, i.e. #7A5A45. The iris stays #3A281C.
+- **Dynast hem band**: the PASS 7 toolkit hems are wider, so the painted hem band sank into them and showed as a row of dots. Its radii are now +0.03·s (0.255/0.21·s). It reads as a continuous band (`c/shot04/0022.png`, `cmp_hem_0132.png`).
+- **Crowd headgear (people) [minor]**: `head_shawl` is no longer used by any crowd figure in this scene (no toolkit bell). Mourners draw a dark mantle 25 % of the time; the rest wear madder, weld, woad or undyed. In the shot-3 crowd, one dark mantle is left of about 20 figures (`b/shot03/0096.png`). Mid-ground shot-2 figures: no bells (`a/shot02/0216.png`).
+- **Shot 2 start (cinema)**: aim heading 281° -> 278°. The white house has gone from the right edge; only a sliver of roof is left at the top-right corner. The propylon porch now touches the right edge (`a/shot02/0018.png`).
+- **Shot 7 end (cinema)**: lens 42 -> 55 mm, end aim z 41 -> 44. The quadriga is about 15 % of the frame width (x 0.42–0.57), with the pyramid steps and the top of the pteron under it against the dusk sky (`b/shot07/0192.png`, `b/shot07/0177.png`).
+
+Not done in r7: the avenue verge albedo (nature). The verge is already inside the town mask, at trampled earth #97825F x0.9, which is darker than the requested #A08A68, so it looks pale because of the sun and exposure, not because of the albedo; no low-risk change was found. Also not done: the umbrella pine over the goats (toolkit stone pine), the horse neck and crest rework and the extra frieze warrior armatures (structure; these are restructuring, not polish), the optional 85 mm opening hold, and the audio `meter=2` (coordinator).
+
 ## Known weaknesses
 - The statues are articulated toolkit figures, not sculpted. Faces are minimal (a nose wedge and a brow ridge; r5 freed them from the toolkit hair dome), hair and beard are painted masses, and a mantle reads as a slab from some angles. They hold up at mid distance and read as stiff in the 85 mm close-up.
 - The frieze figures are carved height fields with simplified anatomy: mannequin-like limbs, profile heads and few drapery folds. They read well at 25–50 m, but the 85 mm shot shows the repeating group rhythm.

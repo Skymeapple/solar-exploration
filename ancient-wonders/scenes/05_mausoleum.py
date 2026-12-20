@@ -899,7 +899,7 @@ def _beard_shell(p, name, s, mats, full=True):
             bm = bmesh.new()
             bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, matrix=Matrix.Translation((0, y + 0.001 * s, 1.542 * s))
                                        @ Matrix.Diagonal((0.017 * s, 0.006 * s, 0.0055 * s, 1)))
-            W.bm_to_obj(name + '_lip', bm, mats['statue'], smooth=True).parent = p
+            W.bm_to_obj(name + '_lip', bm, mats['statue_skin'], smooth=True).parent = p
 
 
 def _eyes_brow(p, name, s, mats, w=0.034, heavy=1.0):
@@ -908,7 +908,7 @@ def _eyes_brow(p, name, s, mats, w=0.034, heavy=1.0):
     F = _Face(name)
     if 'eye' not in mats['mc']:
         mats['mc']['eye'] = W.mat('EyePaint', '#3A281C', rough=0.4)
-    marble = mats['statue']
+    marble = mats['statue_skin']     # r7: the brow and eyeballs take the face's flesh glaze
     bm = bmesh.new(); be = bmesh.new()
     for sd in (-1, 1):
         # brow: an arc of three overlapping flattened ellipsoids following the forehead
@@ -1090,7 +1090,9 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
         fo.parent = p
         if kind in ('dynast_m', 'dynast_f') and drape != '#EAE3D6':   # thin painted border at the hem
             bm = bmesh.new()
-            pts = [(math.sin(t_) * 0.225 * s, -math.cos(t_) * 0.18 * s, 0.1 * s) for t_ in np.linspace(0, 2 * math.pi, 33)]
+            # r7: radii +0.03*s (0.225/0.18 -> 0.255/0.21): the PASS 7 toolkit hems are wider, and the old band sank
+            # into them and showed as a row of dots
+            pts = [(math.sin(t_) * 0.255 * s, -math.cos(t_) * 0.21 * s, 0.1 * s) for t_ in np.linspace(0, 2 * math.pi, 33)]
             W._tube(bm, pts, [0.011 * s] * len(pts), 5)
             hb = W.bm_to_obj(name + '_hem', bm, faded_marble(mats, drape, 0.75), smooth=True); hb.parent = p
     if kind in ('dynast_m', 'dynast_f'):
@@ -1160,7 +1162,9 @@ def statue_person(name, kind, seed, mats, height=1.8, pose=None, drape=None, man
     # remap: flesh and undyed drapery -> marble; painted drapery keeps its (muted) colour
     for i, m in enumerate(ob.data.materials):
         nm = m.name
-        if nm.startswith(('skin_', 'cloth_#EAE3D6', 'cloth2_#EAE3D6', 'hg_#E6', 'veil_#EAE3D6', 'sandal')):
+        if nm.startswith('skin_') and kind in ('dynast_m', 'dynast_f', 'charioteer'):
+            ob.data.materials[i] = mats['statue_skin']     # r7: warm flesh glaze on the portrait faces and hands
+        elif nm.startswith(('skin_', 'cloth_#EAE3D6', 'cloth2_#EAE3D6', 'hg_#E6', 'veil_#EAE3D6', 'sandal')):
             ob.data.materials[i] = marble
         elif kind in ('dynast_m', 'dynast_f', 'charioteer') and nm.startswith(('cloth_', 'cloth2_', 'veil_')):
             ob.data.materials[i] = faded_marble(mats, '#' + nm.split('#')[1][:6])
@@ -2095,7 +2099,7 @@ def build_people(M):
         common = dict(skin=r.choice(skins), mats_cache=mc, collection=people, seed=seed, sandals=r.random() < 0.7)
         if kind == 'woman':
             return W.make_person(name, r.uniform(1.52, 1.62), garment='chiton', cloth=r.choice(dyes), female=True,
-                                 head_shawl=r.choice(dyes) if r.random() < 0.5 else None, hair='#2A1E16', **common)
+                                 head_shawl=None, hair='#2A1E16', **common)   # r7: no toolkit head_shawl bell
         if kind == 'persian':
             h = r.uniform(1.66, 1.76)
             pp = W.make_person(name, h, garment='robe', cloth=r.choice(['#5B2A4E', '#3B5B8C', '#7E3A30']),
@@ -2105,8 +2109,9 @@ def build_people(M):
         if kind == 'mourner':   # dark himation drawn round the body; only some draw a shawl over the head
             fem = r.random() < 0.6
             return W.make_person(name, r.uniform(1.55, 1.7), garment='chiton', cloth=r.choice(['#6A5E50', '#5A5046', '#7A6C5A']),
-                                 cloth2=r.choice(['#3A332C', '#2F2A25', '#453B32']),
-                                 head_shawl='#2F2A25' if fem and r.random() < 0.5 else None, female=fem, beard=not fem,
+                                 cloth2=(r.choice(['#3A332C', '#2F2A25', '#453B32']) if r.random() < 0.25 else
+                                         r.choice(['#8E3E32', '#BE9A56', '#3E5878', '#D9CFBF', '#E6DECC'])),
+                                 head_shawl=None, female=fem, beard=not fem,   # r7: <= 25 % dark mantles, no bell
                                  hair='#2A1E16', hair_style=None if fem else 'greek_short', **common)
         g = r.choice(['chiton', 'tunic', 'exomis', 'himation'])
         return W.make_person(name, r.uniform(1.62, 1.75), garment=g, cloth=r.choice(dyes),
@@ -2375,7 +2380,14 @@ def build(quality):
     M['gold'] = W.mat('Gilding', '#D4AF37', rough=0.25, metal=1.0)
     M['bronze'] = W.mat('Bronze', '#8C6A3C', rough=0.35, metal=1.0)
     M['lion_mane'] = W.mat('LionMane', '#D8B9A2', rough=0.45, var=0.1, var_scale=8)
-    M['hair_tint'] = W.mat('HairTint', '#6E4A32', rough=0.45, var=0.1, var_scale=12, var_color='#7A5238')   # r6: red-brown paint on marble
+    # r7: a warm flesh glaze on the portrait faces and hands, so the face no longer reads as a stark white mask
+    # inside the painted hair and beard. #E6D2B8 at 35 % over the marble (#E7DBC9) was tested and was invisible
+    # at 85 mm (r7_05/crop_face_r6_vs_r7a.png), so the glaze is the full #E6D2B8 with a slightly deeper
+    # mottle and a less glossy finish (the specular sheen also whitened the face)
+    M['statue_skin'] = add_veins(W.mat('MarbleFlesh', '#E6D2B8', rough=0.42, spec=0.4, var=0.08, var_scale=3,
+                                       var_color='#D9BFA0', bump=0.02, bump_scale=14), scale=0.6, color='#B8A894', amount=0.1)
+    # r7: hair and beard paint lightened to #7A5238 with saturation x0.8 (-> #7A5A45); iris stays #3A281C
+    M['hair_tint'] = W.mat('HairTint', '#7A5A45', rough=0.45, var=0.1, var_scale=12, var_color='#86664F')
     M['relief_mats'] = relief_material()
     M['paints'] = {'#A8322A': W.mat('PaintRed', '#A8322A', 0.6), '#2E5A9A': W.mat('PaintBlue', '#2E5A9A', 0.6),
                    '#E6DFD2': M['statue'], '#EAE3D6': M['statue']}
@@ -2452,7 +2464,7 @@ def build(quality):
         # herd and two walkers crossing the verge 4-6 m from the lens give foreground parallax
         # r6: the path moves 30 m east onto the avenue itself, so the precinct's south wall is a receding diagonal
         # (not a facing slab) and the propylon porch stands right of the tomb; 38 mm, the tomb dominates
-        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 281, 3.0, 400), 38),
+        W.Shot('avenue', 8, 9, [(0, c2a, _aim(c2a, 278, 3.0, 400), 38),   # r7: 281 -> 278 (white house out)
                                 (9, c2b, _aim(c2b, 288, 3.3, 400), 38)], setup=light('day', -0.35, fog=(9000, 0.5))),
         # propylon -> court; rising-front lens (shift_y 0.15) with the camera kept nearly level, so the end frame
         # holds the whole tomb, crepis to quadriga, without keystoning
@@ -2484,6 +2496,6 @@ def build(quality):
         # climbing from z 1 to 18 while closing from ~150 m to ~59 m (28 -> 42 mm) and tilting up, so the frame
         # ends on the pteron, the pyramid and the sunlit quadriga against the eastern dusk sky
         W.Shot('sunset', 52, 8, [(0, c7a, (0, 0, 21.0), 28),
-                                 (8, c7b, (0, 0, 41.0), 42)], setup=light('dusk', 0.0)),
+                                 (8, c7b, (0, 0, 44.0), 55)], setup=light('dusk', 0.0)),   # r7: 42 -> 55 mm, aim z 41 -> 44
     ]
     return shots
