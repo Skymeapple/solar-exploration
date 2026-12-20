@@ -327,3 +327,23 @@ Verified in preview stills under `/tmp/claude-0/s/435046331946/scratchpad/r6_04/
   - From the front at preview size (3/0020), the himatia read better (flared scalloped hem, the end over the shoulder, folds), but they are still fairly panel-like.
   - No volume core in the fire (not needed).
   - The temporal stability of 14 spp in shot 2 was checked on single frames only, not on a rendered sequence.
+
+## Round-7 polish (r6 reviews, toolkit pass 7)
+- Light, shot 7 dusk fire (r6: flat white bar): the dusk setter now sets the flame body / hot core to 1.2 / 5
+  (Flame) and 1.8 / 7 (FlameCore), re-tints the ramp 'tips' stop of both fire materials #FF8A30 -> #FF7A20
+  (S['flame_tips']; day() restores #FF8A30 and AltarFireBase 150 W) and raises AltarFireBase 150 -> 800 W.
+  Tested at 7/0108 (preview) against the review's 8 / 2.2 / 600 W and an in-between 6 / 1.5: the chosen set
+  has the fewest clipped pixels in the fire crop (27 vs 47 for 8 / 2.2; r6 had a 32-px white slab),
+  shaped orange tongues over a white-yellow base and the warmest altar top. Checked at final quality, 7/0084.
+- People: the pass-7 toolkit folds already end the "slab" read at 3/0020. The scene drape_mantle() ridges
+  were compared with and without (same build): kept, because the toolkit-only mantles read paler and softer
+  at 10-15 m while the extra broad troughs give every mantle 3-4 clear shadow lines; no artefacts seen.
+- Nature: the far-hill stone pines (PineFar, 5.8k of the 16k hill mix and 1.25k of the 5k Pion mix) now go
+  through W.scatter_clustered (min_dist 7, cluster_r 10-22, ~7 per grove, 12 % singles, open gaps); maquis
+  and cypress keep the old scatter with unchanged counts. Total instances unchanged. Verified 1/0177, 2/0155.
+- Nature, deer: coat #A8754F -> #9A6436; four of five graze (only the buck stands heads-up). Verified 2/0155.
+- Cinema, shot 7 end: camera and target end 2 m further east (DUSK_C1 / DUSK_T1 x + 2), so the stoa corner
+  sits right of the knot of figures on the temple steps (7/0199).
+- Not done: the people review's front catenary swag and veiled-women face changes; the hero-clump panicle
+  height rule (nature); lighting the court stoa's dark doorway (the notch at x ~0.40 in 7/0199 remains).
+- Cost: shot 7 final frame 84 took 87.2 s on the shared box (load 4-8); build ~200 s.

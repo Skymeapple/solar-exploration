@@ -58,7 +58,8 @@ ALTAR_X = -106.0                         # ~30 m west of the lowest step
 # the pedestals (r6_04/b); targets kept, so the facade and the fire hold their place in frame while the court
 # roof drops below the stylobate line
 DUSK_C0, DUSK_T0 = (-184.0, 50.0, 17.0), (-121.8, 8.1, 15.5)
-DUSK_C1, DUSK_T1 = (-172.0, 66.0, 23.0), (-112.1, 20.9, 15.8)
+DUSK_C1, DUSK_T1 = (-170.0, 66.0, 23.0), (-110.1, 20.9, 15.8)   # r7: end 2 m further east (r6 cinema: the stoa
+#                                                                 corner sat over the figures at the temple steps)
 
 
 def height_fn(X, Y):
@@ -771,7 +772,10 @@ def drape_mantle(p, seed):
     and doubled the hem and edge work. What is left is a light pass on the toolkit mesh, with no subdivision
     and no new vertices: from behind (3/0020) the toolkit folds (0.01-0.022*s) still read as a flat board at
     10-15 m, so 6 broad vertical ridges with troughs, 0.13-0.19 of the radius (2.5-3.5 cm), are added. They deepen from the
-    shoulder to the hem and slant toward the left shoulder."""
+    shoulder to the hem and slant toward the left shoulder.
+    r7: kept on the pass-7 toolkit mantles (deeper 1.8-3.6 cm folds, 72 segs). Compared at 3/0020 with and
+    without (r7_04/drape_zoom.png): toolkit-only folds are finer and the mantles read paler and softer at
+    10-15 m; with this pass the broad back troughs still give each mantle 3-4 clear shadow lines, no artefacts."""
     o = bpy.data.objects.get(p.name + '_mantle')
     if o is None or o.type != 'MESH' or not o.get('tk_drape') or o.get('r6_folds'):
         return
@@ -1004,12 +1008,14 @@ def build_life(S, M):
     for i, (dd, off, sex, rz) in enumerate([(52, 3.4, 'buck', 2.6), (55, 5.6, 'doe', 3.4), (60, 2.6, 'doe', 1.9),
                                             (57, 7.4, 'doe', 3.0), (63, 5.0, 'doe', 2.3)]):
         # r4: summer fallow is rufous-fawn (not orange): #A8683A desaturated 20 %; the toolkit adds the spots
-        d = W.make_deer('Deer%d' % i, height=(0.92 if sex == 'buck' else 0.8), sex=sex, coat='#A8754F',
+        d = W.make_deer('Deer%d' % i, height=(0.92 if sex == 'buck' else 0.8), sex=sex, coat='#9A6436',
                         collection=ani, seed=60 + i)
         pp = dcam + dvec * dd + dperp * off
         d.root.location = (pp.x, pp.y, hz(pp.x, pp.y) - 0.02)
         d.root.rotation_euler = (0, 0, rz + math.pi / 2)
-        if i in (1, 2, 4):          # three graze, the buck and one doe stand heads-up
+        # r7 (r6 nature: four of five heads up, flat orange coat): coat #A8754F -> #9A6436 (fallow brown; the
+        # toolkit coat keeps the white spots and pale belly); four graze, only the buck stands heads-up
+        if i in (1, 2, 3, 4):
             W.graze(d, 1, 1440, seed=i)
     # r4: a flock of fat-tailed sheep and goats with a Greek herder on the meadow, right of the temple in shot 2
     fc_ = dcam + dvec * 118 + dperp * 22
@@ -1120,6 +1126,9 @@ def build(quality):
     flame_core = W.flame_mat('FlameCore', 2.0, core_strength=40)
     S['flame_core_emit'] = flame_core.node_tree.nodes[flame_core['emit_node']]
     S['flame_core_hot'] = flame_core.node_tree.nodes[flame_core['hot_node']]
+    # r7: the colour-ramp 'tips' stop (pos 0.3, #FF8A30) of both fire materials, re-tinted per shot (dusk: #FF7A20)
+    S['flame_tips'] = [e for m_ in (flame, flame_core) for nd in m_.node_tree.nodes if nd.type == 'VALTORGB'
+                       for e in nd.color_ramp.elements if abs(e.position - 0.3) < 1e-3]
 
     # ---------------- crepidoma (13 steps) ----------------
     bm = bmesh.new()
@@ -1766,6 +1775,7 @@ def build(quality):
     ld = bpy.data.lights.new('AltarFireBase', 'POINT'); ld.energy = 150; ld.color = W.blackbody_rgb(2000)
     ld.shadow_soft_size = 0.6
     lo = bpy.data.objects.new('AltarFireBase', ld); W.link(lo); lo.location = (ALTAR_X + 2.2, 0, 3.3)
+    S['fire_base'] = ld
 
     # sacred way from the city (SW) to the altar court: packed earth with stone edging
     W.box('SacredWay', (260, 9, 0.12), (ALTAR_X - 12.5 - 130, 4.0, 0.12), W.mat('Road', '#BCA884', 0.85, var=0.12, var_scale=0.2))
@@ -1935,8 +1945,16 @@ def build(quality):
                         mats=(bark, pine_leaf), far_lod=True, lod_scale=1.3) for i in range(2)]
     for o in far:
         W.hide_template(o)
-    W.scatter(far[:2] * 3 + far[2:] * 2 + cypr[:1], 16000, hills, height_fn, seed=6, scale=(0.8, 1.4), collection=veg,
+    # r7 (r6 nature: the stone pines were scattered evenly over the hills): the far maquis + cypress keep the
+    # old cluster scatter (same counts: 8.7k maquis, 1.45k cypress); the stone pines (was 4/11 of 16k = 5.8k
+    # in that mix) go into W.scatter_clustered groves (~7 per grove, Poisson-disc, open gaps, 12 % singles)
+    W.scatter(far[:2] * 3 + cypr[:1], 10180, hills, height_fn, seed=6, scale=(0.8, 1.4), collection=veg,
               mode='cluster', cluster_sigma=35.0)
+
+    def in_hills(x, y):
+        return -3500 < x < 1200 and -3600 < y < 900 and 10 < hz(x, y) < 300
+    W.scatter_clustered(far[2:], 5820, hills, height_fn, seed=26, min_dist=7.0, cluster_r=(10.0, 22.0),
+                        scale=(0.85, 1.45), edge_shrink=0.2, inside_fn=in_hills, collection=veg)
 
     def pion(rnd):      # r4: Pion was left bare by the area-weighted hill scatter: give it its own cover
         for _ in range(60):
@@ -1944,8 +1962,11 @@ def build(quality):
             if hz(x, y) > 8:
                 return x, y
         return 40000, 40000
-    W.scatter(far[:2] * 3 + far[2:], 5000, pion, height_fn, seed=16, scale=(0.8, 1.4), collection=veg,
+    W.scatter(far[:2] * 3, 3750, pion, height_fn, seed=16, scale=(0.8, 1.4), collection=veg,
               mode='cluster', cluster_sigma=25.0)
+    W.scatter_clustered(far[2:], 1250, pion, height_fn, seed=36, min_dist=7.0, cluster_r=(10.0, 22.0),
+                        scale=(0.85, 1.45), edge_shrink=0.2, collection=veg,
+                        inside_fn=lambda x, y: abs(x + 950) < 700 and abs(y + 1250) < 520 and hz(x, y) > 8)
 
     def low_slopes(rnd):
         for _ in range(60):
@@ -2135,6 +2156,9 @@ def build(quality):
         S['flame_hot_emit'].inputs['Strength'].default_value = 30.0
         S['flame_core_emit'].inputs['Strength'].default_value = 2.0
         S['flame_core_hot'].inputs['Strength'].default_value = 40.0
+        S['fire_base'].energy = 150
+        for e in S['flame_tips']:
+            e.color = W.hexc('#FF8A30')
         bpy.context.scene.view_settings.exposure = 0.0
 
     def lagoon_setup():
@@ -2207,10 +2231,17 @@ def build(quality):
         S['fire_light'].energy = 4000
         # r6: tested 0.9 / 1.6 / 2.4 against sunlit marble at dusk (r6_04/ftd_*): higher body strength only
         # washes the tongues toward white under AgX; 0.9 keeps them the most saturated orange
-        S['flame_emit'].inputs['Strength'].default_value = 0.9
-        S['flame_hot_emit'].inputs['Strength'].default_value = 20.0
-        S['flame_core_emit'].inputs['Strength'].default_value = 1.4
-        S['flame_core_hot'].inputs['Strength'].default_value = 26.0
+        # r7 (r6 light: the dusk core 20-26 clipped to a flat white bar, the 0.9 body was near-invisible): hot
+        # cores down to 5 / 7, bodies 1.2 / 1.8, tips #FF7A20, 2000 K base point 150 -> 800 W. Tested at 7/0108
+        # (r7_04/fire_variants.png) against the review's 8 / 2.2 / 600 W and 6 / 1.5: this set has the fewest
+        # clipped pixels (27 vs 47), shaped orange tongues over a white-yellow base and the warmest altar top
+        S['flame_emit'].inputs['Strength'].default_value = 1.2
+        S['flame_hot_emit'].inputs['Strength'].default_value = 5.0
+        S['flame_core_emit'].inputs['Strength'].default_value = 1.8
+        S['flame_core_hot'].inputs['Strength'].default_value = 7.0
+        S['fire_base'].energy = 800
+        for e in S['flame_tips']:
+            e.color = W.hexc('#FF7A20')
         bpy.context.scene.view_settings.exposure = 0.6       # r3 +0.3 EV, r4 +0.15 EV more: the plain stayed ~55
 
     # ---------------- shots (60 s: 8 / 7 / 10 / 6 / 11 / 9 / 9) ----------------
