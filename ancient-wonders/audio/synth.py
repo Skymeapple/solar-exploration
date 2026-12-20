@@ -77,9 +77,9 @@ def pluck(f, dur, bright=0.5, decay=0.996, body=('harp',), amp=1.0):
     if kind == 'harp':      # arched harp: soft, round, sound-box resonances
         y = 0.7 * y + resonator(y, 300, 4, 0.35) + resonator(y, 1100, 6, 0.3) + resonator(y, 2800, 8, 0.12)
     elif kind == 'lyre':    # lyre/kithara: brighter wooden box, plectrum attack
-        y = 0.55 * y + resonator(y, 300, 5, 0.5) + resonator(y, 900, 6, 0.35) + resonator(y, 2400, 8, 0.12)
+        y = 0.55 * y + resonator(y, 240, 5, 0.4) + resonator(y, 900, 6, 0.35) + resonator(y, 2400, 8, 0.22)
     elif kind == 'kithara':
-        y = 0.5 * y + resonator(y, 250, 4, 0.6) + resonator(y, 700, 5, 0.4) + resonator(y, 1800, 7, 0.2)
+        y = 0.55 * y + resonator(y, 220, 4, 0.4) + resonator(y, 700, 5, 0.35) + resonator(y, 2400, 7, 0.3)
     y *= env_adsr(n, 0.002, 0.05, 1.0, min(0.3, dur * 0.3))
     return amp * y / (np.max(np.abs(y)) + 1e-9)
 
@@ -413,7 +413,7 @@ def stereo(mono, pan=0.5):
     return np.stack([mono * np.sqrt(1 - pan), mono * np.sqrt(pan)], 1)
 
 
-def master(st, target_rms_db=-19.0, ceiling=0.84, lookahead=0.005, release=0.08):
+def master(st, target_rms_db=-19.0, ceiling=0.80, lookahead=0.005, release=0.08):
     """Normalise to target RMS, then a look-ahead gain limiter (no waveshaping): the gain needed to keep
     every sample under `ceiling` (~ -1.5 dBFS, about -1.5 dBTP after the 2x headroom of the smoothing) is
     min-filtered over +-lookahead, box-smoothed (attack) and released with a one-pole."""

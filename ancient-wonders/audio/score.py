@@ -83,7 +83,7 @@ CFG = {
                     'dusk': dict(frogs=0.06, cascade=0.05, wind=0.08, doves=0.0)}),
     '03': dict(title='Statue of Zeus', root=164.8, mode='dorian', bpm=58, seed=303, hero=34, meter=5, settle=0.6,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['krotala'],
-               cue='krotala', voice='male', reverb=(1.6, 0.18), reverb_in=(3.0, 0.22), air=0.9,
+               cue='krotala', voice='male', reverb=(1.6, 0.18), reverb_in=(3.0, 0.22), air=1.1,
                interior={'threshold', 'pool', 'reveal', 'detail', 'closing'}, room_beds={'crowd'},
                amb={'*': dict(cicadas=0.14, wind=0.05, birds=0.06, crowd=0.05),
                     'valley': dict(crowd=0.0, birds=0.08),
@@ -95,7 +95,7 @@ CFG = {
                     'closing': dict(steps=0.05, lamps=0.04, room=0.05, crowd=[(0, 0.08), (3, 0.12)])}),
     '04': dict(title='Temple of Artemis', root=174.6, mode='lydian', bpm=60, seed=404, hero=24, meter=2,
                drone=('reed', 0.13), melody=['reed', 'lyre'], strings='lyre', perc=['tympanon', 'krotala', 'cymbal'],
-               cue='cymbal', voice='female', reverb=(1.8, 0.2),
+               cue='cymbal', voice='female', reverb=(1.8, 0.2), air=1.1,
                interior={'sekos'}, room_beds={'torches'}, mus_trim={'dusk': -1.0},
                amb={'*': dict(wind=0.08, birds=0.1, frogs=0.06, bees=0.06, cicadas=0.08),
                     'lagoon': dict(water=0.06, frogs=0.08),
@@ -105,9 +105,9 @@ CFG = {
                     'forest': dict(wind=0.05, frogs=0.0, bees=0.02),
                     'sekos': dict(fire=0.0, torches=0.0, steps=0.0, room=0.05),
                     'dusk': dict(frogs=[(0, 0.03), (2.0, 0.07)], cicadas=0.04, bees=0.0, crowd_far=0.04, fire=0.02)}),
-    '05': dict(title='Mausoleum', root=164.8, mode='mixolydian', bpm=56, seed=505, hero=46, meter=4,
+    '05': dict(title='Mausoleum', root=164.8, mode='mixolydian', bpm=60, seed=505, hero=46, meter=2,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon'],
-               cue='soft', voice='female', reverb=(2.0, 0.22), melody_delay_bars=1, air=0.9, mus_trim={'sunset': -3.0},
+               cue='soft', voice='female', reverb=(2.0, 0.22), melody_delay_bars=2, air=1.1, mus_trim={'sunset': -3.0},
                amb={'*': dict(wind=0.08, cicadas=0.1, gulls=0.06),
                     'harbour': dict(water=0.12, gulls=0.12),
                     'avenue': dict(crowd=0.1, steps=0.06, cicadas=0.12, hooves=0.03),
@@ -118,7 +118,7 @@ CFG = {
                     'sunset': dict(water=0.05, wind=0.1, cicadas=0.04)}),
     '06': dict(title='Colossus of Rhodes', root=164.8, mode='dorian', bpm=72, seed=606, hero=44, meter=5,
                drone=('reed', 0.14), melody=['reed', 'kithara'], strings='kithara', perc=['tympanon', 'cymbal'],
-               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda', coda_rumble=(0.0, 0.0), air=0.9,
+               cue='cymbal', voice='male', reverb=(1.6, 0.18), salpinx_calls=True, coda='coda', coda_rumble=(0.0, 0.0), air=1.1,
                amb={'*': dict(wind=0.1, gulls=0.1),
                     'predawn': dict(water=0.1, oars=0.08, keleustes=0.05, gulls=0.04),
                     'sunrise': dict(water=0.06, gulls=0.06),
@@ -148,7 +148,7 @@ CFG = {
                     'aerial': dict(wind=0.1, birds=0.04),
                     'military_road': dict(crowd=0.06, hooves=0.05, steps=0.06),
                     'lions': dict(crowd=0.17, hooves=0.08),
-                    'gate_reveal': dict(crowd=0.22, hooves=0.06, cheer=0.2),
+                    'gate_reveal': dict(crowd=0.22, hooves=0.06, cheer=0.35),
                     'glaze_macro': dict(wind=0.05),
                     'through_arch': dict(crowd=0.1, steps=0.05),
                     'closing_crane': dict(crowd=0.0, crowd_far=0.04, wind=0.1, water=0.03)}),
@@ -183,7 +183,7 @@ def shot_env(shots, values, n, xfade=0.6, lead=0.3):
     return env
 
 
-def make_bed(kind, dur):
+def make_bed(kind, dur, t0=0.0):
     """Unit-level ambience bed, stereo (n,2)."""
     if kind == 'wind':
         return S.bed2(S.wind, dur, 1.0)
@@ -211,7 +211,12 @@ def make_bed(kind, dur):
         def burst():
             m = int(1.2 * S.SR); w = np.sin(np.pi * np.arange(m) / m) ** 1.5
             return S.crowd(1.2, 1.0) * w
-        return S.scatter_events(dur, 0.15, burst, 1.0)
+        out = np.zeros((int(dur * S.SR), 2)); r = np.random.default_rng(88); t = t0
+        while t < dur - 1.3:                  # deterministic: the first burst on the shot's cut, then every ~3.2 s
+            i = int(t * S.SR); b = burst() * r.uniform(0.7, 1.0); pan = r.uniform(0.3, 0.7)
+            out[i:i + len(b), 0] += b * np.sqrt(1 - pan); out[i:i + len(b), 1] += b * np.sqrt(pan)
+            t += 3.2 + r.uniform(-0.6, 0.6)
+        return out
     if kind == 'chisel':
         return S.chisel(dur, 1.0)
     if kind == 'bees':
@@ -589,7 +594,8 @@ def compose(wid, out_path, shots=None, dur=60.0):
             if isinstance(v, (list, tuple)):
                 m = (tt_ >= sh['start']) & (tt_ < sh['start'] + sh['dur'])
                 env[m] = np.interp(tt_[m] - sh['start'], [k[0] for k in v], [k[1] for k in v])
-        bed = np.nan_to_num(make_bed(kind, dur)) * env[:, None]
+        t0k = next((sh['start'] for sh, v in zip(shots, raw) if (max(k[1] for k in v) if isinstance(v, (list, tuple)) else v) > 0), 0.0)
+        bed = np.nan_to_num(make_bed(kind, dur, t0k)) * env[:, None]
         (inn if kind in room_beds else ext).__iadd__(bed)
     if c.get('whoomp') and c['whoomp'][0] in start_of:      # a fire catching: low soft 'whoomp'
         t0 = start_of[c['whoomp'][0]] + c['whoomp'][1]
