@@ -440,20 +440,106 @@ Shot names and lengths are unchanged (8/7/8/11/8/10/8 s), so `out/shots/06.json`
 - Shot 1 still has 6.4 % crushed in the end frame (hull silhouettes); the grade can lift it further.
 - Coda cool shade: the coordinator's grade (shadow_tint).
 
-## Shot list (60 s, r6)
+## Round-7 polish (r6 reviews)
+Targeted changes only; shot names and timings unchanged (60 s). Verification stills are in
+`/tmp/claude-0/s/435046331946/scratchpad/r7_06/` (scratch, not committed).
+
+**Structure (major): shot-5 head, neck and upper torso**
+- Cause: the neck was wider than the lower jaw. At the top of the neck (`neck_t`) it was 0.078 wide against
+  the jaw's 0.068, so the neck swallowed the jaw. The neck's rim read as a flat jaw underside, with a 90 deg
+  edge from the ear to the chin, and the chin sat on the neck.
+- The neck is slimmer and set back under the skull, so the throat now enters the head behind the chin:
+  - `neck_b` is 0.088 x 0.078 (was 0.100 x 0.086);
+  - `neck` is 0.065 x 0.062 (was 0.087 x 0.080);
+  - `neck_t` is 0.058 x 0.056 at y 0.026 (was 0.078 x 0.076 at y 0.012).
+- Fusion:
+  - A jaw proxy goes into the torso before the voxel remesh: an ellipsoid inside the sculpted head, in the
+    head's tilted frame (`HEAD_M`).
+  - After the remesh, a new `_neck_blend()` runs 24 iterations of masked smoothing (factor 0.6). The vertex
+    group fades in above the clavicles (z 1.40-1.47) and out under the face (z 1.66-1.70), within |x| < 0.15.
+  - The neck now flows into the trapezius and the upper chest without a ledge. The throat meets the jaw
+    underside in a soft hollow.
+- I kept the sculpted head as its own mesh instead of remeshing it at 0.008 U as suggested. A voxel that
+  coarse would erase the lip parting (0.004) and the lids.
+- The ball on the trapezius was the `trapezius onto the neck` ellipsoid. A flat sloping strap from the back
+  of the neck to the acromion replaces it.
+- The sternomastoids are narrower straps (0.015 x 0.013) from the mastoid to the sternal notch.
+- The dark cavity below the left pectoral was not an open shell: the voxel remesh output is closed. It was a
+  ~6 cm deep pocket that the skin modifier leaves at the chest_up -> clavL branch. An ellipsoid inside the
+  chest volume fills it.
+- Result in shot 5 (`s5_r6_vs_r7.jpg`; full-scene stills `f1/shot05/0016, 0096, 0177`):
+  - the jaw has a rounded underside;
+  - the neck is visible from the front and in three-quarter view, and the chin is well clear of the clavicles
+    in 0177;
+  - no cavity in 0016;
+  - no ledge or ball at the neck base (also the clay and chest close-ups `b1c`, `c2`).
+- Build speed: `_chest_relief` read `v.normal` after moving vertices, so every read recomputed the normals of
+  the whole 170k-vertex mesh. That step took 245 s of the build. It now reads the normals once with
+  foreach_get (0.4 s), so the full scene builds in ~90-110 s instead of ~320 s. Chest stills look the same
+  (`c0` vs `c2`).
+
+**History: rays and locks**
+- Rays:
+  - 13 rays evenly round the full fillet ring, with a pair either side of the anastole (was 10 over the front
+    220 deg).
+  - Side rays are 0.162 long, front rays 0.7x and back rays 0.88x.
+  - Each ray points straight out from the head axis and rises 56 deg at the front, 34 deg at the sides and
+    30 deg at the back, with its broad faces turned to the front (the coin view).
+  - The fillet is lower: 1.768 at the front, just above the hairline at the brow, down to 1.730 behind (was
+    1.779 to 1.747).
+  - Front view (`a4`, top left): a halo round the head, not a crest on the crown.
+- Locks:
+  - The hairline at the sides is lower: -0.40 rad at 90 deg, -0.72 at 105 deg and -0.95 at 120 deg (was -0.30
+    at 90 deg and -0.78 at 120 deg).
+  - The cheek-row locks are 1.4x longer, with a 1.6x flick.
+  - The mane now hangs past the jaw at the sides.
+  - Side effect: the change of hair mask reshuffles the random lock layout. The style is the same.
+
+**Cinema: shot 4**
+- The arc is 12 deg (was 20) and the lift is 0.1 m (was 1.6 m). The rise had dropped the near figures out of
+  the bottom of the frame, so cutting the pan alone did not keep them (tested in `f1`).
+- Parallax still carries the start group out to the right. So a second group of 4 (the pointing pilgrim Pil1,
+  the greeter, the child and the hand-on-hip man) stands 4.8-6.2 m in front of the end camera and slides in
+  from the left at about mid-shot.
+- End frame `f4/shot04/0243`: the pointing pilgrim is at x ~0.19, shown to the waist, pointing at the statue.
+- Mid frame `0132`: one group on each side.
+- Start frame `0022`: the same as r6 (Pil8 at x ~0.25).
+
+**Structure minors: shot 7 fallen bronze (`_ruin_damage`)**
+- The torso piece (with its core and fill) sits 0.45 m lower. Shell vertices between 0.6 m below the paving
+  and the paving are pressed onto it, so the contact side is flat. Deeper parts stay buried: a full clamp
+  spread the buried hand as a flat "puddle" (tested in `rt1`, fixed in `rt2`).
+- 4 crumple dents on the shoulders and back (r 0.026-0.047 U, about 0.4-0.8 m; depth ~0.15 m).
+- 3 crown rays are bent 20-40 deg at the socket. 2 are snapped off and laid flat on the paving 3.5-5 m from
+  the head.
+- Close-ups: `rt2` (untextured material). In context: `f6/shot07/0016, 0096, 0177` (the head is lower and its rays bent; the snapped rays and the dents barely read at this distance).
+
+**Checks**
+- I did not time a final-quality frame. No shot is heavier: the statue mesh is the same size, shot 4 has 4
+  more instanced figures, shot 7 has 2 ray objects of 9 vertices each, and the build is ~200 s shorter.
+- Shots 2 and 6 (`f5`) show no regression; at that distance the rays read as a radiate halo.
+
+**Not done**
+- Galley outrigger bevel, stanchions and rubbing strake (structure minor, shot 1).
+- Narrower face below the cheekbones and the 1.2x eye opening (people minor). Rounder chin (history minor).
+- Shot-7 white box house (cinema minor), the coda patina hue on the sunlit head (history minor), and the hill
+  pine colour and canopy merging (nature minor).
+- The dents and the snapped rays are verified in close-up (`rt2`) only; at the shot-7 distance they barely read.
+
+## Shot list (60 s, r7)
 | # | Name | Time | Lens | Content |
 |---|------|------|------|---------|
 | 1 | predawn | 0–8 s | 28 mm | Pre-dawn on the Mandraki west quay: a 14 m truck among galleys moored stern-to, their aphlasta against the dawn, sailors at the stern; the towers and the trihemiolia beyond; gulls cross. |
 | 2 | sunrise | 8–15 s | 135→180 mm | Across Mandraki: a crane up and a zoom drift onto the statue (right third) as first light catches it. |
 | 3 | harbour | 15–23 s | 200→228 mm | Deck level: the boat drifts and the statue emerges from behind a galley's rigging, above a band of rooftops. |
-| 4 | scale | 23–34 s | 15 mm, shift 0.14 | Low (0.6→2.2 m) on the terrace 43–45 m out, a 20° arc: a pilgrim group 4–5 m from the lens (to the waist), one pointing up at the statue at x ~0.25; the 15 m pedestal and the full statue. |
-| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face (head tilted back 6°, turned 8° to the hand): one sculpted mass of flame-like locks streaming up and back from the face (anastole), the fillet pressed into the hair, 10 pointed rays fanning round the head on a cone tilted back 45° (r6). |
+| 4 | scale | 23–34 s | 15 mm, shift 0.14 | Low (0.6→0.7 m) on the terrace 43–45 m out, a 12° arc: a pilgrim group 4–5 m from the lens (to the waist), one pointing up at the statue at x ~0.25, slides out right as a second group led by a pointing man slides in from the left (x ~0.19 at the end); the 15 m pedestal and the full statue. |
+| 5 | crown | 34–42 s | 85 mm | A 30° orbit and push-in to the face (head tilted back 6°, turned 8° to the hand): one sculpted mass of flame-like locks streaming up and back from the face (anastole), the fillet pressed into the hair just above the brow, 13 pointed rays radiating all round it, the front ones shorter (r7). |
 | 6 | reveal | 42–52 s | 35 mm | Pull-back and rise over the temenos, the gridded town and Monte Smith. |
 | 7 | coda | 52–60 s | 32→30 mm | Dusk, after c. 226 BCE: a crane down from ZS+17 to ZS+3.2 onto the fallen, patinated body; the head rises against the town; the pedestal at the right edge. |
 
 ## Known weaknesses
 - In shot 3 the pedestal is not visible, and no galley hull is in frame; the mast reads against the rooftops. At deck level the town rises between the harbour and the temenos.
-- From the front, the fan of long rays still recalls a radiate crown (10 rays over the front 220 deg). The face is still a little broad across the cheekbones; the coin's locks hang longer at the sides.
+- The face is still a little broad across the cheekbones.
 - In the coda, the leg stumps are only at the right edge of the frame.
 - Houses are plain boxes with simple openings, and the town is uniform and very dense in the wide shots.
 - Ships have simplified hulls and no crew, and the oars are static.

@@ -237,8 +237,10 @@ def _hairline(phi):
     a = abs(math.degrees(phi)) % 360
     if a > 180:
         a = 360 - a
-    xs = (0, 40, 70, 90, 120, 150, 180)
-    ys = (0.60, 0.48, 0.16, -0.30, -0.78, -0.95, -1.00)
+    # r7 (history): the mane hangs lower at the sides and behind the jaw (r6: -0.30 at 90 deg, -0.78 at 120:
+    # the locks stopped at the jaw line), so the outer frame of locks reaches ~0.06 head-heights below the jaw
+    xs = (0, 40, 70, 90, 105, 120, 150, 180)
+    ys = (0.60, 0.48, 0.16, -0.40, -0.72, -0.95, -1.02, -1.05)
     for (x0, y0), (x1, y1) in zip(zip(xs[:-1], ys[:-1]), zip(xs[1:], ys[1:])):
         if a <= x1:
             t = (a - x0) / (x1 - x0)
@@ -247,7 +249,9 @@ def _hairline(phi):
 
 
 _S_PART = _hdir(0.0, 0.60)                 # the parting point of the anastole (mid-hairline)
-_FILLET_Z = lambda ph: 1.763 + 0.016 * math.cos(ph)     # fillet height (head-local), higher at the front
+# r7 (history): the fillet rings the head lower, just above the hairline at the brow (r6: 1.779 at the front, on
+# top of the crown, so the rays rose as a crest), dipping toward the occiput
+_FILLET_Z = lambda ph: 1.749 + 0.019 * math.cos(ph)
 
 
 def _smooth(e0, e1, x):
@@ -393,6 +397,10 @@ def _lock_strokes(rnd):
             side = 1.0 if math.cos(ga0) >= 0 else -1.0
             flick = side * (0.10 + 0.12 * (1 - abs(up))) * (1 if up > -0.6 else 0.3) + rnd.uniform(-0.10, 0.10)
             L = Lr * rnd.uniform(0.70, 1.20) * (1.15 if up > 0.7 else 1.0)
+            if -0.9 < up < 0.25:
+                # r7 (history): the cheek-row locks stream 1.4x longer past the jaw and flick outward
+                L *= 1.4
+                flick *= 1.6
             # staggered, uneven starts so the locks do not form rings round the face
             b0_ = bh + db + (rnd.uniform(-0.03, 0.03) if row == 0 else rnd.uniform(-0.12, 0.12))
             lat = rnd.uniform(0.06, 0.10); ph = rnd.uniform(0, 6.28)
@@ -565,9 +573,14 @@ def _chest_relief(ob):
     me = ob.data
     me.update()
     sst = lambda e0, e1, x: _smooth(e0, e1, x)
+    # r7: read the normals once (setting v.co dirties them, and the next v.normal recomputed the normals of
+    # the whole 170k-vertex mesh: O(n^2), ~4 min of the build)
+    nv = len(me.vertices)
+    nbuf = [0.0] * (3 * nv)
+    me.vertices.foreach_get('normal', nbuf)
     for v in me.vertices:
         x, y, z = v.co
-        n = v.normal
+        n = Vector(nbuf[3 * v.index:3 * v.index + 3])
         if y > -0.02 or n.y > -0.25 or z < 0.98 or z > 1.50 or abs(x) > 0.19:
             continue
         ax = abs(x)
@@ -595,6 +608,26 @@ def _chest_relief(ob):
     W.apply_modifiers(ob)
 
 
+def _neck_blend(ob, iters=24, factor=0.6):
+    """r7 (structure major): smooth the neck region of the fused torso (a vertex group fading in above the
+    clavicles and out under the face): the neck flows into the trapezius slope and the upper chest without
+    a ledge, and the throat meets the jaw proxy with a soft fillet (the submandibular hollow)."""
+    me = ob.data
+    vg = ob.vertex_groups.new(name='neckblend')
+    co = [0.0] * (3 * len(me.vertices))
+    me.vertices.foreach_get('co', co)
+    for i in range(len(me.vertices)):
+        x, y, z = co[3 * i:3 * i + 3]
+        w = _smooth(1.40, 1.47, z) * (1 - _smooth(1.66, 1.70, z)) * (1 - _smooth(0.13, 0.17, abs(x)))
+        if w > 0.001:
+            vg.add([i], w, 'REPLACE')
+    sm = ob.modifiers.new('neckblend', 'SMOOTH')
+    sm.iterations = iters; sm.factor = factor; sm.vertex_group = 'neckblend'
+    W.apply_modifiers(ob)
+    if 'neckblend' in ob.vertex_groups:
+        ob.vertex_groups.remove(ob.vertex_groups['neckblend'])
+
+
 def statue_parts(bronze):
     """Return list of objects (figure units, front -Y, sole at z=0, figure's right = -X)."""
     J = []; R = []; E = []
@@ -614,9 +647,11 @@ def statue_parts(bronze):
     j('ribs_lo', (0, 0.002, 1.205), (0.148, 0.102))
     j('chest', (0, 0.010, 1.315), (0.168, 0.102))
     j('chest_up', (0, 0.014, 1.420), (0.176, 0.098))
-    j('neck_b', (0, 0.024, 1.505), (0.100, 0.086))
-    j('neck', (0, 0.016, 1.565), (0.087, 0.080))
-    j('neck_t', (0, 0.012, 1.625), (0.078, 0.076))
+    # r7 (structure major): a slimmer neck set back under the skull (r6: 0.078 at the top, wider than the
+    # jaw, so the neck's rim read as the jaw underside); the throat now enters the head behind the chin
+    j('neck_b', (0, 0.022, 1.498), (0.088, 0.078))
+    j('neck', (0, 0.022, 1.558), (0.065, 0.062))
+    j('neck_t', (0, 0.026, 1.616), (0.058, 0.056))
     chain('pelvis', 'abd_lo', 'waist', 'ribs_lo', 'chest', 'chest_up', 'neck_b', 'neck', 'neck_t')
     for s, nm in ((-1, 'R'), (1, 'L')):
         j('clav' + nm, (s * 0.105, 0.012, 1.474), (0.058, 0.056))
@@ -681,14 +716,19 @@ def statue_parts(bronze):
         ell(bm, (s * 0.106, 0.018, 1.045 - s * 0.012), (0.040, 0.048, 0.056), rot=(0, s * -15, s * 7))  # iliac crest (r5: set back, ~1 cm proud)
         ell(bm, (s * 0.062, 0.050, 0.895 - s * 0.012), (0.068, 0.058, 0.080))                 # glutes
         ell(bm, (s * 0.080, 0.034, 1.512), (0.100, 0.052, 0.050), rot=(0, s * 24, 0))        # trapezius (r5: wider)
-        ell(bm, (s * 0.050, 0.040, 1.580), (0.040, 0.040, 0.060), rot=(0, s * 18, 0))        # trapezius onto the neck
+        # r7: the trapezius climbs the back of the neck as a flat sloping strap (r6: a ball on the neck)
+        seg_ell(bm, (s * 0.030, 0.052, 1.600), (s * 0.150, 0.036, 1.488), 0.5, (0, 0, 0), 0.020, 0.090, 0.034)
         # r4: serratus and external oblique as ONE smooth flank mass (no stacked bulges)
         ell(bm, (s * 0.120, -0.012, 1.190), (0.026, 0.022, 0.115), rot=(0, s * -10, 0))      # flank: serratus + oblique (r5: set back)
         # inguinal ridge ('Greek girdle') from the iliac crest to the pubis
         seg_ell(bm, (s * 0.120, -0.040, 1.045), (s * 0.030, -0.082, 0.935), 0.5, (0, 0, 0), 0.016, 0.075)
         # sternocleidomastoids: behind the ear to the sternum
-        seg_ell(bm, (s * 0.055, 0.020, 1.640), (s * 0.016, -0.050, 1.500), 0.5, (0, 0, 0), 0.018, 0.075)
+        # r7: narrower straps standing ~0.01 proud of the slimmer neck, from the mastoid to the sternal notch
+        seg_ell(bm, (s * 0.056, 0.030, 1.640), (s * 0.014, -0.044, 1.478), 0.5, (0, 0, 0), 0.015, 0.088, 0.013)
     ell(bm, (0, -0.066, 1.045), (0.068, 0.022, 0.062))                                     # soft lower belly (r5: ~4 mm proud)
+    # r7 (structure): fill the pocket under the left clavicle (r6: a dark cavity below the left pectoral; the
+    # skin-modifier branch at chest_up -> clavL leaves a concave pocket ~6 cm deep that the remesh closes over)
+    ell(bm, (0.130, 0.005, 1.430), (0.050, 0.060, 0.050))
     for s, kx, ky in ((-1, -0.073, -0.014), (1, 0.082, -0.075)):
         hx = s * 0.086
         ell(bm, ((hx + kx) / 2, ky - 0.024, 0.705), (0.062, 0.056, 0.168), rot=(-3, s * 2, 0))  # quadriceps
@@ -714,9 +754,17 @@ def statue_parts(bronze):
     seg_ell(bm, (0, -0.100, 0.925), (0, -0.108, 0.872), 0.5, (0, 0, 0), 0.012, 0.030)  # penis
     seg_ell(bm, EL_L, WR_L, 0.30, (0.008, 0.0, 0.010), 0.042, 0.080, 0.036)
     muscles = W.bm_to_obj('ColossusMuscles', bm, bronze, smooth=True)
-    torso = W.join([body, muscles], 'ColossusTorso')
+    # r7 (structure major): a jaw proxy (an ellipsoid kept inside the sculpted head, in the head's tilted
+    # frame) fused into the torso, so the voxel remesh and the neck smoothing below grow one mass from the
+    # trapezius and pectorals up the neck into the underside of the jaw (no neck cylinder butting the head)
+    bmj = bmesh.new()
+    ell(bmj, (0, -0.004, 1.664), (0.070, 0.074, 0.078), u=32, v=20)
+    bmj.transform(HEAD_M)
+    jaw = W.bm_to_obj('ColossusJawProxy', bmj, bronze, smooth=True)
+    torso = W.join([body, muscles, jaw], 'ColossusTorso')
     _remesh_smooth(torso, 0.0036, 10, 0.5, simple=True)
     _chest_relief(torso)
+    _neck_blend(torso)
     hd = make_head(bronze) + [make_hair(bronze)]
     for o_ in hd:
         o_.data.transform(HEAD_M)
@@ -755,36 +803,43 @@ def crown_parts(bronze):
     # axis leans 25 deg back from vertical (half-angle 60 deg): the front rays rise ~55 deg, the side
     # rays ~25 deg and lean back -- a halo round the head, not a flat fan of boards. 10 rays over the
     # front 220 deg; an even count leaves the anastole clear at the centre.
-    n_rays = 10
-    span = math.radians(220.0)
-    L = 0.65 * 2 * HEAD_R.z           # length beyond the fillet (0.146)
+    # r7 (history): 13 rays evenly round the full 360 deg of the fillet ring (the ray sockets of the Rhodes
+    # marble Helios; the coins show rays all round the head), a pair either side of the anastole; the front
+    # rays 0.7x the side ones so they do not sit on the brow; each ray radiates outward from the head axis and
+    # rises 56 deg at the front, 34 deg at the sides and 30 deg at the back,
+    # its broad faces turned to the front as on the coins (a halo, not a crest on the crown)
+    n_rays = 13
+    L = 0.72 * 2 * HEAD_R.z           # side-ray length beyond the fillet (r7: 0.162; front 0.113)
     w0 = 0.045                         # root width (r6: 0.060 -> 0.045)
     rid = 0.0040                       # half-thickness at the ridge (the edges are sharp)
     # r6 (history): the cone axis leans 45 deg back (r5b: 25), so the front rays lean forward and out and
     # the rays radiate round the head like a halo, not a crest
-    A = Vector((0, math.sin(math.radians(45)), math.cos(math.radians(45))))
     Mi = HEAD_M.inverted()
     hand_pts = [Mi @ p_ for p_ in (WR_HAND, KNUCK_HAND, KNUCK_HAND + (KNUCK_HAND - WR_HAND).normalized() * 0.08)]
+    up_ = Vector((0, 0, 1))
     for i in range(n_rays):
-        ph = -span / 2 + span * i / (n_rays - 1)
+        ph = 2 * math.pi * (i + 0.5) / n_rays
+        if ph > math.pi:
+            ph -= 2 * math.pi
         surf = fp(ph, FL)
         hor = Vector((math.sin(ph), -math.cos(ph), 0))
-        u = (hor - A * hor.dot(A)).normalized()
-        half = math.radians(60)
-        d = (A * math.cos(half) + u * math.sin(half)).normalized()
-        if min(min((surf + d * L * t - h).length for t in (0.3, 0.6, 1.0)) for h in hand_pts) < 0.03:
-            half = math.radians(32)              # the saluting hand is in the way: this ray stands steeper
-            d = (A * math.cos(half) + u * math.sin(half)).normalized()
-        w = A.cross(d)
-        if w.length < 1e-4:
-            w = Vector((math.cos(ph), math.sin(ph), 0))
-        w.normalize()
+        cf = math.cos(ph)
+        Li = L * (1.0 - 0.30 * max(0.0, cf) ** 2 - 0.12 * max(0.0, -cf) ** 2)
+        el = math.radians(34.0 + 22.0 * max(0.0, cf) ** 2 - 4.0 * max(0.0, -cf))
+        d = (hor * math.cos(el) + up_ * math.sin(el)).normalized()
+        if min(min((surf + d * Li * t - h).length for t in (0.3, 0.6, 1.0)) for h in hand_pts) < 0.03:
+            el = math.radians(62.0)              # the saluting hand is in the way: this ray stands steeper
+            d = (hor * math.cos(el) + up_ * math.sin(el)).normalized()
+        fwd = Vector((0, -1, 0)) - d * (-d.y)                 # r7: the blade faces the front (coin view)
+        if fwd.length < 1e-3:
+            fwd = Vector((0, 0, 1)) - d * d.z
+        w = d.cross(fwd.normalized()).normalized()
         nr = w.cross(d).normalized()
         if nr.dot(surf - HEAD_C) < 0:
             nr = -nr
         rb = surf - d * 0.014                                     # root sunk into the fillet socket
-        tip = surf + d * L
-        mid = rb + d * (L * 0.18)                                 # slight shoulder: the blade swells then tapers
+        tip = surf + d * Li
+        mid = rb + d * (Li * 0.18)                                 # slight shoulder: the blade swells then tapers
         vs = [bm.verts.new(p_) for p_ in (rb + w * w0 / 2, rb + nr * rid, rb - w * w0 / 2, rb - nr * rid,
                                            mid + w * w0 * 0.47, mid + nr * rid * 0.95, mid - w * w0 * 0.47, mid - nr * rid * 0.95,
                                            tip)]
@@ -1436,6 +1491,88 @@ def _tear(bm, cx, cz, rx, rz, ymin, seed, side=1):
     return bm
 
 
+def _ruin_damage(bm, M, o, sink, seed):
+    """r7 (structure minor): the fallen torso is not an inflatable. (1) The piece sinks `sink` m and every
+    vertex below the paving is pressed onto it, so the contact side is flattened (a ~15 % crush of the
+    section); (2) 4 crumple dents (r 0.4-0.8 m, 0.15 m deep) in the shoulders and back; (3) of the 13
+    crown rays, 3 are bent 20-40 deg at the socket and 2 snapped off and returned as bmeshes laid flat on
+    the paving (world coordinates). M: the piece's matrix (statue units -> world), o: the OFF shift."""
+    rnd = random.Random(seed)
+    Mi = M.inverted()
+    bm.normal_update()
+    # dents (statue units; the back is +Y, facing up on the fallen body)
+    for cx, cy, cz, r, dep in ((0.165, 0.050, 1.420, 0.040, 0.009), (-0.150, 0.060, 1.445, 0.030, 0.009),
+                               (0.095, 0.090, 1.200, 0.047, 0.009), (-0.120, 0.075, 1.330, 0.026, 0.008)):
+        c = Vector((cx + o.x, cy + o.y, cz))
+        for v in bm.verts:
+            d2 = (v.co - c).length_squared
+            if d2 < (2.5 * r) ** 2 and v.normal.y > 0.1:
+                v.co -= v.normal * dep * math.exp(-d2 / r ** 2)
+    # rays: 9-vertex components in the crown zone
+    comps = []
+    seen = set()
+    bm.verts.index_update()
+    hc = HEAD_M @ HEAD_C + o
+    for v in bm.verts:
+        if v.index in seen or (v.co - hc).length > 0.40:
+            continue
+        stack = [v]; comp = []
+        seen.add(v.index)
+        while stack:
+            u = stack.pop(); comp.append(u)
+            for e in u.link_edges:
+                w = e.other_vert(u)
+                if w.index not in seen:
+                    seen.add(w.index); stack.append(w)
+        if len(comp) == 9 and max((u.co - hc).length for u in comp) > 0.16 and \
+                all(w in comp for u in comp for f in u.link_faces for w in f.verts):
+            comps.append(comp)
+    rnd.shuffle(comps)
+    loose = []
+    for k, comp in enumerate(comps[:5]):
+        tip = max(comp, key=lambda u: (u.co - hc).length)
+        roots = sorted(comp, key=lambda u: (u.co - hc).length)[:4]
+        rc = sum((u.co for u in roots), Vector()) / 4
+        if k < 3:                                  # bent at the socket
+            ax = (tip.co - rc).cross(Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1)))).normalized()
+            R = Matrix.Rotation(math.radians(rnd.uniform(20, 40)), 3, ax)
+            for u in comp:
+                if u not in roots:
+                    u.co = rc + R @ (u.co - rc)
+        else:                                      # snapped off: lay it on the paving
+            pts = [M @ u.co for u in comp]
+            faces = [[comp.index(u) for u in f.verts] for f in {f for u in comp for f in u.link_faces}]
+            loose.append((pts, faces))
+            bmesh.ops.delete(bm, geom=comp, context='VERTS')
+    # the contact side: sink and press onto the paving
+    for v in bm.verts:
+        w = M @ v.co
+        w.z -= sink
+        if ZS - 0.6 < w.z < ZS + 0.01:              # (deeper parts stay buried: no flat 'puddle' of the
+            w.z = ZS + 0.01                         #  buried hand spread on the paving)
+        v.co = Mi @ w
+    out = []
+    for k, (pts, faces) in enumerate(loose):
+        c = sum(pts, Vector()) / len(pts)
+        tip = max(pts, key=lambda p_: (p_ - c).length)
+        d = (tip - c).normalized()
+        yaw = rnd.uniform(0, 2 * math.pi)
+        R1 = d.rotation_difference(Vector((math.cos(yaw), math.sin(yaw), 0))).to_matrix()
+        P = [R1 @ (p_ - c) for p_ in pts]
+        # roll about the ray axis so the broad blade lies flat (smallest vertical extent)
+        ax = Vector((math.cos(yaw), math.sin(yaw), 0))
+        best = None
+        for a in range(0, 180, 10):
+            Rr = Matrix.Rotation(math.radians(a), 3, ax)
+            zs = [(Rr @ p_).z for p_ in P]
+            if best is None or max(zs) - min(zs) < best[0]:
+                best = (max(zs) - min(zs), Rr)
+        P = [best[1] @ p_ for p_ in P]
+        zmin = min(p_.z for p_ in P)
+        out.append((P, faces, -zmin))
+    return out
+
+
 def _cavity_fill(bms, box, n, seed, rings=()):
     """Great stones wedged in the hollow (ballast, Pliny NH 34.41) and an iron grid of bars and rings,
     in figure-local coordinates inside box ((x0,x1),(y0,y1),(z0,z1))."""
@@ -1522,7 +1659,24 @@ def make_ruin(statue, ruin_mat):
     MT = MB @ Matrix.Translation(piv + Vector((0.02, 0.0, 0.13))) @ Matrix.Rotation(math.radians(-14), 4, 'Z') @ \
         Matrix.Rotation(math.radians(6), 4, 'Y') @ Matrix.Translation(-piv)
     _tear(bm_to, -0.02 + o.x, 1.27, 0.10, 0.13, 0.02 + o.y, 32)          # the back split open: the hollow interior
+    MT = Matrix.Translation((0, 0, -0.45)) @ MT          # r7: settled 0.45 m into its crushed contact side
+    loose = _ruin_damage(bm_to, MT, o, 0.0, 12)
     shell(bm_to, 'RuinTorso', MT)
+    # the two snapped rays on the paving beside the head
+    hw_ = MT @ (HEAD_M @ HEAD_C + o)
+    for k, (P, faces, lift) in enumerate(loose):
+        a_ = math.radians(FACE_AZ) + (0.9 if k == 0 else -0.7)
+        base = Vector((hw_.x + math.sin(a_) * (3.5 + 1.5 * k), hw_.y + math.cos(a_) * (3.5 + 1.5 * k), ZS + 0.01 + lift))
+        bmr = bmesh.new()
+        vs_ = [bmr.verts.new(base + p_) for p_ in P]
+        for f in faces:
+            try:
+                bmr.faces.new([vs_[i] for i in f])
+            except ValueError:
+                pass
+        bmesh.ops.recalc_face_normals(bmr, faces=bmr.faces[:])
+        ro = W.bm_to_obj('RuinRay%d' % k, bmr, ruin_mat, smooth=False)
+        pieces.append(ro)
     core([(V(0, 0.01, WB), V(0, 0.012, 1.48), V(0, 0.0, WB)),
           (V(0, 0.012, 1.42), V(-0.2, 0.014, 1.456), V(0, 0.0, WB)),
           (V(0, 0.012, 1.42), V(0.2, 0.014, 1.456), V(0, 0.0, WB))], 'RuinTorsoCore', MT, 6)
@@ -2068,6 +2222,17 @@ def build(quality):
         q = _c4 + _f4 * d_ + _l4 * l_
         near4.append((ti, math.degrees(math.atan2(q.x, q.y)) - FACE_AZ, q.length, yaw))
     groups.append(near4)
+    # r7 (cinema): the arc carries the near group out of frame to the right by mid-shot, so a second group
+    # stands where the arc ends, entering from the left edge at ~mid-shot: a man pointing at the statue ends
+    # at x ~0.2 of the frame (the scale cue holds to the cut). Positions relative to the end camera
+    # (local_dir(-26, 45)): (template, metres ahead, metres left, yaw)
+    _c4e = Vector(local_dir(-26, 45, 0)); _f4e = -_c4e.normalized(); _l4e = Vector((-_f4e.y, _f4e.x, 0))
+    end4 = []
+    for ti, d_, l_, yaw in ((1, 4.8, 5.4, 'statue'), (0, 5.4, 3.6, 'face:0'), (3, 5.6, 4.6, 'statue'),
+                            (5, 6.2, 2.6, None)):
+        q = _c4e + _f4e * d_ + _l4e * l_
+        end4.append((ti, math.degrees(math.atan2(q.x, q.y)) - FACE_AZ, q.length, yaw))
+    groups.append(end4)
     for gi, grp in enumerate(groups):
         # (the r5 near group draws from its own generator, so the scene's main random sequence -- and
         #  with it the town layout that keeps the shot-3 sightline open -- is unchanged)
@@ -2470,7 +2635,9 @@ def make_shots():
     t3b = Vector((f3b.y, -f3b.x, 0)) * 21 + Vector((0, 0, 70.5))
     # scale shot: low and back (53-56 m), a 20 deg arc; statue right of centre, pilgrims in the foreground
     # r5 (cinema): 20 mm, 12 m nearer and 0.5 m lower (r4: 15 mm at 53-56 m left the statue ~40 % of the frame)
-    c4a = local_dir(-38, 43, ZS + 0.6); c4b = local_dir(-18, 45, ZS + 2.2)
+    # r7 (cinema): a 12 deg arc (r6: 20 deg carried the pilgrims out of frame by mid-shot)
+    # and a 0.1 m lift (r6: 1.6 m, which dropped the near figures out of the bottom of the frame)
+    c4a = local_dir(-38, 43, ZS + 0.6); c4b = local_dir(-26, 45, ZS + 0.7)
 
     def aim4(c, z):
         f = Vector((-c[0], -c[1], 0)).normalized()
@@ -2496,8 +2663,9 @@ def make_shots():
                                   (8, tuple(c3), tuple(t3), 228)],
                setup=light(3.5, strength=5.5, kelvin=3300, sky=0.2, exposure=0.4, fog=FOG_DAY)),
         # 4: scale (r5): 43-45 m from the axis (r4: 53-56), 15 mm tilted up only 8 deg plus a rising front
-        #    (shift_y 0.185), so the verticals barely converge; a 20 deg arc and a lift from a low (0.6 m)
-        #    eye; a pilgrim group 5.5-7 m from the lens rises into the bottom of the frame at the start
+        #    (shift_y 0.14), so the verticals barely converge; a 12 deg arc (r7) at a low (0.6-0.7 m) eye;
+        #    a pilgrim group 4-5 m from the lens at the start slides out right as a second group, led by a
+        #    man pointing at the statue, slides in from the left (r7)
         W.Shot('scale', 23, 11, [(0, c4a, tuple(aim4(c4a, c4a[2] + 8.2)), 15),
                                  (11, c4b, tuple(aim4(c4b, c4b[2] + 8.2)), 15)],
                setup=light(4.5, strength=5.5, kelvin=3400, sky=0.2, exposure=0.0, fog=FOG_DAY,
