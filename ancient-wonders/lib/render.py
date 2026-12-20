@@ -24,6 +24,7 @@ ap.add_argument('--stills', action='store_true')
 ap.add_argument('--stillpos', default='0.5', help='comma list of relative positions for --stills')
 ap.add_argument('--fps', type=int, default=24)
 ap.add_argument('--save-blend', default='')
+ap.add_argument('--resume', action='store_true', help='skip frames whose PNG already exists')
 args, _extra = ap.parse_known_args([a for a in sys.argv[1:] if a != '--'])
 
 spec = importlib.util.spec_from_file_location('scene', args.scene)
@@ -39,6 +40,9 @@ if '--dump-shots' in _extra:
     sys.exit(0)
 W.render_setup(args.quality, fps=args.fps, **getattr(mod, 'RENDER', {}))
 rigs = W.build_shot_cameras(shots, fps=args.fps)
+if args.resume:
+    bpy.context.scene.render.use_overwrite = False
+    bpy.context.scene.render.use_placeholder = False
 print('BUILD %.1fs' % (time.time() - t0), flush=True)
 if args.save_blend:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.save_blend))
