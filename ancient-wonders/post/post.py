@@ -73,9 +73,10 @@ def frame_for(shot_idx, local_f):
 
 # --------------------------------------------------------------------------- grading
 def smooth_curve(x, contrast=1.1, pivot=0.45):
-    # filmic S-curve around pivot
+    """Filmic S-curve: mid-tone contrast around `pivot`, rolling off to keep 0 -> 0 and 1 -> 1 (no clipping
+    of the shadows or highlights; the r1-r6 linear stretch clipped everything below ~15/255 to black)."""
     y = np.clip(x, 0, 1)
-    return np.clip(pivot + (y - pivot) * contrast - 0.15 * (contrast - 1) * np.sin(2 * np.pi * (y - pivot)) / (2 * np.pi), 0, 1)
+    return np.clip(y + (contrast - 1) * (y - pivot) * 4 * y * (1 - y), 0, 1)
 
 
 def grade(im, fi, total, shot=None):
@@ -84,7 +85,7 @@ def grade(im, fi, total, shot=None):
     if 'exposure' in sg:                 # per-shot exposure trim in EV (applied to the linear-ish render)
         im = im * (2.0 ** sg['exposure'])
     lift = np.array(g.get('lift', [0.0, 0.0, 0.0]), np.float32)
-    gain = np.array(g.get('gain', [1.0, 1.0, 1.0]), np.float32)
+    gain = np.array(sg.get('gain', g.get('gain', [1.0, 1.0, 1.0])), np.float32)   # per-shot override
     gamma = g.get('gamma', 1.0)
     sat = g.get('saturation', 1.08)
     contrast = g.get('contrast', 1.12)
@@ -104,6 +105,9 @@ def grade(im, fi, total, shot=None):
     bright = small * np.clip((lum_s - g.get('bloom_threshold', 0.78)) / 0.2, 0, 1)[..., None]
     bl = cv2.GaussianBlur(bright, (0, 0), 6) + 0.5 * cv2.GaussianBlur(bright, (0, 0), 16)
     x = x + cv2.resize(bl, (w, h), interpolation=cv2.INTER_LINEAR) * g.get('bloom', 0.22)
+    # soft highlight shoulder: gain + bloom on bright skies would otherwise clip large areas to flat white
+    k = 0.86
+    x = np.where(x > k, k + (1 - k) * np.tanh((x - k) / (1 - k)), x)
     # vignette
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     r = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2 * 0.6)
