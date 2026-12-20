@@ -958,17 +958,19 @@ DRAGON_SPEC = dict(   # mushhushshu after the Ishtar Gate panels (Pergamon Museu
 
 
 LION_SPEC = dict(    # striding lion of the Processional Way, mouth open, mane in moulded locks
+    # r7 (nature minor): S-tail raised over the hindquarters ending in a forward-curled tuft (was hanging),
+    # mane locks 0.03 proud (was 0.009), open roaring jaw (dark mouth wedge between the lip chains)
     groups=[
         dict(body=True, mat=0, chains=[
-            [(-1.2, 0.36, 0.03), (-1.12, 0.5, 0.035), (-0.92, 0.66, 0.045), (-0.72, 0.66, 0.19), (-0.2, 0.68, 0.16), (0.42, 0.70, 0.22)],
+            [(-0.95, 1.04, 0.026), (-1.05, 0.95, 0.03), (-1.0, 0.8, 0.035), (-0.88, 0.7, 0.045), (-0.72, 0.66, 0.19), (-0.2, 0.68, 0.16), (0.42, 0.70, 0.22)],
             [(0.42, 0.70, 0.22), (0.55, 0.52, 0.19)]]),
-        dict(mat=1, ride=True, texture=(0.055, 0.05, 0.009), chains=[
+        dict(mat=1, ride=True, texture=(0.055, 0.05, 0.03), chains=[
             [(0.30, 0.76, 0.18), (0.58, 0.86, 0.25), (0.76, 0.94, 0.19)], [(0.58, 0.84, 0.22), (0.58, 0.52, 0.15)],
             [(0.6, 0.86, 0.2), (0.8, 0.72, 0.15)]]),
         dict(mat=0, ride=True, lift=0.02, chains=[[(0.86, 0.88, 0.13), (0.98, 0.88, 0.12), (1.14, 0.84, 0.08)],
                                                   [(0.98, 0.80, 0.07), (1.12, 0.72, 0.05)], [(0.88, 0.98, 0.05), (0.86, 1.05, 0.035)]],
-             creases=[((1.02, 0.79), (1.16, 0.79), 0.01, 0.01)]),
-        dict(mat=1, chains=[[(-1.2, 0.36, 0.04), (-1.13, 0.29, 0.06)]]),
+             creases=[((1.0, 0.79), (1.16, 0.79), 0.03, 0.022)]),
+        dict(mat=1, chains=[[(-0.95, 1.04, 0.04), (-0.86, 1.07, 0.055)]]),
         dict(mat=0, layer=0.7, chains=[[(-0.72, 0.6, 0.13), (-0.82, 0.5, 0.12), (-0.98, 0.3, 0.07), (-1.0, 0.07, 0.055), (-0.88, 0.04, 0.05)]]),
         dict(mat=0, layer=0.7, chains=[[(0.5, 0.55, 0.1), (0.55, 0.45, 0.1), (0.64, 0.24, 0.07), (0.76, 0.07, 0.055), (0.88, 0.04, 0.05)]]),
         dict(mat=0, ride=True, leg=True, chains=[[(-0.62, 0.62, 0.13), (-0.6, 0.5, 0.13), (-0.55, 0.3, 0.07), (-0.5, 0.07, 0.055), (-0.37, 0.04, 0.05)]]),
@@ -976,6 +978,7 @@ LION_SPEC = dict(    # striding lion of the Processional Way, mouth open, mane i
     ],
     bumps=[(0.42, 0.7, 0.14, 0.012), (-0.65, 0.68, 0.15, 0.014)],
     creases=[((0.35, 0.55), (-0.55, 0.53), 0.006, 0.015)],
+    lines=[((1.0, 0.79), (1.16, 0.805), 0.009), ((1.0, 0.788), (1.13, 0.755), 0.009), ((1.04, 0.786), (1.14, 0.78), 0.014)],
     eyes=[(0.97, 0.92, 0.014)])
 
 _BULL_LEG_Z = 0.6       # r6: legs 15 % shorter below this height, everything above lowered to match
@@ -1278,12 +1281,24 @@ def _open_nape(name, s):
     curls = [g for g in isl if g is not big]
     cz = lambda g: sum(u.co.z for u in g) / len(g)
     curls.sort(key=cz)
-    lower, upper = curls[:9], curls[9:17]
-    for g in upper:
-        c = sum((u.co for u in g), Vector()) / len(g)
-        for u in g:
-            u.co = c + (u.co - c) * 0.62
-    bmesh.ops.delete(bm, geom=[u for g in lower for u in g], context='VERTS')
+    # r7 (people minor, 6/0018): the shrunken upper row still merged into one dark collar at guard
+    # distance -> both rows go; skin shows between the helmet rim and the robe
+    bmesh.ops.delete(bm, geom=[u for g in curls[:17] for u in g], context='VERTS')
+    # ...and the dark collar was really the trimmed back mass, which hangs wholly below the helmet rim
+    # (z 1.38-1.54 against a rim at 1.56 for a 1.7 m man). Squash it into a short fringe just under the
+    # rim, 0.015*s deep, with its top tucked into the helmet: skin shows from there down to the robe.
+    hg = bpy.data.objects.get(name + '_hg')
+    if hg is not None and hg.type == 'MESH':
+        rim = min((hg.matrix_world @ v.co).z for v in hg.data.vertices)
+        mw, mi = hob.matrix_world, hob.matrix_world.inverted()
+        bm.verts.ensure_lookup_table()
+        W_ = [mw @ v.co for v in bm.verts]
+        if W_:
+            z0, z1 = min(w.z for w in W_), max(w.z for w in W_)
+            t0, t1 = rim - 0.015 * s, rim + 0.01 * s
+            for v, w in zip(bm.verts, W_):
+                f = (w.z - z0) / max(z1 - z0, 1e-6)
+                v.co = mi @ Vector((w.x, w.y, t0 + f * (t1 - t0)))
     bm.to_mesh(hob.data); bm.free()
     hob.data.update()
 
@@ -1346,8 +1361,10 @@ def figure(name, role, mats, mc, coll, seed=0, height=None, pose=None):
                 pp.rotation_euler = (math.radians(-38), math.radians(16 * sy), 0)
                 held.append((pp, sd, 'front', (0.04 * sy, 0.0, 0.0)))
         elif role == 'bearer':      # standard on a pole
-            st = shaft(name + '_st', 0.024, -1.1, 2.1, mats['wood'])
-            sd = cyl(name + '_sd', 0.2, 0.04, (0, 0, 2.15), mats['gold'], 16, rot=(math.radians(90), 0, 0)); sd.parent = st
+            # r7 (cinema minor, shot 3 end): pole 0.6 m shorter (disc 1.55 m above the hand, was 2.15), so
+            # the gold disc no longer touches the top edge of the shot-3 frame
+            st = shaft(name + '_st', 0.024, -1.1, 1.5, mats['wood'])
+            sd = cyl(name + '_sd', 0.2, 0.04, (0, 0, 1.55), mats['gold'], 16, rot=(math.radians(90), 0, 0)); sd.parent = st
             held.append((st, 'L', 'front', (0, 0, 0)))
     elif role in ('commoner', 'commoner_w'):
         # most townspeople: plain undyed wool or linen robe / tunic, no fringed shawl
@@ -1857,7 +1874,9 @@ def build(quality):
         for k in range(11):
             W.instance(rnd.choice(sold_t), (s * 11.6, PW_Y0 + 10 + k * 16, 13.0), (0, 0, math.pi / 2 * -s), 1.0, ppl)
         for k in range(3):   # spearmen flanking the forward gate's mouth
-            W.instance(rnd.choice(sold_t), (s * (3.5 + 0.9 * k), 4.6, 0.12), (0, 0, s * math.pi / 2 * 0.4), 1.0, ppl)
+            # r7 (people minor, shot 6): 1.2 m off the facade (was 0.6 m, facing it); turned to face the
+            # gate axis (side-on to the facade), angled ~17 deg outward toward the approach
+            W.instance(rnd.choice(sold_t), (s * (3.5 + 0.9 * k), 5.2, 0.12), (0, 0, -s * (math.pi / 2 + 0.3)), 1.0, ppl)
 
     # the Akitu procession, leaving the city north through the gate (walking +Y, gate frame)
     SPEED = 0.7
@@ -2227,22 +2246,42 @@ def build(quality):
     print('BUILD08 %6.1fs  shots (world coordinates; TG() maps gate' % (time.time() - _T0), flush=True)
     # ---------------- shots (world coordinates; TG() maps gate-local points) ----------------
     gw = M['glaze_wall'].node_tree.nodes.get('Principled BSDF')
+    gp = M['glaze'].node_tree.nodes.get('Principled BSDF')
     gmx = [nd for nd in M['glaze_wall'].node_tree.nodes if nd.bl_idname == 'ShaderNodeMix' and nd.data_type == 'RGBA'
            and abs(nd.inputs['A'].default_value[2] - W.hexc('#1F4FA0')[2]) < 1e-4]
     WALL0 = ('#1F4FA0', '#2A63AE')
 
     def setup_for(spp_mul=1.0, expo=0.0, fog=(4200, 0.6, 150), ramp=None, ekeys=None, wall=(0.5, 0.25), wall_col=WALL0,
-                  final_spp=None, fill_road=False):
+                  final_spp=None, fill_road=False, wall_keys=None, gate_keys=None):
         """ekeys: [(shot frame, EV offset)] exposure keys; wall: (specular, coat) and wall_col the two brick
         tones of the street-wall glaze (shot 3 sees them sunlit at grazing angles).
         r6: final_spp = this shot's sample count at final quality (replaces base x spp_mul there; preview and
-        thumb keep spp_mul); fill_road = the shot-2 road bounce panel on."""
+        thumb keep spp_mul); fill_road = the shot-2 road bounce panel on.
+        r7: wall_keys = [(shot frame, (specular, coat))] keys the street-wall glaze over the shot (held flat
+        before the first and after the last key); other shots drop those keys and use the static wall.
+        gate_keys: the same for the gate's own glaze (M['glaze'], r6 static spec 0.5 / coat 0.5)."""
         def f():
             for rf in road_fills:
                 rf.hide_render = not fill_road
+            for mk in ('glaze_wall', 'glaze'):
+                if M[mk].node_tree.animation_data is not None:
+                    M[mk].node_tree.animation_data_clear()
+            if gp is not None:
+                gp.inputs['Specular IOR Level'].default_value = 0.5
+                gp.inputs['Coat Weight'].default_value = 0.5
+                for (fr, (sp_, co_)) in (gate_keys or []):
+                    gp.inputs['Specular IOR Level'].default_value = sp_
+                    gp.inputs['Coat Weight'].default_value = co_
+                    gp.inputs['Specular IOR Level'].keyframe_insert('default_value', frame=fr)
+                    gp.inputs['Coat Weight'].keyframe_insert('default_value', frame=fr)
             if gw is not None:     # r5: shot 3 sees the street walls at grazing angles -> less sheen there
                 gw.inputs['Specular IOR Level'].default_value = wall[0]
                 gw.inputs['Coat Weight'].default_value = wall[1]
+                for (fr, (sp_, co_)) in (wall_keys or []):
+                    gw.inputs['Specular IOR Level'].default_value = sp_
+                    gw.inputs['Coat Weight'].default_value = co_
+                    gw.inputs['Specular IOR Level'].keyframe_insert('default_value', frame=fr)
+                    gw.inputs['Coat Weight'].keyframe_insert('default_value', frame=fr)
             for nd in gmx:
                 nd.inputs['A'].default_value = W.hexc(wall_col[0]); nd.inputs['B'].default_value = W.hexc(wall_col[1])
             sc = bpy.context.scene
@@ -2270,7 +2309,13 @@ def build(quality):
     SETUP = {'aerial': setup_for(1.0, 0.0, AIR), 'closing_crane': setup_for(1.5, 0.0, AIR, final_spp=28),
              'military_road': setup_for(1.0, 0.0, ramp=(0.9, 0.1, 150), fill_road=True),
              'lions': setup_for(2.5, wall=(0.3, 0.1), wall_col=('#143A8A', '#1A4594'), final_spp=28),
-             'gate_reveal': setup_for(2.5, final_spp=24),
+             # r7 (light minor, 4/0020): over the opening under the east tower the grazing glaze of the
+             # west tower's flank (M['glaze']) and of the forecourt wall (glaze_wall) mirrored the sky and
+             # read silver-white; low sheen (gate spec 0.15 / coat 0.03, wall 0.25 / 0.05) to frame 60
+             # (0.3 / 0.1 still left 5 % of the tower flank clipped), easing back to the r6 values
+             # (gate 0.5 / 0.5, wall 0.5 / 0.25) by frame 100 as the camera swings onto the axis
+             'gate_reveal': setup_for(2.5, final_spp=24, wall_keys=[(60, (0.25, 0.05)), (100, (0.5, 0.25))],
+                                      gate_keys=[(60, (0.15, 0.03)), (100, (0.5, 0.5))]),
              # r5: -0.2 EV over the last 60 frames of shot 6 (high-key paving after the blue gate)
              'through_arch': setup_for(3.0, 0.3, ekeys=[(1, 0.0), (156, 0.0), (216, -0.2)], final_spp=28),
              'glaze_macro': setup_for(2.0, 0.15, final_spp=24)}
@@ -2390,7 +2435,9 @@ def build(quality):
                                    (3.0, G((5.2, 14.0, 1.7)), G((-4.5, 4.5, 9.5)), 28),
                                    # r5: ends 5 m further back and ~8 % wider, so the crowd shows to the
                                    # shoulders and the crenellations get headroom
-                                   (10, G((-0.8, 43, 2.3)), G((0.0, 0.0, 11.3)), 26)]),
+                                   # r7 (cinema minor): end target 0.3 m lower (11.3 -> 11.0) so more of the
+                                   # crowd shows along the bottom edge
+                                   (10, G((-0.8, 43, 2.3)), G((0.0, 0.0, 11.0)), 26)]),
         # 5. glazed-brick macro: whole mushhushshu -> head and horn on the right third
         # starts mid-range on the whole animal (the aurochs register above just entering the top
         # edge), then slides along the body and pushes in to the head and horn on the right third

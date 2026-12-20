@@ -279,13 +279,41 @@ The only flag is the designed shot-4 reveal (as in r5: the gate block enters dur
 - The 80 m culling margins were checked on shot 3 (identical means); shots 4–6 were checked visually only.
 - Shot timings and names are unchanged (no re-dump of the shot list needed).
 
+## Round-7 polish (r6 reviews)
+Verification output: `/tmp/claude-0/s/435046331946/scratchpad/r7_08/` — `p1/`, `p2/` preview stills (shots 3, 4, 6), `lion/` relief harness (`lion.py`; `base_*` = r6 spec, `v1_*` = r7), `sold/` single-soldier harness (`sold.py`; `a_*` = curls removed only, `b_*` = final nape), `f1/` + `f1.log` the final-quality timing frame. Backup of the r6 scene: `backup_r6.py`.
+- **Cinema minor, shot 3 end (standard at the top edge):** the bearers' standard pole is 0.6 m shorter (disc centre 1.55 m above the hand, was 2.15). In `p1/shot03/0199` the gold disc sits wholly in frame (r6: cut by the top edge at x 0.46).
+- **Cinema minor, shot 4 end:** end target 0.3 m lower (gate-local z 11.3 → 11.0), so a little more of the crowd shows along the bottom edge (`p2/shot04/0221`).
+- **Light minor, shot 4 frames 1–60 (silver-white glaze):** most of the silver came from the sunlit east flank of the west tower. That flank uses the gate's own glaze (`M['glaze']`, spec 0.5 / coat 0.5), not only the forecourt wall's `glaze_wall`. With only `glaze_wall` keyed (`p1`), the forecourt wall darkened slightly and the tower did not change. Both materials are now keyed for this shot (`setup_for(wall_keys=, gate_keys=)`):
+  - Up to frame 60: gate spec 0.15 / coat 0.03, wall spec 0.25 / coat 0.05.
+  - Frames 60–100: both ease back to the r6 values (gate 0.5/0.5, wall 0.5/0.25) while the camera swings onto the axis.
+  - Other shots clear the keys and set the r6 static values, so they are unchanged.
+
+  Measured at frame 20 against the r6 review still (mean RGB; B−R; share of pixels with all channels > 245):
+  - Tower flank: 156/169/191 → 126/148/182; B−R 35 → 56; clipped 9.0 % → 2.4 % (`f1/shot04/0020`, final quality).
+  - Forecourt wall: B−R 45 → 62; clipped 0.17 % → 0 %.
+  - The intermediate try at 0.3 / 0.1 still left 5.2 % of the flank clipped (`p2/shot04/0020`, preview).
+
+  At frame 20 a band of single-brick glints remains near the tower top. By frame 30 (`f1/shot04/0030`) the flank reads blue with scattered glints. The frames after 100, including the r6 end composition, use the r6 material values.
+- **Nature minor, Processional Way lions (`LION_SPEC`):** the tail is an S-curve rising over the hindquarters (from the rump to (−1.05, 0.95)) and ends in a forward-curled tuft at (−0.95, 1.04), where it used to hang. The mane lock amplitude is 0.03 (was 0.009), so the rows of locks show in relief. The jaw is open: the mouth crease is deeper (0.03) and a dark wedge (three `lines` between the lip chains) gives the roar. Harness `lion/v1_sheet.jpg` against `lion/base_sheet.jpg`; in the scene, `p1/shot03/0018`, `0199`. No change to relief depth, head scale or paws (the structure minor), because that would be a re-model.
+- **People minor, shot 6 guards:** the three spearmen on each side of the forward gate's mouth stand 1.2 m off the facade (was 0.6 m). They used to face the wall; now they face the gate axis, side-on to the facade and angled ~17° outward toward the approach, so the camera sees them three-quarter front (`p2/shot06/0018`, crop `crop_s6_guards.png`).
+- **People minor, nape ring:** in the single-soldier harness the dark collar turned out to be the trimmed back hair mass, which hangs wholly below the helmet rim, not the curls. Removing both curl rows (`sold/a_sheet.png`) changed nothing. `_open_nape()` now also squashes that mass into a fringe 0.015·s deep, tucked under the rim, so skin shows from there down to the tunic (`sold/b_sheet.png`).
+
+- **Final-frame time:** shot 4 at final quality (`f1.log`, load average 6.2–6.4 with two other agents' renders on the box): frame 20 took 79 s, including the shot setup and cull; frame 30 took 61 s. The build took 195 s. The glaze change only alters shader values, so this frame costs no more than in r6 (r6: 73–90 s for shot 4 at load 3).
+
+### Not done
+- The 60–100 ease in shot 4 was not checked frame by frame (only frames 20, 30 and 221).
+- Structure minors: lion relief depth 0.10–0.12 m with a flat back, a stepped three-row mane, head ×1.25, paws; shot-5 lip, nostril and brow detail. These are re-models, too big for this round.
+- Nature minors: mušḫuššu forepaw lobes, gate-scale mušḫuššu tail and neck, egret far-wing speckle.
+- People minor: the shield brought to the forearm (it needs a new `hold` pose).
+- Audio (cheer, kettle), grade and the shot-6 caption belong to the coordinator (the caption is already shortened in `post/text.json`).
+
 ## Shot list (60 s @ 24 fps)
 | # | Name | Time | Lens | Move |
 |---|------|------|------|------|
 | 1 | aerial | 0–7 s | 20 mm | A 20° lateral arc around the city while descending 430 → 330 m, aimed at one fixed point (−85, −312, 92), so the city turns under the camera. Shows the double circuit, moat, lion street, Etemenanki, the Euphrates and the irrigated strips, canals and palm blocks beyond the walls, with a band of sky. |
 | 2 | military_road | 7–16 s | 35 mm | Dolly and crane between the walls with a patrol and donkeys. The chariot stands on the outer wall's top road. An egret skein crosses about 20 m ahead as the crane clears the merlons. |
 | 3 | lions | 16–25 s | 50 mm | A 22 m dolly at 2.4 m eye level, 16 m off the west lion frieze (sunlit), tilted 2–3° down so the rosette band sits near the top; crowds in front and the procession passing. The gate is off-frame. |
-| 4 | gate_reveal | 25–35 s | 28→26 mm | Opens under the east tower on the glinting east flank of the west tower, then pulls back 43 m and swings onto the axis to the full facade (target at z 11.3). |
+| 4 | gate_reveal | 25–35 s | 28→26 mm | Opens under the east tower on the glinting east flank of the west tower, then pulls back 43 m and swings onto the axis to the full facade (target at z 11.0, r7). |
 | 5 | glaze_macro | 35–42 s | 50→70 mm, f/4 | Starts on the whole moulded mušḫuššu (r6 anatomy: elbowed forelegs, broad paws, deep chest, shorter neck, scorpion sting). Slides along the body to end on the serpent head, horn and crest on the right third, lit by sky and warm paving bounce. |
 | 6 | through_arch | 42–51 s | 35→28 mm | Through both passages past the open cedar doors, into the street with Etemenanki on axis; −0.2 EV over the last 60 frames. |
 | 7 | closing_crane | 51–60 s | 28 mm | Starts low behind the procession and pulls back and up to 55 m north-east of the gate. Ends with the gate's whole north face on the right third and Etemenanki on the left third. |
@@ -295,7 +323,7 @@ The only flag is the designed shot-4 reveal (as in r5: the gate block enters dur
 - **Street geometry at the gate:** the gate-frame paving meets the grid-aligned city street at a small angle just south of the main gate. The Southern Palace's NE corner tucks into the main gate's west tower.
 - **Glaze reads lighter at grazing angles:** the glazed walls still read lighter and more cyan there because of the sky reflection. The street walls use a satin glaze (roughness 0.32), which is rougher than the brief's 0.12–0.2, to avoid smeared reflections. r5: shot 3 corrects this with a per-shot setting (darker brick tones, specular 0.3, coat 0.1 on `glaze_wall`); it is a grade for that shot, not a change of the material elsewhere.
 - **Passage fill is cheated:** the fill inside the gate passages comes from hidden area lights standing in for bounce light.
-- **Relief animals:** all gate animals and the 120 lions are moulded height-field reliefs. The lion manes use a regular lock pattern rather than individually sculpted curls, and the lions did not get the anatomy rework of this pass (only the outline and joint changes). Very thin parts (tongue, claw tips) are still only a few grid cells wide, so their edges are slightly faceted in close-ups.
+- **Relief animals:** all gate animals and the 120 lions are moulded height-field reliefs. The lion manes use a regular lock pattern rather than individually sculpted curls, and the lions did not get the anatomy rework of the r6 pass (r7 added the raised tail, open jaw and deeper locks only). Very thin parts (tongue, claw tips) are still only a few grid cells wide, so their edges are slightly faceted in close-ups.
 - **Gate plan is simplified:** the passages are straight barrel-vaulted cuts, without the real gate chambers, and the forward gate's flanking towers are plain blocks. The forecourt layout and the street walls' outer towers are conjectural.
 - **Figures:** onlookers are static baked instances; the variety comes from 22 templates (r6). Instruments and standards are rough props.
 - **Some animation is static:** the chariot horses do not move (they are parked). The chariot is a hand-built prop; the toolkit has no horse or chariot rig.
