@@ -686,8 +686,10 @@ def _new_mat(name):
 def mat(name, color, rough=0.6, metal=0.0, spec=0.5, var=0.0, var_scale=2.0, var_color=None,
         bump=0.0, bump_scale=8.0, courses=None, sss=0.0, sss_radius=(0.5, 0.3, 0.2), coat=0.0,
         emission=None, emission_strength=0.0, fog=True, translucent=0.0, alpha=None,
-        coord='Object', dirt=0.0, dirt_color=None):
+        coord='Object', dirt=0.0, dirt_color=None, cavity=0.0, cavity_dist=0.05):
     """Principled material with optional procedural variation, bump, block courses and dirt.
+    cavity (pass 7): darken the base colour in creases by local AO (AO node, only_local, cavity_dist m):
+    base x (1 - cavity) in a fully occluded fold .. x 1 on open surfaces (cloth: CLOTH_CAVITY 0.25).
 
     courses: dict(h=course height, w=joint width (m), depth=darkening, vjoint=block length or None)
     """
@@ -812,6 +814,26 @@ def mat(name, color, rough=0.6, metal=0.0, spec=0.5, var=0.0, var_scale=2.0, var
             cm.inputs['A'].default_value = base
         cm.inputs['B'].default_value = (base[0] * 0.35, base[1] * 0.33, base[2] * 0.3, 1)
         col_socket = cm.outputs['Result']
+    if cavity > 0:
+        ao = n.new('ShaderNodeAmbientOcclusion')
+        ao.only_local = True
+        ao.samples = 4
+        ao.inputs['Distance'].default_value = cavity_dist
+        mra = n.new('ShaderNodeMapRange')
+        mra.inputs['From Min'].default_value = 0.0; mra.inputs['From Max'].default_value = 1.0
+        mra.inputs['To Min'].default_value = 1.0 - cavity; mra.inputs['To Max'].default_value = 1.0
+        L.new(ao.outputs['AO'], mra.inputs['Value'])
+        cv = n.new('ShaderNodeMix'); cv.data_type = 'RGBA'; cv.blend_type = 'MULTIPLY'
+        cv.inputs['Factor'].default_value = 1.0
+        if col_socket is not None:
+            L.new(col_socket, cv.inputs['A'])
+        else:
+            cv.inputs['A'].default_value = base
+        cmb = n.new('ShaderNodeCombineColor')
+        for ci in range(3):
+            L.new(mra.outputs['Result'], cmb.inputs[ci])
+        L.new(cmb.outputs[0], cv.inputs['B'])
+        col_socket = cv.outputs['Result']
     if col_socket is not None:
         L.new(col_socket, p.inputs['Base Color'])
     if bump > 0:
@@ -2001,7 +2023,9 @@ _LOBE_PROFILE = {
 TREE_CORE_SCALE = 0.7      # pass 6: split crowns: visible core = blob union x this (card_density >= 1)
 TREE_CORE_AO = 0.25        # ... its constant leaf_ao on top of the 0.45x core material
 TREE_CORE_SUB = 1          # icosphere level of the core clumps (2: smoother, ~4x the core vertices)
-SPLIT_CORE_KINDS = ('broadleaf', 'acacia', 'olive', 'sycomore_fig', 'white_poplar', 'multistem')
+SPLIT_CORE_KINDS = ('broadleaf', 'acacia', 'olive', 'sycomore_fig', 'white_poplar', 'multistem', 'stone_pine')
+STONE_PINE_PADS = (6, 9)   # pass 7: umbrella pads round the crown pad (radius ~0.35 R, ~40 % overlap)
+STONE_PINE_THICK = 0.42    # x R: vertical thickness of a stone-pine pad (crown_flat 0.7); the domed crown pad is 1.4x
 LOBE_OUTER = 0.25          # crown='lobed': fraction of the leaf cards scattered just outside the lobe skin
 LOBE_INNER = 0.10          # ... and inside the lobes (fills the gaps between them)
 
@@ -2235,6 +2259,28 @@ def _far_tree(name, height, crown_r, kind, seed, mats, trunk_r, crown_flat, ao, 
             taper = (1 - (z + 1) / 2 * 0.8) if style == 'flame' else (1 - abs(z) ** 3 * 0.5)
             v.co.x *= rw * taper; v.co.y *= rw * taper
             v.co.z = zc + z * hz
+    elif kind == 'stone_pine':
+        # pass 7: the near stone pine's merged umbrella dome (crown pad + ring pads overlapping ~40 % + top
+        # bumps, ~0.3 x the crown width thick) on 3-5 short candelabra limbs forking below it
+        hz_ = STONE_PINE_THICK * rw * 0.5 * min(1.0, crown_flat / 0.7) * 1.6     # far: fuller, reads at 1-2 km
+        zc_ = z_top - hz_ * 1.05
+        npad = rnd.randint(*STONE_PINE_PADS)
+        rr0 = rw / (1.0 + math.pi / (0.6 * npad))
+        pads = [((0, 0, zc_ - hz_ * 0.35), (0.5 * rw, 0.5 * rw, hz_ * 1.4))]
+        a0 = rnd.uniform(0, 2 * math.pi)
+        for i in range(npad):
+            a = a0 + 2 * math.pi * i / npad + rnd.uniform(-0.3, 0.3)
+            rr = rr0 * rnd.uniform(0.94, 1.04)
+            r_ = math.pi * rr0 / (0.6 * npad) * rnd.uniform(0.92, 1.08)
+            pads.append(((math.cos(a) * rr, math.sin(a) * rr, zc_ - hz_ * (0.5 + 0.45 * (rr / rw) ** 2)),
+                         (r_, r_, hz_ * rnd.uniform(0.8, 0.95))))
+        for i in range(3):
+            a = rnd.uniform(0, 2 * math.pi); rr = rw * rnd.uniform(0.2, 0.4)
+            pads.append(((math.cos(a) * rr, math.sin(a) * rr, zc_ + hz_ * 0.25), (0.26 * rw, 0.26 * rw, hz_ * 0.6)))
+        for c, (ax, ay, az) in pads:
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0,
+                                       matrix=Matrix.Translation(c) @ Matrix.Diagonal((ax, ay, az, 1)))
+        z_bot = zc_ - hz_ * 1.3
     else:
         hz_ = hz if style == 'round' else max(0.6, hz) * min(1.0, crown_flat / 0.7)
         zc_ = zc if style == 'round' else z_top - hz_
@@ -2252,12 +2298,23 @@ def _far_tree(name, height, crown_r, kind, seed, mats, trunk_r, crown_flat, ao, 
     cr = bm_to_obj(name + '_c', bm, ml, smooth=True)
     d = cr.modifiers.new('d', 'DISPLACE')
     tex = bpy.data.textures.new(name + '_tx', 'CLOUDS'); tex.noise_scale = max(0.4, rw * 0.35)
-    d.texture = tex; d.strength = rw * 0.16; d.mid_level = 0.5
+    d.texture = tex; d.strength = rw * (0.1 if kind == 'stone_pine' else 0.16); d.mid_level = 0.5
     apply_modifiers(cr)
     bm2 = bmesh.new()
     rt = max(trunk_r * 1.2, 0.06 * 2 * rw)
     top_z = z_bot + (zc - z_bot) * 0.5 + 0.2
-    _ptube(bm2, [(0, 0, -0.3), (0, 0, top_z * 0.5), (0, 0, top_z)], [rt * 1.15, rt, rt * 0.85], 6)
+    if kind == 'stone_pine':
+        rt = max(trunk_r * 1.2, 0.045 * 2 * rw)
+        fork = z_bot - max(1.2, 0.3 * rw)
+        _ptube(bm2, [(0, 0, -0.3), (0, 0, fork * 0.5), (0, 0, fork)], [rt * 1.15, rt, rt * 0.9], 6)
+        nl = rnd.randint(3, 5); a0 = rnd.uniform(0, 2 * math.pi)
+        for i in range(nl):
+            a = a0 + 2 * math.pi * i / nl + rnd.uniform(-0.3, 0.3)
+            rr = rw * rnd.uniform(0.3, 0.5)
+            _ptube(bm2, [(0, 0, fork - 0.1), (math.cos(a) * rr * 0.45, math.sin(a) * rr * 0.45, fork + (z_bot - fork) * 0.55),
+                         (math.cos(a) * rr, math.sin(a) * rr, z_bot + hz_ * 0.4)], [rt * 0.75, rt * 0.6, rt * 0.45], 5)
+    else:
+        _ptube(bm2, [(0, 0, -0.3), (0, 0, top_z * 0.5), (0, 0, top_z)], [rt * 1.15, rt, rt * 0.85], 6)
     tr = bm_to_obj(name + '_t', bm2, mt, smooth=True)
     ob = join([tr, cr], name)
     if ao:
@@ -2354,6 +2411,8 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
     if core_scale is None and cards and kind in SPLIT_CORE_KINDS:
         core_scale = TREE_CORE_SCALE if card_density >= 1.0 else TREE_CORE_SCALE + (0.86 - TREE_CORE_SCALE) * (
             1.0 - max(0.0, card_density))
+        if kind == 'stone_pine':               # thin dome: keep the core close under the needle shell
+            core_scale = max(core_scale, 0.8)
     split = bool(core_scale) and cards
     if core_ao is None:
         core_ao = TREE_CORE_AO if split else (0.0 if lobed else ao * 1.25)
@@ -2512,38 +2571,48 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
         noise = max(0.4, 0.1 * R)
 
     elif kind == 'stone_pine':
+        # pass 7: ONE merged umbrella dome (STONE_PINE_PADS 6-9 pads of ~0.35 R overlapping ~40 % round a
+        # 0.42 R crown pad, plus 3-4 low top bumps; total thickness ~0.3 R) over a split dark core, with
+        # outlier needle cards; the candelabra limbs fork below the dome and end just inside its underside
+        # (no flat pads on a bare pole).
         lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * rnd.uniform(0.03, 0.12)
-        cb = H * 0.6
+        rz = STONE_PINE_THICK * R * 0.5 * crown_flat / 0.7          # vertical semi-axis of a pad
+        zc = H - rz * 1.05                                           # crown-pad centre (its top at H)
+        under = zc - rz * 1.3                                        # dome underside at the rim
+        cb = max(H * 0.45, under - max(1.6, 0.45 * R))               # top of the clear bole: limbs fork here
         tpts = [Vector((lean.x * (i / 6) ** 1.5 * H, lean.y * (i / 6) ** 1.5 * H, cb * i / 6)) for i in range(7)]
         _ptube(bm, tpts, [trunk_r * (1.2 - 0.45 * i / 6) for i in range(7)], 8)
         top = tpts[-1]
         tips = []
         nl = rnd.randint(4, 6)
+        span = under - top.z
         for b in range(nl):
             a = 2 * math.pi * b / nl + rnd.uniform(-0.3, 0.3)
-            d = Vector((math.cos(a) * 0.65, math.sin(a) * 0.65, 1.0))
-            _grow(bm, top, d, (H - cb) * 0.5, trunk_r * 0.45, 1, rnd, tips, kids=(2, 3), spread=0.55,
-                  decay=0.6, wob=0.12, rise=-0.05, segs=5)
-        zc = top.z + (H - cb) * 0.7
+            d = Vector((math.cos(a) * 0.75, math.sin(a) * 0.75, 1.0))
+            _grow(bm, top, d, span * 0.62, trunk_r * 0.5, 1, rnd, tips, kids=(2, 3), spread=0.5,
+                  decay=0.75, wob=0.1, rise=0.02, segs=5)
         cx, cy = top.x, top.y
-        rz = max(0.5, (H - cb) * 0.2) * crown_flat / 0.7
-        # dense umbrella: four overlapping rings of flattened pads (centre, inner, outer, a lower ragged
-        # rim) so the canopy reads as one domed, frayed mat instead of a ring of balls
         tsf = 1.0 + 0.25 * (tuft_scale - 1.0)
-        rings = [(0.0, 1, 0.36, 0.0), (0.36, rnd.randint(6, 8), 0.3, 0.05), (0.66, rnd.randint(11, 13), 0.26, 0.2),
-                 (0.88, rnd.randint(16, 19), 0.2, 0.3)]
-        for (rf, cnt, rs_, drop) in rings:
-            a0r = rnd.uniform(0, 2 * math.pi)
-            for k in range(cnt):
-                a = a0r + 2 * math.pi * k / cnt + rnd.uniform(-0.25, 0.25) * 2 * math.pi / cnt
-                rr = rf * R * rnd.uniform(0.8, 1.08)
-                rad = R * rs_ * rnd.uniform(0.7, 1.3) * tsf
-                z = zc + rnd.uniform(-0.3, 0.25) * rz - drop * rz - 0.15 * rf * rf * rz
-                blobs.append((Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, z)),
-                              (rad, rad * rnd.uniform(0.85, 1.1), rz * rnd.uniform(0.8, 1.05) * (0.7 if rf > 0.8 else 1.0))))
+        npad = rnd.randint(*STONE_PINE_PADS)
+        a0r = rnd.uniform(0, 2 * math.pi)
+        blobs.append((Vector((cx, cy, zc - rz * 0.35)), (0.5 * R * tsf, 0.5 * R * tsf, rz * 1.4)))
+        for k in range(npad):
+            a = a0r + 2 * math.pi * k / npad + rnd.uniform(-0.18, 0.18) * 2 * math.pi / npad
+            # ring radius rr and pad radius rad: outer edge at ~R, neighbours overlap ~40 % of a diameter
+            rr0 = R / (1.0 + math.pi / (0.6 * npad))
+            rr = rr0 * rnd.uniform(0.94, 1.04)
+            rad = math.pi * rr0 / (0.6 * npad) * rnd.uniform(0.92, 1.08) * tsf
+            z = zc - rz * (0.5 + 0.45 * (rr / R) ** 2) + rnd.uniform(-0.12, 0.08) * rz
+            blobs.append((Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, z)),
+                          (rad, rad * rnd.uniform(0.88, 1.08), rz * rnd.uniform(0.8, 0.95))))
+        for k in range(rnd.randint(3, 4)):
+            a = rnd.uniform(0, 2 * math.pi); rr = R * rnd.uniform(0.2, 0.4)
+            rad = R * rnd.uniform(0.22, 0.3)
+            blobs.append((Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, zc + rz * rnd.uniform(0.15, 0.35))),
+                          (rad, rad, rz * 0.6)))
         card.update(shape='needle', size=float(np.clip(0.08 * R, 0.25, 0.55)) * tuft_scale ** 0.25, elong=0.08,
-                    droop=0.0, spread=0.9, density=3.2 * tuft_scale ** 0.5, outer=0.25, inner=0.05,
-                    outer_dist=0.07 * R, inner_dist=0.05 * R)
+                    droop=0.0, spread=0.9, density=5.0 * tuft_scale ** 0.5, outer=0.25, inner=0.1,
+                    outer_dist=0.06 * R, inner_dist=0.06 * R)
         dsp = max(0.25, 0.06 * R) if disp is None else disp
         noise = max(0.5, 0.15 * R)
 
@@ -2697,7 +2766,7 @@ def make_tree(name, height=8.0, crown_r=3.5, kind='broadleaf', seed=0, mats=None
                 p = c + Vector((d.x * r[0], d.y * r[1], d.z * r[2])) * max(0.1, f)
                 cb.append((p, (rad, rad * crn.uniform(0.85, 1.15), rad * crn.uniform(0.7, 0.95))))
         core = _crown(name + '_core', cb, _core_mat(leaf_m), max(0.5 * dsp * cs, 0.12 * lr_c * cs),
-                      max(0.1, 0.15 * lr_c), sub=TREE_CORE_SUB, cull=True)
+                      max(0.1, 0.15 * lr_c), sub=TREE_CORE_SUB + (1 if kind == 'stone_pine' else 0), cull=True)
         _set_const_ao(core, core_ao)
     _set_const_ao(cr, core_ao)
     if cards:
@@ -3809,9 +3878,137 @@ def _waist_hooks(root):
 
 STANCES = ('square', 'brace', 'stride', 'rest')
 REST_STANCE_FRAC = 0.5    # make_person(stance='auto'): share of idle standing figures given 'rest'
-REST_KNEE = (0.15, 0.25)  # rad: free-knee bend of 'rest' (seeded per figure)
-REST_HIP_DROP = 0.008     # x s: the free-leg hip sinks (pelvis tilt ~3 deg over the 0.17*s hip width)
-REST_SHOULDER = 0.04      # rad: waist roll for the shoulder counter-tilt (weight-leg shoulder lower)
+REST_KNEE = (0.22, 0.32)  # rad: free-knee bend of 'rest' (seeded per figure); pass 7 (was 0.15-0.25)
+REST_HIP_DROP = 0.018     # x s: the free-leg hip sinks; pass 7 (was 0.008)
+REST_SHOULDER = 0.06      # rad: waist roll for the shoulder counter-tilt (weight-leg shoulder lower); pass 7 (was 0.04)
+REST_HEM_PUSH = 0.02      # x s: long garments bulge forward over the free knee (pass 7)
+_REST_ORIG = {}           # garment mesh name -> original vertex coords (restored when 'rest' is cleared)
+
+
+def _rest_free_thigh(knee, drop):
+    """Thigh flexion (rad, negative = forward) of the free leg so that, with the hip pivot sunk `drop`
+    (x s) and the knee bent `knee`, the lowest point of the foot (ball or heel) lands within ~3 mm of the
+    weight foot's sole: the knee comes forward and the shin stands nearly plumb (contrapposto)."""
+    def low(a):
+        ca, sa = math.cos(a), math.sin(a)
+        best = 9.0
+        for py, pz in ((-0.105, -0.447), (0.032, -0.44)):
+            ck, sk = math.cos(knee), math.sin(knee)
+            y1, z1 = py * ck - pz * sk, py * sk + pz * ck          # in the knee frame
+            y1 -= 0.005; z1 -= 0.43                                 # knee offset in the hip frame
+            best = min(best, y1 * sa + z1 * ca)
+        return best - drop
+    target = low(0.0) + drop - 0.003           # straight leg, no drop: the weight foot's sole (+3 mm sink)
+    lo, hi = -1.2 * knee, -0.3 * knee
+    if low(lo) < target:
+        return lo
+    for _ in range(30):
+        mid = 0.5 * (lo + hi)
+        if low(mid) < target:
+            hi = mid
+        else:
+            lo = mid
+    return 0.5 * (lo + hi)
+
+
+LEG_CLEAR = 0.014          # x s: min gap kept between a long garment and the (posed) legs (pass 7)
+
+
+def _leg_caps(root):
+    """Root-local capsules of both legs from the current hip / knee pivots: [(a, b, ra, rb)] (thigh and
+    shin per leg), for garment clearance."""
+    s = root.get('s', 1.0)
+    caps = []
+    for hn, kn in zip(root['limbs'][:2], root.get('knees', [])):
+        h = bpy.data.objects[hn]; k = bpy.data.objects[kn]
+        Mh = h.matrix_basis; Mk = Mh @ k.matrix_basis
+        a = Mh.translation; b = Mk.translation; c = Mk @ Vector((0, 0.015 * s, -0.4 * s))
+        caps.append((np.array(a), np.array(b), 0.08 * s, 0.052 * s))
+        caps.append((np.array(b), np.array(c), 0.056 * s, 0.034 * s))
+    return caps
+
+
+def _clear_legs(P, caps, gap):
+    """Push points P (N x 3, root-local) that lie within a leg capsule radius + gap out of it,
+    horizontally (the cloth hangs, so only x / y move). In place."""
+    for a, b, ra, rb in caps:
+        ab = b - a; L2 = float(ab @ ab)
+        if L2 < 1e-12:
+            continue
+        t = np.clip(((P - a) @ ab) / L2, 0.0, 1.0)
+        Q = a + t[:, None] * ab
+        D = P - Q
+        D[:, 2] = 0.0
+        dist = np.linalg.norm(D, axis=1)
+        need = ra + (rb - ra) * t + gap
+        m = (dist < need) & (t > 0.0) & (t < 1.0)
+        if not m.any():
+            continue
+        dd = np.where(dist[m] > 1e-6, dist[m], 1e-6)
+        dirs = D[m] / dd[:, None]
+        z0 = dist[m] <= 1e-6
+        if z0.any():                  # degenerate: push outward from the figure axis
+            rr = P[m][z0][:, :2]
+            dirs[z0, :2] = rr / np.maximum(np.linalg.norm(rr, axis=1, keepdims=True), 1e-6)
+        newp = Q[m] + dirs * need[m][:, None]
+        newp[:, 2] = P[m][:, 2]
+        P[m] = newp
+
+
+def _garment_clear(root, names=None):
+    """Keep the long garments of a figure clear of its legs as posed now (LEG_CLEAR*s)."""
+    if 'limbs' not in root or 'knees' not in root:
+        return
+    caps = _leg_caps(root)
+    gap = LEG_CLEAR * root.get('s', 1.0)
+    for nm in (names if names is not None else list(root.get('skirts', []))):
+        ob = bpy.data.objects.get(nm)
+        if ob is None or ob.type != 'MESH' or nm.endswith('_fringe') or ob.parent != root:
+            continue
+        me = ob.data; n = len(me.vertices)
+        co = np.zeros(3 * n); me.vertices.foreach_get('co', co)
+        P = co.reshape(-1, 3)
+        _clear_legs(P, caps, gap)
+        me.vertices.foreach_set('co', P.ravel()); me.update()
+
+
+def _rest_hem(root, free, on):
+    """Long garments: bulge the skirt forward over the free knee (REST_HEM_PUSH*s, from ~0.75*s down to
+    the hem, gaussian ~0.5 rad round the knee's direction), or restore the original shape (on=False)."""
+    names = list(root.get('skirts', []))
+    s = root.get('s', 1.0)
+    hipw = abs(bpy.data.objects[root['limbs'][1]].location.x) / (0.085 * s) if 'limbs' in root else 1.0
+    xk = (-1.0 if free == 0 else 1.0) * 0.085 * hipw
+    thk = math.atan2(-0.12, xk)
+    for nm in names:
+        ob = bpy.data.objects.get(nm)
+        if ob is None or ob.type != 'MESH' or nm.endswith('_fringe'):
+            continue
+        me = ob.data
+        n = len(me.vertices)
+        if not on:
+            orig = _REST_ORIG.pop(me.name, None)
+            if orig is not None and len(orig) == 3 * n:
+                me.vertices.foreach_set('co', orig); me.update()
+            continue
+        co = np.zeros(3 * n); me.vertices.foreach_get('co', co)
+        if me.name not in _REST_ORIG:
+            _REST_ORIG[me.name] = co.copy()
+        else:
+            co = _REST_ORIG[me.name].copy()
+        P = co.reshape(-1, 3)
+        th = np.arctan2(P[:, 1], P[:, 0] - xk * s * 0.5)
+        d = np.arctan2(np.sin(th - thk), np.cos(th - thk))
+        z = P[:, 2] / s
+        wz = np.clip((0.78 - z) / 0.26, 0.0, 1.0)
+        wz = wz * wz * (3 - 2 * wz) * (1.0 - 0.25 * np.clip((0.4 - z) / 0.35, 0.0, 1.0))
+        w = REST_HEM_PUSH * s * np.exp(-(d / 0.5) ** 2) * wz
+        r = np.maximum(np.hypot(P[:, 0], P[:, 1]), 1e-6)
+        P[:, 0] += w * (0.5 * P[:, 0] / r)
+        P[:, 1] += w * (0.5 * P[:, 1] / r - 0.6)
+        if ob.parent == root and ob.matrix_basis == Matrix.Identity(4):
+            _clear_legs(P, _leg_caps(root), LEG_CLEAR * s)
+        me.vertices.foreach_set('co', P.ravel()); me.update()
 
 
 def _stance_clear(root):
@@ -3827,6 +4024,7 @@ def _stance_clear(root):
     wst = waist(root)
     if wst is not None:
         wst.rotation_euler.y = 0.0
+    _rest_hem(root, 0, False)
     root['tk_rest_on'] = 0
 
 
@@ -3835,9 +4033,11 @@ def set_stance(root, stance='brace', side='L', knee=None):
     bent 0.3 rad, rear leg 0.25 rad back: hauling, pounding, pushing), 'stride' (a mid-step),
     'rest' (pass 6, contrapposto for idle standing figures and statues): `side` is the WEIGHT leg,
     straight and drawn 0.035 rad toward the midline; the free leg's thigh comes 0.36*knee forward and
-    0.05 rad out, its knee bends `knee` rad (default seeded in REST_KNEE = 0.15-0.25) so the foot is
-    drawn ~3 cm back onto its ball, its hip pivot sinks REST_HIP_DROP*s (pelvis tilt ~3 deg), and the
-    waist pivot rolls REST_SHOULDER (shoulders counter-tilt: the weight-leg shoulder is lower; this
+    0.05 rad out, its knee bends `knee` rad (default seeded in REST_KNEE = 0.22-0.32), its hip pivot
+    sinks REST_HIP_DROP*s (0.018) and the thigh flexes forward just enough (_rest_free_thigh) that the
+    foot still meets the ground: the knee comes forward over a near-plumb shin. Long garments bulge
+    REST_HEM_PUSH*s forward over that knee (_rest_hem; undone when the stance is cleared). The
+    waist pivot rolls REST_SHOULDER (0.06; shoulders counter-tilt: the weight-leg shoulder is lower; this
     hooks the torso and garments to the waist pivot, see set_lean). Walkers get their legs from walk(),
     which clears 'rest' and overrides this. An explicit call cancels make_person's automatic stance."""
     i = _side_idx(side)
@@ -3863,11 +4063,13 @@ def set_stance(root, stance='brace', side='L', knee=None):
             if 'tk_hip_z' not in h:
                 h['tk_hip_z'] = h.location.z
         _clear_rot_anim(hips[w]); hips[w].rotation_euler = (0.0, sw * 0.035, 0.0)
-        _clear_rot_anim(hips[f]); hips[f].rotation_euler = (-0.36 * knee, sw * 0.05, 0.0)
+        _clear_rot_anim(hips[f]); hips[f].rotation_euler = (_rest_free_thigh(knee, REST_HIP_DROP), sw * 0.05, 0.0)
         hips[f].location.z = hips[f]['tk_hip_z'] - REST_HIP_DROP * s
         if kns:
             _clear_rot_anim(kns[w]); kns[w].rotation_euler.x = 0.0
             _clear_rot_anim(kns[f]); kns[f].rotation_euler.x = knee
+        if root.get('hem', 9.0) < 0.3:
+            _rest_hem(root, f, True)
         wst = _waist_hooks(root)
         if wst is not None:
             wst.rotation_euler.y = sw * REST_SHOULDER
@@ -3941,15 +4143,22 @@ def set_lean(root, deg, stance=None, side='L'):
 
 HAIRLINE_Z = 1.665   # x s: hair in front of the head below this is cut away so the face shows
 
-DRAPE_RIDGES = (4, 6)              # pass 6: vertical fold ridges per long garment
-DRAPE_DEPTH = (0.006, 0.014)       # x s: ridge depth (full at the hem, ~30 % at the top)
-DRAPE_SEGS = 40                    # ring resolution of draped garments (was 20 / 28)
+DRAPE_RIDGES = (5, 7)              # pass 7 (was 4-6): vertical fold ridges per long garment
+DRAPE_DEPTH = (0.016, 0.032)       # x s: ridge depth (full at the hem, ~30 % at the top); pass 7 (was 0.006-0.014)
+DRAPE_WIDTH = (0.09, 0.14)         # rad: gaussian half-width of a ridge (pass 7, was 0.11-0.17: narrower casts shadow)
+DRAPE_TROUGH = 0.6                 # trough coefficient beside each ridge (pass 7, was 0.35)
+DRAPE_UNDUL = 0.45                 # all-round fine undulation, x the mean ridge depth (pass 7)
+DRAPE_HEM_LIFT = 0.6               # the hem rises this x the ridge displacement under each ridge (scallops; was 0.9)
+CLOTH_CAVITY = 0.25                # cloth materials: base colour x (1-CLOTH_CAVITY .. 1) by local AO (0 = off)
+CLOTH_AO_DIST = 0.05               # m: AO distance of the cloth cavity darken
+DRAPE_SEGS = 72                    # ring resolution of draped garments (pass 7: 72, was 40; resolves the narrower ridges)
 DRAPE_RING_DZ = 0.1                # x s: max ring spacing of draped garments
 
 
 def _drape_rings(bm, rings, s, rnd, front=-math.pi / 2, depth=DRAPE_DEPTH, n_ridges=DRAPE_RIDGES, diag=2,
                  knot=None, t0=0.0, hem_dip=0.03, swag=0.014, flare=0.0, roll_hem=0.006, roll_top=0.0,
-                 closed=True, centre=(0.0, 0.0), zmap=None):
+                 closed=True, centre=(0.0, 0.0), zmap=None, width=DRAPE_WIDTH, trough=DRAPE_TROUGH, top_k=0.3,
+                 hem_lift=DRAPE_HEM_LIFT, undul=DRAPE_UNDUL):
     """Pass 6 cloth: displace a ring-built garment (rings top -> bottom, lists of BMVerts) into folds.
     - n_ridges vertical ridges of random depth (depth, x s) and width, deepening toward the hem;
     - `diag` diagonal folds that run from the hem up toward `knot` (an angle; default the front at the
@@ -3959,7 +4168,11 @@ def _drape_rings(bm, rings, s, rnd, front=-math.pi / 2, depth=DRAPE_DEPTH, n_rid
       each ridge (scalloped edge); flare widens the lower garment (x t^2);
     - roll_hem / roll_top: radius (x s) of a rolled edge tube along the bottom / top ring (0 = none).
     t (0 at the top ring, 1 at the hem) starts the folds at t0 (e.g. the belt). zmap(th) optional:
-    extra hem height offset. Returns the per-vertex outward displacement list (for callers)."""
+    extra hem height offset. Pass 7: width (rad, ridge half-width range), trough (depth of the troughs
+    beside a ridge, x its depth), top_k (fold strength at the belt / above it: 0.3 long garments, 0.4
+    tunic / exomis), hem_lift (scallop: hem rise x the ridge displacement), undul (amplitude, x the mean
+    ridge depth, of an all-round 11-15 wave undulation with a wandering phase, so the cloth between the
+    big ridges is not a smooth tube)."""
     nr = len(rings)
     if nr < 2:
         return
@@ -3967,30 +4180,34 @@ def _drape_rings(bm, rings, s, rnd, front=-math.pi / 2, depth=DRAPE_DEPTH, n_rid
     ph = rnd.uniform(0, 2 * math.pi)
     ridges = []
     for _ in range(rnd.randint(*n_ridges)):
-        ridges.append((rnd.uniform(-math.pi, math.pi), rnd.uniform(0.11, 0.17), rnd.uniform(*depth),
+        ridges.append((rnd.uniform(-math.pi, math.pi), rnd.uniform(*width), rnd.uniform(*depth),
                        rnd.uniform(-0.18, 0.18), None))
     kn = front + 0.15 if knot is None else knot
     for k in range(diag):
         side = -1 if k % 2 == 0 else 1
         c_hem = front + side * rnd.uniform(0.55, 1.0)
-        ridges.append((c_hem, rnd.uniform(0.12, 0.18), rnd.uniform(depth[0] + 0.3 * (depth[1] - depth[0]), depth[1]),
+        ridges.append((c_hem, rnd.uniform(width[0] + 0.02, width[1] + 0.03),
+                       rnd.uniform(depth[0] + 0.3 * (depth[1] - depth[0]), depth[1]),
                        0.0, kn))
 
+    nu = rnd.randint(11, 15); ph2 = rnd.uniform(0, 6.3); ph3 = rnd.uniform(0, 6.3)
+    ua = undul * 0.5 * (depth[0] + depth[1])
+
     def field(th, t):
-        f = 0.0
+        f = ua * math.sin(nu * th + ph2 + 0.9 * math.sin(2 * th + ph3) + 0.6 * t) if ua else 0.0
         for c, w, a, sl, kt in ridges:
             if kt is None:
                 cc = c + sl * (1.0 - t)
             else:
                 cc = c + math.atan2(math.sin(kt - c), math.cos(kt - c)) * (1.0 - t) ** 1.5
             d = math.atan2(math.sin(th - cc), math.cos(th - cc))
-            f += a * (math.exp(-(d / w) ** 2) - 0.35 * math.exp(-(d / (2.6 * w)) ** 2))
+            f += a * (math.exp(-(d / w) ** 2) - trough * math.exp(-(d / (2.6 * w)) ** 2))
         return f
     bottom = []; top = []
     for j, ring in enumerate(rings):
         tr = j / (nr - 1)
         t = max(0.0, (tr - t0) / max(1e-6, 1.0 - t0))
-        k_ = 0.3 + 0.7 * t ** 0.7 if tr >= t0 else 0.3 * (1.0 - (t0 - tr) / max(t0, 1e-6)) ** 0.5
+        k_ = top_k + (1.0 - top_k) * t ** 0.5 if tr >= t0 else top_k * (1.0 - (t0 - tr) / max(t0, 1e-6)) ** 0.5
         for v in ring:
             x, y = v.co.x - cx, v.co.y - cy
             r = math.hypot(x, y)
@@ -4006,7 +4223,7 @@ def _drape_rings(bm, rings, s, rnd, front=-math.pi / 2, depth=DRAPE_DEPTH, n_rid
                 df = math.atan2(math.sin(th - front), math.cos(th - front))
                 dz = -hem_dip * s * math.exp(-(df / 0.85) ** 2)
                 dz += swag * s * (math.sin(5 * th + ph) + 0.5 * math.sin(11 * th + 2 * ph))
-                dz -= 0.9 * max(0.0, f)
+                dz -= hem_lift * max(0.0, f)
                 if zmap is not None:
                     dz += zmap(th) * s
                 v.co.z += dz * u * u
@@ -4145,7 +4362,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             mc[k] = mat('%s_%s' % (key, col), col, rough=rough, **kw)
         return mc[k]
     m_skin = M('skin', skin, 0.5, sss=0.2, sss_radius=(0.6, 0.25, 0.15), spec=0.35)
-    m_cloth = M('cloth', cloth, 0.92, var=0.07, var_scale=25, translucent=0.08)
+    m_cloth = M('cloth', cloth, 0.92, var=0.07, var_scale=25, translucent=0.08, cavity=CLOTH_CAVITY)
     m_hair = M('hair', hair, 0.55, bump=0.3, bump_scale=200)
     root = bpy.data.objects.new(name, None); link(root, collection)
     root['s'] = s
@@ -4489,7 +4706,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     elif garment == 'sheath':      # Egyptian women's sheath dress with straps
         skirts.append(shell([(1.36, 0.135, 0.105), (1.25, 0.14, 0.11), (1.08, 0.12, 0.095), (0.92, 0.15 * hipw, 0.11),
                              (0.5, 0.15, 0.12), (0.1, 0.15, 0.12)], m_cloth, wob=0.015,
-                            dr=dict(belt=0.92, depth=(0.003, 0.007), n_ridges=(3, 5), diag=0, hem_dip=0.01, swag=0.006,
+                            dr=dict(belt=0.92, depth=(0.006, 0.013), n_ridges=(3, 5), diag=0, hem_dip=0.01, swag=0.006,
                                     roll_hem=0.004) if drape else None).name)
         hem = 0.1
     elif garment == 'exomis':
@@ -4498,12 +4715,22 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         def ex_extra(th, z):
             c = (1.0 - smoothstep(0.2, 0.75, math.cos(th))) * smoothstep(1.0, 1.2, z)   # hug the chest, not the +X shoulder
             return -0.035 * c, -0.014 * c
-        wrap(lambda th: 1.32 + 0.13 * math.cos(th), lambda th: 0.56, 8, m_cloth, ease=0.014, wob=0.04, extra=ex_extra)
+        if drape:          # pass 7: folds below the belt (x0.4 above it), curved hem
+            def ex_post(bmg, rings):
+                _drape_rings(bmg, rings, s, random.Random(seed * 43 + 11), t0=0.32, top_k=0.4,
+                             depth=(0.8 * DRAPE_DEPTH[0], 0.8 * DRAPE_DEPTH[1]), diag=2, hem_dip=0.02,
+                             swag=0.012, flare=0.04, roll_hem=0.005)
+            ex = wrap(lambda th: 1.32 + 0.13 * math.cos(th), lambda th: 0.56, 16, m_cloth, ease=0.016, wob=0.015,
+                      extra=ex_extra, segs=DRAPE_SEGS, post=ex_post)
+            ex['tk_drape'] = 1
+        else:
+            wrap(lambda th: 1.32 + 0.13 * math.cos(th), lambda th: 0.56, 8, m_cloth, ease=0.014, wob=0.04, extra=ex_extra)
         bmp = bmesh.new()
         _ell(bmp, (0.12 * fw * s, -0.07 * s, 1.43 * s), (0.016 * s,) * 3, 8)
         add(bmp, M('pin', '#8A6A3A', 0.35, metal=0.8), '_pin')
         bc = M('belt', belt_color or '#6A4E34', 0.6)
-        shell([(1.1, 0.158, 0.122), (1.06, 0.158, 0.122)], bc, wob=0.0)
+        br = 0.012 if drape else 0.0          # pass 7: the belt sits over the folds
+        shell([(1.1, 0.158 + br, 0.122 + br), (1.06, 0.158 + br, 0.122 + br)], bc, wob=0.0)
     elif garment in ('chiton', 'tunic', 'himation', 'robe', 'babylonian'):
         bot = {'chiton': 0.08, 'tunic': 0.55, 'himation': 0.08, 'robe': 0.06, 'babylonian': 0.05}[garment]
         prof = full_top + [(0.93, 0.155 * hipw, 0.115), (0.6, 0.18, 0.14)]
@@ -4515,7 +4742,8 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
         if drape:
             dr_ = dict(belt=1.08, diag=1 if garment == 'babylonian' else 2,
                        hem_dip=0.02 if garment == 'tunic' else 0.03,
-                       depth=(0.005, 0.011) if garment == 'tunic' else DRAPE_DEPTH, flare=0.04)
+                       depth=(0.8 * DRAPE_DEPTH[0], 0.8 * DRAPE_DEPTH[1]) if garment == 'tunic' else DRAPE_DEPTH,
+                       flare=0.04, top_k=0.4 if garment == 'tunic' else 0.3)
         skirts.append(shell(prof, m_cloth, dr=dr_).name)
         hem = min(hem, bot)
         if garment == 'babylonian':
@@ -4541,12 +4769,15 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             fringe_ring(bmf, pts, 0.055, 0.011)
             skirts.append(add(bmf, m_fr, '_fringe', smooth=False).name)
             bc = M('belt', belt_color or frc, 0.6)
-            shell([(1.11, 0.15, 0.115), (1.05, 0.15, 0.115)], bc, wob=0.0)
+            br = 0.01 if drape else 0.0        # pass 7: over the deeper folds
+            shell([(1.11, 0.15 + br, 0.115 + br), (1.05, 0.15 + br, 0.115 + br)], bc, wob=0.0)
         elif belt_color:
             bc = M('belt', belt_color, 0.6)
-            shell([(1.1, 0.14, 0.105), (1.06, 0.14, 0.105)], bc, wob=0.0)
+            br = 0.01 if drape else 0.0
+            shell([(1.1, 0.14 + br, 0.105 + br), (1.06, 0.14 + br, 0.105 + br)], bc, wob=0.0)
     if garment == 'himation' or cloth2 or cloak_color:
-        c2 = M('cloth2', cloth2 or cloak_color or cloth, 0.92, var=0.08, var_scale=20, translucent=0.05)
+        c2 = M('cloth2', cloth2 or cloak_color or cloth, 0.92, var=0.08, var_scale=20, translucent=0.05,
+               cavity=CLOTH_CAVITY)
         # mantle wrapped diagonally: upper edge over the left shoulder (+X) and under the right arm (-X),
         # round the hips, hem at the calves; the left upper arm is enveloped. No object rotation.
         def m_extra(th, z):
@@ -4564,7 +4795,7 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             # front and back with zigzag corners (no flat trapezoid board).
             def m_post(bmg, rings):
                 _drape_rings(bmg, rings, s, random.Random(seed * 37 + 5), front=-math.pi / 2,
-                             depth=(0.01, 0.022), n_ridges=(4, 6), diag=3, knot=0.25, hem_dip=0.035, swag=0.016,
+                             depth=(0.018, 0.036), n_ridges=(5, 7), diag=3, knot=0.25, hem_dip=0.035, swag=0.016,
                              flare=0.07, roll_hem=0.0, roll_top=0.016)
             skirts.append(wrap(lambda th: 1.3 + 0.165 * math.cos(th) + 0.02 * math.sin(th),
                                lambda th: 0.4 + 0.06 * math.cos(th),
@@ -4700,6 +4931,13 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
             zmin = min(v.co.z for v in ob.data.vertices)
             if zmin >= 1.3 * s:
                 ob.parent = wst; ob.location = -wz
+    if drape:      # pass 7: deeper folds must not cut into the legs
+        _garment_clear(root, [o.name for o in parts if o.get('tk_drape') and o.parent == root])
+    # pass 7: free arms hang relaxed by default (01 walker_fix): rolled in IDLE_ARM_IN toward the body,
+    # elbows soft (seeded in IDLE_ELBOW), mitten palm to the thigh. Poses / hold() / _arm_pose override.
+    er = random.Random(seed * 53 + 1)
+    root['tk_idle_elbow'] = [er.uniform(*IDLE_ELBOW), er.uniform(*IDLE_ELBOW)]
+    _idle_arms(root)
     if pose and pose != 'arms_down':
         set_pose(root, pose)
     if stance == 'auto':
@@ -4709,6 +4947,24 @@ def make_person(name, height=1.68, skin='#8D5A3B', garment='kilt', cloth='#EDE8D
     elif stance:
         set_stance(root, stance, random.Random(seed * 131 + 7).choice(('L', 'R')) if stance == 'rest' else 'L')
     return root
+
+
+IDLE_ARM_IN = 0.06          # rad: default roll of a free arm toward the body (pass 7)
+IDLE_ELBOW = (-0.25, -0.15)   # rad: default (seeded) elbow bend of a free arm (pass 7)
+
+
+def _idle_arms(root, sides=('L', 'R'), elbows=True):
+    """Relaxed free arm (pass 7 default): shoulder pivot (0, +-IDLE_ARM_IN in, 0), elbow seeded in
+    IDLE_ELBOW. Arms carrying a hold() pose are skipped."""
+    eb = root.get('tk_idle_elbow', (-0.2, -0.2))
+    for sd in sides:
+        i = _side_idx(sd)
+        arm, el = _arm_objs(root, sd)
+        if 'hold_pose' in arm:
+            continue
+        arm.rotation_euler = (arm.rotation_euler.x, (-1.0 if i == 0 else 1.0) * IDLE_ARM_IN, 0.0)
+        if elbows and el is not None:
+            el.rotation_euler = (eb[i], 0.0, 0.0)
 
 
 def _side_idx(side):
@@ -4782,8 +5038,9 @@ def set_pose(root, pose, side='L'):
     free of the mantle). Gesture poses switch that hand to an open / pointing hand (set_hand)."""
     dflt = root.get('hand_default', 'mitten')
     if pose in (None, 'arms_down'):
+        eb = root.get('tk_idle_elbow', (-0.1, -0.1))
         for sd in ('L', 'R'):
-            _arm_pose(root, sd, (0, 0, 0), (-0.1, 0, 0))
+            _arm_pose(root, sd, (0, IDLE_ARM_IN, 0), (eb[_side_idx(sd)], 0, 0))   # pass 7: relaxed (was (0,0,0), -0.1)
             set_hand(root, sd, dflt)
         return root
     if pose not in _POSE_ARMS:
@@ -4987,7 +5244,8 @@ def walk(root, path_pts, speed=1.3, fps=24, start_frame=1, stride_deg=24, arm_de
         off = (0 if i in (0, 3) else math.pi) + rng.random() * 0.2
         if i >= 2 and 'hold_pose' in ob:
             continue
-        ob.rotation_euler = (0, 0, 0)
+        # pass 7: free arms keep the relaxed roll-in (IDLE_ARM_IN) under the swing (only x is keyed)
+        ob.rotation_euler = (0, 0, 0) if i < 2 else (0, (-1.0 if i == 2 else 1.0) * IDLE_ARM_IN, 0)
         ob.keyframe_insert('rotation_euler', index=0, frame=1)
         for fc in fcurves_of(ob):
             if fc.data_path == 'rotation_euler' and fc.array_index == 0:
@@ -6649,10 +6907,14 @@ def assert_contact(objs, ground, tol=0.02, frame=None, quiet=False, low_frac=0.0
     return res
 
 
-def assert_near(tool, target, dist=0.15, frame=None, quiet=False):
-    """Pass 6 debug check for working figures: is the nearest vertex of `tool` (mallet head, hoe blade,
-    rope end) within `dist` m of `target` (an object: nearest evaluated vertex; or a point)? Prints a
-    TOOL FAR line if not; returns the distance."""
+def assert_near(tool, target, dist=0.15, frame=None, quiet=False, point='lowest'):
+    """Debug check for working figures: is the tool (mallet head, hoe blade, rope end) within `dist` m
+    of `target`? Pass 7: measured from the tool's LOWEST evaluated vertex (point='lowest'; 'all' = the
+    nearest of all its vertices) to the closest point on the target's evaluated SURFACE
+    (BVHTree.find_nearest), so box and slab targets no longer give false TOOL FAR reports. target: an
+    object (mesh surface; non-mesh objects: their origin) or a point. Prints a TOOL FAR line if not;
+    returns the distance."""
+    from mathutils.bvhtree import BVHTree
     sc = bpy.context.scene
     keep = sc.frame_current
     if frame is not None:
@@ -6660,18 +6922,27 @@ def assert_near(tool, target, dist=0.15, frame=None, quiet=False):
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     A = _eval_world_verts(tool, dg)
-    if isinstance(target, bpy.types.Object):
-        B = _eval_world_verts(target, dg)
-    else:
-        B = np.array([tuple(target)], dtype=np.float64)
-    if len(A) > 4000:
+    if len(A) == 0:
+        if frame is not None:
+            sc.frame_set(keep)
+        return float('inf')
+    if point == 'lowest':
+        A = A[[int(np.argmin(A[:, 2]))]]
+    elif len(A) > 4000:
         A = A[np.random.default_rng(0).choice(len(A), 4000, replace=False)]
-    if len(B) > 4000:
-        B = B[np.random.default_rng(1).choice(len(B), 4000, replace=False)]
     dmin = float('inf')
-    for i in range(0, len(A), 500):
-        D = np.linalg.norm(A[i:i + 500, None, :] - B[None, :, :], axis=2)
-        dmin = min(dmin, float(D.min()))
+    if isinstance(target, bpy.types.Object) and target.type == 'MESH':
+        ev = target.evaluated_get(dg)
+        tree = BVHTree.FromObject(ev, dg)
+        inv = target.matrix_world.inverted()
+        mw = target.matrix_world
+        for a in A:
+            loc, _n, _i, _d = tree.find_nearest(inv @ Vector(a))
+            if loc is not None:
+                dmin = min(dmin, ((mw @ loc) - Vector(a)).length)
+    else:
+        pt = target.matrix_world.translation if isinstance(target, bpy.types.Object) else Vector(tuple(target))
+        dmin = float(np.min(np.linalg.norm(A - np.array(tuple(pt)), axis=1)))
     if not quiet and dmin > dist:
         print('TOOL FAR %s: %.3f m from %s' % (tool.name, dmin, getattr(target, 'name', str(target))))
     if frame is not None:
