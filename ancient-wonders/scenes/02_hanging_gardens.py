@@ -1292,7 +1292,8 @@ def build(quality):
         p2 = person('CisternMan%d' % k, mc, people, 'gardener', seed=410 + k)
         p2.location = (RIVER_WALL_X - 2.6, -108.6 + k * 17.2, LEDGE_TOP); p2.rotation_euler = (0, 0, math.radians(90 + k * 160))
         jar = W.instance(pot_t, (0, 0, 0), (0, 0, 0), 1.15, people)
-        W.hold(jar, p2, 'L', pose='shoulder', offset=(0, 0.12, 0.1))
+        # r7 (people): the jar sat in front of the head ("pot-headed" in 2/0155): moved back onto the shoulder
+        W.hold(jar, p2, 'L', pose='shoulder', offset=(-0.14, 0.04, 0.06))
     # porters walking on the ledge toward the camera of shot 2, sacks and jars on the shoulder
     sack_m = W.mat('Sack', '#B9A57E', 0.95, var=0.1, var_scale=8)
     for k in range(3):
@@ -2189,6 +2190,16 @@ def build(quality):
                 ob.location.z > zt - 1.0 and _seg_d(ob.location.x, ob.location.y) < 3.0:
             bpy.data.objects.remove(ob, do_unlink=True); n_cull += 1
     print('shot-5 camera-path cull:', n_cull, flush=True)
+    # r7 (nature [major] / structure): the pale, flat-faceted "crumpled paper" mass in the top-left corner of
+    # shot 5 (x 0-120, y 0-210 for the whole shot) is the E-avenue cypress at (23.8, 5.1), 8-12 m from the lens
+    # (ray probe r7_02/p1.log; not a fig / pomegranate). Its sunlit spray core reads as facets at that size, so
+    # it is moved 2.4 m east, just outside the left frame edge for all of shot 5.
+    for ob in list(veg.objects):
+        dn = ob.data.name if ob.data else ''
+        if dn.startswith('Cyp') and abs(ob.location.x - (WALK_X + 4.0)) < 0.6 and -2.0 < ob.location.y < 10.0 \
+                and ob.location.z > zt - 1.0:
+            ob.location.x += 2.4
+            print('shot-5 corner cypress moved:', ob.name, tuple(round(c, 2) for c in ob.location), flush=True)
     # r5: render-hidden box proxy of the garden block for motion_check SUBJECTS
     pbm = bmesh.new()
     bmesh.ops.create_cube(pbm, size=1.0, matrix=Matrix.Translation((0.0, 0.0, 16.0)) @ Matrix.Diagonal((120.0, 120.0, 32.0, 1)))
