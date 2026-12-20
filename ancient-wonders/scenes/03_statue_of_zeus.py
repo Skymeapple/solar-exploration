@@ -18,6 +18,7 @@ from mathutils import Quaternion
 SUN_ELEV, SUN_AZ = 15.0, 88.5
 SUNSHAFT_W = 300.0
 SUNSHAFT_POOL_W = 200.0
+ENTRANT_RAKE_W = 2500.0          # r7: raking fill linked to the shot-3 entrants only (garment folds)
 POOL_CLAMP = 2.5               # r6: clamp direct in shot 4 only (sun-slab kerb no longer clips)
 CELLA_FILL_W = 110.0            # r6 (light r5): 55 -> 110 W at 5500 K, a cool counter-note in shots 5-7
 GLINT_W = 120.0                 # r6: iris catchlight (EyeGlint)
@@ -1298,7 +1299,9 @@ def build_pediments(M):
     def hmax(d):
         return (ROOF_H - 0.25) * (1 - abs(d) / (ROOF_HY - 0.1))
     # slot list: (y, kind, height scale (fraction of available), facing sign toward centre)
-    east = [(0, 'stand', 0.95), (-2.0, 'stand', 0.9), (2.0, 'stand', 0.9), (-3.3, 'stand', 0.88), (3.3, 'stand', 0.88),
+    # r7 (history r6): Zeus clearly taller than the flankers, who stand in pairs (Oinomaos & Sterope, Pelops &
+    #    Hippodameia): 0.9 m within a pair, ~1.7 m from the centre; flankers 0.9/0.88 -> 0.8/0.79 of the height
+    east = [(0, 'stand', 0.95), (-1.75, 'stand', 0.8), (1.75, 'stand', 0.8), (-2.65, 'stand', 0.79), (2.65, 'stand', 0.79),
             (-5.6, 'quadriga', 0.9), (5.6, 'quadriga', 0.9), (-8.0, 'kneel', 0.95), (8.0, 'kneel', 0.95),
             (-9.5, 'seated', 0.95), (9.5, 'seated', 0.95), (-11.4, 'recline', 1.0), (11.4, 'recline', 1.0)]
     west = [(0, 'stand', 0.95), (-1.9, 'fight', 0.9), (1.9, 'fight', 0.9), (-3.6, 'centaur', 0.95), (3.6, 'centaur', 0.95),
@@ -3362,6 +3365,22 @@ def build(quality):
     for n_ in ('Zeus_irisrim', 'Zeus_iriscore'):
         gx.objects.link(bpy.data.objects[n_])
     glo.light_linking.receiver_collection = gx
+    # r7 (people r6): the three entrants of shot 3 are lit from behind the camera (door daylight), so the
+    # toolkit's PASS-7 garment folds had no shading and the chitons still read as slabs. A low raking fill from
+    # the south (the sun side of the door), light-linked to the entrants alone, grazes their backs so the folds
+    # shade; nothing else in the scene receives it, so the interior look is unchanged
+    rx = bpy.data.collections.new('EntrantRakeRecv')
+    for o_ in bpy.data.objects:
+        if o_.name.startswith('Entrant') and o_.type == 'MESH':
+            rx.objects.link(o_)
+    rk_ = bpy.data.lights.new('EntrantRake', 'AREA'); rk_.shape = 'RECTANGLE'; rk_.size = 9.0; rk_.size_y = 1.2
+    rk_.energy = ENTRANT_RAKE_W; rk_.color = W.blackbody_rgb(4600)
+    rko = bpy.data.objects.new('EntrantRake', rk_); bpy.context.scene.collection.objects.link(rko)
+    rko.location = (21.0, -5.0, SZ + 2.0)          # beside their path (x 22.7 -> 15 during shot 3)
+    rko.rotation_euler = (Vector((21.6, 1.0, SZ + 1.1)) - rko.location).to_track_quat('-Z', 'Y').to_euler()
+    rko.visible_camera = False; rko.visible_glossy = False
+    rko.light_linking.receiver_collection = rx
+    rk_.use_shadow = False      # the pronaos columns and jambs would shadow it (shadow linking cost ~25 % more)
     # birds: a black kite crossing the valley shot at ~50 m, swallows skimming the forecourt in shot 2
     W.flock('kite', 1, (125, -254, 71), heading=(0.89, 0.4), mode='line', frames=192, seed=3)
     W.flock('kite', 1, (60, 30, 55), mode='circle', radius=30, frames=192, seed=4, name='Kite2')
@@ -3381,7 +3400,11 @@ def build(quality):
         W.Shot('valley', 0, 8, [(0, (175, -420, 118), (-5, 40, 4), 24),
                                 (8, (115, -175, 46), (-5, 25, 8), 24)], setup=set_exposure(EXT_EXPOSURE, fog=FOG_EXT1)),
         # 2: east facade - slow dolly up the axis behind pilgrims, tilting up to the pediment and Nike acroterion
+        # r7 (cinema r6): a middle aim key above the straight blend, so the Nike acroterion keeps headroom
+        #    mid-push (its wing tips were tangent to the top edge at frame 108: 2.2 %). +0.5 m (the suggestion)
+        #    measured 4.2 %, so +1.0 m
         W.Shot('east_front', 8, 9, [(0, (84, -9, 2.2), (32, 0, 9.8), 35),
+                                    (4.5, (72, -6.75, 2.4), (32, 0, 0.5 * (9.8 + ENT_TOP + 1.8) + 1.0), 35),
                                     (9, (60, -4.5, 2.6), (32, 0, ENT_TOP + 1.8), 35)],
                # r6 (light r5): +0.2 EV over the opening (frames 1-40) for the dark tree crowns either side
                setup=set_exposure(EXT_EXPOSURE, [(1, EXT_EXPOSURE + 0.2), (40, EXT_EXPOSURE)], fog=FOG_EXT2)),
@@ -3394,8 +3417,11 @@ def build(quality):
                setup=set_exposure(EXT_EXPOSURE, [(1, -0.8), (34, -0.5), (82, 0.5), (144, 0.9)], spp_mult=INT_SPP)),
         # 4: the oil pool - low lateral move along the east kerb; the oil mirrors base, lions and lamps
         # r6 (cinema): target a further 0.25 m lower so the top edge sits under the sandals (no foot slivers)
-        W.Shot('pool', 23, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z - 0.35), 35),
-                               (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z - 0.3), 35)],
+        # r7 (cinema r6): the top edge cut the gold throne lions at the eyes. Lowering a further 0.15 m (the
+        #    first suggestion) only moved the cut to mid-face, and a chest cut would need ~0.6 m and cut the
+        #    footstool frieze; so the aim is raised 0.6 m instead (the reviewer's alternative): lions whole
+        W.Shot('pool', 23, 9, [(0, (5.2, -2.9, Z + 1.2), (-6.0, -1.0, Z + 0.25), 35),
+                               (9, (5.2, 1.5, Z + 1.25), (-6.0, 0.4, Z + 0.3), 35)],
                # r6 (light r5): the lowered aim shows more of the sunlit kerb and footstool top, which clipped
                # (3.7-4.7 % >= 250): the door-shaft boost is 300 -> SUNSHAFT_POOL_W in this shot only
                setup=set_exposure(INT_EXPOSURE, spp_mult=INT_SPP, sunshaft=SUNSHAFT_POOL_W, clamp_direct=POOL_CLAMP)),
