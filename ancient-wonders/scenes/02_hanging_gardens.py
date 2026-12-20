@@ -850,6 +850,20 @@ def rebuild_sleeves(root, name):
         NS, NR = 20, 9
         cx, cy = side * 0.010 * s, 0.006 * s
         rows = []
+        # r7 (people review [major]: "square shoulder pads"): the open, level top ring at z -0.005*s stood
+        # 1-2 cm outside the deltoid as a flat shoulder line with hard corners. The sleeve body now starts
+        # 0.03*s lower with a narrower top (0.060 -> 0.052*s, still tapering to 0.048*s at the same hem), and
+        # an extra shoulder-cap ring (r 0.045*s, centred slightly inboard) above it follows the trapezius
+        # slope (0.025*s higher on the neck side than at the shoulder point), so the cloth blends into the
+        # cloth-coloured deltoid / robe instead of ending in a shelf.
+        cap = []
+        for i in range(NS):
+            a = 2 * math.pi * i / NS
+            ca, sa = math.cos(a), math.sin(a)
+            u_ = -side * ca                                   # +1 on the neck side, -1 at the shoulder point
+            r = 0.045 * s
+            cap.append(bm.verts.new((-side * 0.004 * s + ca * r * 0.92, cy + sa * r, -0.012 * s + 0.0125 * s * u_)))
+        rows.append(cap)
         for j in range(NR):
             t = j / (NR - 1)
             for_hem = []
@@ -857,12 +871,14 @@ def rebuild_sleeves(root, name):
                 a = 2 * math.pi * i / NS
                 ca, sa = math.cos(a), math.sin(a)
                 slant = math.tan(math.radians(15)) * 0.055 * s * (0.6 * sa + 0.8 * side * ca)   # back (+Y) and outside lower
-                z = -0.005 * s - t * (0.19 * s) - t * slant
-                r = (0.060 - 0.012 * t) * s * (1 + 0.04 * math.sin(4 * a + 0.7) * t)
+                z = -0.035 * s - t * (0.16 * s) - t * slant
+                r = (0.052 - 0.004 * t) * s * (1 + 0.04 * math.sin(4 * a + 0.7) * t)
                 if j == NR - 1:
                     r -= 0.004 * s                       # hem turns in toward the arm
                 rx_ = r * (1.0 if j > 1 else 0.92)
-                for_hem.append(bm.verts.new((cx + ca * rx_, cy + sa * r, z)))
+                # r7: the top row is centred on the shoulder pivot, flush (+2 mm) with the toolkit's round
+                # shoulder (r 0.058*s) at z -0.035*s, and drifts out to cx with the arm toward the hem
+                for_hem.append(bm.verts.new((cx * t + ca * rx_, cy + sa * r, z)))
             rows.append(for_hem)
         for a_, b_ in zip(rows, rows[1:]):
             for i in range(NS):
