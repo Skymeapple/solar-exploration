@@ -2452,7 +2452,11 @@ def build(quality):
         #    r4: ends high north-east of the gate (the reviewer's G(40,140,55), moved 8 m east so the
         #    two subjects sit a third apart): the whole north face on the right third, Etemenanki on
         #    the left third, pitched 10.5 deg down so the gate's base clears the bottom edge
+        #    final-render fix: the straight path met the Processional Way's east wall (x 10..17, top
+        #    14.2 m with merlons) at 8-14 m height: ~0.8 s of black. It now rises inside the street
+        #    to 18 m by t = 3 s, then swings out over the wall.
         SH('closing_crane', 51, 9, [(0, G((7.5, 104, 5.5)), G((0, 40, 4.0)), 28),
+                                    (3.0, G((8.0, 110.0, 18.0)), G((2.0, -24.7, 2.8)), 28),
                                     (9, G((48.0, 138.0, 55.0)), G((6.0, -154.0, 0.3)), 28)]),
     ]
     return shots

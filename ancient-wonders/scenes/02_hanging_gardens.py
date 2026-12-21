@@ -2237,9 +2237,12 @@ def build(quality):
                                   (13, (-152, -116, 36.0), (-22, -6, 10.0), 28)], setup=golden),
         # 4. inside the tier-0 gallery: dolly N along the vault, turn into an arch mouth and look out
         #    at the tier-0 shaduf relay
-        W.Shot('gallery', 29, 9, [(0, (-56.9, -47.0, 1.65), (-57.0, -8.0, 2.3), 21),
-                                  (5.0, (-57.3, -35.0, 1.65), (-58.2, -8.0, 2.3), 21),
-                                  (9, (-63.0, -30.6, 1.7), (-68.1, -15.65, 2.9), 21)], setup=gallery, shake=0.006),   # r5: 1.5 m further out, 6 deg left
+        # final-render fix: since r5 the exit path crossed the arcade wall (x -60..-58.4) at y ~ -34,
+        # through the pier, giving ~0.75 s of black. The path is shifted north so it leaves through
+        # the middle of the arch centred at y = -29.7 (3.0 m wide); targets shifted with it.
+        W.Shot('gallery', 29, 9, [(0, (-56.9, -42.6, 1.65), (-57.0, -3.6, 2.3), 21),
+                                  (5.0, (-57.3, -30.6, 1.65), (-58.2, -3.6, 2.3), 21),
+                                  (9, (-63.0, -28.6, 1.7), (-68.1, -13.65, 2.9), 21)], setup=gallery, shake=0.006),   # r5: 1.5 m further out, 6 deg left
         # 5. the top-terrace walk: strollers on the left third, the avenue receding on the right
         #    (camera W of the group: facing S, east is screen-left)
         W.Shot('terrace', 38, 8, [(0, (T5_CAM[0][0], T5_CAM[0][1], zt + 1.35), (WALK_X - 0.55, -40, zt + 2.6), 35),
