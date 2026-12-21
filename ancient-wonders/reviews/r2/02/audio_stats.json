@@ -1,0 +1,1 @@
+{"duration": 60.0, "peak_dbfs": -180.0, "rms_dbfs": -Infinity, "clipped_fraction": 0.0, "loudness_range_db": 0.0, "stereo_correlation": NaN, "band_db": {"sub<60": -150.0, "low60-250": -150.0, "mid250-2k": -150.0, "hi2k-6k": -150.0, "air6k+": -150.0}}

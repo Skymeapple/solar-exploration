@@ -1,0 +1,32 @@
+[
+ {
+  "name": "flood",
+  "start": 0,
+  "dur": 8
+ },
+ {
+  "name": "harbour",
+  "start": 8,
+  "dur": 10
+ },
+ {
+  "name": "haulers",
+  "start": 18,
+  "dur": 10
+ },
+ {
+  "name": "orbit",
+  "start": 28,
+  "dur": 10
+ },
+ {
+  "name": "slope",
+  "start": 38,
+  "dur": 8
+ },
+ {
+  "name": "silhouette",
+  "start": 46,
+  "dur": 14
+ }
+]

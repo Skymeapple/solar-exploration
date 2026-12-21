@@ -1,0 +1,37 @@
+[
+ {
+  "name": "shore",
+  "start": 0,
+  "dur": 9
+ },
+ {
+  "name": "aerial",
+  "start": 9,
+  "dur": 10
+ },
+ {
+  "name": "tiers",
+  "start": 19,
+  "dur": 9
+ },
+ {
+  "name": "ramp",
+  "start": 28,
+  "dur": 9
+ },
+ {
+  "name": "ignite",
+  "start": 37,
+  "dur": 7
+ },
+ {
+  "name": "beacon",
+  "start": 44,
+  "dur": 7
+ },
+ {
+  "name": "night_arc",
+  "start": 51,
+  "dur": 9
+ }
+]

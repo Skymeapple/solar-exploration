@@ -4,3 +4,8 @@ __pycache__/
 .venv/
 build/
 dist/
+ancient-wonders/x/
+__pycache__/
+*.pyc
+ancient-wonders/out/audio/*.wav
+ancient-wonders/reviews/**/*.wav

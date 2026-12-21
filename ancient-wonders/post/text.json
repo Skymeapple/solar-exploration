@@ -1,0 +1,621 @@
+{
+ "01": {
+  "grade": {
+   "lift": [
+    0.012,
+    0.008,
+    0.0
+   ],
+   "gain": [
+    1.03,
+    1.0,
+    0.93
+   ],
+   "saturation": 1.12,
+   "contrast": 1.16,
+   "bloom": 0.16,
+   "vignette": 0.25,
+   "grain": 0.012,
+   "shots": {
+    "silhouette": {
+     "shadow_tint": [
+      -0.04,
+      0.0,
+      0.14
+     ],
+     "shadow_pivot": 0.45
+    }
+   }
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Great Pyramid of Khufu",
+    "sub": "Giza · c. 2560 BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Built for King Khufu; the world's tallest structure for some 3,800 years."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "For the making of the pyramid itself\nthere passed a period of twenty years.",
+    "cite": "Herodotus, Histories 2.124 (tr. G. C. Macaulay 1890)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Originally about 146.6 metres high; sides aligned within minutes of arc of true north."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "…so many idle and frivolous pieces of ostentation of their resources,\non the part of the monarchs of that country.",
+    "cite": "Pliny, Natural History 36.16 (tr. Bostock & Riley 1855)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Cased in fine white Tura limestone, ferried to Giza by boat."
+   }
+  ]
+ },
+ "02": {
+  "grade": {
+   "lift": [
+    0.015,
+    0.008,
+    0.0
+   ],
+   "gain": [
+    1.04,
+    0.99,
+    0.9
+   ],
+   "saturation": 1.1,
+   "contrast": 1.14,
+   "bloom": 0.2,
+   "vignette": 0.28,
+   "grain": 0.013,
+   "shots": {
+    "dusk": {
+     "shadow_tint": [
+      -0.04,
+      0.0,
+      0.14
+     ],
+     "shadow_pivot": 0.5
+    },
+    "gallery": {
+     "shadow_tint": [
+      -0.02,
+      0.0,
+      0.06
+     ],
+     "shadow_pivot": 0.45
+    }
+   }
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Hanging Gardens of Babylon",
+    "sub": "Babylon, as Greek writers described it · c. 580 BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Greek writers describe brick terraces sealed with reed, bitumen and lead beneath deep soil."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "…what was called a pensile paradise… This he did to please his queen,\nbecause she had been brought up in Media, and was fond of a mountainous situation.",
+    "cite": "Josephus quoting Berossus, Against Apion 1.141 (tr. W. Whiston 1737)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Ancient writers say machines lifted Euphrates water continually to the top terraces."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "The checkered foundations, which are hollowed out, are covered so deep with earth\nthat they admit of the largest of trees…",
+    "cite": "Strabo, Geography 16.1.5 (tr. H. L. Jones 1930)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "No surviving Babylonian text mentions them; one theory places them at Nineveh."
+   }
+  ]
+ },
+ "03": {
+  "grade": {
+   "lift": [
+    0.01,
+    0.006,
+    0.0
+   ],
+   "gain": [
+    1.04,
+    1.0,
+    0.92
+   ],
+   "saturation": 1.08,
+   "contrast": 1.18,
+   "bloom": 0.26,
+   "vignette": 0.32,
+   "grain": 0.014,
+   "bloom_threshold": 0.72,
+   "shots": {
+    "reveal": {
+     "gain": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "shadow_tint": [
+      -0.04,
+      0.0,
+      0.09
+     ],
+     "shadow_pivot": 0.9
+    },
+    "detail": {
+     "gain": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "shadow_tint": [
+      -0.04,
+      0.0,
+      0.09
+     ],
+     "shadow_pivot": 0.9
+    },
+    "closing": {
+     "gain": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "shadow_tint": [
+      -0.04,
+      0.0,
+      0.09
+     ],
+     "shadow_pivot": 0.9
+    }
+   }
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Statue of Zeus at Olympia",
+    "sub": "Pheidias · c. 430 BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "An estimated 12 metres tall: ivory flesh, gold drapery, over a wooden core."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "The god sits on a throne, and he is made of gold and ivory.\nOn his head lies a garland which is a copy of olive shoots.",
+    "cite": "Pausanias, Description of Greece 5.11.1 (tr. W. H. S. Jones 1926)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "A shallow pool of olive oil protected the ivory from Olympia's marshy damp."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "…if Zeus arose and stood erect he would unroof the temple.",
+    "cite": "Strabo, Geography 8.3.30 (tr. H. L. Jones 1927)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Excavated beside the temple: Pheidias' workshop, and a cup inscribed 'I belong to Pheidias'."
+   }
+  ]
+ },
+ "04": {
+  "grade": {
+   "lift": [
+    0.012,
+    0.006,
+    0.0
+   ],
+   "gain": [
+    1.05,
+    0.99,
+    0.9
+   ],
+   "saturation": 1.1,
+   "contrast": 1.15,
+   "bloom": 0.2,
+   "vignette": 0.26,
+   "grain": 0.012
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Temple of Artemis",
+    "sub": "Ephesus · 4th–3rd century BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Pliny counts 127 columns, each sixty feet, about 18 metres, tall."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "…when I saw the house of Artemis that mounted to the clouds,\nthose other marvels lost their brilliancy…",
+    "cite": "Antipater of Sidon, Greek Anthology 9.58 (tr. W. R. Paton 1917)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Burned by Herostratus in 356 BCE; rebuilt on the same site, raised higher."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "Lo, apart from Olympus, the Sun never looked on aught so grand.",
+    "cite": "Antipater of Sidon, Greek Anthology 9.58 (tr. W. R. Paton 1917)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Pliny: thirty-six columns had sculpted drums, one carved by Scopas."
+   }
+  ]
+ },
+ "05": {
+  "grade": {
+   "lift": [
+    0.01,
+    0.008,
+    0.004
+   ],
+   "gain": [
+    1.03,
+    1.0,
+    0.94
+   ],
+   "saturation": 1.1,
+   "contrast": 1.14,
+   "bloom": 0.18,
+   "vignette": 0.25,
+   "grain": 0.012,
+   "shots": {
+    "harbour": {
+     "exposure": -0.15,
+     "shadow_tint": [
+      -0.01,
+      0.0,
+      0.012
+     ]
+    }
+   }
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Mausoleum at Halicarnassus",
+    "sub": "Halicarnassus (Bodrum) · c. 350 BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "The word 'mausoleum' comes from Mausolus, the Carian ruler it was built for."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "…the Mausoleum, a work so remarkable that it is classed\namong the Seven Wonders of the World.",
+    "cite": "Vitruvius, On Architecture 2.8.11 (tr. M. H. Morgan 1914)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Thirty-six Ionic columns ringed the tomb; above rose a 24-step pyramid."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "The one at Halicarnassus was made for Mausolus, king of the city…\nthe Romans… call remarkable tombs in their country 'Mausolea.'",
+    "cite": "Pausanias, Description of Greece 8.16.4 (tr. W. H. S. Jones 1933)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Pliny names four sculptors, one per side: Scopas, Bryaxis, Timotheus, Leochares."
+   }
+  ]
+ },
+ "06": {
+  "grade": {
+   "lift": [
+    0.014,
+    0.006,
+    0.0
+   ],
+   "gain": [
+    1.05,
+    0.99,
+    0.9
+   ],
+   "saturation": 1.12,
+   "contrast": 1.15,
+   "bloom": 0.24,
+   "vignette": 0.26,
+   "grain": 0.012,
+   "shots": {
+    "coda": {
+     "shadow_tint": [
+      -0.05,
+      0.0,
+      0.18
+     ],
+     "shadow_pivot": 0.45
+    }
+   }
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Colossus of Rhodes",
+    "sub": "Helios · c. 280 BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Seventy cubits of bronze, about 33 metres: the tallest statue of its age."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "To thee, O Sun, the people of Dorian Rhodes set up this bronze statue\nreaching to Olympus, when they had pacified the waves of war…",
+    "cite": "Greek Anthology 6.171 (tr. W. R. Paton 1916)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Funded by selling the siege engines Demetrius abandoned in 304 BCE."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "Few men can clasp the thumb in their arms,\nand its fingers are larger than most statues.",
+    "cite": "Pliny, Natural History 34.41 (tr. Bostock & Riley 1855)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Pliny says it stood just 56 years before an earthquake threw it down."
+   }
+  ]
+ },
+ "07": {
+  "grade": {
+   "lift": [
+    0.0,
+    0.006,
+    0.014
+   ],
+   "gain": [
+    1.03,
+    1.0,
+    0.96
+   ],
+   "saturation": 1.08,
+   "contrast": 1.16,
+   "bloom": 0.3,
+   "vignette": 0.3,
+   "grain": 0.014,
+   "bloom_threshold": 0.7
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Pharos of Alexandria",
+    "sub": "Alexandria · c. 280 BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Estimated at over 100 metres, among the tallest buildings of the ancient world."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "This was an offering made by Sostratus of Cnidus, a friend of the kings,\nfor the safety of mariners, as the inscription says.",
+    "cite": "Strabo, Geography 17.1.6 (tr. H. L. Jones 1932)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Josephus claims its fire was seen 300 stadia, some 55 km, out to sea."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "…by the light of its fires at night, to give warning to ships,\nof the neighbouring shoals, and to point out to them the entrance of the harbour.",
+    "cite": "Pliny, Natural History 36.83 (tr. Bostock & Riley 1855)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "'Pharos' became the word for lighthouse: French phare, Italian and Spanish faro."
+   }
+  ]
+ },
+ "08": {
+  "grade": {
+   "lift": [
+    0.01,
+    0.006,
+    0.0
+   ],
+   "gain": [
+    1.03,
+    1.0,
+    0.95
+   ],
+   "saturation": 1.12,
+   "contrast": 1.15,
+   "bloom": 0.2,
+   "vignette": 0.26,
+   "grain": 0.012
+  },
+  "items": [
+   {
+    "type": "title",
+    "shot": 1,
+    "at": 1.6,
+    "dur": 6.5,
+    "text": "The Walls of Babylon",
+    "sub": "The Ishtar Gate · c. 575 BCE"
+   },
+   {
+    "type": "caption",
+    "shot": 2,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Not lapis lazuli: the blue is glazed brick, fired in kilns."
+   },
+   {
+    "type": "quote",
+    "shot": 3,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "I have set eyes on the wall of lofty Babylon\non which is a road for chariots…",
+    "cite": "Antipater of Sidon, Greek Anthology 9.58 (tr. W. R. Paton 1917)"
+   },
+   {
+    "type": "caption",
+    "shot": 4,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "About 120 glazed lions lined the Processional Way to the Ishtar Gate."
+   },
+   {
+    "type": "quote",
+    "shot": 5,
+    "at": 1.0,
+    "dur": 7.0,
+    "text": "…a wall fifty royal cubits in thickness and two hundred cubits in height.",
+    "cite": "Herodotus, Histories 1.178 (tr. G. C. Macaulay 1890)"
+   },
+   {
+    "type": "caption",
+    "shot": 6,
+    "at": 1.0,
+    "dur": 5.5,
+    "text": "Excavated by Koldewey, 1899–1917; the gate's front, rebuilt from its bricks, stands in Berlin."
+   }
+  ]
+ }
+}
