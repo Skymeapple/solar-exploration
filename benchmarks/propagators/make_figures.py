@@ -277,3 +277,37 @@ ax.grid(True, color=GRID, linewidth=0.8)
 ax.set_title("Ship entry: how hard is the ride?", loc="left", color=TEXT, fontsize=11)
 fig.tight_layout(); fig.savefig(os.path.join(R, "fig11_edl.png")); plt.close(fig)
 print("ok t11")
+
+# ---- Test 12: aerocapture ----
+t12 = json.load(open(os.path.join(R, "t12.json")))
+fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.3), dpi=200, gridspec_kw={"width_ratios": [1.2, 1]})
+ax = axes[0]
+mg = t12["min_g_vs_speed"]
+ax.plot(mg["v_km_s"], mg["min_peak_g"], color=SERIES[0], marker="o", markersize=5)
+ax.text(13.1, mg["min_peak_g"][-1], "aerocapture,\nat the corridor edge", color=SERIES[0], fontsize=8.5, va="center")
+ax.plot(mg["v_km_s"], mg["with_margin"]["peak_g"], color=SERIES[1], marker="o", markersize=5)
+ax.text(13.1, mg["with_margin"]["peak_g"][-1], "aerocapture,\n0.5° inside the edge", color=SERIES[1], fontsize=8.5, va="center")
+d = t11["mars_entry"]
+ax.plot([r["v_entry"] for r in d], [r["guided_min_peak_g"] for r in d], "s", color=SERIES[2], markersize=5)
+ax.text(13.1, 8.3, "direct guided entry\n(section 10, squares)", color=SERIES[2], fontsize=8.5)
+ax.axhline(5, color=TEXT2, linestyle=(0, (4, 3)), linewidth=1)
+ax.text(5.6, 5.25, "5 g crew limit (assumed)", color=TEXT2, fontsize=8)
+ax.set_xlim(5.3, 15.2); ax.set_ylim(0, 11.5)
+ax.set_xlabel("entry speed at 125 km (km/s)"); ax.set_ylabel("lowest peak deceleration (g)")
+ax.grid(True, color=GRID, linewidth=0.8)
+ax.set_title("Mars arrival: aerocapture vs direct entry", loc="left", color=TEXT, fontsize=11)
+ax = axes[1]
+hy = t12["hybrid"]
+lab = [f"{h['window']} {'≤150 d' if '150' in h['profile'] else '≤120 d'}" for h in hy]
+y = np.arange(len(hy))
+ax.hlines(y, [min(h["payload_margin_t"], h["payload_t"]) for h in hy], [h["payload_t"] for h in hy], color=GRID, linewidth=2)
+ax.plot([h["payload_t"] for h in hy], y, "o", color=SERIES[0], markersize=6, label="at the corridor edge")
+ax.plot([h["payload_margin_t"] for h in hy], y, "o", color=SERIES[1], markersize=6, label="0.5° margin")
+ax.axvline(0, color=TEXT2, linewidth=1)
+ax.set_yticks(y); ax.set_yticklabels(lab); ax.invert_yaxis()
+ax.set_xlabel("payload bound to the surface (t)")
+ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+ax.legend(frameon=False, fontsize=8, loc="lower right")
+ax.set_title("Crew ship payload with pre-pass burn to stay ≤5 g", loc="left", color=TEXT, fontsize=11)
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig12_aerocapture.png")); plt.close(fig)
+print("ok t12")
