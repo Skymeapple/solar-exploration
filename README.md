@@ -37,3 +37,7 @@ cd proofs && lake exe cache get && lake build
 | `data/ref/` | reference data; regenerate with `tools/fetch_*.py` and `tools/gen_cantera_ref.py` |
 | `tools/mutation_test.py` | plants physics bugs and requires the checks to catch them |
 | `tools/plots.py` | figures in `docs/` |
+
+## Side study
+
+[earth-core-tectonics/](earth-core-tectonics/README.md): how the Earth's core does and does not influence plate tectonics, with MagIC and ASPECT.
