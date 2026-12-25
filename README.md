@@ -37,3 +37,4 @@ cd proofs && lake exe cache get && lake build
 | `data/ref/` | reference data; regenerate with `tools/fetch_*.py` and `tools/gen_cantera_ref.py` |
 | `tools/mutation_test.py` | plants physics bugs and requires the checks to catch them |
 | `tools/plots.py` | figures in `docs/` |
+| `kindred/` | a side piece: an invented universe with one law, and a 15-second film of it |
