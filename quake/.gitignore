@@ -1,0 +1,5 @@
+ext
+__pycache__/
+
+data/catalog_la_attr.csv
+data/structure_profiles.npz
