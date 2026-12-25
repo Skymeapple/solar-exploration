@@ -3,7 +3,7 @@
 A Christmas gift: an enamel bauble that opens into a clockwork solar system, whose orbits
 telescope upward into a Christmas tree. The Sun becomes the star.
 
-- `film.mp4`: the 15 second film (1080p, rendered at 720p in Blender Cycles and upscaled)
+- `page/film.mp4`: the 15 second film (1080p, rendered at 720p in Blender Cycles and upscaled)
 - `page/`: the interactive gift. Serve the folder over HTTP and open `index.html`.
 
 ## How it works
