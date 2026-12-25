@@ -158,6 +158,7 @@ function frame(now) {
   if (gift) pose(t); view(t); R.render(scene, cam);
 }
 requestAnimationFrame(frame);
-new THREE.GLTFLoader().load('gift.glb', assemble, e => { if (e.total) say(`Unwrapping… ${Math.min(100, Math.round(e.loaded / e.total * 100))}%`); else say(`Unwrapping… ${(e.loaded / 1e6).toFixed(1)} MB`); }, () => say('The gift could not load. Reload the page to try again.'));
+const failed = () => say('The gift could not load. Reload the page to try again.');
+if (window.GIFT_MODEL) new THREE.GLTFLoader().parse(Uint8Array.from(atob(window.GIFT_MODEL), c => c.charCodeAt(0)).buffer, '', assemble, failed); else failed();
 window.giftDebug = { seek: x => { t = x; dir = 0; }, lon: () => lon };
 }

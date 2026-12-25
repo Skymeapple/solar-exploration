@@ -37,7 +37,11 @@ python finish.py frames music.wav FONTS film.mp4
 The page's model comes from the same script:
 
 ```bash
-python scene.py out --glb page/gift.glb
+python scene.py out --glb gift.glb
+```
+
+```bash
+python pack_model.py gift.glb page/gift-model.js
 ```
 
 Music: "O Tannenbaum" (traditional), synthesised in `music.py`.
