@@ -19,12 +19,12 @@ from horizons_lib import HERE, DAY, GM, ECL_N, horizons, jd, cal, lambert
 MU_E, R_LEO = GM["399"], 6378.137 + 400.0
 t_e, E = horizons("399", "2005-01-01", "2038-12-31", "1 d", center="500@10")
 t_m, M = horizons("499", "2005-01-01", "2039-12-31", "1 d", center="500@10")
-i_e = {round(t): k for k, t in enumerate(t_e)}
-i_m = {round(t): k for k, t in enumerate(t_m)}
+i_e = {int(np.floor(t)): k for k, t in enumerate(t_e)}   # floor: round() is banker's rounding on x.5
+i_m = {int(np.floor(t)): k for k, t in enumerate(t_m)}
 
 
 def solve(jd_dep, jd_arr):
-    e, m = E[i_e[round(jd_dep)]], M[i_m[round(jd_arr)]]
+    e, m = E[i_e[int(np.floor(jd_dep))]], M[i_m[int(np.floor(jd_arr))]]
     try:
         v1, v2, dnu = lambert(e[:3], m[:3], (jd_arr - jd_dep) * DAY, GM["10"])
     except (ValueError, RuntimeError, FloatingPointError):
@@ -99,6 +99,7 @@ for i in wins:
         a, b = np.unravel_index(np.argmin(cc), cc.shape)
         w[f"fast_{lim}d"] = {"depart": cal(dep_grid[a], "%Y-%m-%d"), "tof_d": float(tof_grid[b]),
                              "C3": float(C3[a, b]), "vinf_arr": float(VA[a, b]), "dv_from_LEO400_km_s": float(dv_leo(C3[a, b]))}
+    w["label"] = w["type_I"]["depart"][:4]       # name the window by its type-I optimum's year
     windows.append(w)
     np.savez_compressed(os.path.join(HERE, "results", f"t7_porkchop_{w['label']}.npz"),
                         dep=dep_grid, tof=tof_grid, C3=C3, VA=VA, DNU=DNU)
@@ -117,7 +118,7 @@ for name, r in t6.items():
     w = min(windows, key=lambda w: abs(w["dep_grid"][0] + 70 - dep))
     typ = r["transfer_type"]
     opt = w[f"type_{typ}"]
-    s = solve(round(dep - 0.5) + 0.5, round(arr - 0.5) + 0.5)
+    s = solve(np.floor(dep - 0.5) + 0.5, np.floor(arr - 0.5) + 0.5)
     val[name] = {"window": w["label"], "type": typ, "lambert_C3_at_actual_dates": s["C3"], "actual_C3": r["C3_actual"],
                  "same_type_min_C3": opt["C3"], "C3_above_min_pct": 100 * (r["C3_actual"] / opt["C3"] - 1),
                  "launch_days_from_opt": dep - jd(opt["depart"] + " 00:00"),

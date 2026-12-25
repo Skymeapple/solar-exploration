@@ -9,3 +9,6 @@ matplotlib
 #   git clone https://github.com/cmpriestley/jaxsgp4   (commit 792ce2f)
 #   git clone https://github.com/ApoPeri/tensorgator   (commit 2fc2bb0)
 #   pip install --no-deps -e jaxsgp4 -e tensorgator
+# Engine and mass budget (t8, t9):
+cantera==3.2.0
+rocketcea==1.2.3   # NASA CEA wrapper; builds a Fortran extension: apt-get install gfortran first

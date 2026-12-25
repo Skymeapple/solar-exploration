@@ -139,3 +139,47 @@ ax.set_title("Minimum LEO-departure + Mars-capture Δv per launch window",
              loc="left", color=TEXT, fontsize=11)
 fig.tight_layout(); fig.savefig(os.path.join(R, "fig7_window_dv.png")); plt.close(fig)
 print("ok t6/t7")
+
+# ---- Test 8: engine Isp, ours vs CEA ----
+t8 = json.load(open(os.path.join(R, "t8.json")))
+fig, ax = plt.subplots(figsize=(7, 4), dpi=200)
+for k, (frozen, lab) in enumerate([(False, "shifting equilibrium"), (True, "frozen")]):
+    for eps, ls in ((150, "-"), (40, (0, (4, 2)))):
+        pts = sorted([c for c in t8["comparison"] if c["Pc_bar"] == 300 and c["eps"] == eps and c["frozen"] == frozen],
+                     key=lambda c: c["MR"])
+        x = [c["MR"] for c in pts]
+        ax.plot(x, [c["Isp_ours"] for c in pts], color=SERIES[k], linestyle=ls)
+        ax.plot(x, [c["Isp_CEA"] for c in pts], "o", color=SERIES[k], markersize=8, markerfacecolor="white",
+                markeredgewidth=2)
+        ax.text(x[-1] + 0.04, pts[-1]["Isp_ours"], f"{lab}, ε={eps}", color=TEXT, fontsize=8, va="center")
+ax.set_xlim(2.7, 4.75)
+ax.set_title("LOX/CH₄ vacuum Isp at 300 bar: Cantera (lines) vs NASA CEA (circles)", loc="left", color=TEXT, fontsize=11)
+ax.set_xlabel("mixture ratio O/F"); ax.set_ylabel("ideal vacuum Isp (s)"); ax.grid(True, color=GRID, linewidth=0.8)
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig8_engine_isp.png")); plt.close(fig)
+
+# ---- Test 9: mass budget ----
+t9 = json.load(open(os.path.join(R, "t9.json")))
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.2), dpi=200, gridspec_kw={"width_ratios": [1.6, 1]})
+ax = axes[0]
+wl = sorted({b["window"] for b in t9["outbound"]})
+profs = ["cargo (min total dv)", "crew <=150 d", "crew <=120 d"]
+labels = ["cargo (min total Δv)", "crew ≤150 d", "crew ≤120 d"]
+for k, (p, lab) in enumerate(zip(profs, labels)):
+    ys = [next(b["max_payload_t_aero"] for b in t9["outbound"] if b["window"] == w and b["profile"] == p) for w in wl]
+    xs = np.arange(len(wl)) + (k - 1) * 0.22
+    ax.vlines(xs, 0, ys, color=SERIES[k], linewidth=6, label=lab)
+ax.set_xticks(range(len(wl))); ax.set_xticklabels(wl)
+ax.set_ylabel("max payload to Mars (t)"); ax.grid(True, axis="y", color=GRID, linewidth=0.8)
+ax.legend(frameon=False, fontsize=8, loc="upper right", ncol=3)
+ax.set_ylim(0, 680)
+ax.set_title("Payload bound, aerocapture/entry case (assumed vehicle)", loc="left", color=TEXT, fontsize=11)
+ax = axes[1]
+gl = t9["tmi_gravity_loss_vs_tw"]
+tw = sorted(float(k) for k in gl)
+ax.plot(tw, [gl[str(t) if str(t) in gl else repr(t)]["loss_m_s"] for t in tw], color=SERIES[0], marker="o", markersize=6)
+ax.set_xscale("log"); ax.set_yscale("log")
+ax.set_xlabel("thrust / weight at TMI ignition (g₀)"); ax.set_ylabel("gravity loss (m/s)")
+ax.grid(True, which="both", color=GRID, linewidth=0.6)
+ax.set_title("TMI finite-burn loss, 2028 cargo C3", loc="left", color=TEXT, fontsize=11)
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig9_mass_budget.png")); plt.close(fig)
+print("ok t8/t9")
