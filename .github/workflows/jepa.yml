@@ -1,0 +1,43 @@
+name: jepa
+on:
+  push:
+    branches: [main]
+    paths: ["jepa/**", "tests/**", "data/ref/missions.csv", ".github/workflows/jepa.yml"]
+  pull_request:
+    paths: ["jepa/**", "tests/**", "data/ref/missions.csv", ".github/workflows/jepa.yml"]
+  workflow_dispatch:
+    inputs:
+      generations:
+        description: Upgrade generations to attempt
+        default: "2"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r jepa/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python3 -m pytest tests -q
+      - name: Examine the shipped model
+        run: python3 -m jepa verify --repeats 3
+      - name: Plant faults and require the battery to catch them
+        run: python3 -m jepa faults
+  evolve:
+    if: github.event_name == 'workflow_dispatch'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r jepa/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python3 -m jepa evolve -n "$GENERATIONS"
+        env:
+          GENERATIONS: ${{ inputs.generations }}
+      - uses: actions/upload-artifact@v4      # a person reviews and commits the new version
+        with: {name: jepa-registry, path: jepa/registry}

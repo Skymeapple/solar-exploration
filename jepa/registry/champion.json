@@ -1,0 +1,152 @@
+{
+ "version": 5,
+ "status": "released",
+ "note": "lam 0.01 -> 0.003 + zdim 16 -> 32",
+ "config": {
+  "zdim": 32,
+  "width": 256,
+  "lam": 0.003,
+  "residual": true,
+  "rollout": 8,
+  "inverse": 0.1,
+  "pair": false,
+  "lr": 0.002,
+  "steps": 2000,
+  "batch": 128,
+  "see": [
+   "pos",
+   "vel",
+   "nuis"
+  ],
+  "gm": 1.0,
+  "burn_gain": 1.0,
+  "shuffle_time": false
+ },
+ "train_seed": 20400,
+ "battery": "9747fa44e159fc28",
+ "weights": "f9d1cedd305fbdd963cc69137d0195871d7535baf0c0b93d29895c73008b415e",
+ "seeds_tested": [
+  20400,
+  20401,
+  20402,
+  20403,
+  20404,
+  20405
+ ],
+ "seeds_passing_all": 6,
+ "score_au": 0.0438,
+ "gates": {
+  "W1": {
+   "median": 1.757e-07,
+   "worst": 3.793e-07,
+   "limit": "< 1e-05"
+  },
+  "W2": {
+   "median": 0.003381,
+   "worst": 0.003381,
+   "limit": "< 0.005"
+  },
+  "I1": {
+   "median": 0.000288,
+   "worst": 0.0003147,
+   "limit": "< 0.01"
+  },
+  "I2": {
+   "median": 0.0006352,
+   "worst": 0.0007236,
+   "limit": "< 0.02"
+  },
+  "D1": {
+   "median": 0.04431,
+   "worst": 0.04624,
+   "limit": "< 0.1"
+  },
+  "D2": {
+   "median": 0.02891,
+   "worst": 0.03109,
+   "limit": "< 0.25"
+  },
+  "D3": {
+   "median": 1.433,
+   "worst": 1.581,
+   "limit": "< 3"
+  },
+  "A1": {
+   "median": 0.02454,
+   "worst": 0.04642,
+   "limit": "< 0.1"
+  },
+  "A2": {
+   "median": 0.03303,
+   "worst": 0.04266,
+   "limit": "< 0.1"
+  },
+  "P1": {
+   "median": 0.05674,
+   "worst": 0.06009,
+   "limit": "< 0.1"
+  },
+  "P2": {
+   "median": 0.02987,
+   "worst": 0.03227,
+   "limit": "< 0.05"
+  },
+  "S1": {
+   "median": 0.9999,
+   "worst": 0.9999,
+   "limit": "> 0.95"
+  },
+  "S2": {
+   "median": 0.9998,
+   "worst": 0.9996,
+   "limit": "> 0.95"
+  },
+  "S3": {
+   "median": 0.04533,
+   "worst": 0.052,
+   "limit": "< 0.07"
+  },
+  "C1": {
+   "median": 0.01956,
+   "worst": 0.02195,
+   "limit": "< 0.05"
+  },
+  "C2": {
+   "median": 0.2058,
+   "worst": 0.2969,
+   "limit": "< 0.35"
+  },
+  "T1": {
+   "median": 0.02232,
+   "worst": 0.02482,
+   "limit": "< 0.08"
+  }
+ },
+ "certified": {
+  "seeds": [
+   950,
+   951,
+   952,
+   953,
+   954,
+   955,
+   956,
+   957
+  ],
+  "passing": 8
+ },
+ "reference": {
+  "seed": 1,
+  "values": {
+   "I1": 0.000286783,
+   "I2": 0.000553501,
+   "D1": 0.0436535,
+   "D3": 1.38309,
+   "A1": 0.0258816,
+   "A2": 0.0295201,
+   "P1": 0.0527866,
+   "P2": 0.0278554,
+   "T1": 0.0229569
+  }
+ }
+}

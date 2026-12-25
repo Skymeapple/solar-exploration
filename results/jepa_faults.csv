@@ -1,0 +1,13 @@
+fault,description,gates_failed,training_loss,effective_rank,sigreg,latent_error
+sound model,no defect,,0.00143,12.9,5.83,0.00051
+collapse,nothing in the loss prevents a constant latent,I1 I2 D1 D2 D3 A1 A2 P1 P2 S1 S2 C1 C2 T1,1.04e-05,29.6,112.05,0.41
+background only,encoder keeps the loud predictable background and drops the spacecraft,I1 I2 D1 D2 D3 A1 A2 P1 S1 S2 C1 C2 T1,0.000261,12.4,6.12,0.00025
+blind to velocity,encoder ignores the Doppler channels,I1 I2 D1 D2 D3 A1 A2 P1 S1 S2 C1 C2 T1,0.000361,11.2,7.37,0.00027
+ignores burns,predictor never receives the action,D1 D3 A1 A2 S2 C1 C2,0.00291,10.7,7.47,0.00079
+shuffled time,training pairs a state with another episode's future,I1 I2 D1 D2 D3 A1 A2 P1 P2 S1 S2 C1 C2 T1,3.85e-05,11.0,104.67,0.75
+wrong gravity,training world has 20% stronger gravity,D1 D2 D3 A2 P1 C1 C2 T1,0.00176,12.3,6.16,0.0013
+burn sign flipped,action convention reversed after an interface change,D1 D2 D3 A1 A2 S1 S2 C1 C2,,12.9,5.83,0.012
+burn off by 20%,action unit or scale error,A1,,12.9,5.83,0.00064
+nothing moves,predictor returns its input,D1 D2 D3 A1 A2 S1 S2 C1 C2 T1,,12.9,5.83,0.037
+mixed versions,new encoder deployed with the old predictor,D1 D2 D3 A1 A2 P1 P2 S1 S2 C1 C2 T1,,13.0,5.40,0.059
+damaged weights,5% noise on every weight,D3 P1 P2 C2,,12.9,5.93,0.00069
