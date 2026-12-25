@@ -272,6 +272,7 @@ a = ax[1, 1]
 a.plot(yt, sst_w - sst_m, color=RED)
 a.axhline(2, color=MUTED, lw=0.8, ls=":")
 a.text(yt[1], 2.03, "imposed +2 K", color=MUTED, fontsize=8, va="bottom")
+a.set_ylim(top=2.3)
 a.set(title="Zonal-mean SST change under warming", xlabel="Latitude (°N)", ylabel="K")
 a.set_ylim(bottom=0)
 

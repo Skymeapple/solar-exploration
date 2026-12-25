@@ -24,8 +24,13 @@ reality check for the climate model.
    Removing only the cross-equatorial (overturning) part cools 50–70°N by 0.9 K and warms 50–70°S
    by 2.6 K; the atmosphere compensates 43 % of the lost transport at the equator.
 
-The ocean model is an idealised single-basin sector, not the real ocean, and its deep ocean is not
-in equilibrium after 150 years. See [Limitations](#limitations) before using any absolute number.
+6. **A realistic global ocean run agrees with observations and with the idealised results.** Its
+   zonal-mean surface temperature is within 0.9 K of satellite observations, its Atlantic
+   overturning is 15.7 Sv, its peak heat transport is 1.4 PW, and 2 K of surface warming weakens
+   the overturning by 28 % in 20 years.
+
+The main ocean model is an idealised single-basin sector, not the real ocean, and its deep ocean is
+not in equilibrium after 150 years. See [Limitations](#limitations) before using any absolute number.
 
 ## What was simulated
 
@@ -34,8 +39,7 @@ switches for the experiments: a 60°-wide basin from 40°S to 44°N with a re-en
 of 20°S (an idealised Atlantic plus Southern Ocean), 2060 m deep, 15 levels, 2° resolution.
 Zonal wind stress is prescribed, surface temperature is restored to a prescribed profile on a
 30-day time scale, and eddies are parameterised (Gent–McWilliams with an eddy-energy closure).
-Veros' realistic global setups could not be used because their forcing files are hosted on a
-site this environment cannot reach.
+A realistic global setup is used as a cross-check (see below).
 
 | Run | Change from control | Length |
 |---|---|---|
@@ -173,6 +177,39 @@ When the cross-equatorial ocean transport (0.4 PW) is removed, the atmosphere ca
 
 ![Climate impact](figures/fig7_climate_impact.png)
 
+## Cross-check with a realistic global ocean
+
+The idealised sector cannot be compared with observations, so the same questions were put to
+Veros' standard global 4° setup (real coastlines and depths, 15 levels, observed wind, heat-flux
+and salinity climatologies). It was run for 40 years from observed temperature and salinity,
+with a +2 K surface-warming branch over years 21–40 (`run_global.py`, `make_global_report.py`,
+`results/global_summary.json`).
+
+| Quantity, years 31–40 | Veros global 4° | Observed (approximate) |
+|---|---|---|
+| Zonal-mean SST vs. NOAA OISST | rms difference 0.94 K, bias −0.23 K, r = 0.999 | — |
+| Atlantic overturning | 15.7 Sv | about 17 Sv |
+| Peak northward heat transport | 1.41 PW at 20°N | 1.5–2 PW |
+| Peak southward heat transport | 0.94 PW at 16°S | about 1 PW |
+| Atlantic heat transport at 26°N (resolved flow only) | 0.80 PW | about 1.2 PW |
+| Drake Passage transport | 97 Sv | 135–170 Sv |
+| Heat transport closure at the northern boundary | residual 0.0001 PW | — |
+
+- **Warming.** Raising the surface temperature target by 2 K weakens the Atlantic overturning
+  from 15.7 to 11.3 Sv (−28 %) within 20 years, with the same sign as the sector experiment
+  (−57 % after 50 years with extra polar warming). The ocean takes up 4.5 W m⁻² more than the
+  control (970 ZJ in 20 years) and thermal expansion raises sea level by 0.13 m.
+- **Climate.** Feeding the simulated global heat transport into the energy-balance model in
+  place of the prescribed profile cools the tropics by 1.2 K and warms 50–70°N by 6.4 K
+  relative to no ocean transport. The northern figure includes the loss of the model's Arctic
+  ice cap (66°N → none), an abrupt ice–albedo transition that this simple model exaggerates.
+
+The model is still adjusting after 40 years (net surface flux +2.5 W m⁻², mean temperature
+drifting by 0.5 K per century), and at 4° it under-resolves boundary currents, which is one
+reason the Drake Passage and Atlantic heat transports are low.
+
+![Global cross-check](figures/fig8_global.png)
+
 ## Limitations
 
 - **Idealised geometry.** One 60°-wide, 2-km-deep basin with a flat bottom. Heat transport
@@ -183,9 +220,10 @@ When the cross-equatorial ocean transport (0.4 PW) is removed, the atmosphere ca
   years. The no-wind and closed-passage numbers are 70–80-year transients.
 - **Surface temperature is restored.** There is no interactive atmosphere, so ocean surface
   temperature cannot respond freely, and salinity starts uniform.
-- **The ocean-to-climate link is one-way and scaled.** The Veros heat transport is too small to
-  drive the climate model directly. Only the fractional change from the hosing run is carried
-  over; the other climate scenarios are prescribed.
+- **The ocean-to-climate link is one-way.** The sector's heat transport is too small to drive
+  the climate model directly, so only the fractional change from the hosing run is carried
+  over. The global run's transport is used directly, but the climate does not feed back on the
+  ocean in either case.
 - **The climate model is one-dimensional**, with no clouds, seasons or dynamics, and it has more
   than one equilibrium near the chosen diffusivity. Perturbation runs start from the reference
   state for that reason.
@@ -206,6 +244,14 @@ python -m pytest tests
 
 ```bash
 python make_report.py runs results/oisst_zonal_mean.nc
+```
+
+```bash
+python run_global.py global/g_a g_a 20 && python run_global.py global/g_b g_b 20 0 global/g_a/g_a.restart.h5 && python run_global.py global/g_warm g_warm 20 2 global/g_a/g_a.restart.h5
+```
+
+```bash
+python make_global_report.py global
 ```
 
 `run_all.sh` runs the nine simulations in `./runs` and lists the configuration of each. A single
