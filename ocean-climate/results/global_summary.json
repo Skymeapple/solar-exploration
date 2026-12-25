@@ -1,0 +1,55 @@
+{
+ "years_total": 40,
+ "branch_year": 20,
+ "window": [
+  31,
+  40
+ ],
+ "sst": {
+  "model_global_mean": 18.372957078079693,
+  "rmse_zonal_mean_vs_oisst": 0.94314299427555,
+  "bias_zonal_mean_vs_oisst": -0.23323839200444546,
+  "corr": 0.9993289541399708
+ },
+ "control": {
+  "amoc_sv": 15.708098560845066,
+  "drake_passage_sv": 97.15533779220024,
+  "net_surface_heat_wm2": 2.4832804114715143,
+  "oht_max_pw": 1.4124867587815126,
+  "oht_max_lat": 20.0,
+  "oht_min_pw": -0.9370238267400877,
+  "oht_min_lat": -16.0,
+  "oht_equator_pw": 0.2872392372040425,
+  "oht_closure_residual_pw": 0.00012170087049626562,
+  "atlantic_oht_26n_adv_pw": 0.801788769095302,
+  "drift_mean_temp_per_century": 0.49412536688231645
+ },
+ "warming": {
+  "years": [
+   21,
+   40
+  ],
+  "amoc_sv_ctrl": 15.708098560845068,
+  "amoc_sv_warm": 11.31514565160682,
+  "amoc_change_percent": -27.966165938049194,
+  "drake_sv_ctrl": 97.15533779220024,
+  "drake_sv_warm": 98.1972035610532,
+  "sst_change_global": 1.9060794092483846,
+  "extra_heat_flux_wm2": 4.524863355918016,
+  "heat_uptake_zj": 973.7081124337619,
+  "thermosteric_sea_level_m": 0.12903613947939402,
+  "atlantic_oht_26n_adv_pw_ctrl": 0.801788769095302,
+  "atlantic_oht_26n_adv_pw_warm": 0.7445140035451723
+ },
+ "climate": {
+  "global_mean_with": 14.840814620104423,
+  "global_mean_without": 13.356531702185363,
+  "effect_tropics_20S_20N": -1.1824247413086668,
+  "effect_50_70N": 6.365711676911831,
+  "effect_50_70S": 2.5394959750474255,
+  "ice_edge_north_with": 90.0,
+  "ice_edge_north_without": 66.0,
+  "ice_edge_south_with": -68.0,
+  "ice_edge_south_without": -64.0
+ }
+}
