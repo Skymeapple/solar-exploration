@@ -37,3 +37,8 @@ cd proofs && lake exe cache get && lake build
 | `data/ref/` | reference data; regenerate with `tools/fetch_*.py` and `tools/gen_cantera_ref.py` |
 | `tools/mutation_test.py` | plants physics bugs and requires the checks to catch them |
 | `tools/plots.py` | figures in `docs/` |
+
+## PCB study
+
+A separate study of electromagnetic and thermal behaviour of multilayer circuit boards, using
+openEMS, GetDP and ngspice: **[pcb/docs/REPORT.md](pcb/docs/REPORT.md)**. See [pcb/README.md](pcb/README.md) to run it.

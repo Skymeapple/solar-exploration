@@ -1,0 +1,5 @@
+fault,what was planted,checks_failed,checks_run,verdict,first_failing_check
+eps,dielectric constant 5 % low in the field solver,3,3,caught,"E1 stripline Z0 error, finest mesh"
+k,all thermal conductivities 10 % high,1,6,caught,"T2 copper plate centre rise, FEM vs Bessel solution"
+spice_l,capacitor inductance 10 % high in the netlist,3,9,caught,E6 ngspice AC vs independent admittance sum (all steps)
+pmc,FDTD mesh not shifted half a cell at the magnetic wall,1,1,caught,"E4 cavity resonances, FDTD vs exact"

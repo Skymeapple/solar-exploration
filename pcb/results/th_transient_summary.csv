@@ -1,0 +1,8 @@
+quantity,value
+slab error dt=0.75s,0.000606182
+slab error dt=0.375s,0.000169722
+slab error dt=0.05s,5.88963e-06
+board steady pad rise K,40.4501
+board t63 s,55.1666
+board t90 s,284.18
+lumped tau s,172.702

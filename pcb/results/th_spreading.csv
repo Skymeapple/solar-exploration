@@ -1,0 +1,4 @@
+stackup,G_mW_per_K,fin_length_mm,peak_rise_FEM_K,peak_rise_plate_K,rise_r15mm_FEM_K,rise_r15mm_plate_K,rim_rise_FEM_K
+"2-layer, no planes",1.28,8,332.955,292.796,34.4013,34.6982,0.544623
+"4-layer, 2 planes",28.174,37.5327,62.7356,34.6876,17.9417,17.6947,10.2372
+"6-layer, 4 planes",55.068,52.4729,54.5872,24.2653,15.6511,15.4367,11.2914
