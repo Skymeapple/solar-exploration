@@ -37,3 +37,27 @@ cd proofs && lake exe cache get && lake build
 | `data/ref/` | reference data; regenerate with `tools/fetch_*.py` and `tools/gen_cantera_ref.py` |
 | `tools/mutation_test.py` | plants physics bugs and requires the checks to catch them |
 | `tools/plots.py` | figures in `docs/` |
+
+## Complex-systems study
+
+[`docs/complex-systems-study.md`](docs/complex-systems-study.md) covers the system-level laws that govern interacting parts: feedback, synchronization, phase transitions, self-organized criticality, cascades, percolation and chaos. Each law is checked against its exact prediction by an independent simulation, and the study draws consequences for engine and cluster design. It needs Python with the packages in `requirements.txt`:
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python -m complex_systems.run_all
+```
+
+The full run takes about 10 minutes and writes `results/complex_systems/`. The quick-mode gates run in under a minute:
+
+```bash
+pytest tests
+```
+
+| Path | Contents |
+|---|---|
+| `complex_systems/` | the eight studies and the runner |
+| `tests/` | quick-mode verification gates |
+| `results/complex_systems/` | results table (`RESULTS.md`), `results.json` and figures from the last full run |
