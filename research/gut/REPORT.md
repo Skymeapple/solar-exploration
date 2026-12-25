@@ -1,7 +1,7 @@
 # Autonomous research loop: grand unified theories
 
 **Result in one line.** This is not a grand unified theory. It is five exact results about which matter such a theory
-can contain, each checked by two independent programs. Three guesses made along the way were refuted. None of the
+can contain, each checked by two independent programs. Four guesses made along the way were refuted. None of the
 results is confirmed as new.
 
 "Find the GUT" is not a problem this loop can run. Its only arbiter is experiment, above all proton decay, where the
@@ -126,7 +126,8 @@ Smallest dimension that includes a net complex irrep charged under both factors:
   detects edits, not a full rewrite.
 - **Order of work, iteration 1:** the preregistration was committed before the arbiters were written, but I ran the arbiters once as a
   test before sealing the claims. The sealed values were therefore already known to me.
-  Iteration 3 did not repeat this: its claims were sealed before its arbiters ran on any of them.
+  Iteration 3 did not repeat this: its claims were sealed before its arbiters ran, except the one
+  correction at SU(3) x SU(4), which came from a logged refutation.
 - **One logged Lean failure** was an unused-variable warning treated as an error. The fixed file is a new claim.
 - **Novelty** was checked on arXiv and INSPIRE by title and by the citations of the 1982 paper, not exhaustively.
 
