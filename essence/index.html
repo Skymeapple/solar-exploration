@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Everything in one line</title>
+<meta name="claude:search" content="An illustrated summary of human knowledge drawn as one continuous line. Six drawings, from mathematics to ethics, join up into a question mark, white on deep blue with a gold dot. Watch the 15-second film, then read each idea with how we know it and what is still open.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Alegreya;src:url(alegreya-400.woff2);font-weight:400;font-display:swap}
+@font-face{font-family:Alegreya;src:url(alegreya.woff2);font-weight:500;font-display:swap}
+:root{color-scheme:dark;--bg:#2233b8;--ink:#fbfaff;--gold:#ffd23f;--deep:#17237f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 Alegreya,Georgia,serif;overflow-x:clip}
+h1,h2,h3,p{margin:0;font-weight:500;text-wrap:balance}
+p{font-weight:400;text-wrap:pretty}
+a{color:inherit}a:focus-visible,video:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:4vw;align-items:center}
+.hero svg{width:100%;max-height:88vh}
+.hero text{font-size:29px;fill:var(--ink)}.hero a{text-decoration:none}.hero a:hover text{fill:var(--gold)}
+h1{font-size:clamp(38px,5.2vw,64px);line-height:1.04;margin-bottom:.45em}
+.hero p{font-size:clamp(18px,1.7vw,21px);max-width:27em}
+path{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.film{background:var(--deep)}
+video{display:block;width:100%;aspect-ratio:16/9;background:var(--bg)}
+section{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr) minmax(0,5fr);gap:clamp(24px,4vw,60px);align-items:center;padding-block:clamp(28px,4vw,52px);scroll-margin-top:12px}
+section svg{width:100%;max-width:330px;justify-self:center}
+h3{color:var(--gold);font-size:19px;margin-bottom:.2em}
+h2{font-size:clamp(30px,3vw,40px);line-height:1.06;margin-bottom:.45em}
+dl{margin:0}dt{font-weight:500;color:var(--gold)}dd{margin:0 0 1em}dd:last-child{margin:0}
+.end{background:var(--gold);color:#14206f}
+.end div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4vw;align-items:end}
+.end h2{font-size:clamp(36px,5vw,60px);margin:0}.end p+p{margin-top:.8em}
+@media(max-width:900px){section{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}section dl{grid-column:2}}
+@media(max-width:600px){.hero,.end div,section{grid-template-columns:minmax(0,1fr)}section dl{grid-column:1}section svg{max-width:230px;justify-self:start}.hero svg{max-height:none}}
+</style></head><body>
+<header class="band"><div class="hero">
+<div><h1>Everything we know, in one line</h1>
+<p>Six ideas carry most of what people have worked out so far. Here they are drawn without lifting the pen. Stand back, and the line turns out to be a question mark.</p></div>
+<svg id="mark" viewBox="-425 -430 900 1225" role="img" aria-label="One white line draws six figures that together form a question mark, ending above a gold dot"></svg>
+</div></header>
+<div class="band film"><video id="film" src="film.mp4" poster="poster.jpg" controls playsinline preload="metadata" aria-label="Fifteen-second film in which a single line draws six ideas and becomes a question mark"></video></div>
+<main class="band" id="ideas"></main>
+<footer class="band end" id="doubt"><div>
+<h2>Some of this may be wrong. Asking is how we find out.</h2>
+<div style="display:block"><p>Newton’s gravity passed nearly every test for two centuries. Then Einstein’s replaced it, and kept everything that had worked. Knowledge grows this way: a claim says what would prove it false, others go and look, and the better answer stays until the next question.</p>
+<p>Six ideas is a choice, and another hand would draw the line through music, medicine or law.</p></div>
+</div></footer>
+<script src="line.js"></script>
+<script>{
+const ideas=[
+['mathematics','Mathematics','Some things are always true','Build a square on each side of a flat right triangle, and the two smaller ones together equal the largest. Nobody has measured every triangle, and nobody has to. A proof settles all of them at once.','By proof: each step follows from the last, back to assumptions stated in the open.','Gödel showed in 1931 that any consistent set of rules rich enough for arithmetic leaves true statements it cannot prove.',[-297,88,'middle']],
+['physics','Physics','The same laws hold in every sky','The rule that drops an apple also holds the Moon. These four orbits share one star and one closest point. The only difference is how fast the traveller is moving there.','By prediction: in 1846 Neptune was found within about one degree of where the sums said to look.','Gravity and quantum theory do not yet fit together, and about 95% of the universe is dark matter and dark energy that nobody can explain.',[-155,-352,'middle']],
+['chemistry','Chemistry','All we touch is made of atoms','About a hundred kinds of atom make air, bread and bone. What matters is the arrangement: carbon in flat sheets like this one is graphite, and carbon in a tight three-dimensional lattice is diamond.','By counting: around 1908 Jean Perrin worked out the number of atoms from the jitter of grains in water. Microscopes now show them one by one.','The equations for electrons are known, but they are too hard to solve exactly for almost any real material.',[103,-394,'middle']],
+['biology','Biology','All life is one family','You, an oak and the yeast in bread keep instructions in the same molecule and read them with almost the same code. Copying with small errors, sorted by survival, did the rest.','By agreement: fossils, anatomy and DNA are separate records, and they tell largely the same family history.','How the first living cell came about, and whether it happened anywhere else.',[352,-92,'start']],
+['history','History','Writing lets the dead teach the living','Speech is gone in a breath. For about 5,000 years writing has let a stranger, far away and long after, pick up where someone else stopped. Every other idea here reached you that way.','By comparison: sources are checked against each other and against what is in the ground.','Most lives left no record, and some scripts, such as Linear A, still cannot be read.',[362,168,'start']],
+['ethics','Ethics','Other people are as real as you','The person opposite has an inner life as full as your own. Versions of the golden rule appear in Confucian, Buddhist, Hindu, Jewish, Christian and Islamic teaching.','By argument, by listening, and by living with the results. No instrument measures it.','How far the circle reaches: to animals, to people not yet born, perhaps to machines.',[-24,410,'end']]];
+const F=LINE.figs,dots=(f,r)=>f.dots.map(d=>`<circle cx="${d[0].toFixed(1)}" cy="${d[1].toFixed(1)}" r="${(d[2]*r).toFixed(1)}" fill="currentColor"/>`).join('');
+mark.innerHTML=`<path d="${LINE.path()}" stroke-width="4.6"/>`+F.map(f=>dots(f,5)).join('')+`<circle cx="${LINE.dot[0]}" cy="${LINE.dot[1]}" r="32" fill="#ffd23f"/>`
++ideas.map(([id,n,,,,,[x,y,a]],i)=>`<a href="#${id}"><circle cx="${F[i].c[0]}" cy="${F[i].c[1]}" r="100" fill="transparent"/><text x="${x}" y="${y}" text-anchor="${a}">${n}</text></a>`).join('')+`<a href="#doubt"><text x="50" y="757">Doubt</text></a>`;
+document.getElementById('ideas').innerHTML=ideas.map(([id,n,h,p,how,open],i)=>{const f=F[i],[x,y]=f.c;return `<section id="${id}"><svg viewBox="${x-100} ${y-100} 200 200" aria-hidden="true"><path d="${LINE.path(f.s0,f.s1)}" stroke-width="2"/>${dots(f,2.4)}</svg><div><h3>${n}</h3><h2>${h}</h2><p>${p}</p></div><dl><dt>How we know</dt><dd>${how}</dd><dt>Still open</dt><dd>${open}</dd></dl></section>`}).join('');
+}</script></body></html>

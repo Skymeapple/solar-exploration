@@ -1,0 +1,75 @@
+<!DOCTYPE html><meta charset="utf-8"><title>One line film</title>
+<style>@font-face{font-family:Alegreya;src:url(alegreya.woff2);font-weight:500}body{margin:0;background:#2233b8}canvas{display:block;width:100vw}</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="line.js"></script>
+<script>
+const x = c.getContext('2d'), W = 1920, H = 1080, FX = 1265;
+const BG = '#2233b8', INK = '#fbfaff', GOLD = '#ffd23f';
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = t => { t = clamp(t); return t * t * t * (t * (6 * t - 15) + 10); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const T0 = 1.5, STEP = 1.66, OUT = T0 + 6 * STEP; // caption k runs from T0+k*STEP
+const F = LINE.figs;
+// [time, arc length] keys for the pen
+const keys = [[.35, 0], [2.75, F[0].s1]];
+for (let k = 1; k < 6; k++) keys.push([T0 + k * STEP + .12, F[k].s0], [T0 + (k + 1) * STEP - .3, F[k].s1]);
+keys.push([OUT + 1.0, LINE.len]);
+const pen = t => {
+  if (t <= keys[0][0]) return 0;
+  for (let i = 1; i < keys.length; i++) if (t < keys[i][0]) {
+    const [a, s] = keys[i - 1], [b, e] = keys[i], u = (t - a) / (b - a);
+    return lerp(s, e, .35 * u + .65 * ease(u));
+  }
+  return LINE.len;
+};
+const at = s => { let i = LINE.cum.findIndex(v => v >= s); if (i < 1) return i ? LINE.pts.at(-1) : LINE.pts[0]; const u = (s - LINE.cum[i - 1]) / (LINE.cum[i] - LINE.cum[i - 1]); return [0, 1].map(k => lerp(LINE.pts[i - 1][k], LINE.pts[i][k], u)); };
+const camera = t => {
+  let p = [...F[0].c], z = 4.1;
+  for (let k = 1; k < 6; k++) { const u = ease((t - (T0 + k * STEP - .3)) / .72); p = [0, 1].map(i => lerp(p[i], F[k].c[i], u)); z -= .75 * Math.sin(Math.PI * u) * (u < 1); }
+  const u = ease((t - OUT + .15) / 1.75);
+  // interpolate zoom geometrically so the pull-back feels even
+  return { p: [0, 1].map(i => lerp(p[i], [0, 184][i], 1 - Math.pow(1 - u, 1.6))), z: z * Math.pow(.8 / 4.1, u) * (1 + .012 * clamp((t - 13) / 2)) };
+};
+const caps = [
+  [0, T0, ['Everything', 'we know,', 'in one line'], ''],
+  [T0, 0, ['Some things', 'are always true'], 'Mathematics'],
+  [0, 0, ['The same laws', 'hold in', 'every sky'], 'Physics'],
+  [0, 0, ['All we touch', 'is made', 'of atoms'], 'Chemistry'],
+  [0, 0, ['All life', 'is one', 'family'], 'Biology'],
+  [0, 0, ['Writing lets', 'the dead teach', 'the living'], 'History'],
+  [0, 0, ['Other people', 'are as real', 'as you'], 'Ethics']];
+for (let k = 1; k < 7; k++) { caps[k][0] = T0 + (k - 1) * STEP; caps[k][1] = T0 + k * STEP; }
+caps.push([OUT + .55, 99, ['Some of this', 'may be wrong.'], '', -112], [OUT + 1.75, 99, ['Asking is how', 'we find out.'], '', 112]);
+function caption(t, [a, b, lines, tag, dy = 0]) {
+  const i = a ? ease((t - a) / .34) : 1, o = b > 50 ? 1 : 1 - ease((t - b + .2) / .2);
+  if (i <= 0 || o <= 0) return;
+  x.globalAlpha = i * o; x.textBaseline = 'alphabetic';
+  const lh = 98, y0 = H / 2 + dy - (lines.length - 1) * lh / 2 + 30 + (1 - i) * 26;
+  x.fillStyle = INK; x.font = '500 100px Alegreya';
+  lines.forEach((l, k) => x.fillText(l, 130, y0 + k * lh));
+  if (tag) { x.fillStyle = GOLD; x.font = '500 44px Alegreya'; x.fillText(tag, 134, y0 - 118); }
+  x.globalAlpha = 1;
+}
+function render(t) {
+  x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = BG; x.fillRect(0, 0, W, H);
+  const { p, z } = camera(t), s = pen(t), sx = q => FX + (q[0] - p[0]) * z, sy = q => H / 2 + (q[1] - p[1]) * z;
+  const far = ease((4.1 - z) / 3.2), lw = lerp(6.5, 4.2, far);
+  x.lineJoin = x.lineCap = 'round'; x.strokeStyle = INK; x.lineWidth = lw;
+  const h = at(s);
+  x.beginPath();
+  for (let i = 0; i < LINE.pts.length && LINE.cum[i] <= s; i++) x.lineTo(sx(LINE.pts[i]), sy(LINE.pts[i]));
+  x.lineTo(sx(h), sy(h)); x.stroke();
+  x.fillStyle = INK;
+  for (const f of F) for (const d of f.dots) { const g = clamp((s - d[3]) / 25); if (s > d[3] && g) { x.beginPath(); x.arc(sx(d), sy(d), d[2] * lw * 1.35 * g, 0, 7); x.fill(); } }
+  // the pen: a gold dot, which at the end drops to become the dot of the question mark
+  const drop = ease((t - OUT - 1.0) / .5), q = [lerp(h[0], LINE.dot[0], drop), lerp(h[1], LINE.dot[1], drop)];
+  const r0 = lerp(26, 13, ease((t - .1) / .5)), land = clamp((t - OUT - 1.45) / .5), r = lerp(lerp(r0, 8, far), 27, drop) * (1 + .22 * Math.sin(Math.PI * land) * (1 - land));
+  x.fillStyle = GOLD; x.beginPath(); x.arc(sx(q), sy(q), r, 0, 7); x.fill();
+  // captions sit on a soft field so passing line never crosses the words
+  const grd = x.createLinearGradient(700, 0, 860, 0); grd.addColorStop(0, BG); grd.addColorStop(1, '#2233b800');
+  x.fillStyle = grd; x.fillRect(0, 0, 860, H);
+  caps.forEach(k => caption(t, k));
+}
+const ready = document.fonts.load('500 100px Alegreya').then(() => render(0));
+if (!navigator.webdriver) ready.then(() => { const s = performance.now(); (function f() { render(((performance.now() - s) / 1000) % 15); requestAnimationFrame(f); })(); });
+</script>
