@@ -1,0 +1,70 @@
+[
+ {
+  "id": "O1",
+  "claim": "base of seismicity (D95) is more than 1 km deeper under sedimentary cover (z25 >= 1 km) than under rock (z25 < 0.2 km)",
+  "measured": 3.3000000000000007,
+  "reference": 0.0,
+  "tol": 1.0,
+  "mode": "gt",
+  "kind": "proxy",
+  "comparator": "SCEDC catalog M>=2.2, quality A/B; D95 rock 14.3+-0.1 km, sediment 17.6+-0.1 km",
+  "se": 0.15147323562633508
+ },
+ {
+  "id": "O1b",
+  "claim": "across tiles, D95 increases with sediment thickness (Spearman rho > 0.25)",
+  "measured": 0.5823439082710902,
+  "reference": 0.0,
+  "tol": 0.25,
+  "mode": "gt",
+  "kind": "proxy",
+  "comparator": "18 tiles with >= 150 events; p = 0.011",
+  "n": 18,
+  "n_min": 15
+ },
+ {
+  "id": "O2",
+  "claim": "declustered b-value is lower by more than 0.05 over thick sediment (z25 >= 3 km) than over rock",
+  "measured": 0.14086681651094113,
+  "reference": 0.0,
+  "tol": 0.05,
+  "mode": "gt",
+  "kind": "proxy",
+  "comparator": "Gardner-Knopoff mainshocks M>=2.2: rock b=1.04+-0.03 (n=1063), sediment b=0.90+-0.05 (n=463)",
+  "se": 0.0577154849880965
+ },
+ {
+  "id": "O3",
+  "claim": "declustered b-value is lower by more than 0.05 below 12 km than above 8 km",
+  "measured": 0.13239701755932265,
+  "reference": 0.0,
+  "tol": 0.05,
+  "mode": "gt",
+  "kind": "proxy",
+  "comparator": "mainshocks M>=2.2: shallow b=1.04+-0.03 (n=1373), deep b=0.91+-0.03 (n=1018); cf. Mori & Abercrombie 1997",
+  "se": 0.04152378372486223
+ },
+ {
+  "id": "O4",
+  "claim": "where sediment is >= 2 km thick, the share of hypocentres inside it is under half the share expected for depths uniform down to D95",
+  "measured": 0.8372992841942348,
+  "reference": 0.5,
+  "tol": 0.0,
+  "mode": "lt",
+  "kind": "proxy",
+  "comparator": "observed share 0.177, uniform expectation 0.211; n=3061"
+ },
+ {
+  "id": "O5",
+  "claim": "M>=4 mainshocks nucleate in the lower half of the local seismogenic layer (median normalised depth > 0.5)",
+  "measured": 0.5349954414755593,
+  "reference": 0.5,
+  "tol": 0.0,
+  "mode": "gt",
+  "kind": "proxy",
+  "comparator": "n=46 mainshocks; bootstrap SE 0.086; cf. Sibson 1982",
+  "n": 46,
+  "n_min": 20,
+  "se": 0.08632640104751713
+ }
+]

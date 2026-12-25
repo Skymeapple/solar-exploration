@@ -1,0 +1,46 @@
+[
+ {
+  "id": "X1",
+  "claim": "tiles whose simulated column produces larger earthquakes have lower observed b-values (Spearman rho < -0.25)",
+  "measured": -0.23426212590299278,
+  "reference": 0.0,
+  "tol": -0.25,
+  "mode": "lt",
+  "kind": "sim_vs_obs",
+  "comparator": "18 tiles; p = 0.349",
+  "n": 18,
+  "n_min": 15
+ },
+ {
+  "id": "X2",
+  "claim": "no tile has recorded an earthquake more than 0.2 units above its simulated characteristic magnitude (largest excess: tile 403)",
+  "measured": -0.22323999999999966,
+  "reference": 0.0,
+  "tol": 0.2,
+  "mode": "lt",
+  "kind": "sim_vs_obs",
+  "comparator": "catalog maximum 1981-2025 against simulated full-layer rupture with length = width"
+ },
+ {
+  "id": "X3",
+  "claim": "simulated full ruptures nucleate at the same normalised depth in the seismogenic layer as observed M>=4 mainshocks",
+  "measured": 0.6610169491525423,
+  "reference": 0.5349954414755593,
+  "tol": 0.2,
+  "mode": "abs",
+  "kind": "sim_vs_obs",
+  "comparator": "observed median 0.53 +- 0.09 (O5)"
+ },
+ {
+  "id": "X4",
+  "claim": "partial ruptures per full rupture increase with the ratio of weakening-layer width to nucleation length (Spearman rho > 0.5)",
+  "measured": 0.6716662867864883,
+  "reference": 0.0,
+  "tol": 0.5,
+  "mode": "gt",
+  "kind": "sim_trend",
+  "comparator": "11 fine-resolution runs; p = 0.024; expectation from Cattania 2019",
+  "n": 11,
+  "n_min": 8
+ }
+]

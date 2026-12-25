@@ -1,0 +1,32 @@
+[
+ {
+  "id": "Q1",
+  "claim": "QDYN Tse & Rice benchmark: same number of earthquakes in 500 yr as the frozen reference",
+  "measured": 5.0,
+  "reference": 5.0,
+  "tol": 0.5,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "frozen results shipped with QDYN (commit 5ba3c6b)"
+ },
+ {
+  "id": "Q2",
+  "claim": "QDYN Tse & Rice benchmark: largest event-time difference, as a fraction of the mean recurrence interval",
+  "measured": 5.587757997085908e-08,
+  "reference": 0.0,
+  "tol": 0.01,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "frozen results shipped with QDYN (commit 5ba3c6b)"
+ },
+ {
+  "id": "Q3",
+  "claim": "QDYN Tse & Rice benchmark: largest difference in log10 peak slip rate",
+  "measured": 4.9715162500629795e-06,
+  "reference": 0.0,
+  "tol": 0.05,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "frozen results shipped with QDYN (commit 5ba3c6b)"
+ }
+]

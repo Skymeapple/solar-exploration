@@ -1,0 +1,129 @@
+[
+ {
+  "id": "S1",
+  "claim": "[iteration 1] recurrence interval scales linearly with rupture width (exponent of T against W)",
+  "measured": 0.5955950070617915,
+  "reference": 1.0,
+  "tol": 0.2,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "constant stress drop: T = (pi/2) dtau W / (mu V_pl), exponent 1"
+ },
+ {
+  "id": "S2",
+  "claim": "[iteration 1] recurrence interval scales inversely with shear modulus (exponent of T against mu)",
+  "measured": -0.4395425555350348,
+  "reference": -1.0,
+  "tol": 0.15,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "constant stress drop: exponent -1"
+ },
+ {
+  "id": "S3",
+  "claim": "[iteration 1] seismic moment per event does not depend on shear modulus (exponent of mu*potency against mu)",
+  "measured": 0.42941990039309264,
+  "reference": 0.0,
+  "tol": 0.1,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "constant stress drop: M0 ~ dtau W^2 L, exponent 0"
+ },
+ {
+  "id": "S5",
+  "claim": "[iteration 1] peak slip per event equals loading rate x recurrence interval in every run (worst run: Z_z8)",
+  "measured": 0.8505736051695123,
+  "reference": 1.0,
+  "tol": 0.05,
+  "mode": "rel",
+  "kind": "residual",
+  "comparator": "fully seismic slip budget, D = V_pl T"
+ },
+ {
+  "id": "S4",
+  "claim": "every run without cover obeys the crack relation between slip, width, modulus and stress drop (worst run: W_d12)",
+  "measured": 0.9289258935073412,
+  "reference": 1.0,
+  "tol": 0.15,
+  "mode": "rel",
+  "kind": "residual",
+  "comparator": "D = (pi/2) dtau W / mu, antiplane surface-breaking crack; covered runs are checked by C8 instead"
+ },
+ {
+  "id": "S5b",
+  "claim": "seismic coupling (peak coseismic slip over loading x interval) never exceeds 1",
+  "measured": 1.0050191963840003,
+  "reference": 1.0,
+  "tol": 0.02,
+  "mode": "lt",
+  "kind": "residual",
+  "comparator": "slip budget: coseismic slip cannot exceed the loading",
+  "mode_note": "measured must be below 1.02"
+ },
+ {
+  "id": "S6",
+  "claim": "magnitude grows with seismogenic depth: Mw change per doubling of rupture width",
+  "measured": 0.5806177977085346,
+  "reference": 0.6020599913279624,
+  "tol": 0.1,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "M0 ~ dtau W^3 for equidimensional rupture and constant stress drop: 0.60 per doubling"
+ },
+ {
+  "id": "S7",
+  "claim": "[iteration 2, same runs that suggested it] recurrence interval scales as the square root of rupture width",
+  "measured": 0.5955950070617915,
+  "reference": 0.5,
+  "tol": 0.15,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "fracture-energy balance: T ~ sqrt(G_c W / mu) / V_pl"
+ },
+ {
+  "id": "S8",
+  "claim": "[iteration 2, same runs that suggested it] recurrence interval scales as the inverse square root of shear modulus",
+  "measured": -0.4395425555350348,
+  "reference": -0.5,
+  "tol": 0.15,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "fracture-energy balance"
+ },
+ {
+  "id": "S9",
+  "claim": "[iteration 2, fresh runs] recurrence interval scales as the square root of the slip-weakening distance Dc",
+  "measured": 0.49690464656161587,
+  "reference": 0.5,
+  "tol": 0.15,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "fracture-energy balance, G_c ~ b sigma Dc; 5 clean runs",
+  "n": 5,
+  "n_min": 3
+ },
+ {
+  "id": "S10",
+  "claim": "[iteration 2, fresh runs] recurrence interval scales as the square root of effective normal stress",
+  "measured": 0.46497323469695095,
+  "reference": 0.5,
+  "tol": 0.15,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "fracture-energy balance, G_c ~ b sigma Dc; 4 clean runs",
+  "n": 4,
+  "n_min": 3
+ },
+ {
+  "id": "S11",
+  "claim": "[iteration 2, fresh runs] stress drop scales as the square root of Dc",
+  "measured": 0.32784609053829794,
+  "reference": 0.5,
+  "tol": 0.15,
+  "mode": "abs",
+  "kind": "residual",
+  "comparator": "fracture-energy balance: dtau ~ sqrt(mu G_c / W)",
+  "n": 5,
+  "n_min": 3
+ }
+]
