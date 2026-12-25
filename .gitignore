@@ -7,3 +7,4 @@ dist/
 
 .lake/
 results/mission_porkchop.csv
+.jepa_cache/

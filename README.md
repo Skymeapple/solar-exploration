@@ -37,3 +37,12 @@ cd proofs && lake exe cache get && lake build
 | `data/ref/` | reference data; regenerate with `tools/fetch_*.py` and `tools/gen_cantera_ref.py` |
 | `tools/mutation_test.py` | plants physics bugs and requires the checks to catch them |
 | `tools/plots.py` | figures in `docs/` |
+
+## JEPA validation
+
+A program that examines JEPA world models against orbital physics and flown trajectories, checks its own
+checks with planted faults, and upgrades the model only on confirmed evidence: **[docs/JEPA.md](docs/JEPA.md)**.
+
+```bash
+python3 -m jepa verify
+```
