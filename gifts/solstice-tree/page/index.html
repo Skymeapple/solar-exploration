@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Solstice Tree</title>
+<meta name="claude:search" content="An interactive 3D Christmas gift. A crimson enamel bauble opens into a clockwork solar system, whose orbits rise into a Christmas tree with the Sun as its star. Tap to open it with music, drag to turn it, and pick any date to set the planets where they stood that day. Includes a 15 second film. Like a music box, an orrery and a digital Christmas card in one.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#071c26;--deep:#04121b;--ink:#f3f0ea;--soft:#b9c9cf;--red:#c4141c;--gold:#e9b872}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(30px,4vw,42px)}p{margin:0;max-width:62ch}
+#stage{position:relative;height:max(560px,min(100vh,980px));background:linear-gradient(#0a2a36,#071c26 55%,#0b1f2c)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}canvas:active{cursor:grabbing}
+.top{position:absolute;inset:clamp(20px,4vw,48px) clamp(16px,5vw,64px) auto;pointer-events:none;display:grid;gap:8px}
+.top p{color:var(--soft);max-width:34ch}
+.bar{position:absolute;inset:auto 16px clamp(16px,3vw,32px);display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:end;pointer-events:none}
+.bar>*{pointer-events:auto}
+button,input{font:600 16px/1 Figtree,system-ui,sans-serif;min-height:48px;border-radius:24px;border:1px solid transparent;padding:0 22px;color:var(--ink)}
+button{background:var(--red);cursor:pointer}button:hover{background:#d9222a}button.quiet{background:#0d2f3d;border-color:#36606f}button.quiet:hover{background:#154355}
+label{display:grid;gap:4px;font-size:14px;text-align:center;text-shadow:0 1px 6px #04121b}input{background:#0d2f3d;border-color:#36606f}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#say{flex:0 0 100%;max-width:none;text-align:center;margin-inline:auto;font-size:15px;min-height:1.6em;text-shadow:0 1px 6px #04121b}
+section{padding:clamp(40px,6vw,80px) max(5vw,16px)}section>*{max-width:1160px;margin-inline:auto}
+.film{background:var(--deep)}.film h2{margin-bottom:20px}video{width:100%;display:block;border-radius:6px;background:#000;aspect-ratio:16/9}
+.how{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(28px,5vw,72px);align-items:center;background:#5a0b12}
+.how div{display:grid;gap:16px;margin:0}.how p{color:#f4dcd6}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:7px}li{height:30px;border-radius:15px;margin-inline:auto;display:grid;place-items:center;background:#0c4a2b;border-bottom:2px solid var(--gold);font-weight:500;font-size:15px}
+li:first-child{background:var(--gold);color:#2b1503;border:0}
+@media(max-width:760px){.how{grid-template-columns:minmax(0,1fr)}.top p{font-size:15px}}
+</style>
+</head>
+<body>
+<main>
+<div id="stage">
+  <canvas id="c" role="img" aria-label="A crimson and gold Christmas bauble that opens into a solar system and rises into a Christmas tree"></canvas>
+  <div class="top"><h1>The Solstice Tree</h1><p>A bauble with the solar system folded inside. Open it, then drag to turn it.</p></div>
+  <div class="bar">
+    <p id="say" aria-live="polite">Unwrapping…</p>
+    <button id="open" disabled>Open the gift</button>
+    <label for="date">Set the planets to a date<input type="date" id="date" min="1800-01-01" max="2050-12-31" value="2026-12-25"></label>
+    <button id="sound" class="quiet" aria-pressed="true">Music on</button>
+  </div>
+</div>
+<section class="film"><h2>The film, in fifteen seconds</h2><video controls playsinline preload="metadata" poster="poster.jpg" src="film.mp4"></video></section>
+<section class="how">
+  <div><h2>Every orbit becomes a branch</h2>
+  <p>An orrery carries its planets on nested tubes, one inside another. Here the tubes also telescope. Neptune’s wide ring lifts least and Mercury’s small one climbs almost to the top, so a flat solar system rises into the shape of a tree and the Sun arrives as its star.</p>
+  <p>The planets stop at their true directions from the Sun. On Christmas Day 2026, seven of the eight stand on the same side of it, so they gather on one face of the tree. Orbit sizes are evenly spaced, not to scale.</p>
+  <p>Inside the petals are eight constellations of the northern winter sky: Orion, Taurus, Gemini, Auriga, Perseus, Cassiopeia, Ursa Major and Canis Major.</p></div>
+  <ol id="tree"></ol>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="ephemeris.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
