@@ -1,0 +1,7 @@
+{
+  "name": "a-slower-swing",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@fontsource/spectral": "5.3.1", "three": "0.188.0" },
+  "peerDependencies": { "playwright": "*" }
+}
