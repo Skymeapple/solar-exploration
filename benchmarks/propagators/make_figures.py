@@ -183,3 +183,48 @@ ax.grid(True, which="both", color=GRID, linewidth=0.6)
 ax.set_title("TMI finite-burn loss, 2028 cargo C3", loc="left", color=TEXT, fontsize=11)
 fig.tight_layout(); fig.savefig(os.path.join(R, "fig9_mass_budget.png")); plt.close(fig)
 print("ok t8/t9")
+
+# ---- Test 10: ISRU energy and sunlight ----
+import datetime as _dt
+t10 = json.load(open(os.path.join(R, "t10.json")))
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), dpi=200, gridspec_kw={"width_ratios": [1, 1.35]})
+ax = axes[0]
+srcs = list(t10["specific_energy"])
+short = ["ice-rich (90%)", "icy regolith (30%)", "hydrated (8%, 300 °C)"]
+comps = list(t10["specific_energy"][srcs[0]]["breakdown_kWh_per_t"])
+cnames = ["electrolysis", "CO₂ intake", "digging", "water heating", "liquefaction", "auxiliaries"]
+cols = [SERIES[0], SERIES[1], SERIES[3], SERIES[4], SERIES[2], "#9aa0a6"]
+for j, s in enumerate(srcs):
+    left = 0
+    for k, c in enumerate(comps):
+        v = t10["specific_energy"][s]["breakdown_kWh_per_t"][c]
+        ax.barh(j, v, left=left, color=cols[k], height=0.55, edgecolor="white", linewidth=0.8,
+                label=cnames[k] if j == 0 else None)
+        left += v
+    ax.text(left + 80, j, f"{left:,.0f}", va="center", color=TEXT, fontsize=9)
+ax.axvline(t10["thermodynamic_floor_kWh_per_t"], color=TEXT2, linestyle=(0, (4, 3)), linewidth=1)
+ax.text(t10["thermodynamic_floor_kWh_per_t"] + 60, -0.42, "thermodynamic floor (ΔG)", color=TEXT2, fontsize=8)
+ax.set_yticks(range(len(srcs))); ax.set_yticklabels(short); ax.invert_yaxis()
+ax.set_xlim(0, 8600); ax.set_xlabel("electric energy per tonne of propellant (kWh)")
+ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+ax.legend(frameon=False, fontsize=7.5, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.17))
+ax.set_title("ISRU energy by water source", loc="left", color=TEXT, fontsize=11)
+ax = axes[1]
+d0 = _dt.date(2029, 1, 1)
+dts = [d0 + _dt.timedelta(days=i) for i in range(len(t10["daily_TOA_2029_2035"]["0"]))]
+for k, lat in enumerate(("0", "20", "40")):
+    ax.plot(dts, t10["daily_TOA_2029_2035"][lat], color=SERIES[k], linewidth=1.6)
+    ax.text(dts[-1] + _dt.timedelta(days=25), t10["daily_TOA_2029_2035"][lat][-1], f"{lat}°N", color=TEXT, va="center", fontsize=9)
+seen = set()
+for p in t10["periods"]:
+    if p["arrive"] in seen:
+        continue
+    seen.add(p["arrive"])
+    a, b = (_dt.date.fromisoformat(p[x]) for x in ("arrive", "depart"))
+    ax.axvspan(a, b, color="#f0f0f0", zorder=0)
+    ax.text(a + (b - a) / 2, 0.25, f"produce\n{p['prop_t']:.0f} t", ha="center", color=TEXT2, fontsize=8)
+ax.set_ylim(0, 6.2); ax.set_ylabel("sunlight on flat ground, top of atmosphere\n(kWh/m² per sol)")
+ax.grid(True, axis="y", color=GRID, linewidth=0.8)
+ax.set_title("Daily sunlight on Mars, with production periods", loc="left", color=TEXT, fontsize=11)
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig10_isru.png")); plt.close(fig)
+print("ok t10")
