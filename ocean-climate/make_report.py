@@ -336,19 +336,20 @@ if exps:
         a.set(title=ttl, xlabel="Model year", ylabel=unit)
         if branch_year:
             a.axvline(branch_year, color=MUTED, lw=0.8, ls=":")
-    ax[0, 0].legend(fontsize=8, ncol=2, loc="lower center")
-    fig.tight_layout()
+    h, l = ax[0, 0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.legend(h, l, loc="lower center", ncol=len(l), fontsize=8.5, frameon=False)
     save(fig, "fig4_experiment_timeseries.png")
 
     panels = ["ctrl"] + exps
-    fig, ax = plt.subplots(2, 3, figsize=(13, 6.6), sharex=True, sharey=True)
+    fig, ax = plt.subplots(2, 3, figsize=(13, 7), sharex=True, sharey=True, gridspec_kw={"hspace": 0.3})
     lev = np.arange(-24, 24.1, 2)
     for a, k in zip(ax.ravel(), panels):
         r = runs[k]
         y0, y1 = (S["experiments"][k]["window"] if k != "ctrl" else win_last(ctrl))
         cs = a.contourf(r.g.yu, r.g.zw, r.residual_moc(y0, y1), levels=lev, cmap="RdBu_r", extend="both")
         a.contour(r.g.yu, r.g.zw, r.residual_moc(y0, y1), levels=[-16, -8, -4, 4, 8, 16], colors=INK, linewidths=0.5)
-        a.set_title(f"{LABEL[k]} (years {y0}–{y1})")
+        a.set_title(f"{LABEL[k]}\n(years {y0}–{y1})", fontsize=10)
         a.grid(False)
     for a in ax.ravel()[len(panels):]:
         a.axis("off")
@@ -366,7 +367,6 @@ if exps:
         a.plot(runs[k].g.yu, ohts[k]["total"], color=COL[k], label=LABEL[k], lw=1.8)
     a.axhline(0, color=MUTED, lw=0.8)
     a.set(title="Northward ocean heat transport", xlabel="Latitude (°N)", ylabel="PW")
-    a.legend(fontsize=8)
     a = ax[1]
     for k in exps:
         z = S["experiments"][k].get("zonal_sst_change")
@@ -374,8 +374,9 @@ if exps:
             a.plot(z["lat"], z["dT"], color=COL[k], label=LABEL[k], lw=1.8)
     a.axhline(0, color=MUTED, lw=0.8)
     a.set(title="Zonal-mean SST change relative to the control", xlabel="Latitude (°N)", ylabel="K")
-    a.legend(fontsize=8)
-    fig.tight_layout()
+    h, l = ax[0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
+    fig.legend(h, l, loc="lower center", ncol=len(l), fontsize=8.5, frameon=False)
     save(fig, "fig6_heat_transport_sst.png")
 
 # =============================================================================
