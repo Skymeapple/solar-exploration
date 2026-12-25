@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The ship no one stopped</title>
+<meta name="claude:search" content="A 50-minute history lesson for ages 10 to 14 about the Swedish warship Vasa, 1628, and why people stay silent about danger. It has a 15-second paper-theatre film with a pause for a class vote, a ship stability simulator to tip or save the ship, a foil boat activity, a role-play inquest with six cards, and an exit ticket. Bright yellow, teal and red toy-theatre look. Also a lesson plan or classroom activity.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze+Gotisch:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10201f);--ink:light-dark(#1f1613,#f4efe2);--sun:light-dark(#f6c445,#3b2c08);--red:#b3241b;--hot:light-dark(#b3241b,#ff9c8a);--rule:light-dark(#1f161333,#f4efe240)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.5 "Alegreya Sans",Candara,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4.5vw,64px) max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}
+h1,h2,h3{font-family:"Grenze Gotisch","Alegreya Sans",serif;font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(32px,4.5vw,42px);margin-bottom:12px}h3{font-size:26px}
+p{max-width:66ch;margin:8px 0 14px}.band>p{max-width:1160px}.band>p>span{display:block;max-width:66ch}
+.sun{background:var(--sun);padding-top:clamp(20px,3vw,36px)}
+video{display:block;width:100%;aspect-ratio:16/9;background:#c22b20;margin-top:18px}
+button{font:700 17px "Alegreya Sans",sans-serif;min-height:46px;padding:8px 18px;border:0;background:#b3241b;color:#fff;cursor:pointer}
+button.alt{background:#1f1613;color:#fff6df}:focus-visible{outline:3px solid #1f6fa8;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.sea{background:#0b4a55;color:#fff;color-scheme:dark}
+.lab{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start;margin-top:18px}
+.lab svg{display:block;width:100%;background:#f6c445}
+.ctl label{display:block;padding:9px 0}.ctl .top{display:flex;justify-content:space-between;gap:12px}.ctl output{font-weight:700;color:#ffdf85}
+input[type=range]{width:100%;height:30px;accent-color:#f6c445;font-size:16px;margin:0}
+.ctl .chk{display:flex;gap:12px;align-items:center;min-height:44px}input[type=checkbox]{width:24px;height:24px;accent-color:#f6c445;flex:none}
+#say{background:#fff6df;color:#1f1613;padding:14px 16px;margin:14px 0 0;min-height:112px;max-width:none}#say b{display:block;font:600 26px/1.1 "Grenze Gotisch",serif;margin-bottom:4px}
+.fine{font-size:15px;opacity:.88}
+.plan{list-style:none;padding:0;margin-top:22px;margin-bottom:0}
+.plan li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 28px;border-top:2px solid var(--rule);padding:22px 0}
+.plan .t{font:600 40px/1 "Grenze Gotisch",serif;color:var(--hot)}.plan .t small{display:block;font:500 15px "Alegreya Sans",sans-serif;color:var(--ink);margin-top:4px}
+.plan ul,.two ul{margin:8px 0;padding-left:20px}.plan ul li{display:list-item;border:0;padding:3px 0}
+.ask{font-weight:700;color:var(--hot)}
+.bar{display:flex;height:16px;gap:3px;margin-top:20px}.bar i{background:#b3241b}.bar i:nth-child(2){background:#17808a}.bar i:nth-child(3){background:#f2b632}.bar i:nth-child(4){background:#2f6f63}.bar i:nth-child(5){background:#1f6fa8}
+.red{background:var(--red);color:#fff}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px}
+.card{background:#fff6df;color:#1f1613;padding:18px 18px 14px;border-top:12px solid #f2b632}.card p{margin:8px 0}.card h3+p{margin-top:2px;font-size:15px}
+.card strong{color:#8d1a16}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 48px}.two h3{margin-bottom:6px}
+.speak{background:#f2b632;color:#1f1613;font:600 clamp(26px,3.4vw,36px)/1.25 "Grenze Gotisch",serif;padding:20px 24px;margin:12px 0;max-width:none}
+a{color:inherit}
+@media(max-width:860px){.lab{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.cards,.two{grid-template-columns:minmax(0,1fr)}.plan li{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header class="band sun">
+<h1>The ship no one stopped</h1>
+<p><span>In 1628 Sweden’s grandest warship failed her safety test, sailed anyway, and sank after 1,300 metres. This lesson asks students why, and lets them practise the sentence that was missing. Ages 10 to 14, 50 minutes.</span></p>
+<video id="film" src="vasa-demo.mp4" poster="poster.jpg" controls playsinline preload="metadata" aria-label="15-second paper-theatre film. Thirty men run across the deck of a warship in Stockholm in 1628; she almost tips over and the admiral stops the test. Nobody stops the ship. Gusts push her over and she sinks after 1,300 metres. Then a class builds a foil boat, and one raised hand says: Wait, she’s top-heavy. The film has music and no speech."></video>
+<div class="row"><button id="vote">Play and pause for the vote</button><button id="rest" class="alt">Show what happened</button><span class="fine">The first button stops at the moment the admiral ends the test.</span></div>
+</header>
+
+<section class="band sea">
+<h2>Would you have let her sail?</h2>
+<p><span>You have the ship as built. Run the deck test, send the wind, then change her until she survives. The wall is cut away, and you are looking from the bow.</span></p>
+<div class="lab"><svg id="ship" viewBox="-330 -400 660 530" role="img" aria-label="Cutaway of Vasa floating, leaning as the wind blows"></svg>
+<div class="ctl">
+<label for="wind"><span class="top">Gust <output id="windO"></output></span><input type="range" id="wind" min="4" max="24" value="9"></label>
+<label for="ballast"><span class="top">Stone ballast in the hold <output id="ballastO"></output></span><input type="range" id="ballast" min="60" max="260" step="20" value="120"></label>
+<label for="beam"><span class="top">Width of the hull <output id="beamO"></output></span><input type="range" id="beam" min="11.7" max="13.2" step="0.1" value="11.7"></label>
+<label class="chk" for="ports"><input type="checkbox" id="ports" checked> Lower gunports open, ready to salute</label>
+<label class="chk" for="guns"><input type="checkbox" id="guns" checked> Upper row of heavy guns on board</label>
+<div class="row"><button id="test">Run the deck test</button><button id="gust">Send the gust</button><button id="reset" class="alt">As built, 1628</button></div>
+<p id="say" role="status"></p>
+</div></div>
+<p class="fine"><span>A simplified teaching model. Size, weight and draught are Vasa’s published figures; her stability margin, ballast and gunport height are approximate values chosen so that the ship as built floods in a light gust.</span></p>
+</section>
+
+<main class="band">
+<h2>The lesson, minute by minute</h2>
+<p><span>By the end, students can explain why Vasa sank, use testimony to argue who could have prevented it, and voice a concern clearly to someone with more power.</span></p>
+<div class="bar" aria-hidden="true"><i style="flex:5"></i><i style="flex:15"></i><i style="flex:15"></i><i style="flex:10"></i><i style="flex:5"></i></div>
+<ol class="plan">
+<li><div class="t">5 min<small>Vote</small></div><div><h3>Stop the film at the test</h3><p>Play the first five seconds, then pause. Students move to one side of the room for “sail” or the other for “stop”. Ask two people on each side for a reason, then play the rest.</p><p class="ask">Who on that ship knew what you know now?</p></div></li>
+<li><div class="t">15 min<small>Build</small></div><div><h3>Launch under orders</h3><p>Groups of four to six shape a foil hull, lay a card deck across it and load 12 coins. The king’s order: at least eight coins go on the deck.</p>
+<ul><li>Before launch, quietly hand one student per group the inspector card: “You may stop the launch. Nobody else knows this.”</li><li>Hurry everyone: “The king is waiting. One minute.”</li><li>Launch, then rock each boat with three light taps on the rim.</li><li>Now let groups move the coins low and test again.</li></ul>
+<p class="ask">Hands up if you had a doubt. Keep it up if you said it aloud.</p><p>Give the silence a moment: the class has just felt what the crew may have felt. Praise anyone who spoke, and don’t name anyone who didn’t.</p></div></li>
+<li><div class="t">15 min<small>Investigate</small></div><div><h3>Reopen the inquest</h3><p>Each group of six takes the role cards below (in smaller groups, double up or drop de Groote). Everyone has one minute to testify and answer their question. The group then shares ten coins of responsibility among the six and defends its split.</p><p class="ask">Is knowing and staying quiet different from not knowing?</p></div></li>
+<li><div class="t">10 min<small>Rewind</small></div><div><h3>Go back to the test and speak</h3><p>Pairs replay the moment after the third run. One is the admiral, in a hurry. The other must stop the ship with this frame, then they swap.</p><p class="speak">I can see … &nbsp; I’m worried that … &nbsp; Please stop until …</p><p>Then practise the other half: the admiral’s best reply is “Thank you. Show me.”</p></div></li>
+<li><div class="t">5 min<small>Exit</small></div><div><h3>One ticket out of the door</h3><ul><li>Vasa sank because …</li><li>The person who could most easily have stopped her was … because …</li><li>Something that would make it easier for me to speak up is …</li></ul></div></li>
+</ol>
+</main>
+
+<section class="band red">
+<h2>Six witnesses for the inquest</h2>
+<p><span>What each one knows comes from the historical record. What weighs on them is our suggestion for the role-play.</span></p>
+<div class="cards" id="cards"></div>
+</section>
+
+<section class="band sun"><div class="two">
+<div><h3>Have ready</h3><ul><li>For each group: a 30 cm square of foil, a 6 × 12 cm piece of card, 12 equal coins and a tub of water</li><li>One inspector card per group and one set of role cards</li><li>Towels, and the film cued up</li></ul><p>Try a boat yourself first. If eight coins don’t make it wobble, use a narrower hull or stack them.</p></div>
+<div><h3>What good work looks like</h3><ul><li><b>Cause:</b> says that weight sat too high for the narrow hull, and that open gunports let the water in</li><li><b>Evidence:</b> backs a judgement with testimony from at least two witnesses</li><li><b>Voice:</b> names what they see, the risk and a clear request</li></ul></div>
+<div><h3>Adjust it</h3><ul><li><b>More support:</b> give the sentence frame at the start, and use three witnesses: Fleming, Hansson and Jacobsson</li><li><b>More stretch:</b> compare Vasa with the space shuttle Challenger in 1986, where engineers did object before launch. What else does a warning need?</li><li><b>No water:</b> use the simulator above in place of the tubs</li></ul></div>
+<div><h3>What stopping could have bought</h3><p>Vasa’s sister ship, Äpplet, was built about a metre wider and was completed in 1629. The ships that followed Vasa were much more successful. Set the hull to 12.7 metres in the simulator to see why.</p></div>
+<div><h3>Handle with care</h3><p>About 30 people reportedly died. Keep the boats playful but the inquest respectful. Some students may have been ignored when they spoke up: say plainly that listening is the job of the person in charge.</p></div>
+<div><h3>Where the facts come from</h3><p>Dates, figures and testimony follow Wikipedia’s featured article <a href="https://en.wikipedia.org/wiki/Vasa_(ship)">Vasa (ship)</a>, which cites the Vasa Museum’s research. The inquest found no one guilty. The king’s letters urged haste, but no record here shows that he was told of the failed test.</p></div>
+</div></section>
+<script src="ship.js"></script>
+<script src="roles.js"></script>
+<script>{
+const $ = i => document.getElementById(i), film = $('film');
+let stopAt = 0;
+film.ontimeupdate = () => { if (stopAt && film.currentTime >= stopAt) { film.pause(); stopAt = 0; } };
+$('vote').onclick = () => { film.currentTime = 0; stopAt = 4.7; film.play().catch(() => {}); };
+$('rest').onclick = () => { stopAt = 0; if (film.currentTime < 4.5 || film.ended) film.currentTime = 4.7; film.play().catch(() => {}); };
+$('cards').innerHTML = ROLES.map(r => `<article class="card"><h3>${r.who}</h3><p>${r.job}</p><p><strong>You know:</strong> ${r.know}</p><p><strong>What weighs on you:</strong> ${r.weigh}</p><p><strong>Answer this:</strong> ${r.ask}</p></article>`).join('');
+
+const ids = ['wind', 'ballast', 'beam', 'ports', 'guns'], BUILT = { wind: 9, ballast: 120, beam: 11.7, ports: true, guns: true };
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, deg = 180 / Math.PI;
+const read = () => ({ wind: +$('wind').value, ballast: +$('ballast').value, beam: +$('beam').value, ports: $('ports').checked, guns: $('guns').checked });
+// Stability: GM = KB + BM - KG, with BM growing as the cube of the beam.
+function model(o) {
+  const k = o.beam / 11.7, gone = o.guns ? 0 : 29, D = 1210 + (o.ballast - 120) - gone, dip = (D - 1210) / (440 * k);
+  const KG = (1210 * 5.6 + (o.ballast - 120) * 1 - gone * 8.6) / D, GM = 2.7 + dip / 2 + 3.1 * k ** 3 * 1210 / D - KG;
+  const lean = m => GM <= 0 ? 90 : Math.asin(Math.min(1, m / (D * GM))) * deg;
+  return { dip, wind: lean(.8 * o.wind ** 2), test: lean(45), limit: o.ports ? Math.atan(Math.max(.05, 1.2 - dip) / (5.6 * k)) * deg : 28 };
+}
+let raf = 0, last = {};
+function paint(a = {}) {
+  const o = read(), m = model(o); last = a;
+  const { heel = 0, down = 0, crew = null, blow = 0, flood = null, ph = 0 } = a, y = m.dip * 20 + down;
+  let s = Vasa.waves(-330, 330, -12, 9, 60, ph * 20, '#2b97a0', 130);
+  s += `<g transform="translate(0 ${Vasa.n(y)})">${Vasa.ship({ heel, crew, flood, belly: blow, beam: o.beam / 11.7, lowerOpen: o.ports, upperGuns: o.guns, ballast: o.ballast, sail: crew ? 0 : 1, id: 's' })}</g>`;
+  s += Vasa.waves(-330, 330, 0, 9, 80, -ph * 26, Vasa.C.sea, 130, .5) + Vasa.waves(-330, 330, 92, 10, 100, ph * 30, Vasa.C.deepSea, 130, .8);
+  if (blow) for (let i = 0; i < 4; i++) s += `<path d="M${Vasa.n(((ph * 420 + i * 210) % 1000) - 480)} ${-300 + i * 62}q60 ${i % 2 ? -12 : 12} 130 0q16 -8 9 -17q-8 -6 -12 2" fill="none" stroke="#fff6df" stroke-width="5" stroke-linecap="round" opacity="${Vasa.n(blow)}"/>`;
+  $('ship').innerHTML = s;
+}
+const say = (h, p) => { $('say').innerHTML = `<b>${h}</b>${p}`; };
+function run(len, frame, done) { cancelAnimationFrame(raf); if (still) { paint(frame(len)); return done(); } const t0 = performance.now(); (function f(now) { const t = Math.min(len, Math.max(0, now - t0) / 1000); paint(frame(t)); if (t < len) raf = requestAnimationFrame(f); else done(); })(t0); }
+const ez = v => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
+function labels() { const o = read(); $('windO').textContent = o.wind + ' knots'; $('ballastO').textContent = o.ballast + ' tonnes'; $('beamO').textContent = o.beam.toFixed(1) + ' m'; }
+function idle() { cancelAnimationFrame(raf); labels(); paint(); say('She floats, for now', 'Run the deck test before you trust her.'); }
+$('test').onclick = () => { const m = model(read()), A = Math.min(m.test, 24), bad = m.test > 8; say('Thirty men are running', 'Watch how far she leans.');
+  run(4.4, t => { const k = Math.min(3, Math.floor(t / 1.2)), u = ez((t - k * 1.2) / 1), p = k > 2 ? 1 : (k % 2 ? 1 - 2 * u : -1 + 2 * u), h = k > 2 ? Math.exp(-(t - 3.6) * 2) : (k % 2 ? 1 - 2 * ez((t - k * 1.2 - .15)) : -1 + 2 * ez(t - k * 1.2 - .15));
+    return { ph: t, heel: h * A * (.4 + .2 * Math.min(3, k + 1)), crew: Array.from({ length: 30 }, (_, i) => ({ x: p * 40 + (i % 10 - 4.5) * 9.6 + i % 3 * 3, run: k > 2 ? 1 : t * 20, dir: k === 1 ? -1 : 1 })) }; },
+  () => say(bad ? 'Stop the test!' : 'She stays steady', bad ? `She leans about ${Math.round(m.test)}°. Do you stop the ship, or only the test?` : `She leans only about ${Math.max(1, Math.round(m.test))}°. That is a ship you can argue for.`)); };
+$('gust').onclick = () => { const o = read(), m = model(o), lost = m.wind >= m.limit, H = Math.min(m.wind, m.limit + 4); say('Here comes the wind', 'It blows from her starboard side.');
+  run(lost ? 5 : 3.6, t => { const g = ez(t / 1.2); if (!lost) return { ph: t, blow: g * (1 - ez((t - 2) / 1.4)), heel: H * g * (1 - ez((t - 2) / 1.4)) };
+    const f = ez((t - 1.2) / 1.4), z = ez((t - 2) / 3); return { ph: t, blow: g * (1 - z), heel: H * g + z * 42, down: z * 190, flood: t > 1.2 ? 8 - f * 130 : null }; },
+  () => lost ? say('Lost', (o.ports ? `At about ${Math.round(m.limit)}° the open gunports go under and the sea pours in.` : 'Even with the ports shut, she rolls too far to come back.') + ' What would you change, and who would you have to tell?')
+    : say('She comes back up', `She leans about ${Math.round(m.wind)}° and rights herself.` + (o.wind < 16 ? ' Now try a stronger gust.' : ' You have built a safer ship.'))); };
+const put = v => ids.forEach(i => { const e = $(i); if (e.type === 'checkbox') e.checked = v[i]; else e.value = v[i]; });
+$('reset').onclick = () => { put(BUILT); idle(); };
+ids.forEach(i => $(i).addEventListener('input', idle));
+window.claude?.hot?.snapshot(() => read());
+const start = d => { if (d && d.beam) put(d); idle(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);
+}</script>
+</body></html>

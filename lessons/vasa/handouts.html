@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Vasa lesson handouts</title>
+<style>@font-face{font-family:GG;src:url(video/fonts/gg.ttf)}@font-face{font-family:AS;src:url(video/fonts/as.ttf)}
+@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;font:11.5pt/1.35 AS;color:#1f1613}
+h1,h2{font-family:GG;font-weight:400;margin:0;line-height:1.05}h1{font-size:22pt;margin-bottom:4mm}h2{font-size:19pt}p{margin:2mm 0}
+.pg{height:276mm;break-after:page;overflow:hidden}.pg:last-child{break-after:auto}
+.g{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:84mm;gap:0}.c{border:.3mm dashed #888;padding:6mm;border-top:4mm solid #c22b20}
+.job{font-size:10.5pt;margin-top:0}b{color:#8d1a16;font-weight:400}
+.h{grid-auto-rows:62mm}.sp{border:.3mm dashed #888;padding:6mm;background:#fdf0c4}.sp h2{font-size:16pt;margin-bottom:3mm}
+.t{border:.3mm dashed #888;padding:5mm 6mm;height:132mm}.l{border-bottom:.3mm solid #666;height:9.5mm}</style>
+<div class="pg"><h1>Witness cards: one set per group, cut along the dashes</h1><div class="g" id="r"></div></div>
+<div class="pg"><h1>Inspector and speaking-up cards</h1><div class="g h" id="s"></div></div>
+<div class="pg" id="t"></div>
+<script src="roles.js"></script><script>
+r.innerHTML=ROLES.map(x=>`<div class="c"><h2>${x.who}</h2><p class="job">${x.job}</p><p><b>You know:</b> ${x.know}</p><p><b>What weighs on you:</b> ${x.weigh}</p><p><b>Answer this:</b> ${x.ask}</p></div>`).join('');
+const I='<div class="sp"><h2>Inspector: keep this secret</h2><p>If you think the boat will tip, you may stop the launch.</p><p>Nobody else in your group knows you have this power. What you do with it is up to you.</p></div>',P='<div class="sp" style="background:#fff"><h2>How to stop a ship</h2><p>I can see …</p><p>I’m worried that …</p><p>Please stop until …</p><p><b>If someone says this to you:</b> “Thank you. Show me.”</p></div>';
+s.innerHTML=(I+P).repeat(4);
+const L='<div class="l"></div>',T=`<div class="t"><h2>Exit ticket: the ship no one stopped</h2><p>Name</p>${L}<p>Vasa sank because …</p>${L+L}<p>The person who could most easily have stopped her was … because …</p>${L+L}<p>Something that would make it easier for me to speak up is …</p>${L+L}</div>`;t.innerHTML=T+'<div style="height:6mm"></div>'+T;
+</script></html>

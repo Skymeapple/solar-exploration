@@ -1,0 +1,102 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Vasa film stage</title>
+<style>@font-face{font-family:GG;src:url(fonts/gg.ttf);font-weight:600}@font-face{font-family:AS;src:url(fonts/as.ttf)}
+body{margin:0;background:#000}svg{display:block}</style>
+<svg id="s" width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+<script src="../ship.js"></script>
+<script>
+// draw(t) paints the film at t seconds. 15 s in four scenes.
+const { C, ship, waves, city, cut, n } = Vasa, S = document.getElementById('s');
+const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ez = v => { v = cl(v); return v * v * (3 - 2 * v); };
+const at = (t, a, b) => ez((t - a) / (b - a)), mix = (a, b, k) => a + (b - a) * k;
+const SKY = '#f6c445', RED = '#c22b20';
+const text = (x, y, str, size, o = {}) => `<text x="${x}" y="${y}" font-family="${o.f || 'GG'}" font-weight="${o.w || 600}" font-size="${size}" fill="${o.c || C.ink}" text-anchor="${o.a || 'start'}" opacity="${n(o.o ?? 1)}">${str}</text>`;
+const show = (t, a, b) => Math.min(at(t, a, a + .22), 1 - at(t, b - .18, b));
+const sun = (x, y, r) => { let d = ''; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, q = Math.PI / 30; d += `M${n(x + r * 1.15 * Math.cos(a - q))} ${n(y + r * 1.15 * Math.sin(a - q))}L${n(x + r * (i % 2 ? 1.5 : 1.8) * Math.cos(a))} ${n(y + r * (i % 2 ? 1.5 : 1.8) * Math.sin(a))}L${n(x + r * 1.15 * Math.cos(a + q))} ${n(y + r * 1.15 * Math.sin(a + q))}Z`; } return `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffdf85"/><path d="${d}" fill="#ffdf85"/>`; };
+
+function test(t) { // 0 - 5: thirty men run across the deck
+  const RUN = [[.75, 1.65], [1.75, 2.65], [2.75, 3.7]];
+  let p = -1; RUN.forEach(([a, b], i) => { p = mix(p, i % 2 ? -1 : 1, at(t, a, b)); });
+  const moving = RUN.some(([a, b]) => t > a && t < b), amp = mix(3, 14, cl((t - .8) / 2.9));
+  let lag = -1; RUN.forEach(([a, b], i) => { lag = mix(lag, i % 2 ? -1 : 1, at(t, a + .25, b + .3)); });
+  let heel = lag * amp; if (t > 3.95) heel = 14 * Math.cos((t - 3.95) * 3.4) * Math.exp(-(t - 3.95) * .9);
+  const dir = (t > 1.7 && t < 2.7) ? -1 : 1;
+  const crew = Array.from({ length: 30 }, (_, i) => ({ x: p * 40 + (i % 10 - 4.5) * 9.6 + (i % 3) * 3, run: moving ? t * 22 : 1.2, dir }));
+  const z = 3.05 + at(t, 0, 5) * .15;
+  let s = `<rect width="1920" height="1080" fill="${SKY}"/>` + sun(1700, 190, 90) + city(-60, 2000, 800, '#eaa93a', '#d98a33', 590);
+  s += waves(0, 1920, 760, 26, 150, t * 40, '#2b97a0', 1080);
+  s += `<g transform="translate(1310 830) scale(${n(z)})">${ship({ heel, crew, sail: 0, id: 'a' })}</g>`;
+  s += waves(0, 1920, 830 + Math.sin(t * 2) * 5, 30, 190, -t * 55 + 60, C.sea, 1080, .62) + waves(0, 1920, 960, 30, 230, t * 70, C.deepSea, 1080, .85);
+  const o1 = show(t, .35, 3.75), o2 = show(t, 3.85, 5.1);
+  s += text(110, 190, 'Stockholm, 1628', 118, { o: o1 });
+  s += text(114, 270, '30 men run across the king’s', 54, { f: 'AS', o: o1 }) + text(114, 332, 'new warship to test her.', 54, { f: 'AS', o: o1 });
+  RUN.forEach(([a, b], i) => { const k = at(t, b - .15, b + .1); if (k) s += `<g transform="translate(${172 + i * 140} 450) scale(${n(1.5 - .5 * k)})" opacity="${n(k)}"><circle r="58" fill="${i == 2 ? RED : C.ink}"/>${text(0, 27, i + 1, 84, { a: 'middle', c: '#fff6df' })}</g>`; });
+  s += text(110, 180, 'She almost tips over.', 88, { o: o2 }) + text(110, 280, 'The admiral stops the test.', 80, { o: o2, c: C.deep });
+  return s;
+}
+
+function voyage(t) { // 5 - 10: nobody stops the ship
+  const g1 = Math.sin(cl((t - 6.55) / .75) * Math.PI) * 9, tip = at(t, 7.35, 8.35), sink = at(t, 8.2, 10.2);
+  const heel = 1.5 * Math.sin(t * 2.4) * (1 - tip) + g1 + tip * 21 + sink * 34;
+  const x = mix(1190, 1440, cl((t - 5) / 3.2)), y = 730 + Math.sin(t * 2) * 5 + sink * 300;
+  const wind = Math.max(show(t, 6.4, 7.2) * .7, show(t, 7.25, 8.6)), dark = at(t, 7, 8.6);
+  let s = `<rect width="1920" height="1080" fill="${SKY}"/><rect width="1920" height="1080" fill="#6f8f8c" opacity="${n(dark * .55)}"/>` + sun(1700, 190, 90) + city(-60 - (t - 5) * 14, 2000, 700, '#eaa93a', '#d98a33');
+  s += waves(0, 1920, 676, 22, 130, t * 40, '#2b97a0', 1080) + waves(0, 1920, 716, 24, 160, -t * 50, '#1f8c96', 1080);
+  for (const [bx, k] of [[300, 1], [560, -1], [1720, 1]]) s += `<g transform="translate(${n(bx + Math.sin(t + bx) * 12 + (bx > 1500 ? 0 : sink * 90))} ${n(720 + Math.sin(t * 2 + bx) * 4)}) scale(${k} 1)">${cut('M-58 -8Q0 34 62 -14Q40 30 -40 26Z', C.oak, 4)}<path d="M0 6V-92" stroke="${C.ink}" stroke-width="5"/>${cut('M4 -90Q52 -52 46 -18L4 -10Z', C.sail, 4)}</g>`;
+  s += `<g transform="translate(${n(x)} ${n(y)}) scale(.88)">${ship({ heel, belly: cl(wind), id: 'b', flood: tip > .75 ? mix(6, -120, at(t, 7.95, 9.1)) : null })}</g>`;
+  if (tip > .7) for (let i = 0; i < 26; i++) { const a = (t * 1.1 + i * .137) % 1, sx = x + 100 + (i * 47 % 210) - 60 - sink * 60; s += `<circle cx="${n(sx + Math.sin(i + t * 3) * 8)}" cy="${n(1000 - a * 262)}" r="${3 + i % 5 * 2}" fill="#c9f0ee" opacity="${n(.75 * (1 - a) * cl((t - 7.95) * 2))}"/>`; }
+  s += waves(0, 1920, 738 + Math.sin(t * 2) * 6, 26, 180, t * 60, C.sea, 1080, .6) + waves(0, 1920, 900, 30, 230, -t * 70, C.deepSea, 1080, .82);
+  if (wind > 0) for (let i = 0; i < 7; i++) { const L = 340 + i * 37 % 160, px = ((t - 6.2) * 1500 + i * 390) % 2700 - 600, wy = 400 + i * 43; s += `<path d="M${n(px)} ${wy}q${L / 2} ${i % 2 ? -26 : 26} ${L} 0q40 -18 24 -40q-18 -16 -30 4" fill="none" stroke="#fff6df" stroke-width="9" stroke-linecap="round" opacity="${n(wind * .85)}"/>`; }
+  const zoom = 1 + .42 * at(t, 7.2, 8.1);
+  s = `<g transform="translate(1480 740) scale(${n(zoom)}) translate(-1480 -740)">${s}</g>`;
+  s += text(110, 190, 'Nobody stops the ship.', 104, { o: show(t, 5.25, 7.75) });
+  s += text(110, 190, 'She sinks on her first voyage,', 84, { o: show(t, 7.9, 10.3) }) + text(110, 290, 'after 1,300 metres.', 84, { o: show(t, 7.9, 10.3) });
+  return s;
+}
+
+const arm = (x, y, r, sleeve, skin, len = 520) => `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(r)})">${cut(`M-46 120L-58 ${len}H58L46 120Z`, sleeve, 8)}<path d="M-50 112H50V146H-50Z" fill="#fff6df"/><path d="M-30 122Q-46 60 -34 20Q-60 4 -64 -22Q-52 -34 -36 -12L-32 -66Q-24 -80 -14 -66L-12 -18L-10 -82Q0 -96 10 -82L11 -18L15 -70Q25 -82 33 -68L31 -10L36 -44Q46 -54 53 -42Q52 20 32 122Z" fill="${skin}"/></g>`;
+const grab = (x, y, r, sleeve, skin) => `<g transform="translate(${n(x)} ${n(y)}) rotate(${r})">${cut('M-46 120L-58 900H58L46 120Z', sleeve, 8)}<path d="M-50 112H50V146H-50Z" fill="#fff6df"/><path d="M-34 124Q-48 50 -30 8Q-26 -30 -10 -34Q2 -30 -2 0Q4 22 14 4Q18 -26 32 -28Q46 -16 40 30Q48 70 34 124Z" fill="${skin}"/></g>`;
+
+function classroom(t) { // 10 - 13.1: the lesson itself
+  const N = 6, fix = at(t, 12, 12.6), calm = 1 - fix;
+  const placed = cl((t - 10.15) / .17, 0, N), load = Math.floor(placed);
+  const heel = (load / N) * 15 * calm + Math.sin(t * 5) * (1 + load * .5) * mix(1, .25, fix);
+  let s = `<rect width="1920" height="1080" fill="#fff3cf"/>`;
+  s += `<rect x="0" y="0" width="1920" height="640" fill="#2f6f63"/><rect y="628" width="1920" height="22" fill="${C.oak}"/>`;
+  s += `<rect y="850" width="1920" height="230" fill="${C.plank}"/><path d="M0 850H1920M0 960H1920" stroke="${C.oak}" stroke-width="6"/>`;
+  s += cut('M560 640H1560L1500 930Q1490 960 1450 960H670Q630 960 620 930Z', '#dff1f0', 12);
+  const bob = 742 + Math.sin(t * 3) * 4;
+  let b = `<g transform="translate(1060 ${n(bob)}) rotate(${n(heel)})">`;
+  b += cut('M-205 -72L-150 74Q-140 92 -110 92H110Q140 92 150 74L205 -72Z', '#c3ccd1', 8) + `<path d="M-205 -72L-150 74L-96 -72L-40 92L20 -72L70 92L120 -72L150 74L205 -72" fill="none" stroke="#eef3f5" stroke-width="5"/><path d="M-212 -74H212" stroke="#eef3f5" stroke-width="12" stroke-linecap="round"/>`;
+  b += cut('M-172 -92H172V-78H-172Z', '#d29a5b', 4);
+  for (let i = 0; i < load; i++) { const k = at(t, 12 + i * .03, 12.45 + i * .03), hx = 34 + (i % 2) * 70, hy = -104 - Math.floor(i / 2) * 22, lx = -112 + i * 45, ly = 68; const cx = mix(hx, lx, k), cy = mix(hy, ly, k) - Math.sin(k * Math.PI) * 90;
+    b += `<g transform="translate(${n(cx)} ${n(cy)})"><ellipse rx="36" ry="13" cy="7" fill="#8f5a16"/><ellipse rx="36" ry="13" fill="${C.gold}"/><ellipse rx="24" ry="7" fill="#ffd978"/></g>`; }
+  b += '</g>';
+  s += `<clipPath id="tub"><path d="M572 560H1548L1490 925Q1482 948 1450 948H670Q638 948 630 925Z"/></clipPath>` + b + `<g clip-path="url(#tub)">${waves(540, 1580, 760 + Math.sin(t * 3) * 3, 14, 110, t * 60, '#2b97a0', 960, .5)}</g>`;
+  const inn = at(t, 9.9, 10.3), out = at(t, 11.25, 11.6), dip = Math.abs(Math.sin((t - 10.15) / .17 * Math.PI)) * 26 * (t < 11.2);
+  s += grab(1128 + (1 - inn) * 420 + out * 500, 612 - dip - (1 - inn) * 260 - out * 260, 212, '#1f6fa8', '#8c5636');
+  const up = at(t, 11.2, 11.5);
+  s += arm(400, mix(1300, 640, up), -6 + Math.sin(t * 9) * 3 * up, RED, '#e9b48a', 640);
+  if (up > .2) { const k = at(t, 11.35, 11.6); s += `<g transform="translate(470 520) scale(${n(k)})">${cut('M0 0L40 -84Q-8 -90 -8 -132V-252Q-8 -300 40 -300H700Q748 -300 748 -252V-132Q748 -84 700 -84H92Z', '#fff6df', 10)}${text(370, -160, 'Wait. She’s top-heavy!', 82, { a: 'middle' })}</g>`; }
+  s += text(110, 140, 'Your class builds her again.', 92, { c: '#fff6df', o: show(t, 10.05, 11.3) });
+  return s + text(1860, 1035, 'This time, someone speaks up.', 76, { a: 'end', c: C.ink, o: at(t, 11.4, 11.6) });
+}
+
+const drape = (k, side) => { // one half of the red curtain; k = 1 closed
+  if (k <= 0) return ''; const w = 1010 * k; let s = '';
+  for (let i = 0; i < 9; i++) { const a = w * i / 9, b = w * (i + 1) / 9; s += `<path d="M${n(a)} 0H${n(b + 1)}V1062Q${n((a + b) / 2)} 1092 ${n(a)} 1062Z" fill="${i % 2 ? '#c22b20' : '#b3241b'}"/><path d="M${n(a)} 0H${n(a + (b - a) * .22)}V1064H${n(a)}Z" fill="#8d1a16"/>`; }
+  s += `<path d="M0 1040H${n(w)}" stroke="${C.gold}" stroke-width="16"/>`;
+  return side < 0 ? s : `<g transform="translate(1920 0) scale(-1 1)">${s}</g>`; };
+
+function draw(t) {
+  let s = t < 5.1 ? test(t) : t < 10 ? voyage(t) : classroom(t);
+  // paper wipe between scenes
+  for (const c of [5.1, 10]) { const k = (t - c) / .3; if (Math.abs(k) < 1) { const x = -k * 2200; s += `<g transform="translate(${n(-x)} 0)"><path d="M-140 0H2060L1990 135L2060 270L1990 405L2060 540L1990 675L2060 810L1990 945L2060 1080H-140L-210 945L-140 810L-210 675L-140 540L-210 405L-140 270L-210 135Z" fill="${c < 6 ? C.deepSea : RED}"/></g>`; } }
+  const k = t < 1 ? 1 - at(t, 0.05, .65) : at(t, 13.1, 13.5);
+  s += drape(k, -1) + drape(k, 1);
+  if (t > 13.3) { const o = at(t, 13.4, 13.65);
+    s += `<g opacity="${n(o)}"><g transform="translate(960 ${n(440 + (1 - o) * 30)}) scale(.47)">${ship({ id: 'e', heel: Math.sin(t * 2.2) * 3, belly: .4 })}</g>${waves(660, 1260, 452, 14, 60, t * 40, C.gold, 0, 0)}`;
+    s += text(960, 690, 'The ship no one stopped', 138, { a: 'middle', c: '#fff6df' }) + text(960, 790, 'A 50-minute history lesson about speaking up', 58, { f: 'AS', a: 'middle', c: '#ffdf85' }) + '</g>'; }
+  S.innerHTML = s;
+}
+draw(+(location.hash.slice(1) || 0));
+</script>
