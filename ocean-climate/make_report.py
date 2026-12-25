@@ -222,7 +222,8 @@ a.plot(g.yu, ht["advective"], color=COL["wind15"], label="Resolved flow, ∫∫ 
 a.plot(g.yu, ht["eddy"], color=COL["hosing"], label="Parameterised eddies + diffusion")
 a.axhline(0, color=MUTED, lw=0.8)
 a.set(title="Northward ocean heat transport and its closure", xlabel="Latitude (°N)", ylabel="PW")
-a.legend(loc="upper left", fontsize=8)
+a.set_ylim(top=float(np.nanmax(ht["total"])) * 1.55)
+a.legend(loc="upper left", fontsize=8, ncol=1)
 fig.tight_layout()
 save(fig, "fig2_physical_laws.png")
 
