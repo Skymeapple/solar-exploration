@@ -3,6 +3,7 @@
     python3 loop.py run      write ledger/ledger.jsonl (refuses to overwrite)
     python3 loop.py run2     append iteration 2 (PREREG-2.md) to the same chain
     python3 loop.py run3     append iteration 3 (PREREG-3.md)
+    python3 loop.py run4     append iteration 4 (PREREG-4.md; proposals from generate_u.py)
     python3 loop.py lean     append the Lean verdict on lean/Gut.lean
     python3 loop.py replay   verify the hash chain, rerun every arbiter, rebuild `known`, compare
     python3 loop.py crosscheck  compare the arbiters' dimensions and cubic indices irrep by irrep
@@ -103,7 +104,9 @@ def claims2():
 
 
 ARB3 = [("A", "arbiter_a3.py"), ("B", "arbiter_b3.py")]
-KINDS = {"G2s": (ARB2, "PREREG-2.md"), "P1": (ARB3, "PREREG-3.md"), "P2": (ARB3, "PREREG-3.md")}
+ARB4 = [("A", "arbiter_a4.py"), ("B", "arbiter_b4.py")]
+KINDS = {"G2s": (ARB2, "PREREG-2.md"), "P1": (ARB3, "PREREG-3.md"), "P2": (ARB3, "PREREG-3.md"),
+         "U1": (ARB4, "PREREG-4.md"), "U2": (ARB4, "PREREG-4.md")}
 
 
 def naive(M, N):
@@ -223,6 +226,26 @@ def run3():
     run(claims3, ARB3, "PREREG-3.md", append=True)
 
 
+def claims4():
+    ps = json.load(open(os.path.join(HERE, "proposals_u.json")))
+    for c in ps:
+        yield "claim", c
+    get = lambda k, d: next(c for c in ps if c["kind"] == k and c["delta"] == d and c["xmin"] == "5.034912")
+    u1, u2 = get("U1", "0"), get("U2", "0")
+    yield "canary:standard-model-alone", dict(u1, cost=0, content=[])
+    yield "canary:loose-box-witness", dict(get("U2", "1/2"), delta="0")
+    yield "canary:wrong-list", dict(u1, kind="U2")
+    yield "canary:not-minimal", dict(u2, kind="U1")
+    yield "canary:fractional-charge", dict(u1, cost=22, content=u1["content"] + [[0, 0, 1, "1/6", "S", "0"]])
+    yield "canary:too-light", dict(u1, content=[c[:5] + [c[5] + "0" if "/" not in c[5] else "9"] for c in u1["content"]])
+
+
+def run4():
+    if any('"kind":"U1"' in l for l in open(LEDGER)):
+        sys.exit("iteration 4 is already in the ledger")
+    run(claims4, ARB4, "PREREG-4.md", append=True)
+
+
 def run3b():
     """The one correction iteration 3 needs: (M,N) = (3,4), where the arbiters beat the generator."""
     c = dict(kind="P1", M=3, N=4, min=27, witness=[[[1, 0], [0, 1, 0], 1], [[0, 2], [0, 0, 0], 1], [[1, 0], [0, 0, 0], 1]])
@@ -290,4 +313,4 @@ def replay():
 
 
 if __name__ == "__main__":
-    {"run": run, "run2": run2, "run3": run3, "run3b": run3b, "lean": lean, "replay": replay, "crosscheck": crosscheck}[sys.argv[1]]()
+    {"run": run, "run2": run2, "run3": run3, "run3b": run3b, "run4": run4, "lean": lean, "replay": replay, "crosscheck": crosscheck}[sys.argv[1]]()

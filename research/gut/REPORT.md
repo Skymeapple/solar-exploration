@@ -1,8 +1,8 @@
 # Autonomous research loop: grand unified theories
 
-**Result in one line.** This is not a grand unified theory. It is five exact results about which matter such a theory
-can contain, each checked by two independent programs. Four guesses made along the way were refuted. None of the
-results is confirmed as new.
+**Result in one line.** This is not a grand unified theory. It is seven results about the matter such a theory can
+contain, each checked by two independent programs. Five are exact. Two are exact only within the one-loop approximation.
+Four guesses made along the way were refuted. None of the results is confirmed as new.
 
 "Find the GUT" is not a problem this loop can run. Its only arbiter is experiment, above all proton decay, where the
 best limit is tau/B(p -> e+ pi0) > 2.4e34 years ([Super-Kamiokande 2020](https://arxiv.org/abs/2010.16098)). That is
@@ -10,9 +10,9 @@ a terminal check, not a search signal. The matter content of a GUT is integer ar
 
 ## Yield
 
-**5 distinct tier-1 results** (cards G1, G2, G3, P1, P2) from 165 sealed claims, in 22 s of arbiter time. The 165 are
-78 claims, 70 attempts to refute the obvious formulas, and 17 known-false canaries. 97 passed, but most are one result
-at different group sizes, so they count once per card.
+**7 distinct tier-1 results** (cards G1, G2, G3, P1, P2, U1, U2) from 187 sealed claims, in 45 s of arbiter time. The 187
+are 94 claims, 70 attempts to refute the obvious formulas, and 23 known-false canaries. 113 passed, but most are one
+result at different group sizes or error margins, so they count once per card.
 
 | Card | Result | Status against the literature |
 |---|---|---|
@@ -21,6 +21,8 @@ at different group sizes, so they count once per card.
 | G3 | 15 is the smallest chiral anomaly-free matter for any simple gauge group, attained only by SU(5) with 10 + 5bar | Probably folklore. No explicit proof found |
 | P1 | Table of the smallest content that chirally ties SU(M) to SU(N), 2 <= M <= N <= 10 | Table not found in a limited search |
 | P2 | Over all semisimple groups the smallest chiral matter has dimension 14: one Standard Model family without its SU(3) x SU(2) singlet | Not found. Closest: [Frampton and Mohapatra 1993](https://arxiv.org/abs/hep-ph/9312230), 15 when a U(1) is included |
+| U1 | One loop: the lightest extra matter that unifies the couplings above 5e15 GeV has 21 degrees of freedom | Not found. The content is unusual |
+| U2 | Same, using only SU(5)-type multiplets: 25 degrees of freedom | The content is part of the SU(5) model of [Bajc and Senjanovic 2006](https://arxiv.org/abs/hep-ph/0612029). A minimality statement was not found |
 
 Notation: [k] is the rank-k antisymmetric irrep, {2} the rank-2 symmetric one. Dimension counts left-handed Weyl
 components. "Chiral" means not equivalent to its own conjugate.
@@ -113,15 +115,56 @@ Smallest dimension that includes a net complex irrep charged under both factors:
   suffice. For SU(3) x SU(4) the generator proposed 33, and both arbiters found **27**: (3,6) + (6bar,1) + (3,1). It uses the
   real 6 of SU(4), an irrep the generator did not have (it skipped [2] for SU(4), which has no anomaly). The other 43 entries held.
 
+### U1 and U2: the lightest matter that unifies the couplings
+
+The Standard Model couplings do not meet. Which extra particles, at least 1 TeV heavy, make them meet above 5e15 GeV (the
+proton-decay criterion of [Cebola et al. 2014](https://arxiv.org/abs/1409.0805))? At one loop this is a linear program, so
+each candidate is either solved or excluded exactly. Inputs are PDG values with 3 sigma intervals. "Cost" counts real
+degrees of freedom.
+
+| Card | Allowed extra matter | Least cost | Only content that achieves it |
+|---|---|---|---|
+| U1 | any irrep, any size, no fractional charges | **21** | colour-octet Majorana fermion + real scalar weak quintuplet |
+| U2 | only irreps from the 5, 10, 15, 24 of SU(5) | **25** | colour-octet and weak-triplet Majorana fermions + real scalar weak triplet |
+
+- **The unification scale is boxed in.** At one loop both contents reach at most 1.03e16 GeV, about twice the required
+  minimum. Proton lifetime grows as the fourth power of that scale, so the one-loop window is about a factor of 18 wide.
+- **Something should be light.** For M_G >= 5e15 GeV the U2 triplet fermion must be below about 22 TeV at one loop and
+  about 120 TeV at two loops. The U1 quintuplet must be below 12 TeV and about 700 TeV. The octet can sit near 1e8 GeV.
+  Bajc and Senjanovic find the light triplet in their model too.
+
+**How exact is it?** Exact at one loop only, and the preregistered error test shows real sensitivity. Widening each
+1/alpha_i by delta to mimic higher-order effects lowers the minimum:
+
+| delta | 0 | 1/2 | 1 | 3/2 |
+|---|---|---|---|---|
+| U1, M_G >= 5e15 | 21 | 21 | 17 | 13 |
+| U1, M_G >= 1e16 | 21 | 21 | 21 | 21 |
+| U2, M_G >= 5e15 | 25 | 22 | 22 | 14 |
+| U2, M_G >= 1e16 | 25 | 25 | 22 | 22 |
+
+By the preregistered rule both minima are therefore **model-dependent**. Uniqueness also fails for delta > 0.
+
+A two-loop scan (`twoloop.py`, tier 2, floating point, no Yukawa couplings) is more favourable. Both winners still pass,
+reaching 6.3e16 GeV (U1) and 1.7e16 GeV (U2). None of the cheaper contents reaches 5e15 GeV; the best get to 1.5e15 (U1)
+and 2.6e15 (U2). The scan covered every maximal cheaper set that unifies with delta = 5/2: 82 and 273 of them, of which 12
+and 88 never meet at any scale. The two-loop U1 figure is the least reliable, because a quintuplet has large two-loop terms.
+
+Not included: superheavy threshold corrections, extra gauge bosons, chiral extra families, and any reason for these
+particles to be light.
+
 ## How far to trust this
 
-- **Canaries:** 17 known-false claims in all, none passed. Two are a false lemma given to Lean, of which one is
+- **Canaries:** 23 known-false claims in all, none passed. Two are a false lemma given to Lean, of which one is
   uninformative because that version of the file was already failing.
 - **Arbiters:** A uses the Weyl dimension formula and a cubic polynomial index; B uses hook-content and U(1) branching.
-  They agree on all 1,419 irreps compared and disagreed on no claim. G2 shows that agreement does not rule out a shared
+  They agree on all 1,419 irreps compared and disagreed on no claim.
+  For U1 and U2, A is an exact simplex and B uses exact dual certificates. On one canary A said fail and B said unknown. G2 shows that agreement does not rule out a shared
   misreading of the question.
 - **Skeptic (tier 2):** a different model, shown claims and certificates only. It rechecked G1 to N = 60 with its own code.
   A second fresh one rechecked every P1 entry and P2 over 127 groups, and found both sound.
+  A third confirmed U1 and U2 by two methods and corrected the largest M_G from 1.04e16 to 1.03e16 GeV, because the
+  arbiters treat two correlated inputs as independent.
 - **Isolation is by process, not by privilege.** One account wrote the claims, the arbiters and the ledger. The hash chain
   detects edits, not a full rewrite.
 - **Order of work, iteration 1:** the preregistration was committed before the arbiters were written, but I ran the arbiters once as a
@@ -139,10 +182,10 @@ Ranked by how cheaply a sound arbiter can settle them. Importance is your call.
 |---|---|---|---|---|
 | 1 | Smallest *irreducible* chiral anomaly-free representation of SU(N) | 1,357,824 for SU(5); none for SU(3), SU(4) ([Gripaios and Nguyen 2024](https://arxiv.org/abs/2409.15430)). Searched in 1982 to dimension 4e9 and SU(16) | Exhaustive integer search; both arbiters already exist | Little physics payoff |
 | 2 | P1 for all M and N: a closed formula with proof | Table to N = 10 above | Lean, as for G1 | Case analysis may be long |
-| 3 | Lightest extra matter that unifies the couplings above the proton-decay scale | [One-loop, SU(5) irreps up to dimension 50, 2014](https://arxiv.org/abs/1409.0805) | Interval arithmetic with measured inputs, so noise is low but not zero | Two-loop and threshold effects can change the answer |
+| 3 | U2 with superheavy thresholds from a definite SU(5) model | Two-loop scan above | Interval arithmetic; the thresholds add free parameters | The minimum may dissolve |
 | 4 | Certified vacuum of a minimal SO(10) Higgs potential | Not researched here | Sum-of-squares certificates | High ambition, most setup |
 
-I recommend 3 next: the exact matter-content questions are largely exhausted, and 3 is the one that connects to experiment.
+I recommend stopping the search here and having a specialist judge novelty, P2 first: it is exact, short and easy to check.
 
 Set aside, because no cheap sound arbiter exists: the proton lifetime itself, the string landscape, unification with
 gravity, and the origin of the fermion masses. No publication-growth ranking is given: OpenAlex counts for "grand
@@ -160,4 +203,5 @@ python3 research/gut/loop.py crosscheck
 ```
 
 `replay` checks the hash chain, reruns every arbiter and rebuilds `ledger/known.json`. It rechecks the Lean verdict only
-if `lean` is installed. Claims and rules: `PREREG.md`, `PREREG-2.md`, `PREREG-3.md`. Every verdict: `ledger/ledger.jsonl`.
+if `lean` is installed. Claims and rules: `PREREG.md`, `PREREG-2.md`, `PREREG-3.md`,
+`PREREG-4.md`. Every verdict: `ledger/ledger.jsonl`.
