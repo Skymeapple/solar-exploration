@@ -1,0 +1,15 @@
+name = "solarproofs"
+version = "0.1.0"
+defaultTargets = ["SolarProofs"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.37.1"
+
+[[require]]
+name = "solar"
+path = ".."
+
+[[lean_lib]]
+name = "SolarProofs"
