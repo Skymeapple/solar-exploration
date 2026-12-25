@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Christmas around the world</title>
+<meta name="claude:search" content="An illustrated, animated gallery of Christmas scenes in eight places: Sydney, Tokyo, Manila, Lalibela, Rovaniemi, Strasbourg, Rio de Janeiro and Oaxaca. A Christmas tree hung with glass baubles opens each scene, and a 15 second film with music follows one star between them. Night-sky violet and gold, in the style of flat travel posters.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{color-scheme:dark;--night:#0b0f3c;--plum:#2a1a5e;--rose:#d8566a;--gold:#ffdf8c;--snow:#fffaf0}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--night);color:var(--snow);font:18px/1.55 "Josefin Sans","Avenir Next",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Yeseva One",Georgia,serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,6.2vw,84px)}h2{font-size:clamp(32px,4vw,52px)}p{margin:0;max-width:60ch}
+.in{max-width:1240px;margin:auto;padding-inline:max(5vw,16px)}
+header{background:linear-gradient(#0b0f3c,#2a1a5e 55%,#7a2a6a 82%,#d8566a);padding-block:clamp(16px,3vw,40px) 0}
+header .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:3vw;align-items:center}
+header p{margin:22px 0 28px;font-size:20px;max-width:34ch}
+a.go,button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:4px 24px 0;border:0;border-radius:24px;background:var(--gold);color:#35104a;font:600 17px "Josefin Sans",sans-serif;text-decoration:none;cursor:pointer}
+button.q{background:none;color:var(--snow);box-shadow:inset 0 0 0 2px #fffaf088}
+.acts{display:flex;flex-wrap:wrap;gap:12px}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.tree{position:relative;aspect-ratio:1000/1080;width:100%;max-width:calc(92vh*.926);margin-inline:auto}
+.tree canvas{width:100%;height:100%;display:block;-webkit-mask-image:linear-gradient(#0000,#000 6%);mask-image:linear-gradient(#0000,#000 6%)}
+.tree a{position:absolute;border-radius:50%;transform:translate(-50%,-50%);aspect-ratio:1}
+.tree a:hover{box-shadow:0 0 0 4px var(--gold),0 0 40px #ffdf8c}
+.film{background:var(--rose);background:linear-gradient(#d8566a,#a83562);padding-block:clamp(36px,5vw,72px)}
+.film h2{margin-bottom:24px}
+video{display:block;width:100%;aspect-ratio:16/9;background:#050824;border-radius:6px}
+.places{padding-block:clamp(36px,5vw,72px)}
+.bar{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end;margin-bottom:24px}
+.row{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding-inline:max(5vw,16px,calc((100vw - 1240px)/2 + 5vw));scroll-padding-inline:max(5vw,16px,calc((100vw - 1240px)/2 + 5vw));padding-bottom:20px;scrollbar-color:#ffdf8c #2a1a5e}
+article{flex:0 0 min(1000px,86vw);scroll-snap-align:start}
+article canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:6px;background:var(--plum)}
+article .t{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:8px 32px;padding-top:20px}
+article h3{font-size:clamp(30px,3.6vw,44px);font-family:"Yeseva One",XJP,XETH,Georgia,serif}
+article .w{color:var(--gold);font-weight:600;margin-top:10px}
+footer{background:var(--plum);padding-block:32px;font-size:16px}
+@media(max-width:720px){header .in{grid-template-columns:minmax(0,1fr)}article .t{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<header><div class="in">
+  <div><h1>Christmas around the world</h1><p>One star travels west through eight places and becomes the brightest thing in each. Pick a bauble to go there.</p>
+  <div class="acts"><a class="go" href="#film">Watch the film</a><button class="q" id="motion" type="button">Pause motion</button></div></div>
+  <nav class="tree" id="tree" aria-label="Places on the tree"><canvas width="1000" height="1080" aria-hidden="true"></canvas></nav>
+</div></header>
+<section class="film" id="film"><div class="in"><h2>The whole journey in 15 seconds</h2>
+  <video controls playsinline preload="metadata" poster="poster.jpg" src="christmas-around-the-world.mp4"></video></div></section>
+<section class="places" id="places"><div class="in bar"><h2>Eight places, eight ways to keep it</h2><div class="acts"><button class="q" id="prev" type="button">Previous</button><button class="q" id="next" type="button">Next</button></div></div>
+  <div class="row" id="row" tabindex="0" aria-label="Scenes, scroll sideways"></div></section>
+<footer><div class="in"><p>Drawn entirely in code. The scenes are imagined views, not surveyed ones. Music: “We Wish You a Merry Christmas”, traditional, synthesised for this film.</p></div></footer>
+<script src="scenes.js"></script>
+<script>{
+const notes={
+sydney:'Christmas falls in high summer. Lunch can be prawns and pavlova, carols are sung outdoors by candlelight, and Santa hats turn up on the beach.',
+tokyo:'Few people here are Christian, so Christmas Eve became a night for couples, strawberry cream cake and walks beneath the winter illuminations.',
+manila:'The season starts in September. Star lanterns called parols fill the streets, and Simbang Gabi, nine dawn Masses, leads up to Christmas Eve.',
+lalibela:'Ethiopian Christmas, Genna, is on 7 January. Pilgrims in white gather around churches carved down into the rock, such as Bete Giyorgis.',
+rovaniemi:'On the Arctic Circle the midwinter sun barely shows. Families light candles at the graves of relatives, share rice porridge and warm up in the sauna.',
+strasbourg:'The Christkindelsmärik dates back to 1570. Stalls sell gingerbread, bredele biscuits and hot wine around a great tree on Place Kléber.',
+rio:'A giant tree of lights has floated on the Rodrigo de Freitas lagoon in many Decembers. Families eat late on the 24th, then open presents at midnight.',
+oaxaca:'Posadas run from 16 to 24 December, with processions, candles and a seven-pointed piñata. On the 23rd, carvers show nativity scenes made from radishes.'};
+const {scenes,HANG}=XMAS,$=i=>document.getElementById(i),row=$('row'),tree=$('tree');
+row.innerHTML=scenes.map(s=>`<article id="${s.id}"><canvas role="img" aria-label="Illustration of Christmas in ${s.place}, ${s.country}"></canvas><div class="t"><div><h3 lang="${s.lang}">${s.greet}</h3><p class="w">${s.place}, ${s.country}</p></div><p>${notes[s.id]}</p></div></article>`).join('');
+tree.insertAdjacentHTML('beforeend',HANG.map(([x,y,r],i)=>`<a href="#${scenes[i].id}" aria-label="${scenes[i].place}" title="${scenes[i].place}" style="left:${x/10}%;top:${y/10.8}%;width:${r/5}%"></a>`).join(''));
+const go=el=>{row.scrollTo({left:el.offsetLeft-parseFloat(getComputedStyle(row).paddingLeft),behavior:still?'auto':'smooth'});};
+const arts=[...row.children],seen=new Set(),hero=tree.querySelector('canvas');
+let still=matchMedia('(prefers-reduced-motion:reduce)').matches,at=0,clock=2,last=0,turn=0;
+const jump=()=>{const el=arts.find(a=>'#'+a.id===location.hash);if(el){$('places').scrollIntoView({behavior:still?'auto':'smooth'});go(el);}};
+tree.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();history.replaceState(null,'',a.hash);jump();});
+addEventListener('hashchange',jump);
+const near=()=>{const l=row.scrollLeft+parseFloat(getComputedStyle(row).paddingLeft);return arts.reduce((b,a,i)=>Math.abs(a.offsetLeft-l)<Math.abs(arts[b].offsetLeft-l)?i:b,0);};
+const step=d=>go(arts[Math.max(0,Math.min(7,near()+d))]);
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+row.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1);}});
+const paint=el=>{
+  if(el===hero){const g=hero.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,1000,1080);XMAS.drawHero(g,clock,still?-1:turn++%8);return;}
+  const v=el.querySelector('canvas'),w=Math.min(1600,Math.round(v.clientWidth*Math.min(devicePixelRatio,1.6)));if(!w)return;
+  if(v.width!==w){v.width=w;v.height=Math.round(w*9/16);}
+  const g=v.getContext('2d');g.setTransform(w/1920,0,0,w/1920,0,0);XMAS.drawScene(arts.indexOf(el),g,clock,Math.sin(clock*.35)*.8);
+};
+let gap=33;
+const all=()=>{const t=performance.now(),live=arts[near()];seen.forEach(el=>{if(el===hero||el===live)paint(el);});gap=Math.max(33,(performance.now()-t)*2);};
+const eye=new IntersectionObserver(es=>{es.forEach(e=>{const el=e.target;if(e.isIntersecting){seen.add(el);paint(el);}else seen.delete(el);});},{threshold:.05});
+const tick=now=>{requestAnimationFrame(tick);if(still||now-last<gap)return;clock+=Math.min(.1,(now-last)/1000);last=now;all();};
+const label=()=>$('motion').textContent=still?'Play motion':'Pause motion';
+$('motion').onclick=()=>{still=!still;label();all();};label();
+const start=()=>{eye.observe(hero);arts.forEach(a=>eye.observe(a));requestAnimationFrame(tick);if(location.hash)jump();};
+Promise.race([Promise.all([document.fonts.load('40px XJP','メ'),document.fonts.load('40px "Yeseva One"')]).catch(()=>{}),new Promise(r=>setTimeout(r,1500))]).then(start);
+}</script></body></html>
