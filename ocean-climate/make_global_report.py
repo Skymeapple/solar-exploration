@@ -88,13 +88,13 @@ ATL = atlantic_mask()
 
 
 def moc(ds, sl, mask=None):
-    """Eulerian overturning streamfunction (Sv) on (zw, yu), zero at the bottom."""
+    """Eulerian overturning streamfunction (Sv) on (zw, yu), positive clockwise (northward above)."""
     v = fld(ds, "v", sl)
     if mask is not None:
         mv = mask & np.roll(mask, -1, axis=0)            # both T cells next to the v point
         v = v * mv[None]
     vt = (v * dx_u[None, :, None]).sum(axis=2) * dz[:, None]
-    return np.cumsum(vt, axis=0) / D.SV
+    return -np.cumsum(vt, axis=0) / D.SV
 
 
 def amoc_index(psi):
