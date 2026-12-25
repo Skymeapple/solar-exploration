@@ -74,3 +74,68 @@ style(ax, "Daily velocity residual, Mars 2020 cruise (from 2020-07-31)", "|Δv| 
 ax.set_xlabel("days since 2020-07-31 20:00 TDB")
 fig.tight_layout(); fig.savefig(os.path.join(R, "fig4_mars2020_dv_scan.png")); plt.close(fig)
 print("ok t5")
+
+# ---- Test 6: maneuver scans, small multiples ----
+import json
+t6 = json.load(open(os.path.join(R, "t6.json")))
+fig, axes = plt.subplots(7, 1, figsize=(7, 9.5), dpi=200, sharey=True)
+for ax, (name, r) in zip(axes, t6.items()):
+    d, dv = np.load(os.path.join(R, f"t6_scan_{r['id']}.npy"))
+    ax.vlines(d, 0.005, np.nan_to_num(dv, nan=0.005), color=SERIES[0], linewidth=1.2)
+    ax.set_yscale("log"); ax.set_ylim(0.005, 5e5); ax.set_xlim(0, 310)
+    ax.grid(True, color=GRID, linewidth=0.6); ax.set_yticks([1, 100, 1e4])
+    ax.text(0.99, 0.82, f"{name}  ({r['launch_tdb'][:10]}, {r['tof_days']:.0f} d)", transform=ax.transAxes,
+            ha="right", color=TEXT, fontsize=9)
+axes[0].set_title("Daily |Δv| residual vs n-body + GR + SRP model (mm/s)", loc="left", color=TEXT, fontsize=11)
+axes[-1].set_xlabel("days since launch")
+fig.tight_layout(h_pad=0.4); fig.savefig(os.path.join(R, "fig5_maneuver_scans.png")); plt.close(fig)
+
+# ---- Test 7: porkchops and window summary ----
+import datetime as _dt
+from matplotlib.colors import LinearSegmentedColormap
+seq = LinearSegmentedColormap.from_list("seq", ["#0d3a6e", "#257de0", "#a9cdf5", "#f2f7fd"])
+t7 = json.load(open(os.path.join(R, "t7.json")))
+win = {w["label"]: w for w in t7["windows"]}
+fig, axes = plt.subplots(1, 2, figsize=(10, 4.4), dpi=200)
+marks = {"2020": [("Hope (EMM)", "2020-07-19", 204.7, (-62, -16)), ("Mars 2020", "2020-07-30", 203.3, (6, -16))]}
+for ax, lab in zip(axes, ["2020", "2028"]):
+    z = np.load(os.path.join(R, f"t7_porkchop_{lab}.npz"))
+    dep = z["dep"] - z["dep"][0]
+    lv = [6, 8, 10, 12, 15, 20, 25, 30, 40]
+    cs = ax.contourf(dep, z["tof"], z["C3"].T, levels=lv + [60], cmap=seq, extend="neither")
+    cl = ax.contour(dep, z["tof"], z["C3"].T, levels=lv, colors="white", linewidths=0.6)
+    ax.clabel(cl, fmt="%d", fontsize=7, colors=TEXT)
+    w = win[lab]
+    def dd(s): return (_dt.datetime.strptime(s, "%Y-%m-%d") - _dt.datetime(1970, 1, 1)).days + 2440587.5 - z["dep"][0]
+    mt = min((w["type_I_min_total"], w["type_II_min_total"]), key=lambda x: x["dv_total"])
+    ax.plot(dd(mt["depart"]), mt["tof_d"], marker="*", markersize=13, color=SERIES[3], markeredgecolor="white")
+    ax.annotate("min total Δv", (dd(mt["depart"]), mt["tof_d"]), xytext=(8, 8), textcoords="offset points",
+                color=TEXT, fontsize=8, bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.85))
+    for n, dep_s, tof, off in marks.get(lab, []):
+        ax.plot(dd(dep_s), tof, marker="o", markersize=8, color=SERIES[1], markeredgecolor="white")
+        ax.annotate(n, (dd(dep_s), tof), xytext=off, textcoords="offset points", color=TEXT, fontsize=8,
+                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.85))
+    ax.set_title(f"{lab} window: launch C3 (km²/s²)", loc="left", color=TEXT, fontsize=11)
+    ax.set_ylabel("time of flight (days)")
+    ax.set_xlabel("departure (days after " + (_dt.datetime(1970, 1, 1) + _dt.timedelta(days=float(z['dep'][0]) - 2440587.5)).strftime('%Y-%m-%d') + ")")
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig6_porkchops.png")); plt.close(fig)
+
+fig, ax = plt.subplots(figsize=(8, 3.8), dpi=200)
+labs = [w["label"] for w in t7["windows"]]
+best_w = [min((w["type_I_min_total"], w["type_II_min_total"]), key=lambda x: x["dv_total"]) for w in t7["windows"]]
+tot = [b["dv_total"] for b in best_w]
+upcoming = [b["depart"] > "2026-12-25" for b in best_w]   # optimum still ahead as of the test date
+for k, v in enumerate(tot):
+    c = SERIES[0] if upcoming[k] else "#9c9c9c"
+    ax.plot([k, k], [4.3, v], color=GRID, linewidth=1, zorder=1)
+    ax.plot(k, v, "o", markersize=9, color=c, markeredgecolor="white", zorder=2)
+    ax.text(k, v + 0.03, f"{v:.2f}", ha="center", color=TEXT, fontsize=8)
+ax.plot([], [], "o", color="#9c9c9c", label="optimum already passed")
+ax.plot([], [], "o", color=SERIES[0], label="upcoming (as of 2026-12-25)")
+ax.legend(frameon=False, fontsize=8, loc="upper left", ncol=2)
+ax.set_xticks(range(len(labs))); ax.set_xticklabels(labs, fontsize=8)
+ax.set_ylim(4.3, 5.35); ax.set_ylabel("km/s"); ax.grid(True, axis="y", color=GRID, linewidth=0.8)
+ax.set_title("Minimum LEO-departure + Mars-capture Δv per launch window",
+             loc="left", color=TEXT, fontsize=11)
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig7_window_dv.png")); plt.close(fig)
+print("ok t6/t7")
