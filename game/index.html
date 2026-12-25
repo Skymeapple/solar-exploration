@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Outbound</title>
+<meta name="claude:search" content="Outbound is an automated space game: an idle auto-battler and roguelite in which a rocket flies itself from the Moon to the heliopause. The player picks ability upgrades, or lets the autopilot pick, chooses between two branches for each ability, and spends science on permanent lab upgrades between flights. Styled like a retro space-travel poster in plum, coral and cream.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&family=Righteous&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#2c1230;--panel:#3d1b41;--line:#6d4068;--ink:#ffeeda;--soft:#dcb9c0;--hot:#ff6250;--gold:#ffc76b;--sea:#7fd6c8;--dark:#1d0a21}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Jost,Futura,"Century Gothic",sans-serif;overflow-x:clip}
+main,header{max-width:1240px;margin:auto;padding:0 16px}
+h1,h2,.big{font-family:Righteous,Futura,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:23px}
+p{margin:0}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:12px}
+header p{color:var(--soft);flex:1 1 200px}
+button,select{font:500 16px Jost,Futura,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:6px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--gold)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--dark)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#stage{position:relative;border-radius:18px;overflow:hidden;border:6px solid var(--dark);background:var(--dark)}
+canvas{display:block;width:100%;aspect-ratio:16/9}
+#route{display:grid;grid-template-columns:repeat(10,1fr);background:var(--dark);padding:8px 4px 4px;font-size:13px;text-align:center;color:var(--soft)}
+#route div{padding:0 2px}#route i{display:block;height:8px;margin-bottom:4px;border-radius:4px;background:var(--panel);overflow:hidden}
+#route b{display:block;height:100%;background:var(--hot)}#route .now{color:var(--ink);font-weight:600}
+#gauges{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;background:var(--dark);padding:6px 10px 10px;font-size:14px}
+#gauges i{display:block;height:10px;border-radius:5px;background:var(--panel);overflow:hidden}#gauges b{display:block;height:100%}
+#note{position:absolute;inset:0 0 auto;aspect-ratio:16/9;display:grid;place-content:center;text-align:center;background:#1d0a21c9;padding:12px}
+#note[hidden]{display:none}#note .big{font-size:clamp(24px,5vw,48px)}
+section{padding-block:18px 0}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;margin-bottom:10px}
+.head p{color:var(--soft)}
+#offer,#ship{display:grid;gap:10px}#offer{grid-template-columns:repeat(3,1fr)}#ship{grid-template-columns:repeat(2,1fr)}
+#offer button{display:grid;grid-template-columns:48px 1fr;gap:2px 12px;align-content:center;text-align:left;min-height:96px;background:var(--ink);color:var(--dark);border:3px solid var(--ink);line-height:1.25}
+#offer button svg{grid-row:1/4;align-self:center}
+#offer button strong{font-weight:600;font-size:18px}
+#offer button:disabled{opacity:.42;cursor:default}#offer button.took{opacity:1;border-color:var(--hot)}
+#offer button.lean{border-color:var(--hot)}
+svg.ic{width:48px;height:48px;display:block}
+.cols{display:grid;grid-template-columns:1.15fr 1fr;gap:0 28px}
+#ship>div,#tree>div{background:var(--panel);border-radius:14px;padding:12px;display:grid;grid-template-columns:48px 1fr;gap:4px 12px;align-content:start}
+#ship .empty{background:none;border:2px dashed var(--line);color:var(--soft);place-content:center;display:grid;grid-template-columns:auto;min-height:118px}
+.pips{display:flex;gap:4px;margin:4px 0}.pips i{flex:1;height:8px;border-radius:3px;background:var(--dark)}.pips .on{background:var(--gold)}.pips .fork{margin-left:6px}
+.soft{color:var(--soft)}
+#offer{min-height:96px}#lab{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+#lab button{display:grid;grid-template-columns:1fr auto;gap:0 12px;width:100%;text-align:left;background:var(--panel)}
+#lab button span{color:var(--soft)}#lab button:disabled{cursor:default;color:var(--soft)}
+#lab button b{color:var(--gold);font-weight:600;grid-area:1/2/3/3;align-self:center}#lab button:disabled b{color:var(--soft)}
+#tree{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+#tree ol{margin:4px 0 0;padding-left:20px}#tree .wide{grid-column:1/-1}
+#tree .forks{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+#tree .got{color:var(--gold)}
+#log{display:flex;align-items:flex-end;gap:4px;height:150px;border-bottom:2px solid var(--line)}
+#log div{flex:1;max-width:46px;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:13px}
+#log i{display:block;background:var(--sea);border-radius:4px 4px 0 0}#log .won i{background:var(--hot)}
+footer{max-width:1240px;margin:auto;padding:24px 16px 40px;color:var(--soft)}
+@media(min-width:1000px){#play{display:grid;grid-template-columns:1fr 290px;gap:20px;align-items:start}#choice{padding:0}#offer{grid-template-columns:1fr}#offer button{min-height:112px}#stage{min-height:0}}
+@media(max-width:820px){.cols,#tree{grid-template-columns:1fr}}
+@media(max-width:560px){#offer,#ship{grid-template-columns:1fr}#offer{min-height:284px;align-content:start}#route span{display:none}#route .now span{display:block;white-space:nowrap;width:0;overflow:visible}#route div:nth-child(n+7).now span{direction:rtl;margin-left:auto}#ship .empty{min-height:64px}#offer button{min-height:88px}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Outbound</h1>
+  <p id="status"></p>
+  <div class="row" role="group" aria-label="Flight speed">
+    <button id="pause">Pause</button>
+    <button data-speed="1">1x</button><button data-speed="2">2x</button><button data-speed="4">4x</button>
+  </div>
+</header>
+<main>
+  <div id="play">
+  <div id="stage">
+    <canvas id="view" role="img" aria-label="A rocket flying itself through rocks and comets toward the next world"></canvas>
+    <div id="note" hidden><div class="big"></div><p></p></div>
+    <div id="route"></div>
+    <div id="gauges">
+      <div><span id="tHull"></span><i><b id="bHull" style="background:var(--hot)"></b></i></div>
+      <div><span id="tShield"></span><i><b id="bShield" style="background:var(--sea)"></b></i></div>
+      <div><span id="tXp"></span><i><b id="bXp" style="background:var(--gold)"></b></i></div>
+    </div>
+  </div>
+
+  <section id="choice">
+    <div class="head">
+      <h2 id="offerTitle">Choose an upgrade</h2>
+      <div class="row">
+        <button id="auto" aria-pressed="true">Autopilot picks</button>
+        <label>Focus <select id="focus"><option value="balanced">Balanced</option><option value="firepower">Firepower</option><option value="survival">Survival</option></select></label>
+      </div>
+    </div>
+    <div id="offer"></div>
+  </section>
+  </div>
+
+  <div class="cols">
+    <section><div class="head"><h2>Abilities on board</h2></div><div id="ship"></div></section>
+    <section>
+      <div class="head"><h2>Lab: <span id="sci"></span> science</h2><button id="autobuy" aria-pressed="true">Buy automatically</button></div>
+      <div id="lab"></div>
+      <p class="soft">Lab upgrades are permanent and start with the next flight.</p>
+    </section>
+  </div>
+
+  <section><div class="head"><h2>Flight log</h2><p>Legs completed on each flight. Ten reaches the heliopause.</p></div><div id="log"></div></section>
+  <section><div class="head"><h2>Every ability and its fork</h2><p>After level 3 an ability takes one of two branches.</p></div><div id="tree"></div></section>
+</main>
+<footer class="row"><span>Keys: 1, 2 or 3 picks an upgrade, space pauses. Progress is saved in this browser.</span><button id="reset">Start over</button></footer>
+<script src="sim.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), { LEGS, ABILITIES, LAB, W, H, SHIP_X } = Sim, KEY = 'outbound-v1';
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cv = $('view'), g = cv.getContext('2d');
+const set = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+const paint = (id, html) => { const e = $(id); if (e._h !== html) { e._h = html; e.innerHTML = html; } };
+
+// ---- art ----
+const ICON = {
+  pulse: '<path d="M6 20h22v8H6z" fill="#ff6250"/><path d="M28 15l14 9-14 9z" fill="#ffc76b"/>',
+  seeker: '<path d="M10 30C14 14 26 8 40 8c0 14-6 26-22 30z" fill="#ffeeda"/><path d="M24 8.500C35 8 40 8 40 8c0 14-6 26-22 30z" fill="#dcb9c0"/><circle cx="28" cy="20" r="4" fill="#7fd6c8"/><path d="M12 28L6 42l14-6z" fill="#ff6250"/>',
+  arc: '<path d="M27 5L10 27h11l-4 17 21-25H26z" fill="#ffc76b"/>',
+  well: '<circle cx="24" cy="24" r="19" fill="#8a4c9c"/><circle cx="24" cy="24" r="13" fill="#c56a9a"/><circle cx="24" cy="24" r="7" fill="#1d0a21"/>',
+  drones: '<circle cx="24" cy="24" r="16" fill="none" stroke="#dcb9c0" stroke-width="2"/><circle cx="24" cy="24" r="6" fill="#ffeeda"/><circle cx="24" cy="8" r="6" fill="#7fd6c8"/><circle cx="10" cy="32" r="6" fill="#7fd6c8"/><circle cx="38" cy="32" r="6" fill="#7fd6c8"/>',
+  shield: '<path d="M24 5l16 6c0 16-5 26-16 32C13 37 8 27 8 11z" fill="#7fd6c8"/><path d="M24 5l16 6c0 16-5 26-16 32z" fill="#4ba79c"/>',
+  over: '<path d="M24 5l17 18H31v20H17V23H7z" fill="#ff6250"/>',
+};
+const icon = id => `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11" fill="#4d2351"/>${ICON[id]}</svg>`;
+// Sky left, sky right, world, world in shade.
+const SKY = [['#17423f', '#d99a6c', '#f1e2c6', '#cdb596'], ['#481334', '#ee7049', '#cf4a2e', '#98301f'], ['#38264a', '#c88869', '#a99a8a', '#7a6a62'],
+  ['#54191c', '#f0a25a', '#f3cf98', '#c98a56'], ['#573112', '#f0c570', '#e9bd68', '#b98439'], ['#0e474f', '#86d8cf', '#c4f1ea', '#82c4c0'],
+  ['#24206a', '#5d92e4', '#335fcf', '#233f9c'], ['#2f2136', '#b88d9b', '#e8d2bd', '#b7937f'], ['#22333a', '#8aa5aa', '#e4ebea', '#a9bcbd'], ['#320f3d', '#ff7462', '#ffc76b', '#ff9a5e']];
+const STARS = Array.from({ length: 80 }, (_, i) => [(i * 397.3) % W, (i * 211.7) % H, i % 3]);
+const disc = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const oval = (x, y, a, b, c, rot = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, rot, 0, 7); g.fill(); };
+
+function world(leg, near) {
+  const [, , c, s] = SKY[leg], x = 800 - near * 40, y = 285, R = 105 + near * 90;
+  if (leg === 9) { // the bow shock: nested wave fronts
+    for (let i = 0; i < 5; i++) { g.globalAlpha = 0.3 + i * 0.12; oval(1010 - near * 60 + i * 34, H / 2, 300 - i * 34, 420 - i * 40, i % 2 ? c : s); }
+    g.globalAlpha = 1; return;
+  }
+  for (let i = 3; i; i--) { g.globalAlpha = 0.1; disc(x, y, R + i * 34, '#fff3dc'); } g.globalAlpha = 1;
+  const ring = front => { g.save(); g.translate(x, y); g.rotate(-0.32); g.lineWidth = R * 0.24; g.strokeStyle = '#fbe6b0'; g.beginPath(); g.ellipse(0, 0, R * 1.75, R * 0.42, 0, front ? 0 : Math.PI, front ? Math.PI : 7); g.stroke();
+    g.lineWidth = R * 0.05; g.strokeStyle = '#a06c35'; g.stroke(); g.restore(); };
+  if (leg === 4) ring(false);
+  g.save(); g.beginPath(); g.arc(x, y, R, 0, 7); g.clip();
+  g.fillStyle = c; g.fillRect(x - R, y - R, 2 * R, 2 * R);
+  if (leg === 3 || leg === 4 || leg === 6) { const n = leg === 3 ? [['#b5643b', -0.5, 0.13], ['#fff0d2', -0.2, 0.1], ['#b5643b', 0.12, 0.2], ['#dc9a62', 0.6, 0.16]] : leg === 4 ? [['#f6dca0', -0.45, 0.16], ['#c99449', 0.2, 0.12]] : [['#6b9bec', -0.4, 0.07], ['#6b9bec', 0.3, 0.05]];
+    n.forEach(([k, dy, h]) => oval(x, y + dy * R, R * 1.1, h * R, k, -0.1)); if (leg === 3) oval(x - R * 0.3, y + R * 0.36, R * 0.24, R * 0.13, '#d2482f'); }
+  else if (leg === 1) { oval(x, y - R * 0.95, R * 0.5, R * 0.16, '#ffeeda'); oval(x - R * 0.2, y + R * 0.1, R * 0.7, R * 0.12, s, 0.2); oval(x + R * 0.2, y + R * 0.5, R * 0.5, R * 0.1, s, -0.1); }
+  else if (leg === 7) { oval(x - R * 0.34, y + R * 0.15, R * 0.36, R * 0.3, '#fff6e8', 0.7); oval(x + R * 0.1, y + R * 0.2, R * 0.38, R * 0.3, '#fff6e8', -0.7); oval(x - R * 0.1, y - R * 0.75, R * 0.8, R * 0.2, '#9c5b45'); }
+  else if (leg !== 5) [[-0.4, -0.3, 0.2], [0.2, 0.05, 0.13], [-0.25, 0.45, 0.16], [0.3, -0.55, 0.1], [-0.65, 0.12, 0.09]].forEach(([a, b, r]) => { disc(x + a * R, y + b * R, r * R, s); disc(x + a * R + r * R * 0.18, y + b * R + r * R * 0.18, r * R * 0.8, c); });
+  g.globalAlpha = 0.45; g.fillStyle = s; g.beginPath(); g.rect(x - R, y - R, 2 * R, 2 * R); g.moveTo(x + R * 0.67, y - R * 0.12); g.arc(x - R * 0.35, y - R * 0.12, R * 1.02, 0, 2 * Math.PI); g.fill('evenodd');
+  g.restore();
+  if (leg === 4) ring(true);
+}
+
+const shape = (seed, n) => Array.from({ length: n }, (_, i) => 0.8 + 0.22 * Math.abs(Math.sin(seed * 9.1 + i * 2.7)));
+function rock(t) {
+  const n = t.boss ? 13 : t.kind === 'cluster' ? 11 : 8, k = shape(t.id, n), a0 = calm ? 0 : t.spin * (t.boss ? 0.15 : 0.7);
+  const path = (dx, dy, f) => { g.beginPath(); k.forEach((q, i) => { const a = a0 + i / n * 2 * Math.PI; g.lineTo(t.x + dx + Math.cos(a) * t.r * q * f, t.y + dy + Math.sin(a) * t.r * q * f); }); g.closePath(); };
+  const hot = t.hit > 0, ice = t.boss && t.leg > 4;
+  path(0, 0, 1.08); g.fillStyle = '#2a1021'; g.fill();
+  path(-t.r * 0.05, -t.r * 0.05, 0.97); g.fillStyle = hot ? '#fff' : ice ? '#6fa9b8' : t.kind === 'cluster' ? '#a35f4a' : '#8a5a5c'; g.fill();
+  if (hot) return;
+  path(-t.r * 0.16, -t.r * 0.18, 0.66); g.fillStyle = ice ? '#b9e2e4' : t.kind === 'cluster' ? '#dd9468' : '#c7938a'; g.fill();
+  [[0.25, 0.25, 0.17], [-0.35, 0.1, 0.13], [0.05, -0.4, 0.1]].forEach(([a, b, r]) => disc(t.x + a * t.r, t.y + b * t.r, r * t.r, ice ? '#4b7f92' : '#5f3643'));
+}
+function threat(t) {
+  if (t.kind === 'shard') {
+    const a = Math.atan2(t.vy, -t.v); g.save(); g.translate(t.x, t.y); g.rotate(-a);
+    g.fillStyle = '#2a1021'; g.beginPath(); g.moveTo(-20, 0); g.lineTo(4, -11); g.lineTo(18, 0); g.lineTo(4, 11); g.fill();
+    g.fillStyle = t.hit > 0 ? '#fff' : '#8fdcd6'; g.beginPath(); g.moveTo(-16, 0); g.lineTo(3, -8); g.lineTo(14, 0); g.fill();
+    g.fillStyle = '#4d9ea3'; g.beginPath(); g.moveTo(-16, 0); g.lineTo(3, 8); g.lineTo(14, 0); g.fill(); g.restore();
+  } else if (t.kind === 'comet') {
+    g.fillStyle = '#ff625066'; g.beginPath(); g.moveTo(t.x, t.y - 17); g.quadraticCurveTo(t.x + 60, t.y - t.vy * 0.2 - 12, t.x + 105, t.y - t.vy * 0.6); g.quadraticCurveTo(t.x + 50, t.y - t.vy * 0.2 + 14, t.x, t.y + 17); g.fill();
+    g.fillStyle = '#ffc76b'; g.beginPath(); g.moveTo(t.x, t.y - 11); g.lineTo(t.x + 62, t.y - t.vy * 0.35); g.lineTo(t.x, t.y + 11); g.fill();
+    disc(t.x, t.y, 20, '#2a1021'); disc(t.x, t.y, 17, t.hit > 0 ? '#fff' : '#ff6250'); disc(t.x - 5, t.y - 5, 9, '#ffc9a0');
+  } else rock(t);
+  if (!t.boss && t.hp < t.max) { g.fillStyle = '#1d0a21'; g.fillRect(t.x - 20, t.y - t.r - 12, 40, 5); g.fillStyle = '#ffeeda'; g.fillRect(t.x - 20, t.y - t.r - 12, 40 * t.hp / t.max, 5); }
+  if (t.stun > 0) { g.strokeStyle = '#ffc76b'; g.lineWidth = 3; g.setLineDash([6, 8]); g.beginPath(); g.arc(t.x, t.y, t.r + 7, 0, 7); g.stroke(); g.setLineDash([]); }
+}
+function rocket(r) {
+  g.save(); g.translate(SHIP_X, r.y); g.rotate(r.vy / 700); g.scale(1.15, 1.15);
+  const f = calm ? 26 : 24 + Math.sin(r.t * 40) * 6;
+  g.fillStyle = '#ff6250'; g.beginPath(); g.moveTo(-28, -9); g.quadraticCurveTo(-42, -8, -34 - f, 0); g.quadraticCurveTo(-42, 8, -28, 9); g.fill();
+  g.fillStyle = '#ffc76b'; g.beginPath(); g.moveTo(-28, -5); g.lineTo(-32 - f * 0.5, 0); g.lineTo(-28, 5); g.fill();
+  g.fillStyle = '#d8402f'; g.beginPath(); g.moveTo(-10, -12); g.quadraticCurveTo(-24, -28, -38, -25); g.lineTo(-27, -7); g.fill();
+  g.fillStyle = '#a82b28'; g.beginPath(); g.moveTo(-10, 12); g.quadraticCurveTo(-24, 28, -38, 25); g.lineTo(-27, 7); g.fill();
+  const hull = () => { g.beginPath(); g.moveTo(-28, -9); g.quadraticCurveTo(4, -23, 42, 0); g.quadraticCurveTo(4, 23, -28, 9); g.closePath(); };
+  hull(); g.lineWidth = 4; g.strokeStyle = '#2a1021'; g.stroke(); g.fillStyle = '#ffeeda'; g.fill();
+  g.save(); g.clip(); g.fillStyle = '#d9b3a8'; g.fillRect(-30, 4, 80, 20); g.fillStyle = '#ff6250'; g.fillRect(24, -20, 30, 40); g.fillStyle = '#d8402f'; g.fillRect(24, 4, 30, 20); g.fillRect(-20, -20, 5, 40); g.restore();
+  disc(6, -2, 8, '#2a1021'); disc(6, -2, 5.5, '#7fd6c8'); disc(4, -4, 2, '#fff'); g.restore();
+  if (r.ab.shield && r.shield > 0) { const k = r.shield / r.ab.shield.s.cap; g.strokeStyle = '#a9f5e8'; g.lineWidth = 2 + 4 * k; g.globalAlpha = 0.35 + 0.5 * k; g.beginPath(); g.ellipse(SHIP_X, r.y, 62, 46, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+}
+
+let fx = [], shake = 0, banner = null;
+function draw(r, dt) {
+  const w = Math.round(cv.clientWidth * Math.min(2, devicePixelRatio || 1)), h = Math.round(w * 9 / 16);
+  if (cv.width !== w) { cv.width = w; cv.height = h; }
+  g.setTransform(w / W, 0, 0, w / W, 0, 0);
+  if (shake > 0 && !calm) { shake -= dt; g.translate(Math.sin(r.t * 90) * 5, Math.cos(r.t * 70) * 4); }
+  const leg = Math.min(r.leg, 9), sky = g.createLinearGradient(0, 0, W, 80); sky.addColorStop(0.15, SKY[leg][0]); sky.addColorStop(1, SKY[leg][1]);
+  g.fillStyle = sky; g.fillRect(-10, -10, W + 20, H + 20);
+  STARS.forEach(([x, y, d]) => { const sx = calm ? x : ((x - r.t * (14 + d * 26)) % W + W) % W; g.globalAlpha = 0.35 + d * 0.2; disc(sx, y, 1.2 + d * 0.7, '#fff3dc'); }); g.globalAlpha = 1;
+  world(leg, Math.min(1, r.legT / Sim.WAVE_TIME));
+  for (const q of r.wells) { const a = Math.min(1, q.t * 4, (q.life - q.t) * 4); g.globalAlpha = 0.3 * a; disc(q.x, q.y, q.radius, '#a24fb8'); g.globalAlpha = a; g.strokeStyle = '#f0a6d8'; g.lineWidth = 3;
+    for (let i = 0; i < 3; i++) { const k = 1 - (q.t * 0.9 + i / 3) % 1; g.beginPath(); g.arc(q.x, q.y, q.radius * k, 0, 7); g.stroke(); } disc(q.x, q.y, 13, '#1d0a21'); g.globalAlpha = 1; }
+  r.threats.forEach(t => { if (t.boss) t.leg = leg; threat(t); });
+  g.lineCap = 'round';
+  const lance = r.ab.pulse && r.ab.pulse.s.pierce;
+  for (const b of r.bolts) for (const [c, k] of [['#d8402f', lance ? 11 : 8], ['#fff0c4', lance ? 5 : 3.500]]) { g.strokeStyle = c; g.lineWidth = k; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - Math.cos(b.a) * (lance ? 44 : 22), b.y - Math.sin(b.a) * (lance ? 44 : 22)); g.stroke(); }
+  for (const p of r.probes) { g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = '#ff6250'; g.fillRect(-20, -3, 10, 6); oval(0, 0, 13, 7, '#2a1021'); oval(0, 0, 10, 5, '#7fd6c8'); g.restore(); }
+  if (r.over !== 'lost') rocket(r);
+  if (r.ab.drones && r.over !== 'lost') for (const [x, y] of Sim.dronePos(r)) { disc(x, y, 13, '#2a1021'); disc(x, y, 10, '#7fd6c8'); disc(x - 2, y - 2, 4.500, '#ffeeda'); }
+  for (const e of fx) { e.t += dt; const k = e.t / e.life; if (k >= 1) continue; g.globalAlpha = 1 - k;
+    if (e.k === 'arc') for (const [c, q] of [['#ff9a3d', 9], ['#fff6d6', 4]]) { g.strokeStyle = c; g.lineWidth = q; g.beginPath(); e.pts.forEach(([x, y], i) => { if (i) { const [a, b] = e.pts[i - 1]; g.lineTo((a + x) / 2 + (i % 2 ? 12 : -12), (b + y) / 2 - 14); } g.lineTo(x, y); }); g.stroke(); }
+    else if (e.k === 'burst') for (let i = 0; i < 7; i++) { const a = i * 0.9 + e.x, d = e.r * (0.4 + k * 1.5); disc(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, e.r * 0.3 * (1 - k), i % 2 ? '#ffc76b' : '#ff6250'); }
+    else { if (e.k === 'blast') { g.globalAlpha = 0.5 * (1 - k); disc(e.x, e.y, e.r * Math.sqrt(k), '#ffc76b'); } g.strokeStyle = e.k === 'ring' ? '#a9f5e8' : '#fff0c4'; g.lineWidth = 6 * (1 - k); g.beginPath(); g.arc(e.x, e.y, e.r * Math.sqrt(k), 0, 7); g.stroke(); } }
+  g.globalAlpha = 1; fx = fx.filter(e => e.t < e.life);
+  const f = Math.max(24, 13 * W / cv.clientWidth), bar = f * 1.7; g.font = f + 'px Righteous, Futura, sans-serif'; g.textAlign = 'center';
+  if (r.boss) { g.fillStyle = '#1d0a21'; g.fillRect(W / 2 - 184, 16, 368, bar); g.fillStyle = '#ff6250'; g.fillRect(W / 2 - 178, 22, 356 * Math.max(0, r.boss.hp / r.boss.max), 8); g.fillStyle = '#ffeeda'; g.fillText(LEGS[leg].boss, W / 2, 22 + f * 1.25); }
+  else if (banner && (banner.t += dt) < 2.2) { g.fillStyle = '#1d0a21'; const bw = g.measureText(banner.text).width + 40; g.fillRect((W - bw) / 2, 16, bw, bar); g.fillStyle = '#ffeeda'; g.fillText(banner.text, W / 2, 16 + f * 1.2); }
+}
+
+// ---- state ----
+let meta, run, ui, offerT = 0, last = null, endT = 0, paused = calm, acc = 0, prev = 0, tick = 0, armed = 0;
+const store = () => { const s = { meta, ui }; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} return s; };
+const launch = () => { fx = []; run = Sim.newRun(meta, (Math.random() * 2 ** 31) | 0); banner = { t: 0, text: `Next stop: ${LEGS[run.leg].name}` }; last = null; endT = 0; };
+
+function pick(i) {
+  if (!run.offer || !run.offer[i]) return;
+  last = { list: run.offer, i }; Sim.choose(run, i); offerT = 0; panels();
+}
+function newOffer() { run.lean = Sim.autoPick(run, meta, ui.focus); offerT = 0; }
+function events() {
+  for (const e of run.fx) {
+    if (e.k === 'hurt') shake = 0.18;
+    else if (e.k === 'leg') { banner = { t: 0, text: `${LEGS[run.leg - 1].name} passed. Next: ${LEGS[run.leg].name}` }; meta.run = Sim.checkpoint(run); store(); }
+    else if (e.k !== 'boss') fx.push({ ...e, t: 0, life: e.k === 'arc' ? 0.22 : 0.45 });
+  }
+  run.fx.length = 0;
+}
+function land() {
+  const won = run.over === 'won', sci = Sim.finish(run, meta), got = ui.buy ? Sim.autoBuy(meta) : [];
+  store(); endT = won ? 6 : 3.5;
+  $('note').children[0].textContent = won ? 'You reached the heliopause' : `Lost near ${LEGS[run.leg].name}`;
+  $('note').children[1].textContent = `+${sci} science. ` + (won ? 'The next voyage is tougher and pays 50% more. ' : '')
+    + (got.length ? 'Lab bought ' + [...new Set(got)].map(k => LAB[k].name.toLowerCase()).join(', ') + '.' : '');
+}
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now;
+  if (!paused) {
+    if (run.over) { if ((endT -= dt * Math.max(1, ui.speed / 2)) <= 0) { launch(); panels(); } }
+    else if (run.offer) { if (ui.auto && (offerT += dt * ui.speed) > 2.5) pick(run.lean); }
+    else {
+      acc += dt * ui.speed;
+      while (acc >= Sim.DT && !run.over && !run.offer) { Sim.step(run); acc -= Sim.DT; events(); }
+      if (run.offer) { acc = 0; newOffer(); panels(); }
+      if (run.over) { acc = 0; land(); panels(); }
+    }
+  }
+  if ((tick += dt) > 1) { tick = 0; panels(); }
+  $('note').hidden = !run.over;
+  draw(run, paused || run.offer ? 0 : dt * Math.min(2, ui.speed)); gauges();
+  requestAnimationFrame(frame);
+}
+
+function gauges() {
+  const p = Sim.progress(run), n = Math.min(9, run.leg), sh = run.ab.shield;
+  set('tHull', `Hull ${Math.ceil(run.hull)}/${run.maxHull}`); $('bHull').style.width = 100 * run.hull / run.maxHull + '%';
+  set('tShield', sh ? `Shield ${Math.round(run.shield)}/${sh.s.cap}` : 'No shield'); $('bShield').style.width = sh ? 100 * run.shield / sh.s.cap + '%' : 0;
+  set('tXp', `Data ${Math.floor(run.xp)}/${Math.ceil(Sim.need(run))}`); $('bXp').style.width = Math.min(100, 100 * run.xp / Sim.need(run)) + '%';
+  const key = run.leg + '|' + Math.round(p * 50);
+  if (gauges.k !== key) { gauges.k = key; paint('route', LEGS.map((l, i) => `<div class="${i === n ? 'now' : ''}" title="${l.au} AU from the Sun"><i><b style="width:${Math.max(0, Math.min(1, p - i)) * 100}%"></b></i><span>${l.name}</span></div>`).join('')); }
+  set('status', `Flight ${meta.flights + (run.over ? 0 : 1)}${run.tier ? `, voyage ${run.tier + 1}` : ''}. ${meta.flights ? `Best: ${meta.best >= 10 ? 'heliopause' : `${meta.best.toFixed(1)} legs`}` : 'It flies itself. You shape the ship.'}`);
+}
+function panels() {
+  const o = run.offer || last && last.list, live = !!run.offer;
+  set('offerTitle', live ? 'Choose an upgrade' : last ? 'Last upgrade' : 'Upgrades');
+  const cards = o ? o.map((c, i) => { const d = Sim.describe(c); return `<button data-i="${i}" ${live ? '' : 'disabled'} class="${live ? (ui.auto && i === run.lean ? 'lean' : '') : i === last.i ? 'took' : ''}">${icon(c.id)}<strong>${d.branch || d.name}</strong><span>${d.branch ? `${d.name}, level ${c.lv}` : c.id === 'over' ? `Stack ${c.lv}` : c.lv === 1 ? 'New ability' : `Level ${c.lv}`}</span><span>${d.text}</span></button>`; }).join('') : '<p class="soft" style="grid-column:1/-1">Destroy threats to collect data. Each full bar brings a new choice.</p>';
+  paint('offer', cards);
+  const total = Object.values(run.dealt).reduce((a, b) => a + b, 0) || 1;
+  paint('ship', Array.from({ length: Sim.SLOTS }, (_, i) => { const id = run.order[i]; if (!id) return '<div class="empty">Open slot</div>';
+    const a = run.ab[id], A = ABILITIES[id], next = a.lv === 3 ? `Next: ${A.A.name} or ${A.B.name}` : a.lv < Sim.MAX ? 'Next: ' + Sim.ladder(id, a.br)[a.lv][0].toLowerCase() : 'Fully upgraded';
+    return `<div>${icon(id)}<div><strong>${a.br ? A[a.br].name : A.name}</strong><div class="pips" role="img" aria-label="Level ${a.lv} of 6">${[1, 2, 3, 4, 5, 6].map(n => `<i class="${n <= a.lv ? 'on' : ''} ${n === 4 ? 'fork' : ''}"></i>`).join('')}</div><p>${next}</p>${id === 'shield' && !run.dealt.shield ? '' : `<p class="soft">${Math.round(100 * (run.dealt[id] || 0) / total)}% of damage</p>`}</div></div>`; }).join(''));
+  set('sci', String(meta.science));
+  paint('lab', Object.entries(LAB).map(([k, u]) => { const c = Sim.labCost(meta, k), open = Sim.labOpen(meta, k); return `<button data-k="${k}" ${open && meta.science >= c ? '' : 'disabled'}><strong>${u.name} ${meta.lab[k] || ''}</strong><span>${u.text}</span><b>${open ? c : 'Max'}</b></button>`; }).join(''));
+  $('auto').setAttribute('aria-pressed', ui.auto); $('autobuy').setAttribute('aria-pressed', ui.buy); $('focus').value = ui.focus;
+  $('pause').textContent = paused ? 'Resume' : 'Pause';
+  document.querySelectorAll('[data-speed]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === ui.speed));
+  paint('log', meta.log.length ? meta.log.map(l => `<div class="${l.p >= 10 ? 'won' : ''}" title="Flight ${l.n}: ${l.p} legs, ${l.sci} science"><span>${l.p.toFixed(0)}</span><i style="height:${l.p * 10}%"></i></div>`).join('') : '<p class="soft">Your first flight is still out there.</p>');
+  const li = (steps, from, on) => `<ol start="${from}">${steps.map((s, i) => `<li class="${on >= from + i ? 'got' : ''}">${s[0]}</li>`).join('')}</ol>`;
+  paint('tree', Object.entries(ABILITIES).map(([id, A]) => { const a = run.ab[id] || { lv: 0 };
+    return `<div>${icon(id)}<div><strong>${A.name}</strong>${li(A.steps, 1, a.lv)}</div><div class="forks">${['A', 'B'].map(b => { const m = meta.arms[id + b]; return `<div><strong>${A[b].name}</strong>${li(A[b].steps, 4, a.br === b ? a.lv : 0)}<p class="soft">${m ? `${m.v >= 0 ? '+' : '−'}${Math.abs(m.v).toFixed(1)} legs vs usual, ${m.n} flown` : 'Not flown yet'}</p></div>`; }).join('')}</div></div>`; }).join(''));
+}
+
+function start(data) {
+  let s = data && data.meta ? data : null;
+  if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  meta = Object.assign(Sim.newMeta(), s && s.meta); ui = Object.assign({ speed: 1, auto: true, buy: true, focus: 'balanced' }, s && s.ui);
+  launch();
+  $('offer').onclick = e => { const b = e.target.closest('[data-i]'); if (b) pick(+b.dataset.i); };
+  $('lab').onclick = e => { const b = e.target.closest('[data-k]'); if (b && Sim.buy(meta, b.dataset.k)) { store(); panels(); } };
+  $('auto').onclick = () => { ui.auto = !ui.auto; offerT = 0; store(); panels(); };
+  $('autobuy').onclick = () => { ui.buy = !ui.buy; store(); panels(); };
+  $('focus').onchange = e => { ui.focus = e.target.value; if (run.offer) newOffer(); store(); panels(); };
+  $('pause').onclick = () => { paused = !paused; panels(); };
+  document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { ui.speed = +b.dataset.speed; paused = false; store(); panels(); });
+  $('reset').onclick = e => {
+    if (Date.now() - armed > 4000) { armed = Date.now(); e.target.textContent = 'Click again to erase all progress'; setTimeout(() => { e.target.textContent = 'Start over'; }, 4000); return; }
+    armed = 0; e.target.textContent = 'Start over'; meta = Sim.newMeta(); store(); launch(); panels();
+  };
+  addEventListener('keydown', e => {
+    if (e.target.matches('select') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[123]$/.test(e.key)) pick(+e.key - 1);
+    else if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); $('pause').click(); }
+  });
+  window.claude?.hot?.snapshot(store);
+  panels(); requestAnimationFrame(frame);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
