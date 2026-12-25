@@ -1,0 +1,13 @@
+<!DOCTYPE html><html><body style="margin:0"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(1920,1080);document.body.appendChild(r.domElement);
+r.shadowMap.enabled=true;
+const s=new THREE.Scene();const c=new THREE.PerspectiveCamera(40,16/9,1,5000);c.position.set(0,50,200);c.lookAt(0,0,0);
+const l=new THREE.DirectionalLight(0xffffff,3);l.position.set(100,200,100);l.castShadow=true;l.shadow.mapSize.set(4096,4096);s.add(l);s.add(new THREE.AmbientLight(0x404040));
+const g=new THREE.IcosahedronGeometry(2,1);const m=new THREE.MeshStandardMaterial({color:0x66aa44});
+const im=new THREE.InstancedMesh(g,m,20000);const d=new THREE.Object3D();for(let i=0;i<20000;i++){d.position.set(Math.random()*300-150,Math.random()*20,Math.random()*300-150);d.updateMatrix();im.setMatrixAt(i,d.matrix);}im.castShadow=true;im.receiveShadow=true;s.add(im);
+const p=new THREE.Mesh(new THREE.PlaneGeometry(500,500),m);p.rotation.x=-Math.PI/2;p.receiveShadow=true;s.add(p);
+window.go=()=>{const t=performance.now();r.render(s,c);r.getContext().finish();return performance.now()-t;};
+window.info=()=>r.getContext().getParameter(r.getContext().VERSION)+' | '+r.getContext().getParameter(r.getContext().getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+</script></body></html>
