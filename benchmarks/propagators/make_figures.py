@@ -228,3 +228,52 @@ ax.grid(True, axis="y", color=GRID, linewidth=0.8)
 ax.set_title("Daily sunlight on Mars, with production periods", loc="left", color=TEXT, fontsize=11)
 fig.tight_layout(); fig.savefig(os.path.join(R, "fig10_isru.png")); plt.close(fig)
 print("ok t10")
+
+# ---- Test 11: EDL ----
+t11 = json.load(open(os.path.join(R, "t11.json")))
+fig, axes = plt.subplots(1, 3, figsize=(13, 4.3), dpi=200)
+ax = axes[0]
+for k, name in enumerate(["InSight", "MSL", "Mars 2020"]):
+    d = t11["density"][name]
+    h = np.array(d["rho_samples"]); rho = np.array(d["rho"])
+    keep = h < 100                              # a few noise points near 127 km are not shown
+    ax.semilogx(rho[keep], h[keep], ".", color=SERIES[k], markersize=2.5)
+    top = int(np.argmax(np.where(keep, h, -1)))
+    ax.text(rho[top] * (1.25 if k == 0 else 0.8), h[top] + 1.5, name, color=SERIES[k], fontsize=9,
+            ha="left" if k == 0 else "right")
+hg = np.linspace(0, 55, 100)
+def _glenn(hkm):
+    hm = hkm * 1e3; T = -31 - 0.000998 * hm if hm < 7000 else -23.4 - 0.00222 * hm
+    return 0.699 * np.exp(-0.00009 * hm) / (0.1921 * (T + 273.1))
+ax.semilogx([_glenn(x) for x in hg], hg, color=TEXT2, linestyle=(0, (4, 3)), linewidth=1)
+ax.text(_glenn(8) * 0.55, 3, "NASA Glenn model", color=TEXT2, fontsize=8, ha="right")
+ax.set_xlabel("density (kg/m³)"); ax.set_ylabel("height above ellipsoid (km)")
+ax.grid(True, which="major", color=GRID, linewidth=0.8)
+ax.set_title("Mars density from Horizons entry drag", loc="left", color=TEXT, fontsize=11)
+ax = axes[1]
+cv = t11["cross_validation"]
+c0 = cv["InSight with InSight atmosphere"]["curve"]
+ax.plot(np.array(c0["true_v"]) / 1e3, c0["true_h"], color=TEXT, linewidth=2.2)
+ax.text(0.65, 112, "solid black: Horizons (truth)", color=TEXT, fontsize=8.5)
+for k, (key, lab) in enumerate([("InSight with MSL atmosphere", "MSL-measured air"),
+                                ("InSight with Mars 2020 atmosphere", "Mars 2020-measured air")]):
+    c = cv[key]["curve"]
+    ax.plot(np.array(c["v"]) / 1e3, c["h"], color=SERIES[k + 1], linewidth=1.4, linestyle=(0, (5, 2)))
+    ax.text(0.65, 104 - 8 * k, f"dashed: with {lab}", color=SERIES[k + 1], fontsize=8.5)
+ax.set_xlim(0.5, 6); ax.set_ylim(0, 125)
+ax.set_xlabel("air-relative speed (km/s)"); ax.set_ylabel("height (km)")
+ax.grid(True, color=GRID, linewidth=0.8)
+ax.set_title("InSight entry predicted with other missions' air", loc="left", color=TEXT, fontsize=11)
+ax = axes[2]
+for k, (rows, lab) in enumerate([(t11["mars_entry"], "Mars arrival"), (t11["earth_entry"], "Earth return")]):
+    xs = [r["v_entry"] for r in rows]; ys = [r["guided_min_peak_g"] for r in rows]
+    ax.plot(xs, ys, "o", color=SERIES[k], markersize=6)
+    ax.text(max(xs) + 0.15, ys[int(np.argmax(xs))], lab, color=SERIES[k], fontsize=9, va="center")
+ax.axhline(5, color=TEXT2, linestyle=(0, (4, 3)), linewidth=1)
+ax.text(5.3, 5.2, "5 g crew limit (assumed)", color=TEXT2, fontsize=8)
+ax.set_xlim(5, 15.5); ax.set_ylim(0, 8.5)
+ax.set_xlabel("entry speed (km/s)"); ax.set_ylabel("lowest peak deceleration, guided (g)")
+ax.grid(True, color=GRID, linewidth=0.8)
+ax.set_title("Ship entry: how hard is the ride?", loc="left", color=TEXT, fontsize=11)
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig11_edl.png")); plt.close(fig)
+print("ok t11")
