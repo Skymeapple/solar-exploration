@@ -4,3 +4,6 @@ __pycache__/
 .venv/
 build/
 dist/
+
+.lake/
+results/mission_porkchop.csv

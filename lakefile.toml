@@ -1,0 +1,10 @@
+name = "solar"
+version = "0.1.0"
+defaultTargets = ["solar"]
+
+[[lean_lib]]
+name = "Solar"
+
+[[lean_exe]]
+name = "solar"
+root = "Main"
