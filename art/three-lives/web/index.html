@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Three Lives of the Same Dust</title>
+<meta name="claude:search" content="An interactive orbital artwork. Tens of thousands of coloured dust grains orbit one star under gravity alone and line up three times as a dandelion, a whale and a child with a lantern. Scrub time, drag to orbit the camera and see that each picture exists from one direction at one moment. Dark, glowing particle simulation in WebGL.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark}
+body{margin:0;height:100dvh;overflow:hidden;background:#040507;color:#fff0da;font:16px/1.45 "Young Serif",Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:fixed;inset:18px 20px auto;pointer-events:none;text-shadow:0 0 12px #040507,0 0 4px #040507}
+h1{font-size:clamp(20px,2.6vw,32px);line-height:1.05;font-weight:400;margin:0 0 6px}
+p{margin:0;max-width:32ch}
+footer{position:fixed;inset:auto 0 0;padding:0 20px 14px;display:grid;gap:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;color:inherit;background:#12161ce6;border:1px solid #fff0da55;border-radius:22px;min-height:44px;padding:0 15px;cursor:pointer}
+button:hover{background:#232a33}
+button[aria-pressed=true]{background:#fff0da;color:#0a0c10}
+:focus-visible{outline:3px solid #ffad33;outline-offset:2px}
+input{width:min(900px,100%);height:44px;margin:0 auto;display:block;accent-color:#ffad33}
+</style></head><body>
+<canvas id="c" aria-label="Dust grains orbiting a star"></canvas>
+<header><h1>Three Lives of the Same Dust</h1><p id="msg">Loading the orbits…</p></header>
+<footer><input id="time" type="range" min="-12" max="11.5" step="0.001" value="-12" aria-label="Time">
+<div class="row"><button id="play" aria-pressed="false">Play</button><button data-s="-6.5">Dandelion</button><button data-s="0">Whale</button><button data-s="6.5">Child</button></div></footer>
+<script>
+{
+const T=6.5,D=6,F=2592,STAR=[[960,415],[560,545],[1150,330]],EL=[.16,-.05,.10],$=i=>document.getElementById(i);
+const cv=$('c'),gl=cv.getContext('webgl2',{antialias:false,alpha:false}),msg=$('msg'),time=$('time'),play=$('play');
+const say='Each was pushed once; gravity does the rest. Drag to look from the side.';
+const VS=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 p; layout(location=1) in vec3 v; layout(location=2) in float k;
+uniform float dt,scale,gain; uniform mat3 B; uniform vec2 size,shift; out vec3 ink;
+const vec3 INK[5]=vec3[5](vec3(.80,.70,.57),vec3(1.,.17,.09),vec3(1.,.52,.07),vec3(.05,.74,.55),vec3(.13,.30,1.));
+void main(){                       // Kepler's equation, solved for every grain on every frame
+  float r0=length(p),al=2./r0-dot(v,v),sa=sqrt(al),ec=1.-r0*al,es=dot(p,v)*sa,M=dt*al*sa,E=M;
+  float e=length(vec2(ec,es)),lo=M-2.*e-1e-4,hi=M+2.*e+1e-4;
+  for(int i=0;i<14;i++){float s=sin(E),c=cos(E),f=E-ec*s+es*(1.-c)-M,g=1.-ec*c+es*s,h=ec*s+es*c;if(f>0.)hi=E;else lo=E;float q=g*g-.5*f*h,m=q>1e-7?E-f*g/q:lo-1.;if(abs(m-E)<3e-7*(1.+abs(E)))break;E=m>lo&&m<hi?m:.5*(lo+hi);}
+  float s=sin(E),c=cos(E);
+  vec3 x=(1.-(1.-c)/(al*r0))*p+(dt-(E-s)/(al*sa))*v, w=B*x; float z=D_-w.z;
+  vec2 px=shift+F_/z*vec2(w.x,-w.y);
+  gl_Position=z<.5?vec4(2,2,2,1):vec4((px*scale/size*2.-1.)*vec2(1,-1),0,1);
+  gl_PointSize=clamp(3.4*scale*D_/z,1.6,14.); ink=pow(INK[int(k+.5)],vec3(.7))*gain*pow(D_/z,1.5)*max(1.,2.2*scale)/1.6;
+}`.replace(/D_/g,'6.').replace(/F_/g,'2592.');
+const FS=`#version 300 es
+precision mediump float; in vec3 ink; out vec4 o; void main(){vec2 d=gl_PointCoord-.5;o=vec4(ink*exp(-dot(d,d)*14.),1);}`;
+const SV=`#version 300 es
+precision highp float; layout(location=0) in vec2 a; uniform vec2 at,size; uniform float r; out vec2 u; void main(){u=a;gl_Position=vec4(((at+a*r)/size*2.-1.)*vec2(1,-1),0,1);}`;
+const SF=`#version 300 es
+precision highp float; in vec2 u; out vec4 o; void main(){float d=dot(u,u);float g=exp(-d*1600.)*1.4+.0016/(d+.0035)*(1.-smoothstep(.3,1.,sqrt(d)));o=vec4(g*vec3(1,.8,.52),1);}`;
+const prog=(a,b)=>{const p=gl.createProgram();[[35633,a],[35632,b]].forEach(([t,s])=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,35713))throw Error(gl.getShaderInfoLog(h));gl.attachShader(p,h)});gl.linkProgram(p);return p};
+const sm=t=>(t=Math.min(1,Math.max(0,t)),t*t*t*(t*(6*t-15)+10));
+let n=0,s=-12,yaw=0,pitch=0,run=false,back=0,last=0,goal=null,dirty=true;
+function camera(s){
+  const q=s/T,L=q<=-1?[1,0,0]:q>=1?[0,0,1]:[q*(q-1)/2,1-q*q,q*(q+1)/2];
+  const az=1.15*q+yaw,el=Math.max(-1.5,Math.min(1.5,L[0]*EL[0]+L[1]*EL[1]+L[2]*EL[2]+pitch)),i=q<0?0:1,e=sm(q+1-i);
+  const c=q<=-1?STAR[0]:q>=1?STAR[2]:STAR[i].map((a,j)=>a+(STAR[i+1][j]-a)*e);
+  const ca=Math.cos(az),sa=Math.sin(az),ce=Math.cos(el),se=Math.sin(el);
+  return {c,B:[ca,-sa*se,sa*ce, 0,ce,se, -sa,-ca*se,ca*ce]};
+}
+const rate=s=>{const near=Math.min(Math.abs(s+T),Math.abs(s),Math.abs(s-T));return .03+2.6*Math.min(1,near/1.6)**1.25+.25*Math.min(1,near/.15)};
+function pressed(){play.textContent=run?'Pause':'Play';play.setAttribute('aria-pressed',run)}
+if(!gl)msg.textContent='This artwork needs WebGL 2, which this browser does not offer.';
+else{
+const P=prog(VS,FS),G=prog(SV,SF),u=(p,k)=>gl.getUniformLocation(p,k),va=gl.createVertexArray(),vb=gl.createVertexArray();
+gl.bindVertexArray(vb);gl.bindBuffer(34962,gl.createBuffer());gl.bufferData(34962,new Float32Array([-1,-1,1,-1,-1,1,1,1]),35044);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,5126,false,0,0);
+function draw(now){
+  requestAnimationFrame(draw);
+  const d=Math.min(.05,(now-last)/1000);last=now;
+  if(goal!==null){const g=goal-s;s+=Math.sign(g)*Math.min(Math.abs(g),d*(.02+3.2*Math.min(1,Math.abs(g)/1.5)));yaw*=1-5*d;pitch*=1-5*d;if(Math.abs(g)<1e-3&&Math.abs(yaw)+Math.abs(pitch)<1e-3){s=goal;yaw=pitch=0;goal=null}dirty=true}
+  else if(run){s+=d*rate(s);if(s>=11.5){s=11.5;run=false;pressed()}dirty=true}
+  const r=Math.min(2,devicePixelRatio||1),w=Math.round(cv.clientWidth*r),h=Math.round(cv.clientHeight*r);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;dirty=true}
+  if(!dirty||!n)return;dirty=false;time.value=s;
+  const {c,B}=camera(s),free=h-112*r,k=Math.min(w/1920,free/1080),ox=(w/k-1920)/2,oy=(free/k-1080)/2;
+  gl.viewport(0,0,w,h);gl.clearColor(.012,.014,.02,1);gl.clear(16384);gl.enable(3042);gl.blendFunc(1,1);
+  gl.useProgram(P);gl.bindVertexArray(va);gl.uniform1f(u(P,'dt'),s);gl.uniform1f(u(P,'scale'),k);gl.uniform1f(u(P,'gain'),Math.min(1.1,.5+.35*k));gl.uniformMatrix3fv(u(P,'B'),false,B);gl.uniform2f(u(P,'size'),w,h);gl.uniform2f(u(P,'shift'),c[0]+ox,c[1]+oy);gl.drawArrays(0,0,n);
+  gl.useProgram(G);gl.bindVertexArray(vb);gl.uniform2f(u(G,'at'),(c[0]+ox)*k,(c[1]+oy)*k);gl.uniform2f(u(G,'size'),w,h);gl.uniform1f(u(G,'r'),260*k);gl.drawArrays(5,0,4);
+}
+new Promise((y,x)=>{const e=document.createElement('script');e.src='dust.js';e.onload=y;e.onerror=x;document.head.append(e)}).then(()=>{
+  const t=atob(window.DUST),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);window.DUST=null;
+  n=b.byteLength/28;gl.bindVertexArray(va);gl.bindBuffer(34962,gl.createBuffer());gl.bufferData(34962,b,35044);
+  [[0,3,0],[1,3,12],[2,1,24]].forEach(([l,c,o])=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,c,5126,false,28,o)});
+  msg.textContent=n.toLocaleString('en')+' grains, one star. '+say;
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)s=-T;else run=true;pressed();dirty=true;
+}).catch(()=>{msg.textContent='The orbit data did not load. Reload the page to try again.'});
+requestAnimationFrame(draw);
+let g=null;
+cv.addEventListener('pointerdown',e=>{g=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);goal=null});
+cv.addEventListener('pointermove',e=>{if(!g)return;yaw-=(e.clientX-g[0])*.005;pitch+=(e.clientY-g[1])*.005;pitch=Math.max(-1.5,Math.min(1.5,pitch));g=[e.clientX,e.clientY];dirty=true});
+for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>{g=null});
+time.addEventListener('input',()=>{s=+time.value;run=false;goal=null;pressed();dirty=true});
+play.addEventListener('click',()=>{run=!run;goal=null;if(run){if(s>=11.4)s=-12;yaw=pitch=0}pressed();dirty=true});
+document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>{run=false;goal=+b.dataset.s;pressed();dirty=true}));
+}
+}
+</script></body></html>
