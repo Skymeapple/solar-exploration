@@ -1,0 +1,4 @@
+method,Z0_ohm,eps_eff
+openEMS 3-D FDTD,52.2909,3.25841
+GetDP 2-D FEM,52.4166,3.25009
+Hammerstad-Jensen,52.3946,3.2464

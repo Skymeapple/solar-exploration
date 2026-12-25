@@ -1,0 +1,9 @@
+case,pad_rise_K,theta_ja_K_per_W,back_rise_under_pad_K,rim_rise_K,energy_balance_err
+"A no vias, pad only",99.9289,49.9645,31.7405,17.7362,1.17853e-10
+B 4 vias,60.6027,30.3014,38.2936,17.8245,1.14298e-10
+C 9 vias,53.8243,26.9122,41.0999,17.8361,1.16896e-10
+D 16 vias,50.5681,25.2841,42.7225,17.841,1.09728e-10
+E 25 vias,48.8026,24.4013,43.6398,17.8436,1.13649e-10
+F 9 vias + copper pours both sides,40.4501,20.2251,28.8244,19.0398,9.37961e-11
+G as F on 2-layer board (no planes),53.3527,26.6764,39.84,17.8357,7.46958e-11
+H as F with heat sink on the back (h=100),23.9124,11.9562,11.6968,3.33951,4.82454e-11

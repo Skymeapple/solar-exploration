@@ -1,0 +1,6 @@
+step,n_decaps,C_plane_pF,max_absZ_ohm,at_MHz,meets_0.1ohm
+0 bulk capacitor only,0,85.7983,5.38739,199.175,no
+1 add 4 x 100 nF,4,85.7983,0.338852,4.60999,no
+2 add 10 x 100 nF,10,85.7983,0.180753,2.99322,no
+3 spread values: 2x1uF 6x100nF 6x10nF,14,85.7983,0.085274,199.175,yes
+4 step 2 with low-inductance mounting,12,85.7983,0.0613307,1.71222,yes
