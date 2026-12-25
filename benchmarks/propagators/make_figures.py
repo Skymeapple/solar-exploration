@@ -50,3 +50,27 @@ ax.set_xlim(0, 8.6)
 style(ax, "Tensorgator best-case error vs exact-J2 integration", "max position error so far (km)")
 fig.tight_layout(); fig.savefig(os.path.join(R, "fig2_tensorgator_floor.png")); plt.close(fig)
 print("ok")
+
+# ---- Test 5: Mars 2020 cruise vs Horizons ----
+fig, ax = plt.subplots(figsize=(7, 4), dpi=200)
+c = np.load(os.path.join(R, "t5_cruise.npy"))
+labels = ["two-body (Sun only)", "n-body (Sun + planets)", "n-body + GR + fitted SRP"]
+for k, lab in enumerate(labels):
+    ax.plot(c[0][1:], c[k + 1][1:], color=SERIES[k])
+    ax.text(c[0][-1] + 1, c[k + 1][-1], lab, color=TEXT, va="center", fontsize=9)
+ax.set_xlim(0, 112)
+style(ax, "Mars 2020 cruise (2020-10-01 +78 d): model vs JPL Horizons", "position error (km)")
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig3_mars2020_cruise.png")); plt.close(fig)
+
+fig, ax = plt.subplots(figsize=(7, 3.6), dpi=200)
+d, dv = np.load(os.path.join(R, "t5_dvscan.npy"))
+ax.vlines(d, 0.05, dv, color=SERIES[0], linewidth=2)
+for x, y, lab in [(5.0, 519, "Aug 5–6"), (14.0, 1900, "Aug 14–15"), (61.0, 190, "Sep 30–Oct 1"),
+                  (139.0, 109, "Dec 17–18")]:
+    ax.text(x + 2, y, lab, color=TEXT, fontsize=9, va="center")
+ax.axhline(np.median(dv) * 10, color=TEXT2, linewidth=1, linestyle=(0, (4, 3)))
+ax.set_ylim(0.05, 5000); ax.set_xlim(-2, 205)
+style(ax, "Daily velocity residual, Mars 2020 cruise (from 2020-07-31)", "|Δv| vs model (mm/s)")
+ax.set_xlabel("days since 2020-07-31 20:00 TDB")
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig4_mars2020_dv_scan.png")); plt.close(fig)
+print("ok t5")

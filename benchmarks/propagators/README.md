@@ -11,6 +11,7 @@
 | **astrograd**（ESA） | ❌ 找不到公开源码 | 无法验证 | 无法验证 | — |
 | **jaxsgp4** | ✅ | FP64 与参考 C++ SGP4 一致（差约 1e-5 m）；FP32 在 14 天时中位误差约 650 m、90% 分位约 1.6 km；**深空轨道算错但不报错** | CPU 上比单线程 C++ 快约 10 倍（用了 4 核） | 只能做近地卫星（TLE），不能用于火星任务 |
 | **Tensorgator** | ✅（GPU kernel 在 CUDA 模拟器中验证） | 只有长期 J2 项，**输入必须是平均根数**；用对时近地轨道 7 天误差约 1.5–6.5 km，高偏心率轨道 50–100 km；MU 常数非标准，每天多偏约 0.4 km | CPU 上与 jaxsgp4 同一量级 | 只能做地球轨道，适合星座覆盖这类粗算 |
+| **本仓库的 n 体积分器**（DOP853，太阳 + 行星 + 太阳 GR + 光压） | ✅ 以 JPL Horizons 为真值 | 火星 204 天偏差 0.1 km；Mars 2020 真实巡航段 78 天偏差 39 km；Lambert 解与实际 C3 差 0.8% | — | **适合**，可以作为火星任务的基准工具 |
 
 两家工具 README 里的 GPU 速度数字（jaxsgp4 在 A100 上 3.8 ms、Tensorgator kernel 约 5 ms）**这次没有复现**，因为机器上没有 GPU。
 
@@ -28,6 +29,7 @@
 | `t3_tensorgator_gpu_kernel.py` | Tensorgator 的 float32 CUDA kernel 对比它的 float64 CPU 路径（在 numba CUDA 模拟器中运行） |
 | `t3b_phase_fma.py` | 解释上一项为什么在模拟器里误差偏大（见下文 FMA 一节） |
 | `t4_cpu_throughput.py` | 9341 颗 Starlink × 1000 步的 CPU 吞吐量；Tensorgator 与 SGP4 在同一批 TLE 上的差距 |
+| `t5_mars_transfer_horizons.py` | 以 JPL Horizons 为真值：火星星历、Mars 2020 真实巡航轨道、TCM 机动扫描、Lambert 转移 |
 | `make_figures.py` | 生成 `results/` 下的图 |
 
 结果原始数据在 `results/*.json`。复现方法：
@@ -37,7 +39,9 @@ pip install -r requirements.txt   # 然后按文件里的注释装两个库的�
 python t1_sgp4_accuracy.py && python t1_sgp4_accuracy.py --x64
 python t2_tensorgator_physics.py
 python t3_tensorgator_gpu_kernel.py && python t3b_phase_fma.py
-python t4_cpu_throughput.py && python make_figures.py
+python t4_cpu_throughput.py
+python t5_mars_transfer_horizons.py   # Horizons 数据已缓存在 data/horizons/，可离线重跑
+python make_figures.py
 ```
 
 ## 1. jaxsgp4
@@ -98,6 +102,59 @@ python t4_cpu_throughput.py && python make_figures.py
 
 SGP4 比 J2 解析模型多算阻力和更多摄动项，所以这不是同一种计算的竞赛。jaxsgp4 相对 C++ 的约 10 倍里，有一部分只是多核带来的。
 
-## 4. 对本项目（火星及太阳系任务）的意义
+## 4. 火星转移轨道：以 JPL Horizons 为真值
 
-实测的两个工具**都只能算地球轨道**：jaxsgp4 只做近地 TLE，Tensorgator 的地球常数写死在代码里。它们在本项目里能用的地方，只有近地停泊轨道或星座这类粗算。日心转移和行星际轨道需要 n 体积分，以 JPL Horizons 星历（`ssd.jpl.nasa.gov`，本环境可以访问）为基准来验证。本测试里的 DOP853 基准积分器可以作为起点。
+真值来自 JPL Horizons：DE440 行星星历，以及 JPL 导航团队根据跟踪数据重建的 Mars 2020（毅力号，ID -168）巡航轨道。所有状态都在 ICRF、太阳系质心、TDB 下。积分器是 DOP853（rtol 1e-12），摄动天体的位置由 Horizons 星历按 6 小时间隔做 Hermite 插值，引力常数用 DE440 的 GM。
+
+**A. 火星本身（从 2020-07-30 的 Horizons 状态出发积分）**
+
+| 力模型 | 30 天 | 204 天 |
+|---|---|---|
+| 仅太阳（二体） | 1074 km | 54,211 km |
+| 太阳 + 行星（n 体） | 0.2 km | 12.3 km |
+| n 体 + 太阳广义相对论 | 0.0 km | **0.1 km** |
+
+加入太阳的 1PN 相对论项后，与 DE440 吻合到百米级，说明积分器和力模型是对的。相对论项在 7 个月里贡献了约 12 km，做精确星历时不能忽略。
+
+**B. Mars 2020 真实巡航段**（2020-10-01 起 78.5 天，处在 TCM-2 与 TCM-3 之间，整段属于同一个 JPL 轨道确定文件）
+
+| 力模型 | 10 天 | 78.5 天 |
+|---|---|---|
+| 仅太阳（二体） | 225 km | 7,739 km |
+| 太阳 + 行星（n 体） | 5.6 km | 345 km |
+| n 体 + GR + 光压（拟合 1 个参数） | 1.3 km | **38.7 km** |
+
+![](results/fig3_mars2020_cruise.png)
+
+- **对行星际巡航来说，太阳光压是必须建模的力。** 不加光压，78 天会多偏约 300 km。拟合出的 Cr·A/m = 0.0046 m²/kg，对一个约 4 吨、直径 4.5 m 的巡航构型是合理的量级（相当于 Cr·A ≈ 18 m²）。
+- 剩下的约 39 km 不是相对论造成的：加不加 GR 只差 0.4 km。曲线在第 14 天前后有个拐点，对应下面扫描里 10 月 12–15 日约 2 mm/s 的小速度变化。其余部分来自"炮弹球"光压模型过于简化，以及其他没有建模的小力。
+
+**C. 机动扫描**：把每天的 Horizons 状态用模型推一天，再和第二天的 Horizons 状态比较。平静段的速度残差约 0.2–0.5 mm/s，超过 10 倍中位数的天数：
+
+![](results/fig4_mars2020_dv_scan.png)
+
+| 时间窗（TDB 20:00 起） | 速度残差 | 对照 |
+|---|---|---|
+| 08-14 → 08-15 | 1.90 m/s | Horizons 轨道确定文件在 08-15 17:00 切换，符合 TCM-1 |
+| 09-30 → 10-01 | 0.19 m/s | 文件在 09-30 22:01 切换，符合 TCM-2 |
+| 12-17 → 12-18 | 0.11 m/s | 文件在 12-18 21:01 切换，符合 TCM-3 |
+| 08-05 → 08-06 | 0.52 m/s | 不在文件交界处；数据里确实有这次速度变化，原因这里没有核实 |
+| 07-31 → 08-01 | 26 mm/s | 文件在 07-31 19:01 切换，两个轨道确定解之间的接缝 |
+| 02-15 → 02-17 | 4–22 mm/s | 接近火星的阶段，可能是末段修正，也可能是模型在火星引力阱里的误差 |
+
+模型在平静段足够精确，所以能从公开的重建轨道里把轨道修正逐个"找"出来。
+
+**D. Lambert 转移**：用仅含太阳的 Lambert 问题，求地球 2020-07-30 12:53 → 火星 2021-02-18 20:55（203.3 天），再和飞船的实际值比较。实际 C3 取发射一天后的地心能量，实际 v∞ 取到达前两天的火心能量。
+
+| | Lambert | 实际 | 差 |
+|---|---|---|---|
+| 发射 C3 | 14.58 km²/s² | 14.46 km²/s² | 0.8% |
+| 到达 v∞ | 2.552 km/s | 2.551 km/s | 0.04% |
+
+对任务设计来说，日心二体的 Lambert 解已经足以给出发射能量和到达速度。真正的轨道偏差（见 B）要到导航层面才需要高精度模型。
+
+## 5. 对本项目（火星及太阳系任务）的意义
+
+- jaxsgp4 和 Tensorgator **都只能算地球轨道**：jaxsgp4 只做近地 TLE，Tensorgator 的地球常数写死在代码里。它们在本项目里能用的地方，只有近地停泊轨道或星座这类粗算。
+- 行星际段用 `t5_mars_transfer_horizons.py` 里的 n 体积分器：已对 Horizons 验证，火星 7 个月误差 0.1 km，真实巡航段 78 天误差 39 km。力模型至少要有**太阳 + 行星 + 太阳光压**，做精确星历时再加广义相对论。
+- 早期任务设计（发射窗口、C3、到达 v∞）用 Lambert 就够了，与 Mars 2020 的实际值相差不到 1%。
