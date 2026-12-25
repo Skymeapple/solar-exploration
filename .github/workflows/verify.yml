@@ -18,6 +18,8 @@ jobs:
       - run: lake build
       - run: .lake/build/bin/solar
       - run: python3 tools/mutation_test.py
+      - name: I Ching smoke test
+        run: .lake/build/bin/iching show 63 && .lake/build/bin/iching cast 1
   proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
