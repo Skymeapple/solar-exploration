@@ -2,6 +2,7 @@
 
     python3 loop.py run      write ledger/ledger.jsonl (refuses to overwrite)
     python3 loop.py run2     append iteration 2 (PREREG-2.md) to the same chain
+    python3 loop.py run3     append iteration 3 (PREREG-3.md)
     python3 loop.py lean     append the Lean verdict on lean/Gut.lean
     python3 loop.py replay   verify the hash chain, rerun every arbiter, rebuild `known`, compare
     python3 loop.py crosscheck  compare the arbiters' dimensions and cubic indices irrep by irrep
@@ -101,6 +102,35 @@ def claims2():
     yield "canary:iteration-1-minimum", dict(kind="G2s", N=7, min=133, content=[-8, 2, 1])
 
 
+ARB3 = [("A", "arbiter_a3.py"), ("B", "arbiter_b3.py")]
+KINDS = {"G2s": (ARB2, "PREREG-2.md"), "P1": (ARB3, "PREREG-3.md"), "P2": (ARB3, "PREREG-3.md")}
+
+
+def naive(M, N):
+    """(M,N) with the antifundamentals that cancel it: 3MN, or 4N plus a doublet if needed when M = 2."""
+    f, b, o = (lambda n: lab(n, 1)), (lambda n: lab(n, n - 1)), (lambda n: [0] * (n - 1))
+    w = [[f(M), f(N), 1], [o(M), b(N), M]] + ([[b(M), o(N), N]] if M > 2 else [[f(2), o(N), 1]] if N % 2 else [])
+    return (3 * M * N if M > 2 else 4 * N + 2 * (N % 2)), w
+
+
+def claims3():
+    from generate_p import propose
+    SM = [[[1], [1, 0], 1], [[0], [0, 1], 2], [[1], [0, 0], 1]]
+    for M in range(2, 11):
+        for N in range(max(M, 3), 11):
+            d, w = propose(M, N)
+            yield "claim", dict(kind="P1", M=M, N=N, min=d, witness=w)
+            if M > 2 and naive(M, N)[0] != d:
+                yield "refute:naive-3MN", dict(kind="P1", M=M, N=N, min=naive(M, N)[0], witness=naive(M, N)[1])
+    yield "claim", dict(kind="P2", group=[2, 3], min=14, witness=SM)
+    yield "canary:witten", dict(kind="P2", group=[2, 3], min=12, witness=SM[:2])
+    yield "canary:p2-too-big", dict(kind="P2", group=[3, 3], min=27, witness=naive(3, 3)[1])
+    yield "canary:tied-by-a-pair", dict(kind="P1", M=2, N=5, min=35, witness=[[[0], [0, 1, 0, 0], 1],
+          [[0], [0, 0, 0, 1], 1], [[1], [1, 0, 0, 0], 1], [[1], [0, 0, 0, 1], 1]])
+    yield "canary:cubic", dict(kind="P1", M=3, N=4, min=33, witness=[[[1, 0], [1, 0, 0], 1], [[0, 1], [0, 0, 0], 7]])
+    yield "canary:wrong-dim", dict(kind="P1", M=3, N=3, min=26, witness=naive(3, 3)[1])
+
+
 def known_from(records):
     v, st = {}, {}
     for r in records:
@@ -187,6 +217,20 @@ def lean():
     summary()
 
 
+def run3():
+    if any('"kind":"P1"' in l for l in open(LEDGER)):
+        sys.exit("iteration 3 is already in the ledger")
+    run(claims3, ARB3, "PREREG-3.md", append=True)
+
+
+def run3b():
+    """The one correction iteration 3 needs: (M,N) = (3,4), where the arbiters beat the generator."""
+    c = dict(kind="P1", M=3, N=4, min=27, witness=[[[1, 0], [0, 1, 0], 1], [[0, 2], [0, 0, 0], 1], [[1, 0], [0, 0, 0], 1]])
+    if sha(canon(c))[:16] in open(LEDGER).read():
+        sys.exit("already in the ledger")
+    run(lambda: [("claim:from-counterexample", c)], ARB3, "PREREG-3.md", append=True)
+
+
 def crosscheck():
     import arbiter_a as a, arbiter_b as b
     k = 0
@@ -235,15 +279,15 @@ def replay():
                     print("Lean not installed: its verdict was not rechecked")
                 assert v in (None, r["verdict"])
                 continue
-            paths = dict(ARB2 if st[r["claim_id"]]["kind"] == "G2s" else ARB)
+            paths = dict(KINDS.get(st[r["claim_id"]]["kind"], (ARB,))[0])
             assert r["arbiter"]["version"] == fsha(paths[name])[:16], f"arbiter {name} changed since the run"
             assert arbitrate(paths[name], st[r["claim_id"]])[0] == r["verdict"], r["claim_id"]
     assert current, "Gut.lean has no verdict in the ledger"
     assert known_from(rec) == json.load(open(KNOWN)), "known differs"
-    assert all(r["prereg_id"] == fsha("PREREG-2.md" if r["problem_id"] == "G2s" else "PREREG.md") for r in rec if r["type"] == "proposed"), "prereg changed"
+    assert all(r["prereg_id"] == fsha(KINDS.get(r["problem_id"], (0, "PREREG.md"))[1]) for r in rec if r["type"] == "proposed"), "prereg changed"
     print("replay ok:", len(rec), "records")
     summary()
 
 
 if __name__ == "__main__":
-    {"run": run, "run2": run2, "lean": lean, "replay": replay, "crosscheck": crosscheck}[sys.argv[1]]()
+    {"run": run, "run2": run2, "run3": run3, "run3b": run3b, "lean": lean, "replay": replay, "crosscheck": crosscheck}[sys.argv[1]]()

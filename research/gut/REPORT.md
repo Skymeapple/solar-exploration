@@ -1,8 +1,8 @@
 # Autonomous research loop: grand unified theories
 
-**Result in one line.** This is not a grand unified theory. It is three exact results about which matter such a theory
-can contain, each checked by two independent programs. One corrects a natural "minimal model" claim. None is confirmed
-as new physics.
+**Result in one line.** This is not a grand unified theory. It is five exact results about which matter such a theory
+can contain, each checked by two independent programs. Three guesses made along the way were refuted. None of the
+results is confirmed as new.
 
 "Find the GUT" is not a problem this loop can run. Its only arbiter is experiment, above all proton decay, where the
 best limit is tau/B(p -> e+ pi0) > 2.4e34 years ([Super-Kamiokande 2020](https://arxiv.org/abs/2010.16098)). That is
@@ -10,15 +10,17 @@ a terminal check, not a search signal. The matter content of a GUT is integer ar
 
 ## Yield
 
-**3 distinct tier-1 results** (cards G1, G2, G3) from 80 sealed claims, in 8 s of arbiter time. The 80 are 32 claims,
-36 attempts to refute the obvious G1 formula, and 12 known-false canaries. 52 passed, but most are the same result at
-different N, so they count once per card.
+**5 distinct tier-1 results** (cards G1, G2, G3, P1, P2) from 165 sealed claims, in 22 s of arbiter time. The 165 are
+78 claims, 70 attempts to refute the obvious formulas, and 17 known-false canaries. 97 passed, but most are one result
+at different group sizes, so they count once per card.
 
 | Card | Result | Status against the literature |
 |---|---|---|
 | G1 | The smallest chiral anomaly-free matter for SU(N) has dimension 27 (N=3), 34 (N=4) and min(3N(N-3)/2, N(N+8)) for N >= 5 | Statement not found in a limited search; both contents are long known. Likely an easy corollary of known tables |
 | G2 | The smallest unreplicated three-family content is SU(6), dimension 101. With complex irreps only it is SU(7), dimension 133 | 133 is [Kim 2015](https://arxiv.org/abs/1503.03104), who calls it minimal. The 101 case was not found |
 | G3 | 15 is the smallest chiral anomaly-free matter for any simple gauge group, attained only by SU(5) with 10 + 5bar | Probably folklore. No explicit proof found |
+| P1 | Table of the smallest content that chirally ties SU(M) to SU(N), 2 <= M <= N <= 10 | Table not found in a limited search |
+| P2 | Over all semisimple groups the smallest chiral matter has dimension 14: one Standard Model family without its SU(3) x SU(2) singlet | Not found. Closest: [Frampton and Mohapatra 1993](https://arxiv.org/abs/hep-ph/9312230), 15 when a U(1) is included |
 
 Notation: [k] is the rank-k antisymmetric irrep, {2} the rank-2 symmetric one. Dimension counts left-handed Weyl
 components. "Chiral" means not equivalent to its own conjugate.
@@ -66,18 +68,65 @@ The search covers every SU(N), SO(4k+2) and E6; no other simple group has comple
 27 for SU(3), SU(6) and E6. Arbiter B takes the SO and E6 spinor dimensions from a textbook formula, so only arbiter A
 computes them.
 
+### P2: without hypercharge, the smallest chiral matter is a Standard Model family
+
+Allow any connected semisimple gauge group, with any number of factors and no U(1). The smallest chiral anomaly-free
+matter has dimension **14**, one less than the SU(5) family of G3. The only solution is SU(3) x SU(2) with
+(3,2) + 2(3bar,1) + (1,2): the quark doublet, two antiquarks and the lepton doublet. The one missing piece is the
+right-handed electron, which SU(3) x SU(2) does not see.
+
+The arbiters check all products of up to three SU(n). The argument for the rest:
+
+1. Take a chiral content of dimension <= 14. Some net complex irrep has a factor r that is a complex irrep of SU(n >= 3),
+   because the other candidates start at 16 (SO(10)) and 27 (E6).
+2. By G3 that SU(n) alone cannot be chiral below 15. Write the content as a sum of r x V_r; then V_r and V_rbar have equal
+   dimension but are not conjugate. One-dimensional representations are trivial, so that dimension is at least 2.
+3. So 4 dim r <= 14, giving n = 3, dim V_r = 2 and 12 components used. Either an SU(2) doublet faces two singlets, or
+   doublets of two different SU(2)s face each other.
+4. Each such SU(2) has three doublets, which Witten's anomaly forbids. Two components are left: enough for one doublet in
+   the first case (total 14), not for the two needed in the second.
+
+Sp(2n) groups with n >= 2 also have a Witten anomaly that the preregistration leaves out. It could only exclude more.
+
+### P1: smallest matter that ties two groups together
+
+Smallest dimension that includes a net complex irrep charged under both factors:
+
+| M, N | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|
+| **2** | 14 | 16 | 22 | 24 | 30 | 32 | 38 | 40 |
+| **3** | 27 | 27 | 42 | 45 | 48 | 57 | 66 | 75 |
+| **4** |  | 42 | 58 | 66 | 70 | 70 | 86 | 98 |
+| **5** |  |  | 70 | 81 | 95 | 96 | 96 | 120 |
+| **6** |  |  |  | 105 | 119 | 125 | 126 | 126 |
+| **7** |  |  |  |  | 147 | 157 | 159 | 160 |
+| **8** |  |  |  |  |  | 176 | 195 | 197 |
+| **9** |  |  |  |  |  |  | 225 | 237 |
+| **10** |  |  |  |  |  |  |  | 270 |
+
+- **M = 2:** 4N, plus one extra doublet when N is odd.
+- **The obvious formula fails.** A bifundamental plus the antifundamentals that cancel it costs 3MN. For M >= 3 that is the
+  minimum only for (3,3) and (7,7); two-index irreps are cheaper everywhere else.
+- **N = M + 4 is special.** (M,Nbar) + {2}bar + [2] cancels with no fundamentals at all and costs 2M^2 + 8M + 6. For M = 1
+  the same formula gives the SU(5) family plus a singlet.
+- **The preregistered conjecture was refuted at one entry.** I expected fundamentals, bifundamentals, [2] and {2} always to
+  suffice. For SU(3) x SU(4) the generator proposed 33, and both arbiters found **27**: (3,6) + (6bar,1) + (3,1). It uses the
+  real 6 of SU(4), an irrep the generator did not have (it skipped [2] for SU(4), which has no anomaly). The other 43 entries held.
+
 ## How far to trust this
 
-- **Canaries:** 12 known-false claims in all, none passed. Two are a false lemma given to Lean, of which one is
+- **Canaries:** 17 known-false claims in all, none passed. Two are a false lemma given to Lean, of which one is
   uninformative because that version of the file was already failing.
 - **Arbiters:** A uses the Weyl dimension formula and a cubic polynomial index; B uses hook-content and U(1) branching.
   They agree on all 1,419 irreps compared and disagreed on no claim. G2 shows that agreement does not rule out a shared
   misreading of the question.
 - **Skeptic (tier 2):** a different model, shown claims and certificates only. It rechecked G1 to N = 60 with its own code.
+  A second fresh one rechecked every P1 entry and P2 over 127 groups, and found both sound.
 - **Isolation is by process, not by privilege.** One account wrote the claims, the arbiters and the ledger. The hash chain
   detects edits, not a full rewrite.
-- **Order of work:** the preregistration was committed before the arbiters were written, but I ran the arbiters once as a
+- **Order of work, iteration 1:** the preregistration was committed before the arbiters were written, but I ran the arbiters once as a
   test before sealing the claims. The sealed values were therefore already known to me.
+  Iteration 3 did not repeat this: its claims were sealed before its arbiters ran on any of them.
 - **One logged Lean failure** was an unused-variable warning treated as an error. The fixed file is a new claim.
 - **Novelty** was checked on arXiv and INSPIRE by title and by the citations of the 1982 paper, not exhaustively.
 
@@ -88,11 +137,11 @@ Ranked by how cheaply a sound arbiter can settle them. Importance is your call.
 | # | Problem | Known | Arbiter | Risk |
 |---|---|---|---|---|
 | 1 | Smallest *irreducible* chiral anomaly-free representation of SU(N) | 1,357,824 for SU(5); none for SU(3), SU(4) ([Gripaios and Nguyen 2024](https://arxiv.org/abs/2409.15430)). Searched in 1982 to dimension 4e9 and SU(16) | Exhaustive integer search; both arbiters already exist | Little physics payoff |
-| 2 | G1 for product groups SU(M) x SU(N), with bifundamentals | [Product irreps studied in 2025](https://arxiv.org/abs/2501.09860); minimal dimension not found | Same, plus a mixed-anomaly check | Low |
+| 2 | P1 for all M and N: a closed formula with proof | Table to N = 10 above | Lean, as for G1 | Case analysis may be long |
 | 3 | Lightest extra matter that unifies the couplings above the proton-decay scale | [One-loop, SU(5) irreps up to dimension 50, 2014](https://arxiv.org/abs/1409.0805) | Interval arithmetic with measured inputs, so noise is low but not zero | Two-loop and threshold effects can change the answer |
 | 4 | Certified vacuum of a minimal SO(10) Higgs potential | Not researched here | Sum-of-squares certificates | High ambition, most setup |
 
-I recommend 2 and 3 together: 2 extends a working arbiter, and 3 connects to experiment.
+I recommend 3 next: the exact matter-content questions are largely exhausted, and 3 is the one that connects to experiment.
 
 Set aside, because no cheap sound arbiter exists: the proton lifetime itself, the string landscape, unification with
 gravity, and the origin of the fermion masses. No publication-growth ranking is given: OpenAlex counts for "grand
@@ -110,4 +159,4 @@ python3 research/gut/loop.py crosscheck
 ```
 
 `replay` checks the hash chain, reruns every arbiter and rebuilds `ledger/known.json`. It rechecks the Lean verdict only
-if `lean` is installed. Claims and rules: `PREREG.md`, `PREREG-2.md`. Every verdict: `ledger/ledger.jsonl`.
+if `lean` is installed. Claims and rules: `PREREG.md`, `PREREG-2.md`, `PREREG-3.md`. Every verdict: `ledger/ledger.jsonl`.
