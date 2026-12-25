@@ -1,0 +1,338 @@
+{
+ "precision": "fp32",
+ "starlink": {
+  "n_sat": 2000,
+  "error_code_mismatch": 30,
+  "pos_err_m": {
+   "epoch": {
+    "median": 2.4898279238310437,
+    "max": 10.674444031716126
+   },
+   "1 h": {
+    "median": 3.7620324594754058,
+    "max": 19.49111262265624
+   },
+   "1 d": {
+    "median": 43.279712400720996,
+    "max": 218.63479026597426
+   },
+   "7 d": {
+    "median": 296.13226046473443,
+    "max": 2731.8023074740713
+   },
+   "14 d": {
+    "median": 621.8037552838417,
+    "max": 10608.584173202433
+   }
+  },
+  "pos_err_max_m_all": 12968.801593253336,
+  "vel_err_max_mm_s_all": 16078.859708719385
+ },
+ "vallado": {
+  "n_cases": 33,
+  "n_near_earth": 9,
+  "n_deep_space": 24,
+  "near_earth_max_pos_err_km": 0.17790765007486362,
+  "deep_space_median_max_err_km": 25.391390034810957,
+  "deep_space_silently_wrong": 22,
+  "cases": [
+   {
+    "satnum": "00005",
+    "period_min": 133.0,
+    "deep_space": false,
+    "n_points": 13,
+    "max_pos_err_km": 0.17790765007486362,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "04632",
+    "period_min": 1197.7,
+    "deep_space": true,
+    "n_points": 3,
+    "max_pos_err_km": 61.228751829622055,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "06251",
+    "period_min": 92.5,
+    "deep_space": false,
+    "n_points": 25,
+    "max_pos_err_km": 0.16640630173822368,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "08195",
+    "period_min": 718.2,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 71.56383729987586,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "09880",
+    "period_min": 717.1,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 68.45554634302421,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "09998",
+    "period_min": 1239.4,
+    "deep_space": true,
+    "n_points": 13,
+    "max_pos_err_km": 14.313533494348611,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "11801",
+    "period_min": 630.1,
+    "deep_space": true,
+    "n_points": 5,
+    "max_pos_err_km": 41.011290239593386,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "14128",
+    "period_min": 1456.5,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 17.984565590810522,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "16925",
+    "period_min": 294.8,
+    "deep_space": true,
+    "n_points": 13,
+    "max_pos_err_km": 6.948141811791137,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "20413",
+    "period_min": 5832.3,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 3191.1677978128064,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "21897",
+    "period_min": 715.5,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 26.64886301549153,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "22312",
+    "period_min": 90.2,
+    "deep_space": false,
+    "n_points": 70,
+    "max_pos_err_km": 0.15607404467460864,
+    "error_code_mismatches": 41,
+    "jax_reported_error_on_any_point": true
+   },
+   {
+    "satnum": "22674",
+    "period_min": 732.2,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 148.60920582381266,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "23177",
+    "period_min": 637.4,
+    "deep_space": true,
+    "n_points": 13,
+    "max_pos_err_km": 163.41823582279503,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "23333",
+    "period_min": 19700.4,
+    "deep_space": true,
+    "n_points": 14,
+    "max_pos_err_km": 24692.627320794105,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "23599",
+    "period_min": 321.6,
+    "deep_space": true,
+    "n_points": 37,
+    "max_pos_err_km": 22.90434564449729,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "24208",
+    "period_min": 1428.9,
+    "deep_space": true,
+    "n_points": 13,
+    "max_pos_err_km": 23.27965649450288,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "25954",
+    "period_min": 1436.1,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 24.133917054130386,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "26900",
+    "period_min": 1436.1,
+    "deep_space": true,
+    "n_points": 2,
+    "max_pos_err_km": 13.502251216882996,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "26975",
+    "period_min": 700.2,
+    "deep_space": true,
+    "n_points": 25,
+    "max_pos_err_km": 123.40639707177351,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "28057",
+    "period_min": 100.3,
+    "deep_space": false,
+    "n_points": 25,
+    "max_pos_err_km": 0.10046000906556281,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "28129",
+    "period_min": 718.0,
+    "deep_space": true,
+    "n_points": 13,
+    "max_pos_err_km": 15.864559427547787,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "28350",
+    "period_min": 87.4,
+    "deep_space": false,
+    "n_points": 25,
+    "max_pos_err_km": 0.15981455893744642,
+    "error_code_mismatches": 4,
+    "jax_reported_error_on_any_point": true
+   },
+   {
+    "satnum": "28623",
+    "period_min": 379.5,
+    "deep_space": true,
+    "n_points": 13,
+    "max_pos_err_km": 34.314452351074415,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "28626",
+    "period_min": 1436.1,
+    "deep_space": true,
+    "n_points": 13,
+    "max_pos_err_km": 9.411239221796118,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "28872",
+    "period_min": 87.5,
+    "deep_space": false,
+    "n_points": 13,
+    "max_pos_err_km": 0.0,
+    "error_code_mismatches": 2,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "29141",
+    "period_min": 90.4,
+    "deep_space": false,
+    "n_points": 23,
+    "max_pos_err_km": 0.016765455777019066,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": true
+   },
+   {
+    "satnum": "29238",
+    "period_min": 91.5,
+    "deep_space": false,
+    "n_points": 13,
+    "max_pos_err_km": 0.10143861223539873,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "88888",
+    "period_min": 89.7,
+    "deep_space": false,
+    "n_points": 13,
+    "max_pos_err_km": 0.06898712152786188,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "33333",
+    "period_min": 360.0,
+    "deep_space": true,
+    "n_points": 31,
+    "max_pos_err_km": 0.0,
+    "error_code_mismatches": 13,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "33334",
+    "period_min": 144000000.0,
+    "deep_space": true,
+    "n_points": 1441,
+    "max_pos_err_km": 0.0,
+    "error_code_mismatches": 1441,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "33335",
+    "period_min": 1436.1,
+    "deep_space": true,
+    "n_points": 73,
+    "max_pos_err_km": 9.443010934014216,
+    "error_code_mismatches": 0,
+    "jax_reported_error_on_any_point": false
+   },
+   {
+    "satnum": "20413",
+    "period_min": 5832.3,
+    "deep_space": true,
+    "n_points": 221,
+    "max_pos_err_km": 152303.91105308698,
+    "error_code_mismatches": 3,
+    "jax_reported_error_on_any_point": false
+   }
+  ]
+ }
+}
