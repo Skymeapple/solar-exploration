@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>The long walk</title>
+<meta name="claude:search" content="An animated cave painting of human evolution. A walker in red ochre crosses a rock wall over 15 seconds, changing from Sahelanthropus to Homo sapiens while other human species walk alongside and stop. Play, scrub, or pick a species to jump to its moment; a chart below shows when each species lived. Lit like a torch-lit cave, with sound and a film version.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:"Alegreya Sans";font-weight:500;src:url(fonts/alegreya-sans-latin-500-normal.woff2)}
+@font-face{font-family:"Alegreya Sans";font-weight:500;font-style:italic;src:url(fonts/alegreya-sans-latin-500-italic.woff2)}
+@font-face{font-family:"Alegreya Sans";font-weight:800;src:url(fonts/alegreya-sans-latin-800-normal.woff2)}
+@font-face{font-family:"Alegreya Sans";font-weight:800;font-style:italic;src:url(fonts/alegreya-sans-latin-800-italic.woff2)}
+:root{color-scheme:light;--wall:#e39a4b;--ink:#260b06;--red:#94160a;--black:#1b1210;--clay:#fff1d6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--wall);color:var(--ink);font:500 18px/1.5 "Alegreya Sans","Gill Sans",sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;line-height:1.05;margin:0;text-wrap:balance}h1{font-size:clamp(34px,4.6vw,52px)}h2{font-size:clamp(30px,3.6vw,42px)}
+p{margin:0;max-width:62ch}a{color:inherit}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+#stage{background:#160a07}
+canvas,#stage video{display:block;width:100%;aspect-ratio:16/9;max-height:82vh}
+@media(max-width:640px){canvas{aspect-ratio:4/5}}
+.bar{display:flex;align-items:center;gap:14px;background:var(--red);color:var(--clay);padding:8px max(5vw,16px)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.bar button{height:44px;min-width:76px;padding:0 14px;border-radius:22px;background:var(--clay);color:var(--red);font-weight:800;flex:none}
+:focus-visible{outline:3px solid var(--clay);outline-offset:3px}.rows :focus-visible{outline-color:var(--ink)}
+input{flex:1;height:44px;margin:0;background:none;appearance:none;-webkit-appearance:none;cursor:pointer}
+input::-webkit-slider-runnable-track{height:4px;background:var(--clay);border-radius:2px}
+input::-moz-range-track{height:4px;background:var(--clay);border-radius:2px}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--wall);border:3px solid var(--clay)}
+input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--wall);border:3px solid var(--clay)}
+.intro{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px 48px;align-items:start}
+.rows{margin-top:28px}
+.rows button{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:0 20px;width:100%;min-height:44px;align-items:center;text-align:left;padding:3px 0}
+.rows button:hover i{text-decoration:underline}
+.rows i{font-weight:800;font-size:19px;line-height:1.1}
+.track{position:relative;height:28px;background:linear-gradient(#260b0633,#260b0633) 0 50%/100% 1px no-repeat}
+.track b{position:absolute;top:3px;height:22px;background:var(--black);border-radius:11px 9px 12px 8px}
+.track b.w{background:var(--red)}
+.track span{position:absolute;top:0;line-height:28px;font-size:15px;white-space:nowrap;margin:0 5px;padding:0 4px;background:var(--wall)}
+.axis{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:20px;font-size:14px}
+.axis div{position:relative;height:24px}.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.axis span:first-child{transform:none}.axis span:last-child{transform:translateX(-100%)}
+.notes{background:var(--black);color:var(--clay)}
+.notes .in{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px 56px;align-items:start}
+.notes video{width:100%;display:block;aspect-ratio:16/9;background:#000}
+.notes p+p{margin-top:14px}.notes h2{margin-bottom:18px}.src{font-size:15px}
+@media(max-width:760px){.intro,.notes .in{grid-template-columns:minmax(0,1fr)}.rows button,.axis{grid-template-columns:minmax(0,1fr)}.rows button{padding:7px 0}.axis>div:first-child,.axis span:nth-child(2),.axis span:nth-child(4),.axis span:nth-child(5){display:none}.axis{margin-top:6px}}
+</style></head><body>
+<section id="stage"><canvas id="wall" role="img" aria-label="A figure in red ochre walks along a cave wall, changing from an early ape-like walker into a modern human, with other human species beside them."></canvas></section>
+<div class="bar"><button id="play">Pause</button><input id="time" type="range" min="0" max="15" step="0.01" value="0" aria-label="Move through the walk"><button id="sound" >Play sound</button></div>
+<section class="band"><div class="in">
+<div class="intro"><h1>The long walk</h1><p>One walker in red ochre crosses the wall in 15 seconds and seven million years. The figures in black are other human relatives who lived at the same time. Each one stops where its fossil record does. Choose a species to see it on the wall.</p></div>
+<div class="rows" id="rows"></div>
+<div class="axis"><div></div><div id="axis"></div></div>
+</div></section>
+<section class="band notes"><div class="in">
+<div><h2>What the painting simplifies</h2>
+<p>Evolution branches. The red figures are well-known species in order of age, not a proven line of parents and children. Which of them were our direct ancestors is still argued over, most of all for the earliest.</p>
+<p>Bodies are reconstructed from bones. Sahelanthropus is known mainly from a skull and a few limb bones, and Denisovans from a skull, a jaw and scattered pieces, so their figures involve the most guesswork. Fur, posture and gait are informed impressions. All the figures are left as silhouettes because skin and hair rarely survive.</p>
+<p>Fire is lit here at one million years, the age of burned bone and plant ash in Wonderwerk Cave, South Africa. That shows fire being used; the oldest strong evidence of people making it is about 400,000 years old, from Barnham in England.</p>
+<p>The hands at the end follow a real tradition. The oldest dated stencil, on Muna island in Indonesia, is at least 67,800 years old.</p>
+</div>
+<div><video controls preload="none" playsinline poster="poster.jpg" src="the-long-walk.mp4"></video>
+<p class="src" style="margin-top:12px">The same walk as a 15-second film, with sound.</p>
+<p class="src">Dates are rounded and drawn on a scale that gives recent time more room. Sources: <a href="https://humanorigins.si.edu/evidence/human-fossils/species">Smithsonian Human Origins</a>, <a href="https://pubmed.ncbi.nlm.nih.gov/22474385/">Wonderwerk fire</a>, <a href="https://www.nhm.ac.uk/discover/news/2025/december/earliest-fire-making-dating-back-400-000-years-unearthed-in-suffolk-england.html">Barnham fire</a>, <a href="https://archaeology.org/news/2026/01/22/hand-stencil-in-indonesia-named-oldest-rock-art/">Muna hand stencil</a>, <a href="https://www.ucl.ac.uk/news/2026/oct/analysis-unlocking-dragon-man-skulls-secrets-and-what-they-reveal-about-human-evolution">Denisovans</a>.</p></div>
+</div></section>
+<audio id="score" src="score.mp3" preload="none"></audio>
+<script src="scene.js"></script>
+<script>{
+const $ = i => document.getElementById(i), M = 1e6, K = 1e3;
+// name, first, last (years ago), painted by the red walker?, moment in the scene, dates in words
+const LIVES = [
+  ['Sahelanthropus', 7*M, 6*M, 1, 1.2, '7 to 6 million'], ['Ardipithecus', 5.8*M, 4.4*M, 1, 2.75, '5.8 to 4.4 million'],
+  ['Australopithecus afarensis', 3.85*M, 2.95*M, 1, 4.25, '3.85 to 2.95 million'], ['Homo habilis', 2.4*M, 1.4*M, 1, 5.75, '2.4 to 1.4 million'],
+  ['Paranthropus boisei', 2.3*M, 1.2*M, 0, 6.3, '2.3 to 1.2 million'], ['Homo erectus', 1.89*M, 110*K, 1, 7.5, '1.9 million to 110,000'],
+  ['Homo heidelbergensis', 700*K, 200*K, 1, 8.8, '700,000 to 200,000'], ['Neanderthal', 400*K, 40*K, 0, 11.1, '400,000 to 40,000'],
+  ['Homo naledi', 335*K, 236*K, 0, 9.6, '335,000 to 236,000'], ['Homo sapiens', 300*K, 0, 1, 10.5, '300,000 to today'],
+  ['Denisovan', 200*K, 45*K, 0, 10.9, '200,000 to 45,000'], ['Homo floresiensis', 100*K, 50*K, 0, 11.1, '100,000 to 50,000']];
+const at = y => 100 * (1 - Math.log(Math.max(y, 1e4) / 1e4) / Math.log(700));
+$('rows').innerHTML = LIVES.map(([n, a, b, w, t, d]) => { const l = at(a), r = at(b);
+  return `<button data-t="${t}"><i>${n}</i><div class="track"><b class="${w ? 'w' : ''}" style="left:${l}%;width:${r - l}%"></b><span style="${l > 40 ? `right:${100 - l}%` : `left:${r}%`}">${d}</span></div></button>`; }).join('');
+$('axis').innerHTML = [[7*M, '7 million years ago'], [1*M, '1 million'], [3e5, '300,000'], [1e5, '100,000'], [3e4, '30,000'], [0, 'Today']].map(([y, s]) => `<span style="left:${at(y)}%">${s}</span>`).join('');
+
+const cv = $('wall'), au = $('score'), HOLD = 3;
+let scene = null, t = 0, last = 0, seen = true, dirty = true, on = !matchMedia('(prefers-reduced-motion: reduce)').matches, sound = false;
+try { scene = createScene(cv); } catch (e) { console.warn(e); }
+if (!scene) { const v = document.querySelector('.notes video').cloneNode(); $('stage').replaceChildren(v); document.querySelector('.bar').remove(); }
+else {
+  if (!on) t = 14.9;
+  const sync = () => { if (sound && on && t < 14.8) { au.currentTime = t; au.play().catch(() => {}); } else au.pause(); };
+  const set = v => { on = v; $('play').textContent = on ? 'Pause' : 'Play'; sync(); };
+  const go = v => { t = v; dirty = true; };
+  $('play').onclick = () => { if (!on && t >= 14.8) go(0); set(!on); };
+  $('sound').onclick = () => { sound = !sound; $('sound').textContent = sound ? 'Mute' : 'Play sound'; sync(); };
+  $('time').oninput = e => { if (on) set(false); go(+e.target.value); };
+  $('rows').onclick = e => { const b = e.target.closest('button'); if (!b) return; set(false); go(+b.dataset.t); $('stage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); io.observe(cv);
+  const ro = new ResizeObserver(() => { dirty = true; }); ro.observe(cv);
+  let scale = 1, slow = 0;
+  const frame = now => {
+    const dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
+    if (on && seen) { t += dt; if (t > 15 + HOLD) { t = 0; sync(); } dirty = true;
+      slow = slow * .95 + (dt > .034 ? .05 : 0); if (slow > .6 && scale > .5) { scale *= .75; slow = 0; } } // soften on slow machines
+    if (dirty && seen) { const r = cv.getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 1920 / r.width, 2) * scale;
+      scene.render(Math.min(t, 14.99), Math.round(r.width * k), Math.round(r.height * k)); $('time').value = t; dirty = false; }
+    requestAnimationFrame(frame);
+  };
+  $('play').textContent = on ? 'Pause' : 'Play';
+  const start = () => requestAnimationFrame(frame);
+  Promise.race([Promise.all(['500', 'italic 500', '800', 'italic 800'].map(f => document.fonts.load(f + ' 20px "Alegreya Sans"'))), new Promise(r => setTimeout(r, 2500))]).then(start, start);
+}
+}</script></body></html>
