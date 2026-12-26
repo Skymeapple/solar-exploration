@@ -18,6 +18,12 @@ jobs:
       - run: lake build
       - run: .lake/build/bin/solar
       - run: python3 tools/mutation_test.py
+      - name: Replay the GUT ledger, Lean verdict included
+        run: |
+          python3 research/gut/loop.py replay > replay.log
+          cat replay.log
+          ! grep -q "not rechecked" replay.log
+          python3 research/gut/loop.py crosscheck
   proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
