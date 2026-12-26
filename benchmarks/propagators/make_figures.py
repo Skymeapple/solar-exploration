@@ -311,3 +311,56 @@ ax.legend(frameon=False, fontsize=8, loc="lower right")
 ax.set_title("Crew ship payload with pre-pass burn to stay ≤5 g", loc="left", color=TEXT, fontsize=11)
 fig.tight_layout(); fig.savefig(os.path.join(R, "fig12_aerocapture.png")); plt.close(fig)
 print("ok t12")
+
+# ---- Test 13: guidance Monte Carlo and heating ----
+t13 = json.load(open(os.path.join(R, "t13.json")))
+fig, axes = plt.subplots(1, 3, figsize=(15, 4.4), dpi=200)
+ax = axes[0]
+mc = t13["mc_vs_speed"]
+v = [c["v_km_s"] for c in mc]
+ax.plot(v, [c["p_success"] * 100 for c in mc], color=SERIES[0], marker="o", markersize=4)
+ax.text(10.15, 72, "closed-loop guidance", color=SERIES[0], fontsize=8.5)
+olv = [(c["v_km_s"], c["open_loop"]["p_success"] * 100) for c in mc if c["open_loop"]]
+ax.plot(*zip(*olv), color=SERIES[1], marker="o", markersize=4)
+ax.text(7.1, 16, "same aim, constant bank (open loop)", color=SERIES[1], fontsize=8.5)
+ax.axhline(99, color=TEXT2, linestyle=(0, (4, 3)), linewidth=1)
+ax.text(10.6, 93.5, "99 % required", color=TEXT2, fontsize=8)
+ax.axvline(t13["v_99_km_s"], color=SERIES[0], linewidth=1, alpha=0.6)
+ax.text(t13["v_99_km_s"] - 0.08, 40, f"{t13['v_99_km_s']:.2f} km/s", color=SERIES[0], fontsize=8, ha="right")
+vm = t12["min_g_vs_speed"]["with_margin"]["v_at_limit_km_s"]
+ax.axvline(vm, color=TEXT2, linewidth=1, linestyle=":")
+ax.text(vm + 0.08, 25, f"sec. 11,\n0.5° margin\n{vm:.2f} km/s", color=TEXT2, fontsize=8)
+ax.set_xlabel("entry speed at 125 km (km/s)"); ax.set_ylabel("passes captured at ≤5 g (%)")
+ax.set_ylim(0, 103); ax.grid(True, color=GRID, linewidth=0.8)
+ax.set_title("Aerocapture success, 1000 dispersed passes", loc="left", color=TEXT, fontsize=11)
+ax = axes[1]
+gs = t13["gamma_sensitivity"]
+for i, vv in enumerate(sorted({g["v_km_s"] for g in gs})):
+    pts = [(g["sigma_gamma_deg"], g["p_success"] * 100) for g in gs if g["v_km_s"] == vv]
+    ax.plot(*zip(*pts), color=SERIES[i + 2], marker="o", markersize=4)
+    ax.text(pts[-1][0] + 0.008, max(pts[-1][1], 4), f"{vv:.1f} km/s", color=SERIES[i + 2], fontsize=8.5, va="center")
+ax.axhline(99, color=TEXT2, linestyle=(0, (4, 3)), linewidth=1)
+ax.set_xlim(0.03, 0.37); ax.set_ylim(0, 103)
+ax.set_xlabel("entry-angle delivery error, 1σ (deg)"); ax.set_ylabel("passes captured at ≤5 g (%)")
+ax.grid(True, color=GRID, linewidth=0.8)
+ax.set_title("Sensitivity to navigation accuracy", loc="left", color=TEXT, fontsize=11)
+ax = axes[2]
+w = t13["wall_T_vs_speed"]
+ha = t13["heating"]["mars_aerocapture"]
+pts = sorted([(c["v_km_s"], c["T_wall_K"]) for c in ha if "cargo" in c["profile"]] + list(zip(w["v_km_s"], w["T_K"])))
+ax.plot(*zip(*pts), color=SERIES[0], marker="o", markersize=3.5)
+ax.text(10.9, 2780, "Mars aerocapture", color=SERIES[0], fontsize=8.5)
+ea = t13["heating"]["earth_direct"]
+ax.plot([e["v_km_s"] for e in ea], [e["T_wall_K"] for e in ea], "s", color=SERIES[1], markersize=5)
+ax.text(11.6, 3900, "Earth return\n(direct, guided)", color=SERIES[1], fontsize=8.5)
+for (k, T), ls in zip(t13["assumptions"]["wall_limits_K"].items(), ((0, (4, 3)), ":")):
+    ax.axhline(T, color=TEXT2, linewidth=1, linestyle=ls)
+    ax.text(13.9, T + 40, k.replace(" (reuse)", " reuse limit"), color=TEXT2, fontsize=8, ha="right")
+ax.axvspan(9.0, 14.0, color=GRID, alpha=0.5, linewidth=0)
+ax.text(9.1, 1250, "Mars radiative heating\nextrapolated beyond 9 km/s", color=TEXT2, fontsize=7.5)
+ax.set_xlim(5.3, 14.0); ax.set_ylim(1100, 4300)
+ax.set_xlabel("entry speed (km/s)"); ax.set_ylabel("stagnation wall temperature (K)")
+ax.grid(True, color=GRID, linewidth=0.8)
+ax.set_title("Convective + radiative heating", loc="left", color=TEXT, fontsize=11)
+fig.tight_layout(); fig.savefig(os.path.join(R, "fig13_guidance_heating.png")); plt.close(fig)
+print("ok t13")
