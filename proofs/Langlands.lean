@@ -1,6 +1,7 @@
 import Langlands.Differential
 import Langlands.Exterior
 import Langlands.Monodromy
+import Langlands.PadicPower
 import Langlands.Torus
 import Langlands.Asai
 import Langlands.Gauge
@@ -71,3 +72,12 @@ import Langlands.MinusculeE6
 
 /-- info: 'Langlands.Exterior.alternating_trace_ne_zero' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Langlands.Exterior.alternating_trace_ne_zero
+
+/-- info: 'Langlands.Monodromy.exists_padicPow' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.exists_padicPow
+
+/-- info: 'Langlands.Monodromy.exists_exponent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.exists_exponent
+
+/-- info: 'Langlands.Monodromy.lemma_21_10_2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.lemma_21_10_2

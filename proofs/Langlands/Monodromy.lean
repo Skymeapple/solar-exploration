@@ -2,10 +2,10 @@ import Mathlib
 /-!
 # Quasi-unipotent monodromy (Lemma 21.10 of liuxiv:2612.0205v3, algebraic part)
 
-Matrices are over an algebraically closed field `K` of characteristic zero (in the paper `ℚ̄_ℓ`).
+Matrices are over a field `K` of characteristic zero (in the paper a finite extension of `ℚ_ℓ`).
 In the paper `τ` generates the pro-`ℓ` part of the inertia group at a point `b`, and `g` is a power
-of Frobenius with `g τ g⁻¹ = τ ^ Q`, `Q = q ^ r_b`. The `ℓ`-adic topology is not formalized; the
-statements below say which parts of the lemma do not need it.
+of Frobenius with `g τ g⁻¹ = τ ^ Q`, `Q = q ^ r_b`. The `ℓ`-adic topology is not used here. It is
+needed for part (2), which is completed in `Langlands.PadicPower`.
 -/
 open Matrix
 namespace Langlands.Monodromy
@@ -164,6 +164,20 @@ lemma exists_unipotent_pow [IsAlgClosed K] (g τ : (Matrix (Fin d) (Fin d) K)ˣ)
   rw [h2] at h3
   simpa using h3.symm
 
+/-- `exists_unipotent_pow` over any field, by passing to the algebraic closure. -/
+lemma exists_unipotent_pow' (g τ : (Matrix (Fin d) (Fin d) K)ˣ) {Q : ℕ} (hQ : 2 ≤ Q)
+    (h : g * τ * g⁻¹ = τ ^ Q) : ∃ M : ℕ, 0 < M ∧ IsNilpotent ((τ ^ M).val - 1) := by
+  let φ : Matrix (Fin d) (Fin d) K →+* Matrix (Fin d) (Fin d) (AlgebraicClosure K) :=
+    (algebraMap K (AlgebraicClosure K)).mapMatrix
+  have hφ : Function.Injective φ :=
+    Matrix.map_injective (algebraMap K (AlgebraicClosure K)).injective
+  let ψ := Units.map (φ : Matrix (Fin d) (Fin d) K →* Matrix (Fin d) (Fin d) (AlgebraicClosure K))
+  obtain ⟨M, hM, k, hk⟩ := exists_unipotent_pow (ψ g) (ψ τ) hQ (by
+    rw [← map_mul, ← map_inv, ← map_mul, h, map_pow])
+  refine ⟨M, hM, k, hφ ?_⟩
+  rw [map_pow, map_sub, map_one, map_zero, ← hk, ← map_pow]
+  rfl
+
 variable [CharZero K]
 
 /-- `exp n` as a unit. -/
@@ -201,13 +215,13 @@ lemma exp_nsmul {n : Matrix (Fin d) (Fin d) K} (hn : IsNilpotent n) (m : ℕ) :
 /-- **Lemma 21.10 (1)** for the pro-`ℓ` part `τ`: if `g τ g⁻¹ = τ ^ Q` with `Q ≥ 2`, then
 `τ = s exp(n)`, where `s` has finite order, `n` is nilpotent, `s` and `n` commute with each other and
 with everything that commutes with `τ`, `g n g⁻¹ = Q n`, and `g s g⁻¹ = s ^ Q`. -/
-theorem quasi_unipotent [IsAlgClosed K] (g τ : (Matrix (Fin d) (Fin d) K)ˣ) {Q : ℕ} (hQ : 2 ≤ Q)
+theorem quasi_unipotent (g τ : (Matrix (Fin d) (Fin d) K)ˣ) {Q : ℕ} (hQ : 2 ≤ Q)
     (h : g * τ * g⁻¹ = τ ^ Q) :
     ∃ (s : (Matrix (Fin d) (Fin d) K)ˣ) (n : Matrix (Fin d) (Fin d) K), IsOfFinOrder s ∧
       IsNilpotent n ∧ Commute s.val n ∧ τ.val = s.val * IsNilpotent.exp n ∧
       g.val * n * g⁻¹.val = Q • n ∧ g * s * g⁻¹ = s ^ Q ∧
       ∀ x, Commute x τ.val → Commute x s.val ∧ Commute x n := by
-  obtain ⟨M, hM, hN⟩ := exists_unipotent_pow g τ hQ h
+  obtain ⟨M, hM, hN⟩ := exists_unipotent_pow' g τ hQ h
   obtain ⟨l, hl, hexp, hcomm⟩ := exists_log hN
   rw [add_sub_cancel] at hexp
   have hlx {x} (hx : Commute x τ.val) : Commute x l := by
