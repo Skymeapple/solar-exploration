@@ -1,6 +1,6 @@
 name = "solarproofs"
 version = "0.1.0"
-defaultTargets = ["SolarProofs"]
+defaultTargets = ["SolarProofs", "Langlands"]
 
 [[require]]
 name = "mathlib"
@@ -13,3 +13,6 @@ path = ".."
 
 [[lean_lib]]
 name = "SolarProofs"
+
+[[lean_lib]]
+name = "Langlands"
