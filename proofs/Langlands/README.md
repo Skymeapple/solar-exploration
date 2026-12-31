@@ -17,9 +17,11 @@ What is proved, without `sorry` and with only Lean's three standard axioms:
 | Lemma 7.2 (3) | `ConjDual.asai_change_s`, `ConjDual.asai_semisimple`, `ConjDual.asai_invariants` | Independence of `s`; the invariants, as linear forms. Semisimplicity only under the hypothesis that the restriction to `E` is semisimple, which the paper gets from the theorem on tensor products in characteristic zero |
 | Lemma 7.2 (4) | `ConjDual.det_asai_inert`, `ConjDual.asai_of_mem` | The determinant formula (7.1) for an inert place, and the tensor product description for a split place. Places, Frobenius elements and L-functions are not modelled |
 | Lemma 8.4 | `Unitary.lemma_8_4` | For the groups of rational points: normality, the homomorphism, its surjectivity and its kernel. Connected and split as an algebraic group is not included |
+| Lemma 11.1 (2), (3) | `CenterTorus.basis`, `CenterTorus.lemma_11_1_3`, `CenterTorus.two_kappa`, `CenterTorus.even_iff`, `CenterTorus.kappa_fixed`, `CenterTorus.typeD4`, `CenterTorus.typeE6`, `CenterTorus.typeE7` | The statements on characters and cocharacters: the basis, `κ`, `2κ = 2ϱ^∨ + ζ`, and `n_i = 3, 8, 14`. The algebraic groups are not modelled, so parts (1) and (4) are not included |
+| Lemma 17.7 | `FiniteCodim.lemma_17_7`, `FiniteCodim.lemma_17_7'` | Complete, for any left noetherian algebra of countable dimension in place of `D(Y) ⊗ B`. That `D(Y) ⊗ B` is such an algebra is not proved |
 | Lemma 19.12 | `Minuscule.D4.lemma_19_12`, `Minuscule.E6.lemma_19_12` | Complete, for Δ = C₃, S₃ (D₄) and C₂ (E₆) |
 | Lemma 19.8 (1) | `Gauge.regular`, `Gauge.iso_extends` | Complete for matrices, over any commutative ℚ-algebra. Connections on torsors, and parts (2) onwards, are not included |
-| Lemma 21.10 (1) | `Monodromy.quasi_unipotent`, `Monodromy.conj_mul_pow` | Complete as linear algebra, over any field of characteristic zero. The relation `g τ g⁻¹ = τ ^ Q`, the splitting of inertia into `τ τ'`, and the coprime orders of `s` and `τ'` are inputs |
+| Lemma 21.10 (1) | `Monodromy.lemma_21_10_1` | Complete for matrices `t = τ τ'` with `τ ^ (ℓ ^ k) → 1` and `τ'` of finite order prime to `ℓ`. This splitting of inertia, and the action of Frobenius on `τ` and `τ'`, are inputs |
 | Lemma 21.10 (2) | `Monodromy.lemma_21_10_2` | Complete for matrices `g`, `s`, `n` with the properties in part (1), including the `ℓ`-adic power `d_b`. Tangential base points, and independence of the order of `s_b` from the parameter `z_b`, are not modelled |
 | Lemma 22.1 (1.b), (1.c) | `Torus.frob_mem`, `Torus.frob_indep`, `Torus.frob_finite_order`, `Torus.one_sub_isogeny` | (b) for abstract groups, assuming a power of Frobenius lies in the subgroup. (c) for a split torus, assuming finitely many fixed points. Not (1.a) or (2) |
 | Lemma 22.11 (3) | `Exterior.alternating_trace_ne_zero` | Only the last step, the trace formula and its non-vanishing, assuming the absolute values of the eigenvalues |
@@ -34,6 +36,8 @@ Lemma 7.2 (1), on Zariski closures and reductive groups, is not included.
   lifted explicitly by `(1 + a b)(1 - ā b)⁻¹` with `a + ā = 1`, which works in every characteristic.
 * **Lemma 21.10 (2).** The paper uses an open pro-`ℓ` subgroup and the `ℓ`-adic logarithm. Here the
   power is a limit in a compact group, and its exponent is found by successive approximation.
+* **Lemma 17.7.** The paper shows that a simple submodule has only scalar endomorphisms. Here the
+  resolvents are applied to one vector, which avoids division algebras.
 * **Lemma 19.12.** The paper computes `Rel / Rel'` from the root system. Here the class of `[λ]`
   modulo `Rel'` is shown to be an affine function of `λ`. This reduces the lemma to a few
   congruences, with explicit certificates that Lean's kernel checks.

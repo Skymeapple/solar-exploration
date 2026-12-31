@@ -1,3 +1,6 @@
+import Langlands.CenterTorus
+import Langlands.FiniteCodim
+import Langlands.TameInertia
 import Langlands.Differential
 import Langlands.Exterior
 import Langlands.Monodromy
@@ -81,3 +84,36 @@ import Langlands.MinusculeE6
 
 /-- info: 'Langlands.Monodromy.lemma_21_10_2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Langlands.Monodromy.lemma_21_10_2
+
+/-- info: 'Langlands.FiniteCodim.lemma_17_7' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.FiniteCodim.lemma_17_7
+
+/-- info: 'Langlands.FiniteCodim.lemma_17_7'' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.FiniteCodim.lemma_17_7'
+
+/-- info: 'Langlands.CenterTorus.basis' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.basis
+
+/-- info: 'Langlands.CenterTorus.lemma_11_1_3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.lemma_11_1_3
+
+/-- info: 'Langlands.CenterTorus.two_kappa' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.two_kappa
+
+/-- info: 'Langlands.CenterTorus.even_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.even_iff
+
+/-- info: 'Langlands.CenterTorus.kappa_fixed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.kappa_fixed
+
+/-- info: 'Langlands.CenterTorus.typeD4' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.typeD4
+
+/-- info: 'Langlands.CenterTorus.typeE6' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.typeE6
+
+/-- info: 'Langlands.CenterTorus.typeE7' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.CenterTorus.typeE7
+
+/-- info: 'Langlands.Monodromy.lemma_21_10_1' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.lemma_21_10_1
