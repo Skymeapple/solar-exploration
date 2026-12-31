@@ -1,3 +1,7 @@
+import Langlands.Differential
+import Langlands.Exterior
+import Langlands.Monodromy
+import Langlands.Torus
 import Langlands.Asai
 import Langlands.Gauge
 import Langlands.UnitaryFiltration
@@ -37,3 +41,33 @@ import Langlands.MinusculeE6
 
 /-- info: 'Langlands.Gauge.iso_extends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Langlands.Gauge.iso_extends
+
+/-- info: 'Langlands.Differential.even_order_derivative' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Differential.even_order_derivative
+
+/-- info: 'Langlands.Monodromy.quasi_unipotent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.quasi_unipotent
+
+/-- info: 'Langlands.Monodromy.conj_mul_pow' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.conj_mul_pow
+
+/-- info: 'Langlands.Monodromy.pow_commutes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.pow_commutes
+
+/-- info: 'Langlands.Monodromy.conj_pow_eq_inv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Monodromy.conj_pow_eq_inv
+
+/-- info: 'Langlands.Torus.frob_mem' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Torus.frob_mem
+
+/-- info: 'Langlands.Torus.frob_indep' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Torus.frob_indep
+
+/-- info: 'Langlands.Torus.frob_finite_order' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Torus.frob_finite_order
+
+/-- info: 'Langlands.Torus.one_sub_isogeny' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Torus.one_sub_isogeny
+
+/-- info: 'Langlands.Exterior.alternating_trace_ne_zero' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Exterior.alternating_trace_ne_zero
