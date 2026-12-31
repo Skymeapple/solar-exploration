@@ -1,4 +1,5 @@
-import Langlands.ConjugateDual
+import Langlands.Asai
+import Langlands.Gauge
 import Langlands.UnitaryFiltration
 import Langlands.MinusculeD4
 import Langlands.MinusculeE6
@@ -21,3 +22,18 @@ import Langlands.MinusculeE6
 
 /-- info: 'Langlands.Minuscule.E6.lemma_19_12' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Langlands.Minuscule.E6.lemma_19_12
+
+/-- info: 'Langlands.ConjDual.asai_change_s' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.ConjDual.asai_change_s
+
+/-- info: 'Langlands.ConjDual.asai_semisimple' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.ConjDual.asai_semisimple
+
+/-- info: 'Langlands.ConjDual.det_asai_inert' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.ConjDual.det_asai_inert
+
+/-- info: 'Langlands.Gauge.regular' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Gauge.regular
+
+/-- info: 'Langlands.Gauge.iso_extends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Langlands.Gauge.iso_extends

@@ -1,4 +1,4 @@
-# Lean proofs of three lemmas from liuxiv:2612.0205v3
+# Lean proofs of lemmas from liuxiv:2612.0205v3
 
 The paper is Jihao Liu, *Global Langlands reciprocity and functoriality over function fields*
 (<https://jihaoliu.org/abs/2612.0205/>, version 3, 531 pages).
@@ -13,14 +13,18 @@ What is proved, without `sorry` and with only Lean's three standard axioms:
 | Paper | Lean | Coverage |
 | --- | --- | --- |
 | Lemma 7.2 (2) | `ConjDual.exists_sign`, `ConjDual.sign_indep` | Complete, for any group with a subgroup of index two and any algebraically closed field |
-| Lemma 7.2 (3) | `ConjDual.asai_invariants` | Only the last assertion, as a statement on invariant linear forms. Independence of `s` and semisimplicity are not included |
+| Lemma 7.2 (3) | `ConjDual.asai_change_s`, `ConjDual.asai_semisimple`, `ConjDual.asai_invariants` | Independence of `s`; the invariants, as linear forms. Semisimplicity only under the hypothesis that the restriction to `E` is semisimple, which the paper gets from the theorem on tensor products in characteristic zero |
+| Lemma 7.2 (4) | `ConjDual.det_asai_inert`, `ConjDual.asai_of_mem` | The determinant formula (7.1) for an inert place, and the tensor product description for a split place. Places, Frobenius elements and L-functions are not modelled |
 | Lemma 8.4 | `Unitary.lemma_8_4` | For the groups of rational points: normality, the homomorphism, its surjectivity and its kernel. Connected and split as an algebraic group is not included |
 | Lemma 19.12 | `Minuscule.D4.lemma_19_12`, `Minuscule.E6.lemma_19_12` | Complete, for Δ = C₃, S₃ (D₄) and C₂ (E₆) |
+| Lemma 19.8 (1) | `Gauge.regular`, `Gauge.iso_extends` | Complete for matrices, over any commutative ℚ-algebra. Connections on torsors, and parts (2) onwards, are not included |
 
-Lemma 7.2 (1) and (4) are not included.
+Lemma 7.2 (1), on Zariski closures and reductive groups, is not included.
 
 ## Where the proofs differ from the paper
 
+* **Lemma 7.2 (4).** The paper reduces to diagonalizable matrices by density. Here the matrix is made
+  triangular, and the determinant is computed block by block.
 * **Lemma 8.4.** The paper gets surjectivity by passing to `E ⊗ E`. Here an element `b` of `𝔲_r` is
   lifted explicitly by `(1 + a b)(1 - ā b)⁻¹` with `a + ā = 1`, which works in every characteristic.
 * **Lemma 19.12.** The paper computes `Rel / Rel'` from the root system. Here the class of `[λ]`
@@ -34,5 +38,7 @@ Lemma 7.2 (1) and (4) are not included.
   fundamental weights, and Δ is a group of permutations of the nodes that preserve the matrix.
 * In Lemma 7.2, `k^d ⊗ k^d` is the space of `d × d` matrices with `x ⊗ y = x yᵀ`. The lemmas
   `asai_of_mem` and `asai_s` show that the action is the one in the paper.
+
+* In Lemma 19.8, an isomorphism of connections is a horizontal matrix with a horizontal inverse.
 
 Build with `lake exe cache get` and `lake build Langlands` in `proofs/`.
